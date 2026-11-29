@@ -28,16 +28,16 @@ format:
 
 test:
 	$(call require,T,test T=tests/test_app.py)
-	uv run pytest -m "not e2e and not shared_stores" $(T)
+	uv run pytest -m "not e2e and not shared_stores and not live" $(T)
 
 e2e: frontend
 	$(call require,T,e2e T=tests/e2e/<module>)
-	uv run pytest -m e2e --no-cov --output test-results $(T)
+	uv run pytest -m "e2e and not live" --no-cov --output test-results $(T)
 
 # HOPIN_TEST_REDIS_URL and HOPIN_TEST_POSTGRES_URL name the stores; the Postgres user may create databases.
 shared-stores:
 	$(call require,T,shared-stores T=tests/<module>)
-	uv run pytest -m shared_stores --no-cov $(T)
+	uv run pytest -m "shared_stores and not live" --no-cov $(T)
 
 dead:
 	uv run vulture src/hopin
