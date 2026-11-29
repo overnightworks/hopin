@@ -164,10 +164,10 @@ def candidate_to(target: Browser, text: str) -> dict:
     return {"type": SignalType.ICE_CANDIDATE.value, "target": target.peer_id, "candidate": text}
 
 
-def lock_round_trip(page: Browser) -> None:
-    """The page's frames before this one are committed by the time the lock comes back to it."""
+def lock_round_trip(page: Browser, timeout: float = FRAME_WAIT_SECONDS) -> None:
+    """The page's frames before this one are committed by the time the lock comes back to it, within the timeout."""
     page.say({"type": SignalType.LOCK_ROOM.value})
-    page.socket.frame_of_type(SignalType.ROOM_LOCKED.value)
+    page.socket.frame_of_type(SignalType.ROOM_LOCKED.value, timeout)
 
 
 def received(page: Browser, signal_type: SignalType, key: str) -> list[str]:

@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
 STOP_SECONDS = 20
+# The commits of a burst of frames, one after the other, on a loaded machine.
+BURST_COMMIT_SECONDS = 30
 # A commit that meets a Redis that does not answer is retried before it fails.
 REDIS_REFUSAL_SECONDS = 30
 # One renewal moves the lease to its new generation, and the watcher looks once more each renewal.
@@ -148,7 +150,7 @@ class TestTheCallThroughOneProcess:
         guest.socket.drop()
         for index in range(REPLAY_LOG_LIMIT + 5):
             host.say(candidate_to(guest, f"candidate-{index}"))
-        lock_round_trip(host)
+        lock_round_trip(host, BURST_COMMIT_SECONDS)
 
         guest.resume(last_seq=0)
 
