@@ -40,13 +40,14 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 rm -rf "$REPORT_DIRECTORY"
 mkdir -p "$REPORT_DIRECTORY"
 
-# A locked sync from the repository's lockfile, as CI installs; the project itself is not installed, since the journeys
-# import only the tests' own page steps and the page's words, which pytest's pythonpath finds.
-uv_run=(uv run --locked --no-install-project --no-build)
-"${uv_run[@]}" playwright install chromium >"$REPORT_DIRECTORY/setup.log" 2>&1 || red setup
+# The environment CI installs: the repository's lockfile, wheels only, hopin itself left out, since the journeys import
+# only the tests' own page steps and the page's words, which pytest's pythonpath finds.
+uv sync --locked --no-install-project --no-build >"$REPORT_DIRECTORY/setup.log" 2>&1 || red setup
+uv_run=(uv run --no-sync)
+"${uv_run[@]}" playwright install chromium >>"$REPORT_DIRECTORY/setup.log" 2>&1 || red setup
 
 pytest_status=0
-"${uv_run[@]}" pytest tests/e2e/live -m live -p no:randomly -p no:cacheprovider --no-cov -q --tb=no \
+"${uv_run[@]}" pytest tests/e2e/live -m live -p no:randomly -p no:cacheprovider --no-cov -q --tb=short \
   --junitxml="$REPORT_DIRECTORY/junit.xml" --output="$REPORT_DIRECTORY/artifacts" \
   --origin "$origin" --storage-state "$storage_state" >"$REPORT_DIRECTORY/pytest.log" 2>&1 || pytest_status=$?
 

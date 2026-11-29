@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from tests.e2e.support.media import FAKE_MEDIA_BROWSER_ARGS
+from tests.e2e.support.media import FAKE_MEDIA_BROWSER_ARGS, MEDIA_PERMISSIONS
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -41,7 +41,7 @@ def browser_type_launch_args(browser_type_launch_args: dict[str, Any]) -> dict[s
 
 @pytest.fixture(scope="session")
 def browser_context_args(browser_context_args: dict[str, Any]) -> dict[str, Any]:
-    return {**browser_context_args, "ignore_https_errors": False}
+    return {**browser_context_args, "permissions": MEDIA_PERMISSIONS, "ignore_https_errors": False, "locale": "de-DE"}
 
 
 @pytest.fixture
