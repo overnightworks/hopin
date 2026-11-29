@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Final, assert_never
 
 import structlog
 from logline import StepTimer, unit_trace
-from speech_client.hearing import NEEDED_HOLD_BYTES, Closed, NoToken, ReconnectFailed, Refused, SessionTokens
+from speech_client.hearing import NEEDED_HOLD_BYTES, Closed, NoToken, Reconnected, ReconnectFailed, Refused, SessionTokens
 from speech_client.outcomes import Busy, Cut, Malformed, OverCap, PastDeadline, Unreachable
 from speech_client.relay import HOP_FRAME_BYTES, AppEnded, BrowserLeft, RuleBroken
 from speech_client.utterances import (
@@ -98,6 +98,32 @@ class _AudioClock:
 
     def _at(self, position_ms: int) -> float:
         return self.opened_at + position_ms / MILLISECONDS_PER_SECOND
+
+
+@dataclass
+class _AnnouncedItems:
+    """The items the service announced for the seat with a speech start and has not finished with a turn end. The service
+    may announce an item before the final of the one before arrives (WIRE-81, WIRE-84), and an item's end belongs to
+    the seat's turn only while no later item stands: the oldest item ends first (WIRE-80)."""
+
+    standing: int = 0
+
+    def announced(self) -> None:
+        self.standing += 1
+
+    def ends_the_turn(self) -> bool:
+        """Whether the oldest standing item is the only one, so its end ends the seat's turn."""
+        return self.standing <= 1
+
+    def finished(self) -> bool:
+        """The oldest standing item finished; whether that ended the seat's turn."""
+        ends = self.ends_the_turn()
+        self.standing = max(0, self.standing - 1)
+        return ends
+
+    def forgotten(self) -> None:
+        """The service's session was reopened: the old session's unfinished items finish no more."""
+        self.standing = 0
 
 
 class _SessionRecheck:
@@ -198,6 +224,7 @@ class HearingRoute:
 
     async def _hear(self, websocket: WebSocket, handle: HearingHandle) -> None:
         clock = _AudioClock(self._scheduler.now())
+        items = _AnnouncedItems()
 
         async def on_utterance(utterance: Utterance) -> None:
             # The turn runs in the trace the service names, else starts one here: the socket's task outlives the turn.
@@ -206,10 +233,15 @@ class HearingRoute:
                 StepTimer("transcript_relay.ended", _STEPS, room_ref=room_reference(handle.room_id)),
             ):
                 await self._participation().heard(
-                    handle.seat, utterance.text, clock.began_at(utterance), utterance.item_id
+                    handle.seat,
+                    utterance.text,
+                    clock.began_at(utterance),
+                    utterance.item_id,
+                    ends_turn=items.ends_the_turn(),
                 )
 
         def on_speech_started(_: SpeechStart) -> Awaitable[None]:
+            items.announced()
             self._participation().person_started(handle.room_id, handle.seat)
             return asyncio.sleep(0)
 
@@ -221,7 +253,12 @@ class HearingRoute:
             return asyncio.sleep(0)
 
         def on_turn_ended(_: TurnEnd) -> Awaitable[None]:
-            self._participation().speech.turn_ended(handle.room_id, handle.seat)
+            if items.finished():
+                self._participation().speech.turn_ended(handle.room_id, handle.seat)
+            return asyncio.sleep(0)
+
+        def on_reconnected(_: Reconnected) -> Awaitable[None]:
+            items.forgotten()
             return asyncio.sleep(0)
 
         async with StepTimer(
@@ -241,6 +278,7 @@ class HearingRoute:
                     on_speech_started=on_speech_started,
                     on_speech_sustained=on_speech_sustained,
                     on_turn_ended=on_turn_ended,
+                    on_reconnected=on_reconnected,
                 ),
             )
             reason = ending_reason(outcome)

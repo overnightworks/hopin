@@ -301,12 +301,13 @@ class Participation(TransitionFeature):
             return HearingRefusal.SEAT_AWAY
         return self._hearing.open(account, view.room_id, seat, holds_token)
 
-    async def heard(self, seat: PeerId, text: str, began_at: float, item_id: str) -> None:
+    async def heard(self, seat: PeerId, text: str, began_at: float, item_id: str, *, ends_turn: bool) -> None:
         """Add a finished sentence the seat said, which began at `began_at` on the deadlines' clock and which the
         speech service knows as `item_id`, to the window of each joined agent that hears the seat, under the name the
-        call shows for the seat."""
+        call shows for the seat. `ends_turn` says it is the sentence of the seat's newest item, which ends the seat's
+        turn."""
         if (room_id := (await self._transitions.seat_view(seat)).room_id) is not None:
-            await self.speech.person_said(room_id, seat, text, began_at, item_id)
+            await self.speech.person_said(room_id, seat, text, began_at, item_id, ends_turn=ends_turn)
 
     def is_live_agent(self, person: Person) -> bool:
         """Whether the person is an agent with an account of its own whose lease is registered."""

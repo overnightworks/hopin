@@ -5,7 +5,7 @@ import time
 
 import pytest
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
-from speech_client.realtime_wire import TranscriptDelta
+from speech_client.realtime_wire import SpeechStarted, TranscriptDelta
 from speech_client.wire import VoiceId
 
 from hopin.agent.speech_settings import SpeechService
@@ -22,6 +22,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 
 
 POLL_SECONDS = 0.005
+LATER_ITEM = "item_two"
 IN_THE_SENTENCE = {"at": "in_sentence", "sentence": TEXT}
 
 
@@ -87,6 +88,46 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
             False,
             ["Ja"],
         )
+
+    def test_call_69_the_final_of_an_earlier_item_arriving_after_a_later_start_does_not_cost_the_lasting_voice_its_hold(
+        self, agent_speaking, fake_speech
+    ):
+        """CALL-54 and CALL-69."""
+        starts, lasts_event = a_voice_that_lasts(item_id=LATER_ITEM, started_ms=900)
+        with hop(agent_speaking) as socket:
+            socket.send_bytes(SOUND)
+            session = fake_speech.next_session()
+            session.say(SpeechStarted(item_id=ITEM, audio_start_ms=0))
+            session.say(starts)
+            session.say(completed("Hm"))
+            session.say(lasts_event)
+            window = window_when(agent_speaking, lambda read: "talked_over" in read)
+            session.hang_up()
+            closed_with(socket)
+
+        assert (window["interrupted"], [entry["text"] for entry in window["entries"]]) == (
+            {"id": "1", "place": IN_THE_SENTENCE},
+            ["Hm"],
+        )
+
+    def test_call_54_an_item_the_dropped_session_never_finished_leaves_the_next_items_turn_to_end_with_its_final(
+        self, agent_speaking, fake_speech
+    ):
+        """CALL-54 and CALL-58."""
+        with hop(agent_speaking) as socket:
+            socket.send_bytes(SOUND)
+            first = fake_speech.next_session(1)
+            first.say(SpeechStarted(item_id=ITEM, audio_start_ms=0))
+            first.drop()
+            second = fake_speech.next_session(2)
+            lasts(second)
+            window_when(agent_speaking, lambda read: "talked_over" in read)
+            second.say(completed("Moment bitte"))
+            window = window_when(agent_speaking, lambda read: read["entries"])
+            second.hang_up()
+            closed_with(socket)
+
+        assert ("talked_over" in window, [entry["text"] for entry in window["entries"]]) == (False, ["Moment bitte"])
 
     def test_call_54_the_person_whose_voice_lasts_and_the_words_so_far_stand_in_the_agents_window(
         self, agent_speaking, fake_speech

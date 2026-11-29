@@ -234,21 +234,24 @@ class SpeechInWindows:
             if changed:
                 self._on_window_changed(person, agent.room_id)
 
-    async def person_said(self, room_id: str, seat: PeerId, text: str, began_at: float, item_id: str) -> None:
+    async def person_said(
+        self, room_id: str, seat: PeerId, text: str, began_at: float, item_id: str, *, ends_turn: bool
+    ) -> None:
         """A sentence the seat said, which began at `began_at` and which the speech service knows as `item_id`, enters
-        the window of each agent that hears the seat under the name the call shows, in the change that takes the seat's
-        words out of the record."""
+        the window of each agent that hears the seat under the name the call shows. When `ends_turn`, the change also
+        takes the seat's words out of the record; a sentence of an earlier item than the seat's turn that stands leaves
+        that turn alone."""
         heard = self._hearing.heard(room_id, seat, await self._name_of(seat), text, began_at)
         if heard is None:
             return
         for person, window in self._places.windows_in(room_id).items():
             hears = person in heard.hearers
-            if hears:
+            if hears and ends_turn:
                 self._turn(self._agent_of(person, room_id), seat, Turn.LINE, heard.text)
             appended = hears and window.append(
                 heard.kind, heard.name, heard.text, own=False, spoken=True, traceparent=current_traceparent()
             )
-            turn_ended = window.turn_ended(seat)
+            turn_ended = ends_turn and window.turn_ended(seat)
             if appended:
                 self._line_entered(person, room_id, window, EntryKind.HEARD, item_id)
             if turn_ended or appended:
@@ -312,8 +315,9 @@ class SpeechInWindows:
         neither the agent's floor nor its record."""
         hearers = self._hearing.hearers(room_id, seat)
         for person, window in self._places.windows_in(room_id).items():
-            if person in hearers and window.has_lasted(seat):
-                self._turn(self._agent_of(person, room_id), seat, Turn.WORDS, text)
+            if person not in hearers or not window.has_lasted(seat):
+                continue
+            self._turn(self._agent_of(person, room_id), seat, Turn.WORDS, text)
             if window.hear_partial(seat, text):
                 self._on_window_changed(person, room_id)
 

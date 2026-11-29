@@ -173,6 +173,37 @@ class TestAPersonTalksOverASentence:
             ("1", False),
         )
 
+    async def test_call_54_the_line_of_an_earlier_item_leaves_the_turn_that_began_over_the_sentence_to_hold_when_it_lasts(
+        self, participation, call
+    ):
+        """CALL-54 and CALL-69."""
+        host, guest, *_ = call
+        room_id = room_of(host)
+        await speak(participation, room_id=room_id, render=LONG)
+        participation.person_started(room_id, guest.peer_id)
+
+        await heard(participation, guest.peer_id, "Hm", began_at=0.0, ends_turn=False)
+        await participation.voice_lasted(room_id, guest.peer_id)
+
+        assert (record_of(participation, GUEST, room_id), standing(participation, room_id)) == (
+            ("1", False, [("guest", "")]),
+            ("1", False),
+        )
+
+    async def test_call_54_the_words_of_a_later_item_stay_out_of_the_record_until_its_voice_lasts(
+        self, participation, call
+    ):
+        """CALL-54."""
+        host, guest, *_ = call
+        room_id = room_of(host)
+        await speak(participation, room_id=room_id, render=LONG)
+        await talks_over(participation, room_id, guest.peer_id)
+        participation.person_started(room_id, guest.peer_id)
+
+        participation.speech.words_heard(room_id, guest.peer_id, "Neu")
+
+        assert record_of(participation, GUEST, room_id) == ("1", False, [("guest", "")])
+
     async def test_call_54_a_voice_that_ends_before_it_lasts_holds_nothing_and_enters_only_as_its_line(
         self, participation, call
     ):
