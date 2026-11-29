@@ -28,6 +28,8 @@ The [`Makefile`](Makefile) owns the targets for installing, running, checking an
 
 The frontend in `frontend/` needs Node 26 (24 also works) and pnpm, whose version `packageManager` in its `package.json` pins (Corepack installs it).
 
+The live journeys in `tests/e2e/live/` check the deployed hopin as a signed-in person; platform's live-check command runs them through `mise run live:journeys --origin <origin> --storage-state <file>`, and CI never does.
+
 [AGENTS.md](AGENTS.md) is guidance for coding agents.
 
 ## Documentation
