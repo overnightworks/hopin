@@ -109,9 +109,10 @@ def a_call(page_on) -> Callable[[Pod, SeededMember, Pod, SeededMember], tuple[Br
     return start
 
 
-def opened_once_freed(seat_on, pod: Pod, member: SeededMember) -> SeatSocket:
-    """A seat on the pod while it is still freeing a lost process's seats of the account: an open that meets the
-    freeing's change fails loud and closes its socket, which the page answers by reconnecting."""
+def quietly_opened_seat(seat_on, pod: Pod, member: SeededMember) -> SeatSocket:
+    """A seat on the pod once its open met no other change of the account's seats: an open that meets one, such as
+    the previous open still committing or a lost process's seats being freed, fails loud and closes its socket,
+    which the page answers by reconnecting."""
     for _ in range(OPEN_ATTEMPTS):
         seat = seat_on(pod, member)
         try:
@@ -161,7 +162,7 @@ class TestAProcessThatIsKilled:
     ):
         """CALL-42."""
         first, second = pods
-        held = [seat_on(first, member) for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT)]
+        held = [quietly_opened_seat(seat_on, first, member) for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT)]
         assert all(seat.stays_quiet() for seat in held)
         assert is_refused_as_too_many(seat_on(second, member))
         _, lapse_witness = a_call(first, other_member, second, other_member)
@@ -169,7 +170,7 @@ class TestAProcessThatIsKilled:
         first.kill()
         lapse_witness.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
 
-        reopened = [opened_once_freed(seat_on, second, member) for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT)]
+        reopened = [quietly_opened_seat(seat_on, second, member) for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT)]
         assert all(seat.stays_quiet() for seat in reopened)
         assert is_refused_as_too_many(seat_on(second, member))
 
@@ -207,14 +208,18 @@ class TestAProcessThatIsKilled:
         assert time.monotonic() - told_at >= HOST_GRACE_SECONDS - CALL_LAPSE_SWEEP_SECONDS
 
     def test_a_restarted_process_answers_the_old_link_expired_once_the_old_lapse_is_served_and_starts_a_new_call(
-        self, pods, another_pod, page_on, member, other_member, a_call, redis
+        self, pods, another_pod, page_on, member, other_member, redis
     ):
-        first, second = pods
-        host, _ = a_call(first, member, second, other_member)
+        first, _ = pods
+        host = page_on(first, member)
+        host.join()
 
         first.kill()
         restarted = another_pod()
-        wait_for(lambda: seats_held(redis, member.account.id) == 0, LAPSE_WAIT_SECONDS)
+        wait_for(
+            lambda: seats_held(redis, member.account.id) == 0 and room_record(redis, host.room_id) is None,
+            LAPSE_WAIT_SECONDS,
+        )
 
         old_link = page_on(restarted, other_member).open().join(host.room_id)
         assert old_link["reason"] == ErrorReason.NOT_FOUND.value
@@ -233,8 +238,9 @@ class TestAProcessThatStartsBesideLiveOnes:
         another_pod()
         time.sleep(SWEEPS_PASSED_SECONDS)  # the lease's time is real: the new process has had its sweeps
 
-        guest.reconnect()
-        assert (call_state(redis), received(guest, SignalType.PARTICIPANT_LEFT, "participant_id")) == (held, [])
+        assert call_state(redis) == held
+        guest.reconnect()  # the room's frames reach a seat at its next wake
+        assert received(guest, SignalType.PARTICIPANT_LEFT, "participant_id") == []
 
     def test_it_answers_ready_once_it_holds_its_lease_with_no_lapse_to_wait_for(self, pods, another_pod):
         assert another_pod().status(HEALTH_PATH) == HTTPStatus.OK
@@ -274,7 +280,7 @@ class TestAProcessThatStalled:
 
 
 class TestASeatOfAnotherProcess:
-    def test_call_14_before_a_seat_outlives_its_process_a_resume_of_it_on_another_process_is_refused(
+    def test_before_a_seat_outlives_its_process_a_resume_of_it_on_another_process_is_refused(
         self, pods, member, other_member, a_call, redis
     ):
         first, second = pods
@@ -382,6 +388,8 @@ class TestWhatALostProcessLeaves:
         ghost.peer_id, ghost.resume_token = leaver, "a-token"
         assert ghost.resume().frame_of_type(SignalType.ERROR.value)["reason"] == ErrorReason.RESUME_REFUSED.value
         assert [ResumeRefusalCause.UNKNOWN_SEAT.value in line for line in refusals_of_resume(first)] == [True]
+        ghost.socket.close()
+        wait_for(lambda: seats_held(redis, third_member.account.id) == 0)  # the refused socket held a seat meanwhile
         assert all(seat_on(second, third_member).stays_quiet() for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT))
 
         lost.lose()
@@ -400,7 +408,7 @@ class TestPersonDataAcrossProcesses:
     ):
         first, second = pods
         subject = member.account.id
-        host, _ = a_call(first, member, second, other_member)
+        host, guest = a_call(first, member, second, other_member)
         assert seat_on(second, member).stays_quiet()
         for pod in pods:
             seats = export_seats(pod, admin, subject)
@@ -413,4 +421,4 @@ class TestPersonDataAcrossProcesses:
         erased = erasure(first, admin, subject, dry_run=False)
         assert counted(erased) == (2, 1)
         assert [seats_held(redis, account) for account in (subject, other_member.account.id)] == [0, 0]
-        assert room_record(redis, host.room_id) is None
+        assert (room_record(redis, host.room_id), seat_record(redis, guest.peer_id)) == (None, None)

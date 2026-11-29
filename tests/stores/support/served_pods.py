@@ -58,32 +58,31 @@ def migrated_database(empty_database: ScratchDatabase, served_environment: dict[
 
 
 @pytest.fixture
-def pods(
-    sign_in_settings: Callable[..., SignInSettings],
-    redis_gate: ServiceGate,
-    migrated_database: ScratchDatabase,
-    tmp_path: Path,
-) -> Iterator[tuple[Pod, Pod]]:
-    environment = sign_in_settings(**migrated_database.settings).environment
-    with serving_pod_pair(environment, redis_gate.url, tmp_path, HEALTH_PATH) as pair:
+def pod_environment(
+    sign_in_settings: Callable[..., SignInSettings], migrated_database: ScratchDatabase
+) -> dict[str, str]:
+    """The environment every pod of a test is started with: the secrets are written once, so a pod started later
+    accepts the sessions of the pods before it."""
+    return sign_in_settings(**migrated_database.settings).environment
+
+
+@pytest.fixture
+def pods(pod_environment: dict[str, str], redis_gate: ServiceGate, tmp_path: Path) -> Iterator[tuple[Pod, Pod]]:
+    with serving_pod_pair(pod_environment, redis_gate.url, tmp_path, HEALTH_PATH) as pair:
         yield pair
 
 
 @pytest.fixture
 def another_pod(
-    sign_in_settings: Callable[..., SignInSettings],
-    redis_gate: ServiceGate,
-    migrated_database: ScratchDatabase,
-    tmp_path: Path,
+    pod_environment: dict[str, str], redis_gate: ServiceGate, tmp_path: Path
 ) -> Iterator[Callable[[], Pod]]:
     """Starts one more `hopin serve` beside whatever runs, reaching Redis through the gate, and returns it once it
     answers `/health`; every pod it started is stopped at the end."""
-    environment = sign_in_settings(**migrated_database.settings).environment
     with ExitStack() as started:
 
         def start() -> Pod:
             pod = started.enter_context(
-                starting_pod(environment, redis_gate.url, tmp_path, name=f"later-{next(count)}")
+                starting_pod(pod_environment, redis_gate.url, tmp_path, name=f"later-{next(count)}")
             )
             pod.wait_until_serving(HEALTH_PATH)
             return pod
