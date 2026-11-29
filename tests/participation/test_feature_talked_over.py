@@ -161,21 +161,23 @@ class TestAPersonTalksOverASentence:
             ("1", False),
         )
 
-    async def test_call_54_the_line_of_an_earlier_item_leaves_the_turn_that_began_over_the_sentence_to_hold(
+    async def test_call_54_the_line_of_an_earlier_item_replaces_the_words_of_the_seat_and_leaves_its_turn_standing(
         self, participation, call
     ):
-        """CALL-54 and CALL-69."""
+        """CALL-54."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
+        await talks_over(participation, room_id, guest.peer_id)
+        participation.speech.words_heard(room_id, guest.peer_id, "Moment bitte")
         participation.person_started(room_id, guest.peer_id)
 
-        await heard(participation, guest.peer_id, "Hm", began_at=0.0, ends_turn=False)
-        await participation.voice_lasted(room_id, guest.peer_id)
+        await heard(participation, guest.peer_id, "Moment bitte warte", ends_turn=False)
 
-        assert (record_of(participation, GUEST, room_id), standing(participation, room_id)) == (
+        window = window_of(participation, GUEST, room_id)
+        assert ([line.text for line in window.lines], record_of(participation, GUEST, room_id)) == (
+            ["Moment bitte warte"],
             ("1", False, [("guest", "")]),
-            ("1", False),
         )
 
     async def test_call_54_the_words_of_a_later_item_stay_out_of_the_record_until_its_voice_lasts(

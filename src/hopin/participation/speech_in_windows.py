@@ -238,9 +238,9 @@ class SpeechInWindows:
         self, room_id: str, seat: PeerId, text: str, began_at: float, item_id: str, *, ends_turn: bool
     ) -> None:
         """A sentence the seat said, which began at `began_at` and which the speech service knows as `item_id`, enters
-        the window of each agent that hears the seat under the name the call shows. When `ends_turn`, the change also
-        takes the seat's words out of the record; a sentence of an earlier item than the seat's turn that stands leaves
-        that turn alone."""
+        the window of each agent that hears the seat under the name the call shows. The line replaces the seat's words
+        in the record: when `ends_turn` they go with the seat; a sentence of an earlier item than the seat's turn that
+        stands leaves that turn in the record with no words."""
         heard = self._hearing.heard(room_id, seat, await self._name_of(seat), text, began_at)
         if heard is None:
             return
@@ -251,10 +251,10 @@ class SpeechInWindows:
             appended = hears and window.append(
                 heard.kind, heard.name, heard.text, own=False, spoken=True, traceparent=current_traceparent()
             )
-            turn_ended = ends_turn and window.turn_ended(seat)
+            words_replaced = window.turn_ended(seat) if ends_turn else window.hear_partial(seat, "")
             if appended:
                 self._line_entered(person, room_id, window, EntryKind.HEARD, item_id)
-            if turn_ended or appended:
+            if words_replaced or appended:
                 self._on_window_changed(person, room_id)
             if appended:
                 self._pulse_sent(person, room_id, window)
