@@ -1,0 +1,15 @@
+# Platform's live-check runs `live:journeys` with only HOME, a PATH of /usr/bin:/bin and LANG, so every tool the
+# task needs is pinned here. The version is the Dockerfile's uv.
+[tool_config]
+locked = true
+
+[tools]
+uv = "0.13.10"
+
+[tasks."live:journeys"]
+description = "Run hopin's live journeys against a deployed origin as a signed-in person"
+usage = '''
+flag "--origin <origin>" required=#true help="the deployed origin, without a trailing slash"
+flag "--storage-state <file>" required=#true help="a Playwright storage state holding the person's sign-in cookies"
+'''
+run = 'scripts/live_journeys.sh --origin "${usage_origin?}" --storage-state "${usage_storage_state?}"'
