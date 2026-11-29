@@ -22,7 +22,6 @@ if TYPE_CHECKING:
 
     from agents.member import SpeakAnswer, SpeakRefusal
 
-    from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
     from tests.support.fake_speech import Session
 
@@ -139,14 +138,9 @@ FREEZE_CONTEXT_CLOCKS = """
 
 
 @pytest.fixture
-def speaking(
-    scene_of: Callable[[dict[str, Any]], Scene],
-    speech_origin: Origin,
-    speech_service: FakeSpeech,
-    form_factor: dict[str, Any],
-) -> HeldAgent:
+def speaking(speaker: Speaker, speech_service: FakeSpeech) -> HeldAgent:
     """The call whose agent plays its first sentence and has a second waiting, the sponsor silent."""
-    return HeldAgent(Speaker(scene_of(form_factor), speech_origin), speech_service)
+    return HeldAgent(speaker, speech_service)
 
 
 @pytest.fixture
@@ -156,14 +150,9 @@ def held(speaking: HeldAgent) -> HeldAgent:
 
 
 @pytest.fixture
-def held_in_the_pausing_ramp(
-    scene_of: Callable[[dict[str, Any]], Scene],
-    speech_origin: Origin,
-    speech_service: FakeSpeech,
-    form_factor: dict[str, Any],
-) -> HeldAgent:
+def held_in_the_pausing_ramp(speaker: Speaker, speech_service: FakeSpeech) -> HeldAgent:
     """The held agent, with every browser's players still in the ramp of their pause, not yet suspended."""
-    held_agent = HeldAgent(Speaker(scene_of(form_factor), speech_origin), speech_service)
+    held_agent = HeldAgent(speaker, speech_service)
     for person in held_agent.everyone:
         person.wait_for_function(
             f"() => window.soundsStarted[0] > {SENTENCE_SECONDS - 0.1}", timeout=PLAYBACK_WAIT_MILLISECONDS
