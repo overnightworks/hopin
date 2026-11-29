@@ -20,6 +20,7 @@ from hopin.errors import RoomNotFoundError
 from hopin.rooms.models import Account, SeatRecord, hash_token
 from tests.signaling.support.browsers import (
     MISSING,
+    Browser,
     HeldWrite,
     Link,
     fill_server_log,
@@ -28,6 +29,7 @@ from tests.signaling.support.browsers import (
     notes_heard,
     resume_holding_the_first_replayed_frame,
 )
+from tests.support.call_state import open_seat, token_of
 from tests.support.signaling_fakes import (
     ADMITTED_ACCOUNT,
     ROOM_LIMIT,
@@ -591,6 +593,26 @@ class TestResumeSupersedesTheOldSocket:
         await guest.resume()
 
         assert guest.frames(SignalType.RESUMED)
+
+
+class TestResumeOfASeatNoSocketHolds:
+    @pytest_asyncio.fixture
+    async def unheld(self, link, call_store):
+        """The browser of a seat that this process opened and holds no socket for."""
+        browser = Browser(link, "unheld")
+        browser.peer_id = await open_seat(call_store, browser.name)
+        browser.token = token_of(browser.name)
+        return browser
+
+    async def test_the_seat_resumes_and_nothing_is_closed(self, unheld):
+        await unheld.resume()
+
+        assert unheld.frames(SignalType.RESUMED)
+
+    async def test_a_browser_log_beyond_the_server_releases_the_seat(self, unheld, call_store):
+        await unheld.resume(sent_floor=1)
+
+        assert (only_error_reason(unheld), await call_store.find_record(unheld.peer_id)) == ([REFUSED], None)
 
 
 class TestSequenceNumbers:

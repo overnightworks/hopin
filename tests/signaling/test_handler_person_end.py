@@ -6,7 +6,7 @@ import pytest_asyncio
 from hopin.config.constants import ErrorReason, RoomClosedReason, SignalType
 from hopin.signaling.handler import PersonReach
 from tests.signaling.support.browsers import Link, host_and_guest
-from tests.support.call_state import take_agent_place
+from tests.support.call_state import open_seat, take_agent_place
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -64,6 +64,21 @@ class TestEndingWhatAPersonHolds:
 
         assert reach == PersonReach(seats=0, calls=0)
         assert (await call_store.find_room(host.room_id)) is None
+
+    async def test_the_unnamed_end_of_a_call_that_has_ended_tells_nobody_again(self, link, handler):
+        host, guest = await host_and_guest(link)
+        await handler.routing.end_room_unnamed(host.room_id)
+
+        await handler.routing.end_room_unnamed(host.room_id)
+
+        assert len(guest.frames(SignalType.ROOM_CLOSED)) == 1
+
+    async def test_a_seat_no_socket_of_this_process_holds_is_gone(self, handler, call_store):
+        await open_seat(call_store, "person")
+
+        reach = await handler.end_all_of("person")
+
+        assert (reach, await call_store.held_by("person")) == (PersonReach(seats=1, calls=0), ())
 
     async def test_a_parked_seat_is_gone_and_cannot_be_resumed(self, link, handler):
         host, guest = await host_and_guest(link)

@@ -24,6 +24,7 @@ from tests.signaling.support.browsers import (
     note_for,
     resume_holding_the_first_replayed_frame,
 )
+from tests.support.call_state import call_store_over
 from tests.support.signaling_fakes import (
     RecordingFeature,
     SocketAccountResolver,
@@ -447,6 +448,26 @@ class TestTransitions:
         assert (host.socket.closed_with, guest.socket.closed_with) == (None, None)
         await link.close_all()
         await link.handler.shut_down()
+
+    async def test_a_work_for_a_seat_another_process_holds_is_left_to_that_process(
+        self, redis_server, call_store, scheduler
+    ):
+        feature = WorkingFeature()
+        link = Link(handler_with(call_store, scheduler, feature))
+        other_link = Link(handler_with(call_store_over(redis_server), scheduler, WorkingFeature()))
+        host = await link.join("host")
+        guest = await other_link.join("guest", host.room_id)
+
+        await host.say({"type": "work", "key": "own"})
+        await host.say({"type": "work", "key": "guests", "seat": guest.peer_id})
+        await host.say({"type": "stop", "key": "own"})
+        await host.say({"type": "stop", "key": "guests"})
+
+        assert feature.stop_asked == ["own"]
+        await link.close_all()
+        await other_link.close_all()
+        await link.handler.shut_down()
+        await other_link.handler.shut_down()
 
     async def test_a_rooms_end_stops_only_the_work_dispatched_in_that_room(self, call_store, scheduler):
         feature = WorkingFeature()

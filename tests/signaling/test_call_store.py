@@ -14,7 +14,7 @@ from hopin.config.constants import (
     STORED_FRAME_MAX_BYTES,
     SignalType,
 )
-from hopin.errors import RoomFullError, RoomLockedError
+from hopin.errors import RoomFullError, RoomLockedError, RoomNotFoundError
 from hopin.rooms.models import Account, SeatRecord, hash_token
 from hopin.signaling.call_store import (
     Commit,
@@ -22,6 +22,7 @@ from hopin.signaling.call_store import (
     CommitRefusedError,
     DepartureAlreadyToldError,
     DepartureTold,
+    HostGraceCleared,
     HostGraceStarted,
     NotServingError,
     Outbound,
@@ -29,6 +30,7 @@ from hopin.signaling.call_store import (
     ParticipantRemoved,
     RoomCreated,
     RoomEnded,
+    RoomLockSet,
     SeatForgotten,
     SeatOpened,
     SeatTakenOver,
@@ -448,6 +450,98 @@ class TestARoomInGrace:
         await call_store.commit(Commit(edits=(HostGraceStarted(room.room_id, seat_of("host"), 123.0),)))
 
         assert await call_store.graces_of_generation(call_store.generation) == (room.room_id,)
+
+
+class TestEditsMeetingWhatIsGone:
+    @pytest.mark.parametrize(
+        ("refused", "arrange"),
+        [
+            pytest.param(
+                RoomNotFoundError,
+                lambda store, room_id: ParticipantAdded("no-such-room", seat_of("guest")),
+                id="a_join_of_a_room_that_does_not_stand",
+            ),
+            pytest.param(
+                CommitRefusedError,
+                lambda store, room_id: RoomLockSet(room_id, seat_of("never-opened"), locked=True),
+                id="a_lock_by_a_seat_that_was_never_opened",
+            ),
+            pytest.param(
+                VersionConflictError,
+                lambda store, room_id: RoomCreated(room_id, seat_of("guest")),
+                id="a_second_creation_of_a_room_that_stands",
+            ),
+        ],
+    )
+    async def test_the_commit_is_refused_and_writes_nothing(self, redis_server, call_store, refused, arrange):
+        room = await host_room(call_store, "host")
+        await open_seat(call_store, "guest")
+        keys_before = await keys_of(redis_server)
+
+        with pytest.raises(refused):
+            await call_store.commit(Commit(edits=(arrange(call_store, room.room_id),)))
+
+        assert await keys_of(redis_server) == keys_before
+
+    @pytest.mark.parametrize(
+        "edit",
+        [
+            pytest.param(
+                lambda room_id: ParticipantRemoved(room_id, seat_of("stranger")), id="a_leave_of_a_non_member"
+            ),
+            pytest.param(lambda room_id: HostGraceCleared(room_id), id="a_clear_of_a_grace_that_never_started"),
+        ],
+    )
+    async def test_an_edit_that_has_nothing_to_change_leaves_the_room_as_it_was(self, call_store, edit):
+        room = await host_room(call_store, "host")
+
+        await call_store.commit(Commit(edits=(edit(room.room_id),)))
+
+        assert await call_store.get_room(room.room_id) == room
+
+    async def test_a_clear_of_a_grace_in_a_room_that_ended_brings_no_room_back(self, call_store):
+        room = await host_room(call_store, "host")
+        await end_room(call_store, room.room_id)
+
+        await call_store.commit(Commit(edits=(HostGraceCleared(room.room_id),)))
+
+        assert await call_store.find_room(room.room_id) is None
+
+    async def test_the_end_of_a_room_names_a_seat_that_is_gone_and_still_ends_it(self, call_store):
+        room = await host_room(call_store, "host")
+
+        await call_store.commit(Commit(edits=(RoomEnded(room.room_id, (seat_of("host"), seat_of("gone"))),)))
+
+        assert await call_store.find_room(room.room_id) is None
+
+    async def test_a_release_of_a_place_in_a_room_that_ended_brings_no_room_back(self, call_store):
+        room = await host_room(call_store, "host")
+        await end_room(call_store, room.room_id)
+
+        await call_store.commit(Commit(room_id=room.room_id, places_released=("agent",)))
+
+        assert await call_store.find_room(room.room_id) is None
+
+    async def test_the_log_of_a_seat_that_is_gone_reads_as_none(self, call_store):
+        assert await call_store.read_log(seat_of("gone"), 0) is None
+
+
+class TestOneCommitOfSeveralEdits:
+    async def test_a_room_is_created_and_locked_by_its_host_in_one_commit(self, call_store):
+        host = await open_seat(call_store, "host")
+        room_id = await call_store.new_room_id()
+
+        await call_store.commit(Commit(edits=(RoomCreated(room_id, host), RoomLockSet(room_id, host, locked=True))))
+
+        assert (await call_store.get_room(room_id)).locked
+
+    async def test_a_decision_in_one_room_holds_a_decision_in_another_inside_it(self, call_store):
+        async with call_store.action("one-room"):
+            async with call_store.action("another-room") as inner:
+                inner["read"] = True
+
+            async with call_store.action("another-room") as again:
+                assert again == {}
 
 
 class TestARoomId:

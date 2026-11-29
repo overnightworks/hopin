@@ -335,13 +335,11 @@ class RoomRouting:
         await logger.ainfo("participant.left", room_ref=room_reference(departure.room_id), peer_id=departure.peer_id)
 
     async def _expire_grace(self, room_id: str) -> None:
-        room = await self._store.find_room(room_id)
-        # Only the generation that timed the grace ends the room: a host back on any process cleared it.
-        if room is not None and room.grace is not None and room.grace.generation == self._store.generation:
-            await self._end_room(room_id, RoomClosedReason.HOST_GONE)
+        await self.end_graced_room(room_id, self._store.generation)
 
     async def end_graced_room(self, room_id: str, generation: str) -> None:
-        """Ends a room whose host grace the lost generation timed, which nobody else times now."""
+        """Ends a room whose host grace the generation timed, which nobody else times: a host back on any process
+        cleared the grace, and a lapse hands that of a lost generation to the process that serves it."""
         room = await self._store.find_room(room_id)
         if room is not None and room.grace is not None and room.grace.generation == generation:
             await self._end_room(room_id, RoomClosedReason.HOST_GONE)

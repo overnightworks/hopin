@@ -4,9 +4,11 @@ import asyncio
 
 import pytest
 import pytest_asyncio
-from tandem import Hold
+import structlog.testing
+from tandem import Hold, StoreError
 
 from hopin.config.constants import HOST_GRACE_SECONDS, SERVER_ERROR_CLOSE_CODE, SignalType
+from hopin.signaling import call_owner
 from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import Commit, HostGraceCleared, HostGraceStarted, ParticipantRemoved
 from hopin.signaling.handler import SignalingHandler
@@ -60,6 +62,38 @@ async def pods_on_their_own_clocks(redis_server):
     """Two processes whose monotonic clocks read different times, as two machines' do."""
     async for pair in pods_over(redis_server, ManualScheduler(), ManualScheduler()):
         yield pair
+
+
+FAST_SECONDS = 0.01
+WAIT_SECONDS = 20
+
+
+@pytest.fixture
+def quick_loops(monkeypatch):
+    """The owner's lease renewal, lapse sweep and lease retry run within a few milliseconds, so a test waits on what
+    they do and not on their spans."""
+    for span in ("CALL_LEASE_RENEWAL_SECONDS", "CALL_LAPSE_SWEEP_SECONDS", "CALL_LEASE_START_RETRY_SECONDS"):
+        monkeypatch.setattr(call_owner, span, FAST_SECONDS)
+
+
+async def happened(event):
+    """Wait for what a loop of a serving owner brings about."""
+    async with asyncio.timeout(WAIT_SECONDS):
+        await event.wait()
+
+
+def after(owner, monkeypatch, name):
+    """The event that is set whenever the owner's `name` has run, which it does for its loops and for a stop."""
+    ran = asyncio.Event()
+    original = getattr(owner, name)
+
+    async def noting(*arguments):
+        await original(*arguments)
+        await asyncio.sleep(0)
+        ran.set()
+
+    monkeypatch.setattr(owner, name, noting)
+    return ran
 
 
 def types_heard(browser):
@@ -193,6 +227,23 @@ class TestADepartureThePassedProcessNeverTold:
 
         assert types_heard(host).count(SignalType.PARTICIPANT_LEFT.value) == 1
 
+    async def test_a_departure_of_the_surviving_generation_in_the_same_room_is_not_told_by_the_lapse(self, pods):
+        lost, surviving = pods
+        host = await surviving.link.join("host")
+        gone_with_the_lost = await lost.link.join("lost-guest", host.room_id)
+        gone_with_the_survivor = await surviving.link.join("surviving-guest", host.room_id)
+        clear_sent(host)
+        for process, guest in ((lost, gone_with_the_lost), (surviving, gone_with_the_survivor)):
+            await process.process.store.commit(Commit(edits=(ParticipantRemoved(host.room_id, guest.peer_id),)))
+        generation = lost.generation
+        await lost.die()
+
+        await surviving.owner.free(generation)
+
+        assert [frame["participant_id"] for frame in host.frames(SignalType.PARTICIPANT_LEFT)] == [
+            gone_with_the_lost.peer_id
+        ]
+
 
 class TestTheSweepOfUnheldSeats:
     async def test_a_seat_no_socket_holds_is_freed_after_two_rounds_and_a_held_one_stays(self, pods):
@@ -256,3 +307,96 @@ class TestAGracefulStop:
         told = await other.process.store.read_log(host.peer_id, 0)
         assert [entry.frame["type"] for entry in told.frames].count(SignalType.PARTICIPANT_LEFT.value) == 1
         assert await other.process.store.find_record(guest.peer_id) is None
+
+
+@pytest.mark.usefixtures("quick_loops")
+class TestAServingProcess:
+    async def test_it_frees_the_seats_of_a_lost_process_by_the_lapse_it_serves(self, pods, monkeypatch):
+        lost, surviving = pods
+        host = await lost.link.join("host")
+        guest = await surviving.link.join("guest", host.room_id)
+        clear_sent(guest)
+        freed = after(surviving.owner, monkeypatch, "free")
+
+        async with surviving.owner.serving():
+            await lost.die()
+            await happened(freed)
+
+        assert (
+            SignalType.PARTICIPANT_LEFT.value in types_heard(guest),
+            await surviving.process.store.held_by("host"),
+        ) == (
+            True,
+            (),
+        )
+
+    async def test_it_closes_the_sockets_of_its_old_generation_when_its_lease_lapsed_while_it_lived(
+        self, pods, monkeypatch
+    ):
+        pod, _ = pods
+        browser = await pod.link.join("host")
+        closed = after(pod.owner, monkeypatch, "close_sockets_of_old_generations")
+
+        async with pod.owner.serving():
+            await pod.die()
+            await happened(closed)
+
+        assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
+
+    async def test_it_goes_on_after_a_step_that_failed_and_logs_the_failure(self, pods, monkeypatch):
+        pod, _ = pods
+        monkeypatch.setattr(call_owner, "SESSION_RECHECK_SECONDS", FAST_SECONDS)
+        sweeps = []
+        second_sweep = asyncio.Event()
+
+        async def sweep_failing_once():
+            sweeps.append(None)
+            if len(sweeps) == 1:
+                raise RuntimeError("the sweep failed")
+            second_sweep.set()
+
+        monkeypatch.setattr(pod.owner, "sweep", sweep_failing_once)
+
+        with structlog.testing.capture_logs() as logs:
+            async with pod.owner.serving():
+                await happened(second_sweep)
+
+        assert [log["event"] for log in logs if log["log_level"] == "error"] == ["call_owner.step_failed"]
+
+    async def test_it_starts_while_redis_does_not_answer_and_serves_the_lapses_once_it_holds_its_lease(
+        self, pods, monkeypatch
+    ):
+        lost, surviving = pods
+        host = await lost.link.join("host")
+        guest = await surviving.link.join("guest", host.room_id)
+        clear_sent(guest)
+        freed = after(surviving.owner, monkeypatch, "free")
+        leases = surviving.process.lease.leases
+        keep = leases.kept
+        tries = []
+
+        def kept_after_a_refusal(holder, *, every):
+            tries.append(holder)
+            if len(tries) == 1:
+                raise StoreError("redis does not answer")
+            return keep(holder, every=every)
+
+        monkeypatch.setattr(leases, "kept", kept_after_a_refusal)
+
+        async with surviving.owner.serving():
+            await lost.die()
+            await happened(freed)
+
+        assert SignalType.PARTICIPANT_LEFT.value in types_heard(guest)
+
+    async def test_a_failure_other_than_a_redis_that_does_not_answer_ends_its_start(self, pods, monkeypatch):
+        pod, _ = pods
+
+        def kept_failing(holder, *, every):
+            raise RuntimeError("the lease is not usable")
+
+        monkeypatch.setattr(pod.process.lease.leases, "kept", kept_failing)
+
+        with pytest.raises(RuntimeError, match="not usable"):
+            async with pod.owner.serving():
+                pytest.fail("the start went on")

@@ -105,10 +105,15 @@ def call_store_over(server: FakeServer | str, *, place_limit: int = ROOM_LIMIT) 
     return process_over(server, place_limit=place_limit).store
 
 
+def token_of(name: str) -> str:
+    """The resume token of the seat `open_seat` opened for the account of that name."""
+    return f"{name}-token"
+
+
 async def open_seat(store: CallStore, name: str, account: Account | None = None) -> PeerId:
     """A seat of the account of that name, or of `account`, which no socket holds."""
     peer_id = seat_of(name)
-    record = SeatRecord(account or Account(id=name, name=name), hash_token(f"{name}-token"), store.generation)
+    record = SeatRecord(account or Account(id=name, name=name), hash_token(token_of(name)), store.generation)
     await store.commit(Commit(edits=(SeatOpened(peer_id, record),)))
     return peer_id
 

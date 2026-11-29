@@ -71,6 +71,9 @@ class TestRedisDown:
         assert refused.status_code == HTTPStatus.SERVICE_UNAVAILABLE
         assert "retry-after" in refused.headers
 
+    def test_the_stores_do_not_answer(self, unreachable_redis_url):
+        assert connect_shared_stores(unreachable_redis_url).answers() is False
+
     def test_health_answers_503(self, served_without_redis):
         assert served_without_redis.get(HEALTH_PATH).status_code == HTTPStatus.SERVICE_UNAVAILABLE
 

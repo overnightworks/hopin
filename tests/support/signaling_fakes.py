@@ -237,7 +237,8 @@ class StagingFeature(TransitionFeature):
 
 
 class WorkingFeature(TransitionFeature):
-    """A call feature on transitions with work: `work` dispatches a work of its key on the sender's seat, which runs
+    """A call feature on transitions with work: `work` dispatches a work of its key on the sender's seat, or on the seat
+    its frame names, which runs
     until it is stopped, raises at once when its key is `failing`, or sends its seat a frame beyond the
     store's cap when its key is `oversized`; `stop` stops the work of its key; `step` starts a
     step in a turn of its own that waits until it is cancelled. It records the keys it is asked to stop and the keys of
@@ -259,7 +260,7 @@ class WorkingFeature(TransitionFeature):
     def on_frame(self, view, peer_id, frame, transition):
         key = frame.data["key"]
         if frame.signal_type == "work":
-            transition.dispatch(Work(key, peer_id))
+            transition.dispatch(Work(key, frame.data.get("seat", peer_id)))
         elif frame.signal_type == "step":
             self._transitions.in_own_turn(self._step(key), lambda _error: None)
         else:

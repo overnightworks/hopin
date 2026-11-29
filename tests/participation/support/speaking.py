@@ -170,6 +170,16 @@ class _NotedStream:
         await self._pieces.aclose()
 
 
+def stop_in_this_turn(participation, room_id, person=GUEST):
+    """A call that starts the stop of the person's agent in the turn it is made and returns its task, as a stop that
+    an end of a sound races with: `stop_speaking` reads the room first, which takes turns the race does not give it."""
+    agent = participation._places.get(person, room_id)  # noqa: SLF001 - the agent `stop_speaking` resolves
+    return lambda: asyncio.create_task(
+        participation._agent_speech.stop(agent, None),  # noqa: SLF001 - what `stop_speaking` calls after its read
+        eager_start=True,
+    )
+
+
 async def announced_since(known):
     """Wait for the announcements the queue started after the tasks `known` were running."""
     announcements = asyncio.all_tasks() - known - {asyncio.current_task()}

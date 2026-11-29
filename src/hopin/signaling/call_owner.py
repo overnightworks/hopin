@@ -41,21 +41,26 @@ class CallRouting(Protocol):
     """What the owner asks of the room routing above it: the leave, the announcement of a departure and the end of a
     room in grace."""
 
-    async def leave(self, peer_id: PeerId, *, lapsed: bool = False) -> Departure | None: ...
+    async def leave(self, peer_id: PeerId, *, lapsed: bool = False) -> Departure | None:
+        """Free the seat, and answer the departure the room has not heard of."""
 
-    async def announce(self, departure: Departure | None) -> None: ...
+    async def announce(self, departure: Departure | None) -> None:
+        """Tell the room of the departure, once."""
 
-    async def end_graced_room(self, room_id: str, generation: str) -> None: ...
+    async def end_graced_room(self, room_id: str, generation: str) -> None:
+        """End the room whose host grace the generation timed."""
 
 
 class CallServices(Protocol):
     """The handler as the owner sees it: the calls it commits to and the routing it frees seats through."""
 
     @property
-    def calls(self) -> Calls: ...
+    def calls(self) -> Calls:
+        """The calls the handler commits to."""
 
     @property
-    def routing(self) -> CallRouting: ...
+    def routing(self) -> CallRouting:
+        """The room routing the handler frees seats through."""
 
 
 class CallOwner:

@@ -17,6 +17,7 @@ from tests.participation.support.speaking import (
     answers_so_far,
     renders_failing,
     speak,
+    stop_in_this_turn,
     voice_ids,
     waiting_to_speak,
     window_texts,
@@ -144,9 +145,10 @@ class TestASentenceThatPlaysWhileItRenders:
         timers_before = len(scheduler.pending_timers())
         loop = asyncio.get_running_loop()
         stops = []
+        stop_agent = stop_in_this_turn(participation, streaming.room_id)
 
         def stop():
-            stops.append(asyncio.create_task(participation.stop_speaking(GUEST, streaming.room_id), eager_start=True))
+            stops.append(stop_agent())
 
         with structlog.testing.capture_logs() as logs:
             await arrive(streaming.streamed, (lambda: loop.call_soon(stop)) if behind_the_due_callbacks else stop)
