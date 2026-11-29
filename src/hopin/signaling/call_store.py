@@ -139,7 +139,7 @@ class ProcessLease:
         return self._hold.generation
 
 
-def call_leases(redis: AsyncRedis, lasts: timedelta | None = None, claim_for: timedelta | None = None) -> Leases:
+def call_leases(redis: AsyncRedis, lasts: timedelta | None = None) -> Leases:
     """The leases of HopIn's processes; every process of a deployment passes the same spans."""
     from datetime import timedelta
 
@@ -148,7 +148,7 @@ def call_leases(redis: AsyncRedis, lasts: timedelta | None = None, claim_for: ti
         key_prefix=REDIS_FAMILY_PREFIX,
         family=CALL_LEASE_FAMILY,
         lasts=lasts or timedelta(seconds=CALL_LEASE_LASTS_SECONDS),
-        claim_for=claim_for or timedelta(seconds=CALL_LAPSE_CLAIM_SECONDS),
+        claim_for=timedelta(seconds=CALL_LAPSE_CLAIM_SECONDS),
     )
 
 
@@ -548,12 +548,10 @@ class CallStore:
         lease: ProcessLease,
         *,
         place_limit: int,
-        log_limit: int = REPLAY_LOG_LIMIT,
     ) -> None:
         self._redis = redis
         self._lease = lease
         self.place_limit = place_limit
-        self._log_limit = log_limit
         self._commit = Script(redis, COMMIT_SCRIPT)
         self._actions: dict[asyncio.Task[object] | None, _Action] = {}
         self._room_locks: dict[str, _RoomLock] = {}
@@ -750,7 +748,7 @@ class CallStore:
             "fences": [seat_key(peer_id) for peer_id in sorted(fenced)],
             "received": [[seat_key(peer_id), seq] for peer_id, seq in request.received.items()],
             "frames": frames,
-            "limit": self._log_limit,
+            "limit": REPLAY_LOG_LIMIT,
             "max_bytes": STORED_FRAME_MAX_BYTES,
         }
         reply = json.loads(await self._run(commit_id, command))

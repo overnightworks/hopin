@@ -294,7 +294,8 @@ class RoomRouting:
             record = await self._store.find_record(peer_id)
             if record is None:
                 return None, None
-            left_at = self._deadlines.now() if record.park is None else record.park.dropped_at
+            # A park is timed on the monotonic clock of the process that dropped it, which no other process reads.
+            left_at = self._deadlines.now() if lapsed or record.park is None else record.park.dropped_at
             room = None if record.room_id is None else await self._store.find_room(record.room_id)
             leaving = CoreTransition()
             leaving.edit(SeatForgotten(peer_id))

@@ -113,8 +113,7 @@ def a_call(page_on) -> Callable[[Pod, SeededMember, Pod, SeededMember], tuple[Br
 
 def quietly_opened_seat(seat_on, pod: Pod, member: SeededMember) -> SeatSocket:
     """A seat on the pod once its open met no other change of the account's seats: an open that meets one, such as
-    the previous open still committing or a lost process's seats being freed, fails loud and closes its socket,
-    which the page answers by reconnecting."""
+    a lost process's seats being freed, fails loud and closes its socket, which the page answers by reconnecting."""
     for _ in range(OPEN_ATTEMPTS):
         seat = seat_on(pod, member)
         try:
@@ -187,8 +186,10 @@ class TestAProcessThatIsKilled:
         first, second = pods
         parked = parked_seat_on(first, member)  # a parked seat is held but counts toward no cap
         generation = generation_of(redis, parked)
-        held = [quietly_opened_seat(seat_on, first, member) for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT)]
-        assert all(seat.stays_quiet() for seat in held)
+        held: list[SeatSocket] = []
+        for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT):
+            held.append(seat_on(first, member))
+            assert held[-1].stays_quiet()
         assert is_refused_as_too_many(seat_on(second, member))
         _, lapse_witness = a_call(first, other_member, second, other_member)
 
@@ -245,6 +246,7 @@ class TestAProcessThatIsKilled:
 
         first.kill()
         restarted = another_pod()
+        assert seats_held(redis, member.account.id) == 1  # it was ready before the old lapse was served
         wait_for(
             lambda: seats_held(redis, member.account.id) == 0 and room_record(redis, host.room_id) is None,
             LAPSE_WAIT_SECONDS,
