@@ -3,6 +3,7 @@ loopback port under a fake issuer and a fake TURN provider, and the fall to its 
 
 import asyncio
 import json
+import secrets
 import socket
 import threading
 import time
@@ -10,6 +11,8 @@ from http import HTTPStatus
 from types import SimpleNamespace
 
 import pytest
+from logline import unit_trace
+from logline.testing import configured
 from speech_client.wire import VoiceId
 from video_client.session_wire import SessionCreated, SessionInfo, SessionUpdate, SessionUpdated, error_event
 from video_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, RefusalCode, caller_headers
