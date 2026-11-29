@@ -250,9 +250,15 @@ class Participation(TransitionFeature):
             return agent
         return await self._agent_speech.continue_speaking(agent, interrupted)
 
-    async def person_started(self, room_id: str, seat: PeerId) -> None:
-        """A person starts speaking: the windows say so, then each agent that hears the seat and speaks is held."""
-        await self._agent_speech.person_started(room_id, seat)
+    def person_started(self, room_id: str, seat: PeerId) -> None:
+        """A person starts speaking: each agent that hears the seat notes whether the turn began while it speaks or is
+        held; none is held until the voice lasts."""
+        self._agent_speech.person_started(room_id, seat)
+
+    async def voice_lasted(self, room_id: str, seat: PeerId) -> None:
+        """A person's voice has lasted the bound: the windows say so, then each agent that hears the seat and speaks is
+        held."""
+        await self._agent_speech.voice_lasted(room_id, seat)
 
     async def look(self, person: Person, room_id: str) -> Picture:
         """The JPEG of the camera of the person's agent's sponsor, which the sponsor's seeing switch lets it take; why

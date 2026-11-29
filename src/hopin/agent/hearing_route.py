@@ -5,6 +5,10 @@ The socket is `/ws/hearing/<seat>`, registered with the MCP route on participati
 `HOPIN_SPEECH__HEARING` is on. It asks participation for the seat's hop and takes the agent's token from
 `hearing_token.py`; the languages, the one-hour deadline and the held sound limit are its constants.
 
+The session asks the service for its lasting-voice event with the service's default duration: the start of a person's
+speech only begins their turn, and the event holds the agent that speaks and opens the record of the people talking over
+it.
+
 A hop runs in its socket's session trace, apart from each turn's; `transcript_relay.ended` times a person's transcript
 arriving to its entry in the agents' windows, in the trace the service names, else one of its own.
 
@@ -28,6 +32,7 @@ from speech_client.utterances import (
     Partial,
     ServiceFailed,
     SpeechStart,
+    SustainedVoice,
     TurnEnd,
     Utterance,
     UtteranceOutcome,
@@ -204,8 +209,12 @@ class HearingRoute:
                     handle.seat, utterance.text, clock.began_at(utterance), utterance.item_id
                 )
 
-        async def on_speech_started(_: SpeechStart) -> None:
-            await self._participation().person_started(handle.room_id, handle.seat)
+        def on_speech_started(_: SpeechStart) -> Awaitable[None]:
+            self._participation().person_started(handle.room_id, handle.seat)
+            return asyncio.sleep(0)
+
+        async def on_speech_sustained(_: SustainedVoice) -> None:
+            await self._participation().voice_lasted(handle.room_id, handle.seat)
 
         def on_partial(partial: Partial) -> Awaitable[None]:
             self._participation().speech.words_heard(handle.room_id, handle.seat, partial.text)
@@ -230,6 +239,7 @@ class HearingRoute:
                     on_utterance=on_utterance,
                     on_partial=on_partial,
                     on_speech_started=on_speech_started,
+                    on_speech_sustained=on_speech_sustained,
                     on_turn_ended=on_turn_ended,
                 ),
             )

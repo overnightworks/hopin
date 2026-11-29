@@ -8,7 +8,7 @@ from http import HTTPStatus
 import pytest
 from logline.testing import configured
 from speech_client.hearing import OPENING_SECONDS
-from speech_client.realtime_wire import SessionInput, SessionUpdate
+from speech_client.realtime_wire import SessionInput, SessionUpdate, SustainedSpeech
 from speech_client.relay import HOP_FRAME_SAMPLES, HopClose
 from speech_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Language, RefusalCode
 from starlette.websockets import WebSocketDisconnect
@@ -101,6 +101,20 @@ class TestAFinishedSentence:
 
         update = SessionUpdate.model_validate_json(session.client_messages[0])
         assert update.session.audio.input.transcription.allowed == (Language.DE, Language.EN)
+
+    def test_call_54_it_asks_the_service_for_sustained_speech_with_the_services_default_duration(
+        self, sponsored, fake_speech
+    ):
+        """CALL-54."""
+        with hop(sponsored) as socket:
+            socket.send_bytes(SOUND)
+            session = fake_speech.next_session()
+            session.wait_for_audio(1)
+            session.hang_up()
+            closed_with(socket)
+
+        update = SessionUpdate.model_validate_json(session.client_messages[0])
+        assert update.session.audio.input.sustained_speech == SustainedSpeech()
 
     def test_call_58_the_service_gets_both_tokens_and_the_browser_only_a_close_code(self, sponsored, fake_speech):
         """CALL-58."""
