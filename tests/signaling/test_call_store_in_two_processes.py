@@ -46,6 +46,8 @@ from tests.support.signed_in import handshake_headers, seed_member
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from redis import Redis
+
     from tests.stores.support.call_client import SeatSocket
     from tests.stores.support.pod_pair import Pod
     from tests.support.call_state import Process
@@ -123,6 +125,27 @@ def quietly_opened_seat(seat_on, pod: Pod, member: SeededMember) -> SeatSocket:
     raise AssertionError(f"no seat opened in {OPEN_ATTEMPTS} attempts")
 
 
+@pytest.fixture
+def parked_seat_on(page_on, redis) -> Callable[[Pod, SeededMember], Browser]:
+    """A seat in a room whose connection broke, once the pod has parked it."""
+
+    def park(pod: Pod, member: SeededMember) -> Browser:
+        page = page_on(pod, member)
+        page.join()
+        page.socket.drop()
+        wait_for(lambda: (record := seat_record(redis, page.peer_id)) is not None and record.park is not None)
+        return page
+
+    return park
+
+
+def generation_of(redis: Redis, page: Browser) -> str:
+    """The process generation that owns the page's seat."""
+    record = seat_record(redis, page.peer_id)
+    assert record is not None
+    return record.generation
+
+
 def is_refused_as_too_many(seat: SeatSocket) -> bool:
     return not seat.stays_quiet()
 
@@ -158,10 +181,12 @@ def counted(erased: dict) -> tuple[int, int]:
 
 class TestAProcessThatIsKilled:
     def test_call_42_after_its_lapse_the_other_process_opens_the_eight_seats_it_held_and_refuses_a_ninth(
-        self, pods, member, other_member, seat_on, a_call
+        self, pods, member, other_member, seat_on, parked_seat_on, a_call, redis
     ):
         """CALL-42."""
         first, second = pods
+        parked = parked_seat_on(first, member)  # a parked seat is held but counts toward no cap
+        generation = generation_of(redis, parked)
         held = [quietly_opened_seat(seat_on, first, member) for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT)]
         assert all(seat.stays_quiet() for seat in held)
         assert is_refused_as_too_many(seat_on(second, member))
@@ -173,19 +198,23 @@ class TestAProcessThatIsKilled:
         reopened = [quietly_opened_seat(seat_on, second, member) for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT)]
         assert all(seat.stays_quiet() for seat in reopened)
         assert is_refused_as_too_many(seat_on(second, member))
+        assert seats_held(redis, member.account.id) == MAX_LIVE_SEATS_PER_ACCOUNT
+        assert keys_naming(redis, generation) == set()
 
     def test_call_14_call_01_the_room_of_a_lost_host_is_told_of_it_and_a_call_link_of_it_stays_served(
-        self, pods, member, other_member, a_call
+        self, pods, member, other_member, a_call, redis
     ):
         """CALL-14, CALL-01."""
         first, second = pods
-        _, guest = a_call(first, member, second, member)
+        host, guest = a_call(first, member, second, member)
+        generation = generation_of(redis, host)
 
         first.kill()
 
         left = guest.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
         assert left["type"] == "participant_left"
         assert second.status(HEALTH_PATH) == HTTPStatus.OK
+        assert keys_naming(redis, generation) == set()
 
     def test_call_01_the_guests_of_a_lost_host_see_it_gone_and_the_call_ends_after_the_grace_the_survivor_times(
         self, pods, member, other_member, a_call
