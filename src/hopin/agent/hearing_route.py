@@ -231,6 +231,24 @@ class HearingRoute:
         return SessionTokens(workload_token=workload.get_secret_value(), person_token=person_token.get_secret_value())
 
     async def _hear(self, websocket: WebSocket, handle: HearingHandle) -> None:
+        async with StepTimer(
+            "hearing.ended", _STEPS, room_ref=room_reference(handle.room_id), peer_id=handle.seat
+        ) as step:
+            outcome = await hear_utterances(
+                websocket,
+                self._service.origin,
+                token_source=lambda: self._tokens_for_opening(handle),
+                languages=HEARING_LANGUAGES,
+                deadline_seconds=HEARING_DEADLINE_SECONDS,
+                held_limit_bytes=HELD_LIMIT_BYTES,
+                ended=handle.ended,
+                callbacks=self._callbacks(handle),
+            )
+            reason = ending_reason(outcome)
+            if reason is not None:
+                step.refuse(reason)
+
+    def _callbacks(self, handle: HearingHandle) -> HearingCallbacks:
         clock = _AudioClock(self._scheduler.now())
         items = _AnnouncedItems()
 
@@ -269,29 +287,14 @@ class HearingRoute:
             items.forgotten()
             return asyncio.sleep(0)
 
-        async with StepTimer(
-            "hearing.ended", _STEPS, room_ref=room_reference(handle.room_id), peer_id=handle.seat
-        ) as step:
-            outcome = await hear_utterances(
-                websocket,
-                self._service.origin,
-                token_source=lambda: self._tokens_for_opening(handle),
-                languages=HEARING_LANGUAGES,
-                deadline_seconds=HEARING_DEADLINE_SECONDS,
-                held_limit_bytes=HELD_LIMIT_BYTES,
-                ended=handle.ended,
-                callbacks=HearingCallbacks(
-                    on_utterance=on_utterance,
-                    on_partial=on_partial,
-                    on_speech_started=on_speech_started,
-                    on_speech_sustained=on_speech_sustained,
-                    on_turn_ended=on_turn_ended,
-                    on_reconnected=on_reconnected,
-                ),
-            )
-            reason = ending_reason(outcome)
-            if reason is not None:
-                step.refuse(reason)
+        return HearingCallbacks(
+            on_utterance=on_utterance,
+            on_partial=on_partial,
+            on_speech_started=on_speech_started,
+            on_speech_sustained=on_speech_sustained,
+            on_turn_ended=on_turn_ended,
+            on_reconnected=on_reconnected,
+        )
 
     async def _workload_token_unless(self, ended: asyncio.Event) -> SecretStr | OidcRefusal | None:
         """HopIn's own token for the service, or none when the hop ended while the issuer was still answering."""
