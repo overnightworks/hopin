@@ -42,7 +42,7 @@ def voice_lasts(window, seat="seat-a", name="Ada", *, began_over=True, opens=Tru
 
 
 class TestBeingTalkedOver:
-    def test_call_54_a_person_starting_to_speak_while_the_agent_speaks_opens_a_record(self):
+    def test_call_54_a_lasting_voice_while_the_agent_speaks_opens_a_record(self):
         window = ChatWindow("generation")
 
         changed = voice_lasts(window)
@@ -68,7 +68,7 @@ class TestBeingTalkedOver:
 
         assert talked_over(window) == ("1", False, [("Ada", ""), ("Bo", "Moment")])
 
-    def test_call_54_a_person_who_starts_speaking_again_in_the_same_turn_changes_nothing(self):
+    def test_call_54_a_voice_that_lasts_again_in_the_same_turn_changes_nothing(self):
         window = ChatWindow("generation")
         voice_lasts(window)
         window.hear_partial("seat-a", "Hallo")
@@ -113,7 +113,7 @@ class TestBeingTalkedOver:
             ("1", False, [("Ada", "")]),
         )
 
-    def test_call_54_a_person_starting_to_speak_after_the_sentence_ended_joins_the_record_that_stands(self):
+    def test_call_54_a_lasting_voice_after_the_sentence_ended_joins_the_record_that_stands(self):
         window = ChatWindow("generation")
         voice_lasts(window)
 
