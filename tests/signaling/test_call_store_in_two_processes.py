@@ -138,6 +138,24 @@ def parked_seat_on(page_on, redis) -> Callable[[Pod, SeededMember], Browser]:
     return park
 
 
+@pytest.fixture
+def host_on_a_killed_pod(pods, page_on, member, redis) -> tuple[Browser, str]:
+    """A host alone in a room on the first pod, the pod then killed; with the generation the host's seat had."""
+    first, _ = pods
+    host = page_on(first, member)
+    host.join()
+    generation = generation_of(redis, host)
+    first.kill()
+    return host, generation
+
+
+def wait_for_the_lapse_to_be_served(redis: Redis, member: SeededMember, host: Browser) -> None:
+    wait_for(
+        lambda: seats_held(redis, member.account.id) == 0 and room_record(redis, host.room_id) is None,
+        LAPSE_WAIT_SECONDS,
+    )
+
+
 def generation_of(redis: Redis, page: Browser) -> str:
     """The process generation that owns the page's seat."""
     record = seat_record(redis, page.peer_id)
@@ -218,19 +236,13 @@ class TestAProcessThatIsKilled:
         assert keys_naming(redis, generation) == set()
 
     def test_call_14_a_room_whose_last_seat_was_on_a_lost_process_is_deleted_at_the_lapse_and_its_link_answers_expired(
-        self, pods, member, other_member, page_on, redis
+        self, pods, member, other_member, page_on, redis, host_on_a_killed_pod
     ):
         """CALL-14."""
-        first, second = pods
-        host = page_on(first, member)
-        host.join()
-        generation = generation_of(redis, host)
+        _, second = pods
+        host, generation = host_on_a_killed_pod
 
-        first.kill()
-        wait_for(
-            lambda: seats_held(redis, member.account.id) == 0 and room_record(redis, host.room_id) is None,
-            LAPSE_WAIT_SECONDS,
-        )
+        wait_for_the_lapse_to_be_served(redis, member, host)
 
         old_link = page_on(second, other_member).open().join(host.room_id)
         assert old_link["reason"] == ErrorReason.NOT_FOUND.value
@@ -257,19 +269,12 @@ class TestAProcessThatIsKilled:
         assert time.monotonic() - told_at >= HOST_GRACE_SECONDS - CALL_LAPSE_SWEEP_SECONDS
 
     def test_a_restarted_process_answers_the_old_link_expired_once_the_old_lapse_is_served_and_starts_a_new_call(
-        self, pods, another_pod, page_on, member, other_member, redis
+        self, another_pod, page_on, member, other_member, redis, host_on_a_killed_pod
     ):
-        first, _ = pods
-        host = page_on(first, member)
-        host.join()
-
-        first.kill()
+        host, _ = host_on_a_killed_pod
         restarted = another_pod()
         assert seats_held(redis, member.account.id) == 1  # it was ready before the old lapse was served
-        wait_for(
-            lambda: seats_held(redis, member.account.id) == 0 and room_record(redis, host.room_id) is None,
-            LAPSE_WAIT_SECONDS,
-        )
+        wait_for_the_lapse_to_be_served(redis, member, host)
 
         old_link = page_on(restarted, other_member).open().join(host.room_id)
         assert old_link["reason"] == ErrorReason.NOT_FOUND.value
