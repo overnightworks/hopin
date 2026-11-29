@@ -1,7 +1,0 @@
-claim_id = "3828f91c6aad4bee8dcf71847d192ea3"
-agent = "Claude 4f9d4de8-e730-48b7-b113-b5f20ca75f5b"
-role = "builder"
-base = "2a7fe632d1ecb06a49a0d274c7c609d238f0a1b4"
-branch = "claude/issue-1231-take-speech-client-v0-28-0"
-scope = ["pyproject.toml", "tests/participation/test_hearing_trace.py", "uv.lock"]
-opened_commit = "b2fabb22e98153595602b32ce8df46217974ef53"
