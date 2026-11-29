@@ -266,8 +266,8 @@ class TestAProcessThatStalled:
         first.signal_server("STOP")
         guest.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
         kept = call_state(redis)
+        host.say({"type": SignalType.LOCK_ROOM.value})  # it waits in the stopped process's socket until it wakes
         first.signal_server("CONT")
-        host.socket.send({"type": "no_such_frame", "seq": 1})  # a refused frame answers with an error the seat commits
 
         assert host.socket.close_code(WATCH_SECONDS) == SERVER_ERROR_CLOSE_CODE
         assert call_state(redis) == kept
