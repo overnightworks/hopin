@@ -137,7 +137,7 @@ def account_of(member: SeededMember) -> Account:
 def export_seats(pod: Pod, admin: SeededMember, subject: str) -> list[dict]:
     status, body = pod.answer(PERSON_EXPORT_PATH.format(subject=subject), headers=handshake_headers(admin, origin=None))
     assert status == HTTPStatus.OK
-    return read_archive(body)[1]["seats"]
+    return read_archive(body)[1]["data"]["seats"]
 
 
 def erasure(pod: Pod, admin: SeededMember, subject: str, *, dry_run: bool) -> dict:
