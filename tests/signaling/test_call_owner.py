@@ -42,21 +42,24 @@ class Pod:
         await leases.end(self.process.lease.holder, self.generation)
 
 
-@pytest_asyncio.fixture
-async def pods(redis_server, scheduler):
-    pair = (Pod(redis_server, scheduler), Pod(redis_server, scheduler))
+async def pods_over(redis_server, first_scheduler, second_scheduler):
+    pair = (Pod(redis_server, first_scheduler), Pod(redis_server, second_scheduler))
     yield pair
     for pod in pair:
         await pod.link.close_all()
+
+
+@pytest_asyncio.fixture
+async def pods(redis_server, scheduler):
+    async for pair in pods_over(redis_server, scheduler, scheduler):
+        yield pair
 
 
 @pytest_asyncio.fixture
 async def pods_on_their_own_clocks(redis_server):
     """Two processes whose monotonic clocks read different times, as two machines' do."""
-    pair = (Pod(redis_server, ManualScheduler()), Pod(redis_server, ManualScheduler()))
-    yield pair
-    for pod in pair:
-        await pod.link.close_all()
+    async for pair in pods_over(redis_server, ManualScheduler(), ManualScheduler()):
+        yield pair
 
 
 def types_heard(browser):
