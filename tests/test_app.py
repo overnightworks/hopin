@@ -17,9 +17,9 @@ from starlette.requests import Request
 from starlette.websockets import WebSocketDisconnect
 from webauth.config import WebAuthConfig, installed_web_auth_config
 from webauth.dependencies import session_id_from_request
-from webauth.oidc_login import new_session_id
 from webauth.ports import AccountKind, StoreUnavailableError
 from webauth.postgres import SessionStoreError
+from webauth.sessions import new_session_id
 
 from hopin.app import create_app
 from hopin.config.constants import (
