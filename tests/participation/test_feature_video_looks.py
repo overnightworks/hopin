@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 from logline import unit_trace
 from logline.testing import configured
-from speech_client.wire import VoiceId
+from speech_client.wire import TRACEPARENT_HEADER, VoiceId
 from video_client.session_wire import SessionCreated, SessionInfo, SessionUpdate, SessionUpdated, error_event
 from video_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, RefusalCode, caller_headers
 from websockets.frames import CloseCode
@@ -224,6 +224,15 @@ class TestAVideoSessionOpens:
             if request.form["grant_type"] == TOKEN_EXCHANGE_GRANT
         ]
         assert (exchanged.count(VIDEO_SCOPE), all(" " not in scope for scope in exchanged)) == (1, True)
+
+    def test_the_upgrade_carries_the_trace_the_open_runs_in(self, scene, fake_video, with_a_figure_after):
+        trace_id = secrets.token_hex(16)
+
+        with configured("hopin"), unit_trace(f"00-{trace_id}-{secrets.token_hex(8)}-01"):
+            accepted(scene, with_a_figure_after)
+            session = fake_video.next_session()
+
+        assert session.header(TRACEPARENT_HEADER).split("-")[1] == trace_id
 
     def test_call_82_the_first_look_that_the_health_offers_ready_opens_when_an_earlier_one_is_not(
         self, scene, fake_video, with_a_figure_after, lines
