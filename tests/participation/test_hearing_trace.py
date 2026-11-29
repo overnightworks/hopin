@@ -199,7 +199,8 @@ def test_a_speak_without_a_traceparent_after_a_heard_turn_joins_no_turn(sponsore
 
 
 def test_the_hearing_session_opens_its_socket_to_the_speech_service_in_a_trace(sponsored, fake_speech, turn):
-    hear_the_turn(sponsored, fake_speech, turn)
+    with configured("hopin"):
+        hear_the_turn(sponsored, fake_speech, turn)
 
     assert fake_speech.next_session().headers.get(TRACEPARENT_HEADER) is not None
 
