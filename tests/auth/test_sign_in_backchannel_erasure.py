@@ -12,8 +12,8 @@ from pydantic import SecretStr
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import AppRole
 from webauth.config import installed_web_auth_config
-from webauth.oidc_login import new_session_id
 from webauth.ports import AccountKind
+from webauth.sessions import new_session_id
 
 from hopin.app import create_app
 from hopin.config.constants import (

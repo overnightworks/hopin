@@ -14,8 +14,8 @@ from pydantic import SecretStr
 from webauth.admission import AppRole
 from webauth.dependencies import ConnectionRefusal, admit_session
 from webauth.languages import AppLanguages
-from webauth.oidc_login import new_session_id
 from webauth.ports import AccountEventKind, AccountKind
+from webauth.sessions import new_session_id
 
 from hopin.auth.sign_in import (
     LoggingAuditSink,
