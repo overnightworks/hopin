@@ -1,0 +1,8 @@
+claim_id = "822545dd47ad4f669f695b4fae49d5eb"
+agent = "Claude 4f9d4de8-e730-48b7-b113-b5f20ca75f5b"
+role = "builder"
+base = "3a6cdf212647242dbca27b633360c8753f09babd"
+branch = "claude/issue-1227-take-webauth-0-47-0-the-openid-connect-s"
+scope = ["pyproject.toml", "src/hopin/auth/sign_in.py", "tests/auth/test_sign_in_backchannel_erasure.py", "tests/auth/test_sign_in_routes.py", "tests/support/signed_in.py", "tests/test_app.py", "tests/test_people.py", "uv.lock"]
+opened_commit = "31862a45cd6b0123a491efb15706e7c514c8834d"
+whole_reason = "One version step: the pin and the call sites it breaks land together or CI is red."
