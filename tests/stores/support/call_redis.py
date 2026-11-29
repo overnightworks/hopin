@@ -18,7 +18,8 @@ def call_keys(redis: Redis) -> set[bytes]:
     return {key for key in redis.scan_iter(CALL_KEY_PATTERN) if redis.ttl(key) == NO_EXPIRY}
 
 
-def _content(redis: Redis, key: bytes) -> str:
+def _content(redis: Redis, key: bytes) -> str | None:
+    """The key's content, or None when the key is gone: one with an expiry can lapse between a scan and this read."""
     read = {
         b"string": redis.get,
         b"hash": redis.hgetall,
@@ -27,17 +28,19 @@ def _content(redis: Redis, key: bytes) -> str:
         b"list": lambda name: redis.lrange(name, 0, -1),
         b"stream": lambda name: redis.xrange(name),
     }
-    return repr(read[redis.type(key)](key))
+    kind = redis.type(key)
+    return None if kind == b"none" else repr(read[kind](key))
 
 
 def everything_stored(redis: Redis) -> bytes:
     """Every key's name and content, whatever its type."""
-    return b"".join(key + _content(redis, key).encode() for key in redis.scan_iter())
+    contents = ((key, _content(redis, key)) for key in redis.scan_iter())
+    return b"".join(key + content.encode() for key, content in contents if content is not None)
 
 
 def call_state(redis: Redis) -> dict[bytes, str]:
     """The content of each key in `call_keys`: two readings are equal when the call changed nowhere between them."""
-    return {key: _content(redis, key) for key in call_keys(redis)}
+    return {key: content for key in call_keys(redis) if (content := _content(redis, key)) is not None}
 
 
 def keys_naming(redis: Redis, generation: str) -> set[bytes]:
