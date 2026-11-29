@@ -1,7 +1,0 @@
-claim_id = "14fda0a26d8b4b04aeb68ec9663cf422"
-agent = "Claude 4f9d4de8-e730-48b7-b113-b5f20ca75f5b"
-role = "builder"
-base = "3a6cdf212647242dbca27b633360c8753f09babd"
-branch = "claude/issue-1222-take-logline-v1-15-0-the-video-session-s"
-scope = ["pyproject.toml", "tests/participation/test_feature_video_looks.py", "uv.lock"]
-opened_commit = "a0e452ee4cd4717b0df14f5a6b53164ba3eaec23"
