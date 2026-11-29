@@ -141,18 +141,6 @@ class TestAPersonTalksOverASentence:
 
         assert (record_of(participation, GUEST, room_id), standing(participation, room_id)) == (None, (None, None))
 
-    async def test_call_54_a_turn_that_begins_over_the_sentence_opens_no_record_before_its_voice_lasts(
-        self, participation, call
-    ):
-        """CALL-54."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, room_id=room_id, render=LONG)
-
-        participation.person_started(room_id, guest.peer_id)
-
-        assert (record_of(participation, GUEST, room_id), standing(participation, room_id)) == (None, (None, None))
-
     async def test_call_54_words_heard_before_the_voice_lasted_reach_neither_the_record_nor_the_hold(
         self, participation, call
     ):

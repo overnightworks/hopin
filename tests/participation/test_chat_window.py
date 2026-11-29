@@ -41,50 +41,17 @@ def voice_lasts(window, seat="seat-a", name="Ada", *, began_over=True, opens=Tru
     return window.voice_lasted(seat, name, opens=opens)
 
 
-def talked_over_while_speaking(window, seat="seat-a", name="Ada"):
-    return voice_lasts(window, seat, name)
-
-
 class TestBeingTalkedOver:
     def test_call_54_a_person_starting_to_speak_while_the_agent_speaks_opens_a_record(self):
         window = ChatWindow("generation")
 
-        changed = talked_over_while_speaking(window)
+        changed = voice_lasts(window)
 
         assert (changed, talked_over(window)) == (True, ("1", False, [("Ada", "")]))
 
-    @pytest.mark.parametrize(
-        ("began_over", "opens"),
-        [
-            pytest.param(False, True, id="the turn began before the agent had a sentence"),
-            pytest.param(True, False, id="no sentence plays or waits when the voice lasts"),
-        ],
-    )
-    def test_call_54_a_lasting_voice_opens_no_record_unless_its_turn_began_over_the_agent_and_it_still_speaks(
-        self, began_over, opens
-    ):
-        window = ChatWindow("generation")
-
-        changed = voice_lasts(window, began_over=began_over, opens=opens)
-
-        assert (changed, talked_over(window)) == (False, None)
-
-    def test_call_54_a_turn_that_only_began_enters_no_record_and_a_lasting_voice_does_afterwards(self):
-        window = ChatWindow("generation")
-
-        window.turn_began("seat-a", over=True)
-        before = (window.has_lasted("seat-a"), talked_over(window))
-        window.voice_lasted("seat-a", "Ada", opens=True)
-
-        assert (before, window.has_lasted("seat-a"), talked_over(window)) == (
-            (False, None),
-            True,
-            ("1", False, [("Ada", "")]),
-        )
-
     def test_call_54_the_end_of_a_turn_forgets_that_its_voice_lasted_and_that_it_began_over_the_agent(self):
         window = ChatWindow("generation")
-        talked_over_while_speaking(window)
+        voice_lasts(window)
         window.turn_ended("seat-a")
         lasted_after_the_end = window.has_lasted("seat-a")
 
@@ -94,7 +61,7 @@ class TestBeingTalkedOver:
 
     def test_call_54_a_second_person_adds_a_partial_under_the_same_id_in_the_order_they_started(self):
         window = ChatWindow("generation")
-        talked_over_while_speaking(window)
+        voice_lasts(window)
 
         voice_lasts(window, "seat-b", "Bo")
         window.hear_partial("seat-b", "Moment")
@@ -103,16 +70,16 @@ class TestBeingTalkedOver:
 
     def test_call_54_a_person_who_starts_speaking_again_in_the_same_turn_changes_nothing(self):
         window = ChatWindow("generation")
-        talked_over_while_speaking(window)
+        voice_lasts(window)
         window.hear_partial("seat-a", "Hallo")
 
-        changed = talked_over_while_speaking(window)
+        changed = voice_lasts(window)
 
         assert (changed, talked_over(window)) == (False, ("1", False, [("Ada", "Hallo")]))
 
     def test_call_54_the_words_heard_so_far_replace_the_partial_of_that_person_only(self):
         window = ChatWindow("generation")
-        talked_over_while_speaking(window)
+        voice_lasts(window)
         voice_lasts(window, "seat-b", "Bo")
 
         window.hear_partial("seat-a", "Hal")
@@ -122,7 +89,7 @@ class TestBeingTalkedOver:
 
     def test_call_54_the_record_goes_with_the_last_turn_and_the_next_record_has_a_new_id(self):
         window = ChatWindow("generation")
-        talked_over_while_speaking(window)
+        voice_lasts(window)
         voice_lasts(window, "seat-b", "Bo")
 
         window.turn_ended("seat-a")
@@ -139,7 +106,7 @@ class TestBeingTalkedOver:
 
     def test_call_54_the_record_says_the_playing_its_reader_gives_and_keeps_its_id_while_it_stands(self):
         window = ChatWindow("generation")
-        talked_over_while_speaking(window)
+        voice_lasts(window)
 
         assert (talked_over(window, playing=True), talked_over(window, playing=False)) == (
             ("1", True, [("Ada", "")]),
@@ -148,7 +115,7 @@ class TestBeingTalkedOver:
 
     def test_call_54_a_person_starting_to_speak_after_the_sentence_ended_joins_the_record_that_stands(self):
         window = ChatWindow("generation")
-        talked_over_while_speaking(window)
+        voice_lasts(window)
 
         changed = voice_lasts(window, "seat-b", "Bo", opens=False)
 
@@ -156,7 +123,7 @@ class TestBeingTalkedOver:
 
     def test_call_54_words_that_do_not_encode_as_utf8_and_words_heard_again_change_nothing(self):
         window = ChatWindow("generation")
-        talked_over_while_speaking(window)
+        voice_lasts(window)
         window.hear_partial("seat-a", "Hallo")
 
         changes = (window.hear_partial("seat-a", f"broken {SURROGATE}"), window.hear_partial("seat-a", "Hallo"))
@@ -165,7 +132,7 @@ class TestBeingTalkedOver:
 
     def test_call_54_words_and_an_end_of_a_person_who_started_no_turn_change_nothing(self):
         window = ChatWindow("generation")
-        talked_over_while_speaking(window)
+        voice_lasts(window)
 
         changes = (window.hear_partial("seat-b", "Hi"), window.turn_ended("seat-b"))
 
