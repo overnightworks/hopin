@@ -187,6 +187,30 @@ class TestAStalledProcess:
         assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
 
 
+class TestASeatItsLapseFreed:
+    @pytest_asyncio.fixture
+    async def lapsed(self, redis_server, pods):
+        """A guest on a process whose lease lapsed, its seat freed by the other process, and the call's keys then."""
+        lost, surviving = pods
+        host = await surviving.link.join("host")
+        guest = await lost.link.join("guest", host.room_id)
+        generation = lost.generation
+        await lost.die()
+        await surviving.owner.free(generation)
+        return host, guest, set(await redis_client(redis_server).keys("hopin:v1:call:*"))
+
+    async def test_a_frame_from_it_is_refused_writes_no_key_and_closes_its_socket_with_a_server_error(
+        self, redis_server, lapsed
+    ):
+        """CALL-14."""
+        host, guest, keys_before = lapsed
+
+        await guest.say({"type": SignalType.OFFER.value, "target": host.peer_id, "sdp": "late"})
+
+        assert guest.socket.closed_with == SERVER_ERROR_CLOSE_CODE
+        assert set(await redis_client(redis_server).keys("hopin:v1:call:*")) == keys_before
+
+
 class TestAGracefulStop:
     async def test_the_seats_of_the_stopping_process_leave_by_the_lapse_path_and_the_room_hears_once(self, pods):
         stopping, other = pods
