@@ -6,7 +6,7 @@ import pytest
 import pytest_asyncio
 from tandem import Hold
 
-from hopin.config.constants import SERVER_ERROR_CLOSE_CODE, SignalType
+from hopin.config.constants import HOST_GRACE_SECONDS, SERVER_ERROR_CLOSE_CODE, SignalType
 from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import Commit, HostGraceCleared, HostGraceStarted, ParticipantRemoved
 from hopin.signaling.handler import SignalingHandler
@@ -14,7 +14,7 @@ from hopin.signaling.scheduler import InMemoryDeadlines
 from tests.signaling.support.browsers import Link, clear_sent
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import open_seat, process_over, redis_client, seat_of, take_agent_place
-from tests.support.signaling_fakes import SocketAccountResolver
+from tests.support.signaling_fakes import ManualScheduler, SocketAccountResolver
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, ON_FAKEREDIS_AND_REAL_REDIS]
 
@@ -23,6 +23,7 @@ class Pod:
     """A process of the deployment: its handler, the sockets it serves and its owner of calls."""
 
     def __init__(self, server, scheduler):
+        self.scheduler = scheduler
         self.process = process_over(server)
         self.handler = SignalingHandler(
             self.process.store, SocketAccountResolver(), scheduler, InMemoryDeadlines(scheduler)
@@ -43,6 +44,15 @@ class Pod:
 @pytest_asyncio.fixture
 async def pods(redis_server, scheduler):
     pair = (Pod(redis_server, scheduler), Pod(redis_server, scheduler))
+    yield pair
+    for pod in pair:
+        await pod.link.close_all()
+
+
+@pytest_asyncio.fixture
+async def pods_on_their_own_clocks(redis_server):
+    """Two processes whose monotonic clocks read different times, as two machines' do."""
+    pair = (Pod(redis_server, ManualScheduler()), Pod(redis_server, ManualScheduler()))
     yield pair
     for pod in pair:
         await pod.link.close_all()
@@ -127,6 +137,27 @@ class TestTheLapseOfAGeneration:
 
         await surviving.owner.free(generation)
 
+        assert await surviving.process.store.find_room(host.room_id) is None
+        assert SignalType.ROOM_CLOSED.value in types_heard(guest)
+
+    async def test_a_parked_host_lost_with_its_process_keeps_the_room_the_whole_grace_the_survivor_times(
+        self, pods_on_their_own_clocks
+    ):
+        """CALL-01."""
+        lost, surviving = pods_on_their_own_clocks
+        lost.scheduler.skip(1000)
+        host = await lost.link.join("host")
+        guest = await surviving.link.join("guest", host.room_id)
+        await host.drop(1006)
+        generation = lost.generation
+        await lost.die()
+        await surviving.owner.free(generation)
+
+        await surviving.scheduler.advance(HOST_GRACE_SECONDS - 1)
+        standing = await surviving.process.store.find_room(host.room_id) is not None
+        await surviving.scheduler.advance(1)
+
+        assert standing
         assert await surviving.process.store.find_room(host.room_id) is None
         assert SignalType.ROOM_CLOSED.value in types_heard(guest)
 
