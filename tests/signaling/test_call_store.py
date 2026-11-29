@@ -10,6 +10,7 @@ from tandem import Script
 from hopin.config.constants import (
     COMMIT_ATTEMPTS,
     REPLAY_LOG_LIMIT,
+    ROOM_ID_LENGTH,
     STORED_FRAME_MAX_BYTES,
     SignalType,
 )
@@ -451,17 +452,9 @@ class TestARoomInGrace:
 
 class TestARoomId:
     async def test_a_minted_room_id_names_no_live_room(self, call_store, monkeypatch):
-        room = await host_room(call_store, "host")
-        candidates = iter([room.room_id[0], room.room_id[1:]])
+        live_id = (await host_room(call_store, "host")).room_id
+        fresh_id = "z" * ROOM_ID_LENGTH
+        characters = iter([*live_id, *fresh_id])
+        monkeypatch.setattr("hopin.signaling.call_store.secrets.choice", lambda _alphabet: next(characters))
 
-        class Ids:
-            @staticmethod
-            def choice(_alphabet):
-                return next(candidates)
-
-        monkeypatch.setattr("hopin.signaling.call_store.secrets", Ids)
-        monkeypatch.setattr("hopin.signaling.call_store.ROOM_ID_LENGTH", 1)
-
-        minted = await call_store.new_room_id()
-
-        assert minted != room.room_id
+        assert await call_store.new_room_id() == fresh_id
