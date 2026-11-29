@@ -159,9 +159,9 @@ class TestAFinishedSentence:
         began = []
         heard = Participation.heard
 
-        async def recording(participation, seat, text, began_at, item_id):
+        async def recording(participation, seat, text, began_at, item_id, *, ends_turn):
             began.append((text, began_at))
-            await heard(participation, seat, text, began_at, item_id)
+            await heard(participation, seat, text, began_at, item_id, ends_turn=ends_turn)
 
         monkeypatch.setattr(Participation, "heard", recording)
         sponsored.call.pass_time(40)

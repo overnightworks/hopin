@@ -161,7 +161,7 @@ class TestAPersonTalksOverASentence:
             ("1", False),
         )
 
-    async def test_call_54_the_line_of_an_earlier_item_leaves_the_turn_that_began_over_the_sentence_to_hold_when_it_lasts(
+    async def test_call_54_the_line_of_an_earlier_item_leaves_the_turn_that_began_over_the_sentence_to_hold(
         self, participation, call
     ):
         """CALL-54 and CALL-69."""

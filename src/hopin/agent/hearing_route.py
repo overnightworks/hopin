@@ -24,7 +24,15 @@ from typing import TYPE_CHECKING, Final, assert_never
 
 import structlog
 from logline import StepTimer, unit_trace
-from speech_client.hearing import NEEDED_HOLD_BYTES, Closed, NoToken, Reconnected, ReconnectFailed, Refused, SessionTokens
+from speech_client.hearing import (
+    NEEDED_HOLD_BYTES,
+    Closed,
+    NoToken,
+    Reconnected,
+    ReconnectFailed,
+    Refused,
+    SessionTokens,
+)
 from speech_client.outcomes import Busy, Cut, Malformed, OverCap, PastDeadline, Unreachable
 from speech_client.relay import HOP_FRAME_BYTES, AppEnded, BrowserLeft, RuleBroken
 from speech_client.utterances import (
@@ -102,9 +110,9 @@ class _AudioClock:
 
 @dataclass
 class _AnnouncedItems:
-    """The items the service announced for the seat with a speech start and has not finished with a turn end. The service
-    may announce an item before the final of the one before arrives (WIRE-81, WIRE-84), and an item's end belongs to
-    the seat's turn only while no later item stands: the oldest item ends first (WIRE-80)."""
+    """The items the service announced for the seat with a speech start and has not finished with a turn end. The
+    service may announce an item before the final of the one before arrives (WIRE-81, WIRE-84), and an item's end
+    belongs to the seat's turn only while no later item stands: the oldest item ends first (WIRE-80)."""
 
     standing: int = 0
 
