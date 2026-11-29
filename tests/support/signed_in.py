@@ -8,8 +8,8 @@ from pydantic import SecretStr
 from starlette.responses import Response
 from webauth.admission import AppRole
 from webauth.cookies import issue_session_cookies
-from webauth.oidc_login import new_session_id
 from webauth.ports import AccountKind
+from webauth.sessions import new_session_id
 
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 
