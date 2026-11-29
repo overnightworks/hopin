@@ -217,6 +217,25 @@ class TestAProcessThatIsKilled:
         assert second.status(HEALTH_PATH) == HTTPStatus.OK
         assert keys_naming(redis, generation) == set()
 
+    def test_call_14_a_room_whose_last_seat_was_on_a_lost_process_is_deleted_at_the_lapse_and_its_link_answers_expired(
+        self, pods, member, other_member, page_on, redis
+    ):
+        """CALL-14."""
+        first, second = pods
+        host = page_on(first, member)
+        host.join()
+        generation = generation_of(redis, host)
+
+        first.kill()
+        wait_for(
+            lambda: seats_held(redis, member.account.id) == 0 and room_record(redis, host.room_id) is None,
+            LAPSE_WAIT_SECONDS,
+        )
+
+        old_link = page_on(second, other_member).open().join(host.room_id)
+        assert old_link["reason"] == ErrorReason.NOT_FOUND.value
+        assert keys_naming(redis, generation) == set()
+
     def test_call_01_the_guests_of_a_lost_host_see_it_gone_and_the_call_ends_after_the_grace_the_survivor_times(
         self, pods, member, other_member, a_call
     ):
