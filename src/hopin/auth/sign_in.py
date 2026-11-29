@@ -14,7 +14,7 @@ from webauth.oidc_transport import post_token_request_over_https
 from webauth.policies import CsrfPolicy, RateLimitPolicy
 from webauth.proxies import TrustedProxies
 from webauth.sign_in_routes import LogoutPageText, RefusalPage, SignInRefusal
-from webauth.web_auth import IssuerCalls, SignInPages, WebAuth, WebAuthSettings, WebAuthStores
+from webauth.web_auth import IssuerCalls, OidcSignIn, SignInPages, WebAuth, WebAuthSettings, WebAuthStores
 
 from hopin.config.constants import (
     AUTH_CALLBACK_PATH,
@@ -166,32 +166,33 @@ def build_web_auth(
     logout_button_label: Callable[[str], str] = words_logout_button_label,
 ) -> WebAuth:
     """HopIn's whole auth, built before its routes: the library serves the sign-in routes, the pages stay HopIn's."""
-    client = sign_in_configs.oidc_client
     return WebAuth.build(
         WebAuthSettings(
             config=sign_in_configs.web_auth,
-            client=client,
-            sign_in_paths=SIGN_IN_PATHS,
-            keeps_id_token=True,
             max_sessions=None,
             security_headers=security_headers,
             csrf_origin=CsrfPolicy(),
             rate_limit=RateLimitPolicy(exempt=RATE_LIMIT_EXEMPT_PATH_RULES),
         ),
-        stores=stores,
-        groups=sign_in_configs.groups,
-        pages=SignInPages(
-            refused=lambda request, refusal: _refusal_response(refusal, page_build, request_language(request)),
-            logout_page_text=lambda request: _logout_page_text(request_language(request), logout_button_label),
-            ui_language=request_language,
+        oidc=OidcSignIn(
+            client=sign_in_configs.oidc_client,
+            sign_in_paths=SIGN_IN_PATHS,
+            keeps_id_token=True,
+            groups=sign_in_configs.groups,
+            pages=SignInPages(
+                refused=lambda request, refusal: _refusal_response(refusal, page_build, request_language(request)),
+                logout_page_text=lambda request: _logout_page_text(request_language(request), logout_button_label),
+                ui_language=request_language,
+            ),
+            issuer_calls=IssuerCalls(
+                post_token_request=issuer_transports.post_token_request,
+                fetch_key_set=issuer_transports.fetch_key_set,
+                monotonic_clock=monotonic_clock,
+            ),
         ),
+        stores=stores,
         front=sign_in_configs.trusted_proxies,
         gate=gate,
-        issuer_calls=IssuerCalls(
-            post_token_request=issuer_transports.post_token_request,
-            fetch_key_set=issuer_transports.fetch_key_set,
-            monotonic_clock=monotonic_clock,
-        ),
     )
 
 
