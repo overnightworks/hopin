@@ -94,8 +94,9 @@ class CommitRefusal(StrEnum):
 
 
 class CommitRefusedError(Exception):
-    """The script wrote nothing: the committer's lease is not live under its generation, the acting seat belongs to
-    another generation, or a frame is beyond what a log keeps."""
+    """Nothing was written: the committer's lease is not live under its generation, the acting seat belongs to another
+    generation or has been freed by one (a lapse served while this process stalled), or a frame is beyond what a log
+    keeps."""
 
     def __init__(self, refusal: CommitRefusal) -> None:
         super().__init__(refusal.value)
@@ -352,7 +353,7 @@ class _Draft:
     async def required_seat(self, peer_id: str) -> SeatRecord:
         seat = await self.seat(peer_id)
         if seat is None:
-            raise KeyError(peer_id)
+            raise CommitRefusedError(CommitRefusal.FENCE)
         return seat
 
     async def bump_account(self, account_id: str) -> None:
@@ -636,7 +637,7 @@ class CallStore:
     async def record_of(self, peer_id: PeerId) -> SeatRecord:
         record = await self.find_record(peer_id)
         if record is None:
-            raise KeyError(peer_id)
+            raise CommitRefusedError(CommitRefusal.FENCE)
         return record
 
     async def room_of(self, peer_id: PeerId) -> str | None:
