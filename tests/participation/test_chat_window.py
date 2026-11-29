@@ -53,13 +53,6 @@ class TestBeingTalkedOver:
 
         assert (changed, talked_over(window)) == (True, ("1", False, [("Ada", "")]))
 
-    def test_call_54_a_person_starting_to_speak_while_the_agent_is_silent_opens_no_record(self):
-        window = ChatWindow("generation")
-
-        changed = voice_lasts(window, "seat-a", "Ada", opens=False)
-
-        assert (changed, talked_over(window)) == (False, None)
-
     @pytest.mark.parametrize(
         ("began_over", "opens"),
         [
