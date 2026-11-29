@@ -34,14 +34,16 @@ while [ $# -gt 0 ]; do
 done
 
 [[ $origin =~ ^https?://[^/[:space:]]+$ ]] || red origin
+# Absolute before the cd below, so the path checked is the path pytest opens.
+storage_state=$(realpath -e -- "$storage_state" 2>/dev/null) || red storage-state
 [ -f "$storage_state" ] && [ -r "$storage_state" ] && [ -s "$storage_state" ] || red storage-state
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 rm -rf "$REPORT_DIRECTORY"
 mkdir -p "$REPORT_DIRECTORY"
 
-# The environment CI installs: the repository's lockfile, wheels only, hopin itself left out, since the journeys import
-# only the tests' own page steps and the page's words, which pytest's pythonpath finds.
+# The environment CI installs: the repository's lockfile, wheels only, hopin itself left out, since pyproject's
+# pythonpath puts the source on the import path, which the conftests' imports of hopin need.
 uv sync --locked --no-install-project --no-build >"$REPORT_DIRECTORY/setup.log" 2>&1 || red setup
 uv_run=(uv run --no-sync)
 "${uv_run[@]}" playwright install chromium >>"$REPORT_DIRECTORY/setup.log" 2>&1 || red setup
