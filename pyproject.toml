@@ -145,6 +145,8 @@ addopts = [
     "--strict-config",
     "--cov",
     "--cov-report=term-missing",
+    "--durations=0",
+    "--durations-min=1",
 ]
 # The slowest unit test takes under 1 s, so one still running after 120 s is stuck; any test past it dumps every thread's stack.
 faulthandler_timeout = 120
