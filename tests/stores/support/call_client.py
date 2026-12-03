@@ -94,27 +94,27 @@ class Browser:
     def __init__(self, pod: Pod, member: SeededMember) -> None:
         self._pod = pod
         self._member = member
-        self.sockets: list[SeatSocket] = []
+        self.live_sockets: list[SeatSocket] = []
         self.peer_id = ""
         self.resume_token = ""
         self.room_id = ""
         self._sent_count = 0
 
     @property
-    def socket(self) -> SeatSocket:
-        return self.sockets[-1]
+    def live_socket(self) -> SeatSocket:
+        return self.live_sockets[-1]
 
     @property
     def received_seq(self) -> int:
-        return max((frame["seq"] for each in self.sockets for frame in each.frames if "seq" in frame), default=0)
+        return max((frame["seq"] for each in self.live_sockets for frame in each.frames if "seq" in frame), default=0)
 
     @property
     def frames(self) -> list[dict]:
-        return [frame for each in self.sockets for frame in each.frames]
+        return [frame for each in self.live_sockets for frame in each.frames]
 
     def open(self) -> SeatSocket:
-        self.sockets.append(SeatSocket(self._pod, self._member))
-        return self.socket
+        self.live_sockets.append(SeatSocket(self._pod, self._member))
+        return self.live_socket
 
     def join(self, room_id: str | None = None) -> dict:
         reply = self.open().join(room_id)
@@ -128,7 +128,7 @@ class Browser:
 
     def say(self, frame: dict) -> None:
         self._sent_count += 1
-        self.socket.send({**frame, "seq": self._sent_count})
+        self.live_socket.send({**frame, "seq": self._sent_count})
 
     def resume_frame(self, **overrides: object) -> dict:
         return {
@@ -143,21 +143,21 @@ class Browser:
     def resume(self, **overrides: object) -> SeatSocket:
         """A new socket that claims the seat; the page keeps the token the server answers with."""
         self.open().send(self.resume_frame(**overrides))
-        return self.socket
+        return self.live_socket
 
     def resumed(self) -> dict:
         """The server's answer to the resume, whose token the page keeps from now on."""
-        frame = self.socket.frame_of_type(SignalType.RESUMED.value)
+        frame = self.live_socket.frame_of_type(SignalType.RESUMED.value)
         self.resume_token = frame["resume_token"]
         return frame
 
     def reconnect(self) -> None:
         """The socket breaks and the page resumes its seat, so the server replays what it logged for the seat meanwhile;
         the replay has arrived when this returns."""
-        self.socket.drop()
+        self.live_socket.drop()
         self.resume()
         self.resumed()
-        self.socket.until_quiet()
+        self.live_socket.until_quiet()
 
 
 def candidate_to(target: Browser, text: str) -> dict:
@@ -167,7 +167,7 @@ def candidate_to(target: Browser, text: str) -> dict:
 def lock_round_trip(page: Browser, timeout: float = FRAME_WAIT_SECONDS) -> None:
     """The page's frames before this one are committed by the time the lock comes back to it, within the timeout."""
     page.say({"type": SignalType.LOCK_ROOM.value})
-    page.socket.frame_of_type(SignalType.ROOM_LOCKED.value, timeout)
+    page.live_socket.frame_of_type(SignalType.ROOM_LOCKED.value, timeout)
 
 
 def received(page: Browser, signal_type: SignalType, key: str) -> list[str]:
@@ -176,4 +176,4 @@ def received(page: Browser, signal_type: SignalType, key: str) -> list[str]:
 
 
 def heard(page: Browser, signal_type: SignalType, count: int) -> list[dict]:
-    return [page.socket.frame_of_type(signal_type.value) for _ in range(count)]
+    return [page.live_socket.frame_of_type(signal_type.value) for _ in range(count)]

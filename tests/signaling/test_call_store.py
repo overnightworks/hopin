@@ -74,12 +74,6 @@ async def logged(store, peer_id, after_seq=0) -> list[dict]:
     return [entry.frame for entry in (await store.read_log(peer_id, after_seq)).frames]
 
 
-@pytest.fixture
-def other_process(redis_server):
-    """A second process over the same Redis, under a generation of its own."""
-    return call_store_over(redis_server)
-
-
 class TestTheCommit:
     async def test_a_call_is_created_joined_left_and_ended(self, call_store):
         room = await host_room(call_store, "host")
@@ -249,9 +243,8 @@ class TestTheLeaseFence:
 
 
 class TestTheGenerationFence:
-    async def test_a_commit_by_a_seat_another_generation_owns_writes_nothing(
-        self, redis_server, call_store, other_process
-    ):
+    async def test_a_commit_by_a_seat_another_generation_owns_writes_nothing(self, redis_server, call_store):
+        other_process = call_store_over(redis_server)
         host = await open_seat(call_store, "host")
 
         creation = Commit(edits=(RoomCreated("r", host),))
@@ -263,8 +256,9 @@ class TestTheGenerationFence:
         assert await call_store.find_room("r") is None
 
     async def test_a_relay_from_a_seat_on_one_process_is_written_into_the_log_of_a_seat_on_another(
-        self, call_store, other_process
+        self, redis_server, call_store
     ):
+        other_process = call_store_over(redis_server)
         sender = await open_seat(call_store, "sender")
         target = await open_seat(other_process, "target")
 
@@ -299,8 +293,9 @@ class TestAgentPlaces:
 
 
 class TestConcurrentDecisions:
-    async def test_two_processes_opening_an_accounts_next_seat_leave_one_the_seat(self, call_store, other_process):
+    async def test_two_processes_opening_an_accounts_next_seat_leave_one_the_seat(self, redis_server, call_store):
         """CALL-42."""
+        other_process = call_store_over(redis_server)
         await open_seat(call_store, "account")
         async with call_store.action(None), other_process.action(None):
             await call_store.held_by("account")
@@ -315,8 +310,9 @@ class TestConcurrentDecisions:
 
         assert len(await call_store.held_by("account")) == 2
 
-    async def test_two_joins_of_the_last_place_leave_one_the_place(self, call_store, other_process):
+    async def test_two_joins_of_the_last_place_leave_one_the_place(self, redis_server, call_store):
         """CALL-07: Two processes join the last place of a call; one gets it."""
+        other_process = call_store_over(redis_server)
         room = await host_room(call_store, "host")
         for name in ("first", "second", "third"):
             await seat_in(call_store, room.room_id, name)
@@ -332,9 +328,7 @@ class TestConcurrentDecisions:
 
         assert (await call_store.get_room(room.room_id)).participant_ids[-1] == late_seats[0]
 
-    async def test_two_resumes_of_one_seat_take_it_once_and_the_account_version_moves_once(
-        self, call_store, other_process
-    ):
+    async def test_two_resumes_of_one_seat_take_it_once_and_the_account_version_moves_once(self, call_store):
         """CALL-10."""
         seat = await open_seat(call_store, "host")
         before = await call_store.account_version("host")
@@ -379,7 +373,8 @@ class TestConcurrentDecisions:
 
         assert ran == [True]
 
-    async def test_a_burst_of_candidates_to_one_seat_meets_no_conflict(self, call_store, other_process):
+    async def test_a_burst_of_candidates_to_one_seat_meets_no_conflict(self, redis_server, call_store):
+        other_process = call_store_over(redis_server)
         target = await open_seat(call_store, "target")
         sender = await open_seat(other_process, "sender")
         candidate = {"type": SignalType.ICE_CANDIDATE.value, SENDER_KEY: sender}
@@ -431,7 +426,8 @@ class TestAReplayedCommit:
 
 
 class TestADepartureTold:
-    async def test_the_room_is_told_of_a_departure_once(self, call_store, other_process):
+    async def test_the_room_is_told_of_a_departure_once(self, redis_server, call_store):
+        other_process = call_store_over(redis_server)
         room = await host_room(call_store, "host")
         guest = await seat_in(call_store, room.room_id, "guest")
         await call_store.commit(Commit(edits=(ParticipantRemoved(room.room_id, guest),)))
