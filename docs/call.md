@@ -140,7 +140,8 @@ Ruled by the operator:
   - CALL-152: The same ends drop a sentence still being rendered or announced: the renderer's answer is dropped, a rejoin or resume does not revive it, and no later `agent_voice` follows.
   - CALL-153: Every `speak` still open then answers `not_active` (a stop answers it `stopped`), whether its sentence waits behind a playing one or a hold (CALL-69) or is still being rendered, and the next `speak` is `not_active`.
   - CALL-154: The server's shutdown ends every agent so and answers every open `speak` `not_active` before the process ends.
-  - CALL-155: An end does not cancel a render: a `speak` whose sentence still renders answers when the render returns, which the speech client bounds.
+  - CALL-155: An end does not cancel a render: a `speak` whose sentence still renders answers when the render returns, which the speech client bounds (CALL-223).
+  - CALL-223: So an open `speak` answers at most `SPEAK_DEADLINE_SECONDS` (`hopin.agent.speaking`) after the end, behind the token exchange's own bound; the speech service's name lookup has none but the system resolver's.
   - CALL-156: No token reaches a seat.
   - CALL-157: Participation's browser module hands each `agent_voice` to a speech-browser player of that agent's own, because a player has one audio node and the figure's mouth taps one node per agent, as the frames arrive and in that order.
   - CALL-158: The player takes the sound from the route's URL on the page's origin, sending no token and no header; the route admits the seat by its session.
