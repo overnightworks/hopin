@@ -119,7 +119,7 @@ def stored_state_of_anna(stores, scene):
         stored = stores.sessions.load(session_id)
         refresh_token = None if stored.refresh_token is None else stored.refresh_token.get_secret_value()
         sessions.append((stored.id, stored.user, stored.created_at, stored.expires_at, refresh_token))
-    return stores.accounts.get("anna"), stores.sessions.records_of("anna"), sessions
+    return stores.accounts.get("anna"), stores.sessions.summaries_for_user("anna"), sessions
 
 
 @dataclass
@@ -448,7 +448,7 @@ class TestErasureOfAPerson:
         assert answer.status_code == 200
         assert answer.headers["cache-control"] == "no-store"
         assert answer.json() == erasure_body("anna", account=1, sessions=2)
-        assert (stores.accounts.get("anna"), stores.sessions.records_of("anna").sessions) == (None, ())
+        assert (stores.accounts.get("anna"), stores.sessions.summaries_for_user("anna")) == (None, ())
         assert api_call_status(client, two_sessions) == 401
 
     def test_a_dry_run_answers_the_same_counts_and_changes_nothing(self, client, admin, stores, two_sessions):
@@ -458,7 +458,7 @@ class TestErasureOfAPerson:
         assert answer.headers["cache-control"] == "no-store"
         assert answer.json() == erasure_body("anna", dry_run=True, account=1, sessions=2)
         assert stores.accounts.get("anna") is not None
-        assert len(stores.sessions.records_of("anna").sessions) == 2
+        assert len(stores.sessions.summaries_for_user("anna")) == 2
         assert api_call_status(client, two_sessions) == 200
 
     def test_an_unknown_subject_answers_zeros_and_creates_nothing(self, client, admin, stores):
@@ -480,7 +480,7 @@ class TestErasureOfAPerson:
         erase(client, "anna", admin)
 
         assert stores.accounts.get("ben") is not None
-        assert len(stores.sessions.records_of("ben").sessions) == 1
+        assert len(stores.sessions.summaries_for_user("ben")) == 1
 
     def test_the_export_after_a_real_run_is_empty(self, client, admin, two_sessions):
         erase(client, "anna", admin)
