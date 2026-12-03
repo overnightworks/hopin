@@ -99,6 +99,14 @@ async def working_link(call_store, scheduler, working_feature):
     await link.handler.shut_down()
 
 
+@pytest_asyncio.fixture
+async def staging_link(call_store, scheduler):
+    """A link to a handler that carries the staging feature, closed after the test."""
+    link = Link(handler_with(call_store, scheduler, StagingFeature()))
+    yield link
+    await link.close_all()
+
+
 async def say_twice(browser, data):
     """Send the frame, then the same frame again under the same sequence number, as a resent duplicate."""
     await browser.say(data)
@@ -413,9 +421,8 @@ def staged_lines(browser):
 
 @pytest.mark.asyncio
 class TestTransitions:
-    async def test_a_refused_hook_commits_neither_its_state_nor_its_frames(self, call_store, scheduler):
-        link = Link(handler_with(call_store, scheduler, StagingFeature()))
-        host, guest = await host_and_guest(link)
+    async def test_a_refused_hook_commits_neither_its_state_nor_its_frames(self, staging_link):
+        host, guest = await host_and_guest(staging_link)
         await host.say({"type": "stage", "line": "kept"})
 
         await host.say({"type": "stage", "line": "refused"})
@@ -423,18 +430,13 @@ class TestTransitions:
 
         assert (staged_lines(host), staged_lines(guest)) == (["kept"], ["kept", "kept"])
         assert host.frames(SignalType.ERROR)
-        await link.close_all()
 
-    async def test_a_hook_a_leave_follows_with_reads_the_leaves_state_and_its_frames_reach_the_room(
-        self, call_store, scheduler
-    ):
-        link = Link(handler_with(call_store, scheduler, StagingFeature()))
-        host, guest = await host_and_guest(link)
+    async def test_a_hook_a_leave_follows_with_reads_the_leaves_state_and_its_frames_reach_the_room(self, staging_link):
+        host, guest = await host_and_guest(staging_link)
 
         await guest.drop(1000)
 
         assert staged_lines(host) == ["guest left"]
-        await link.close_all()
 
     async def test_a_work_that_raised_is_logged_by_its_type_and_has_ended_for_a_later_stop(
         self, working_link, working_feature
