@@ -52,6 +52,29 @@ class TestAnEndWhileTheSentenceRenders:
 
         assert (refused, host.frames(VOICE, LINE)) == (AgentRefusal.GONE, [])
 
+    async def test_call_60_an_end_does_not_cancel_a_render_and_the_speak_answers_when_the_render_returns(
+        self, participation, call
+    ):
+        """CALL-60, CALL-155, CALL-223."""
+        host, *_ = call
+        room_id = room_of(host)
+        rendering = asyncio.Event()
+        returns = asyncio.Event()
+
+        async def render_until_released(sentence, voice):
+            rendering.set()
+            await returns.wait()
+            return a_sentence(b"sound", SENTENCE_MS)
+
+        speaking = asyncio.create_task(participation.speak(GUEST, room_id, "Guten Tag", render_until_released))
+        await rendering.wait()
+
+        await participation.leave(GUEST, room_id)
+        open_after_the_end, _ = await asyncio.wait({speaking}, timeout=0)
+        returns.set()
+
+        assert (open_after_the_end, await speaking) == (set(), AgentRefusal.GONE)
+
 
 async def removed_by_its_sponsor(participation, guest, mozart, room_id):
     await guest.say({"type": ParticipationSignal.AGENT_REMOVE.value, "agent_id": mozart.agent_id})
