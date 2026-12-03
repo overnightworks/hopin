@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
-from webauth.store_contract import STORE_CHECKS, StoreAdapter
+from webauth_testing.store_contract import STORE_CHECKS, StoreAdapter
 
 from hopin.auth.sign_in import LoggingAuditSink
 from hopin.config.settings import DatabaseSettings
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from webauth.ports import SignInTransaction
-    from webauth.store_contract import StoreCheck
+    from webauth_testing.store_contract import StoreCheck
 
     from tests.stores.support.postgres_identity import PostgresStores
     from tests.stores.support.scratch_database import ScratchDatabase
