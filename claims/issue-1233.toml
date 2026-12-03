@@ -1,5 +1,5 @@
 claim_id = "25be8958a4aa46e9a919ef66ffb8d5db"
-agent = "Claude 4f9d4de8-e730-48b7-b113-b5f20ca75f5b"
+agent = "Claude e545699d-3992-41a3-822c-926cda536960"
 role = "builder"
 base = "b7ec0a5a22e80773cfd03754335056e04f9db116"
 branch = "claude/issue-1233-hold-on-a-lasting-voice-and-state-every"
