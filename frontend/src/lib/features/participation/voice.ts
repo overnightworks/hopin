@@ -31,8 +31,10 @@ interface AgentPlayer {
     sentence: AgentSentence | null;
     /** What was last reported: the sentence while one is heard, else null. */
     reported: AgentSentence | null;
-    /** The sounds handed over, by their route's id, until the agent is stopped or muted. */
+    /** The sounds handed over that wait or play, and the last one that ended, by their route's id, until the agent is stopped or muted. */
     readonly playbacks: Map<string, Playback>;
+    /** The route's id of the sound that ended last, which stays in `playbacks` until a later one ends. */
+    lastEnded: string | undefined;
 }
 
 // The agent is heard speaking while a sound plays and its player is not paused; a sound that starts inside a pause's ramp is heard only once the player resumes.
@@ -43,18 +45,30 @@ function show(report: SentenceReport, agentId: string, held: AgentPlayer) {
     report(agentId, heard);
 }
 
+// A sound that ended is kept only until a later one ends, so a long call holds no more than the sounds that wait or play and the one that ended last; a hold on a sound forgotten then answers `overtaken`.
+function retire(held: AgentPlayer, voiceId: string) {
+    if (held.lastEnded !== undefined) held.playbacks.delete(held.lastEnded);
+    held.lastEnded = voiceId;
+}
+
 // A refused or failed sound never starts, so it neither makes the agent speak nor shows an error.
 async function follow(report: SentenceReport, agentId: string, held: AgentPlayer, sound: Sound) {
     const { playback, voiceId, mood } = sound;
     const isOpen = () => held.open;
     held.playbacks.set(voiceId, playback);
-    if ((await playback.started).kind !== "playing" || !isOpen()) return;
+    const start = await playback.started;
+    if (!isOpen()) return;
+    if (start.kind !== "playing") {
+        retire(held, voiceId);
+        return;
+    }
     held.playing += 1;
     held.sentence = { voice: held.player.tap, mood };
     show(report, agentId, held);
     await playback.ended;
     if (!isOpen()) return;
     held.playing -= 1;
+    retire(held, voiceId);
     show(report, agentId, held);
 }
 
@@ -62,6 +76,7 @@ async function follow(report: SentenceReport, agentId: string, held: AgentPlayer
 function clearHold(held: AgentPlayer) {
     held.paused = false;
     held.playbacks.clear();
+    held.lastEnded = undefined;
 }
 
 // The player holds at once, where the sound of `voiceId` is; a player that has no such sound holds the sounds that start later instead. The agent counts as paused from the call, not from its settling, so a sound that starts inside the ramp is not shown; a resume, a stop or a mute that overtakes the hold ends the pause.
@@ -106,6 +121,7 @@ export function createAgentVoices(createPlayer: PlayerFactory, report: SentenceR
                 sentence: null,
                 reported: null,
                 playbacks: new Map(),
+                lastEnded: undefined,
             };
             held.player.setMuted(muted.has(agentId));
             players.set(agentId, held);

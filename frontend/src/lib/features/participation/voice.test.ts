@@ -499,6 +499,19 @@ describe("how an agent's hold went in its player", () => {
         expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "held_after_end" }, true]);
     });
 
+    it("CALL-69: forgets a sound that played out once a later one played out, and keeps the one that ended last", async () => {
+        const { agentVoices, players } = await startedSound();
+        const [player] = players.created;
+        agentVoices.play("a1", "second");
+        await player?.sounds[0]?.end({ kind: "played", playedSeconds: 1 });
+        await player?.sounds[1]?.start();
+        await player?.sounds[1]?.end({ kind: "played", playedSeconds: 1 });
+
+        const outcomes = [await agentVoices.hold("a1", "first"), await agentVoices.hold("a1", "second")];
+
+        expect(outcomes).toEqual([{ kind: "overtaken" }, { kind: "held_after_end" }]);
+    });
+
     it("CALL-69: leaves the player unpaused for a hold that is overtaken", async () => {
         const { agentVoices, players } = voices();
         agentVoices.setMuted("a1", true);
