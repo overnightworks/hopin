@@ -64,12 +64,7 @@ function clearHold(held: AgentPlayer) {
     held.playbacks.clear();
 }
 
-function pauseShown(report: SentenceReport, agentId: string, held: AgentPlayer) {
-    held.paused = true;
-    show(report, agentId, held);
-}
-
-// The player holds at once, where the sound of `voiceId` is; a player that has no such sound holds the sounds that start later instead. An overtaken hold sets no pause.
+// The player holds at once, where the sound of `voiceId` is; a player that has no such sound holds the sounds that start later instead. The agent counts as paused from the call, not from its settling, so a sound that starts inside the ramp is not shown; a resume, a stop or a mute that overtakes the hold ends the pause.
 async function holdPlayer(
     report: SentenceReport,
     agentId: string,
@@ -77,14 +72,13 @@ async function holdPlayer(
     voiceId: string | undefined,
 ): Promise<Held> {
     const playback = voiceId === undefined ? undefined : held.playbacks.get(voiceId);
+    held.paused = true;
+    show(report, agentId, held);
     if (playback === undefined) {
         held.player.pause();
-        pauseShown(report, agentId, held);
         return { kind: "overtaken" };
     }
-    const outcome = await held.player.pauseAt(playback, 0);
-    if (outcome.kind !== "overtaken") pauseShown(report, agentId, held);
-    return outcome;
+    return held.player.pauseAt(playback, 0);
 }
 
 type SentenceReport = (agentId: string, sentence: AgentSentence | null) => void;

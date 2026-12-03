@@ -499,7 +499,7 @@ describe("how an agent's hold went in its player", () => {
         expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "held_after_end" }, true]);
     });
 
-    it("CALL-69: sets no pause for a hold that is overtaken", async () => {
+    it("CALL-69: leaves the player unpaused for a hold that is overtaken", async () => {
         const { agentVoices, players } = voices();
         agentVoices.setMuted("a1", true);
         agentVoices.play("a1", "first");

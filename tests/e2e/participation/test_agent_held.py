@@ -137,6 +137,18 @@ FREEZE_CONTEXT_CLOCKS = """
 """
 
 
+# A page that withholds its `agent_hold_played` reports, as a seat that went away or fails would.
+WITHHOLD_HOLD_REPORTS = """
+() => {
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+        if (typeof data === 'string' && JSON.parse(data).type === 'agent_hold_played') return;
+        return send.call(this, data);
+    };
+}
+"""
+
+
 @pytest.fixture
 def speaking(speaker: Speaker, speech_service: FakeSpeech) -> HeldAgent:
     """The call whose agent plays its first sentence and has a second waiting, the sponsor silent."""
@@ -187,6 +199,31 @@ def test_a_person_whose_voice_lasts_pauses_the_agents_sound_in_every_browser_and
     held.speaker.scene.owner.wait_for_timeout(int(SENTENCE_SECONDS * 1000))
     assert [held.sounds_started(person) for person in held.everyone] == [[SENTENCE_SECONDS]] * len(held.everyone)
     assert not held.second_answer.done()
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_a_hold_is_placed_only_once_the_seats_reported_or_the_report_bound_passed(speaking: HeldAgent) -> None:
+    """CALL-69: When the sponsor's voice lasts the bound while the agent's sentence plays, every browser stops the
+    sound at once, and with no browser reporting, the window shows no hold and `talked_over.playing` true until the
+    report bound passes, then the hold in the sentence and `playing` false."""
+    for person in speaking.everyone:
+        person.evaluate(WITHHOLD_HOLD_REPORTS)
+    for event in a_voice_that_lasts():
+        speaking.session.say(event)
+    for person in speaking.everyone:
+        person.wait_for_function("() => window.contextsSuspended > 0", timeout=PLAYBACK_WAIT_MILLISECONDS)
+    stopping = speaking.speaker.window()
+
+    until(
+        speaking.speaker.scene.owner,
+        lambda: speaking.speaker.window().interrupted == held_in_the_sentence("1"),
+        "the hold placed at the report bound",
+    )
+    placed = speaking.speaker.window()
+
+    assert stopping.talked_over is not None
+    assert placed.talked_over is not None
+    assert (stopping.interrupted, stopping.talked_over.playing, placed.talked_over.playing) == (None, True, False)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
