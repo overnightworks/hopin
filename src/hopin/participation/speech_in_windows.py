@@ -304,9 +304,9 @@ class SpeechInWindows:
                 arisen.append(agent)
         return arisen
 
-    def hold_ended(self, agent: DialedAgent) -> None:
-        """The hold over the agent ended: its window changed, which now says that it is not held and whether the held
-        sentence plays on."""
+    def hold_changed(self, agent: DialedAgent) -> None:
+        """The hold over the agent was placed or ended: its window changed, which now says whether it is held and
+        whether its sentence plays."""
         if self._places.window_of(agent.person, agent.room_id) is not None:
             self._on_window_changed(agent.person, agent.room_id)
 

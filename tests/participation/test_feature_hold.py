@@ -77,19 +77,6 @@ class TestAPersonStartsSpeaking:
 
         assert (committed, holds(host)) == ([], [])
 
-    async def test_call_69_the_playing_sentence_is_held_and_the_window_shows_the_hold_and_playing_false_in_one_change(
-        self, participation, call, window_changes
-    ):
-        """CALL-69."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, room_id=room_id, render=LONG)
-        window_changes.clear()
-
-        await talks_over(participation, room_id, guest.peer_id)
-
-        assert (standing(participation, room_id), window_changes) == (("1", False), [(GUEST, room_id)])
-
     async def test_call_69_every_seat_is_told_the_hold_once_and_no_stop(self, participation, call):
         """CALL-69."""
         host, guest, mozart, _ = call
@@ -123,7 +110,7 @@ class TestAPersonStartsSpeaking:
         room_id = room_of(host)
         await speak(participation, "Eins", room_id=room_id)
         waiting = await waiting_to_speak(participation, "Zwei", room_id=room_id)
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         await scheduler.advance(10 * SENTENCE_MS / 1000)
 
@@ -207,7 +194,7 @@ class TestAPersonStartsSpeaking:
         await speak(participation, room_id=room_id, render=LONG)
         await speak(participation, room_id=room_id, render=LONG, who=HOST)
 
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         assert [standing(participation, room_id, person) for person in (GUEST, HOST)] == [("1", False), (None, None)]
 
@@ -313,7 +300,7 @@ class TestASpeakWhileHeld:
         await speak(participation, room_id=room_id, render=LONG)
         for _ in range(SENTENCES_WAITING_PER_AGENT):
             await waiting_to_speak(participation, room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         answered = await speak(participation, "Zwei", room_id=room_id, interrupted="1")
 
@@ -495,7 +482,7 @@ class TestTheHoldEnds:
         room_id = room_of(host)
         streamed = StreamedSentence()
         await participation.speak(GUEST, room_id, "Eins", streamed.render)
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         await streamed.breaks_off(VoiceFailure.CUT)
 
@@ -512,7 +499,7 @@ class TestTheHoldEnds:
         room_id = room_of(host)
         streamed = StreamedSentence()
         await participation.speak(GUEST, room_id, "Eins", streamed.render)
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         await streamed.ends_after(SENTENCE_MS)
         await scheduler.advance(10 * SENTENCE_MS / 1000)
@@ -550,7 +537,7 @@ class TestTheHoldEnds:
         room_id = room_of(host)
         started = asyncio.create_task(speak(participation, room_id=room_id, render=LONG))
         await asyncio.sleep(0)
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
         await started
 
         assert (sorted(sounds(host)), standing(participation, room_id)) == (

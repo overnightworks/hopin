@@ -9,7 +9,8 @@ from speech_client.realtime_wire import SpeechStarted, TranscriptDelta
 from speech_client.wire import VoiceId
 
 from hopin.agent.speech_settings import SpeechService
-from hopin.participation.vocabulary import ParticipationSignal
+from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, HoldOutcome, ParticipationSignal
+from tests.participation.support.speaking import hold_report
 from tests.participation.support.speaking_scene import refusal_of
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
@@ -65,6 +66,13 @@ def lasts(session):
         session.say(event)
 
 
+def seat_stops(scene):
+    """Each seat of the call reports that its player holds the sound of the hold it was told."""
+    for seat in (scene.owner, scene.member):
+        held = seat.frame_of_type(ParticipationSignal.AGENT_HELD.value)
+        seat.send(hold_report(held, HoldOutcome.HELD, voice_id=held["voice_id"], played_seconds=0.0))
+
+
 def partial_of(scene, text):
     return lambda window: "talked_over" in window and window["talked_over"]["speech"][0]["text"] == text
 
@@ -101,7 +109,8 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
             session.say(starts)
             session.say(completed("Hm"))
             session.say(lasts_event)
-            window = window_when(agent_speaking, lambda read: "talked_over" in read)
+            seat_stops(agent_speaking)
+            window = window_when(agent_speaking, lambda read: "interrupted" in read)
             session.hang_up()
             closed_with(socket)
 
@@ -145,8 +154,8 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
 
         name = agent_speaking.owner_account.username
         assert (started["talked_over"], heard["talked_over"]) == (
-            {"id": "1", "playing": False, "speech": [{"name": name, "text": ""}]},
-            {"id": "1", "playing": False, "speech": [{"name": name, "text": "Moment"}]},
+            {"id": "1", "playing": True, "speech": [{"name": name, "text": ""}]},
+            {"id": "1", "playing": True, "speech": [{"name": name, "text": "Moment"}]},
         )
 
     def test_call_54_the_finished_line_replaces_the_partial_and_the_record_is_gone_with_the_turn(
@@ -194,7 +203,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
 
         assert "talked_over" not in agent_speaking.window()
 
-    def test_call_69_the_agent_is_held_in_the_change_that_opens_the_record_and_its_sentence_never_ends_by_itself(
+    def test_call_69_the_agent_is_held_once_its_seat_stopped_the_sound_and_its_sentence_never_ends_by_itself(
         self, agent_speaking, fake_speech
     ):
         """CALL-69."""
@@ -202,17 +211,40 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
             socket.send_bytes(SOUND)
             session = fake_speech.next_session()
             lasts(session)
-            started = window_when(agent_speaking, lambda window: "talked_over" in window)
+            stopping = window_when(agent_speaking, lambda window: "talked_over" in window)
+            seat_stops(agent_speaking)
+            started = window_when(agent_speaking, lambda window: "interrupted" in window)
 
             agent_speaking.call.pass_time(SENTENCE_SECONDS)
             window = agent_speaking.window()
             session.hang_up()
             closed_with(socket)
 
+        assert ("interrupted" in stopping, stopping["talked_over"]["playing"]) == (False, True)
         assert (started["interrupted"], window["interrupted"], window["entries"]) == (
             {"id": "1", "place": IN_THE_SENTENCE},
             {"id": "1", "place": IN_THE_SENTENCE},
             [],
+        )
+
+    def test_call_69_the_agent_is_held_at_the_report_bound_when_its_seat_reports_nothing(
+        self, agent_speaking, fake_speech
+    ):
+        """CALL-69."""
+        with hop(agent_speaking) as socket:
+            socket.send_bytes(SOUND)
+            session = fake_speech.next_session()
+            lasts(session)
+            window_when(agent_speaking, lambda window: "talked_over" in window)
+
+            agent_speaking.call.pass_time(HOLD_REPORT_BOUND_SECONDS)
+            window = agent_speaking.window()
+            session.hang_up()
+            closed_with(socket)
+
+        assert (window["interrupted"], window["talked_over"]["playing"]) == (
+            {"id": "1", "place": IN_THE_SENTENCE},
+            False,
         )
 
 
@@ -223,6 +255,7 @@ def held_agent(agent_speaking, fake_speech):
         socket.send_bytes(SOUND)
         session = fake_speech.next_session()
         lasts(session)
+        seat_stops(agent_speaking)
         window_when(agent_speaking, lambda window: "interrupted" in window)
         session.hang_up()
         closed_with(socket)

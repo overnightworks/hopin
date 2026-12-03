@@ -1,6 +1,7 @@
 """What a joined agent says aloud and how every seat of its room hears it: the agent's sentences in their queue
 (`speaking.py`), the windows that say it (`speech_in_windows.py`) and the frames that tell the seats the agent's sound,
-which are its voices, that a person holds it, that it goes on and that its sound ends."""
+which are its voices, that a person holds it, that it goes on and that its sound ends. A hold over a playing sentence is
+told to every seat at once and placed when the seats report their sound stopped (`hold_reports.py`)."""
 
 from functools import partial
 from typing import TYPE_CHECKING
@@ -71,10 +72,11 @@ class AgentSpeech:
             speech.sentence_ended,
             write_line,
             self._hold_ended,
+            speech.hold_changed,
             self._sound_ended,
             self._in_own_turn,
         )
-        self._reports = HoldReports(places, self._speaking.held_sentence)
+        self._reports = HoldReports(places, self._speaking.current_hold, self._speaking.place)
         speech.hear_turns_through(self._turn)
 
     def attach(self, transitions: FeatureTransitions) -> None:
@@ -139,7 +141,8 @@ class AgentSpeech:
             await self._transitions.apply(room_id, partial(self._tell_held_all, arisen))
 
     def hold_reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
-        """Keep what a seat reports of the sentence an agent's hold keeps (`HoldReports.reported`)."""
+        """Keep what a seat reports of the hold on its player, which places a stopping hold once every seat told
+        reported (`HoldReports.reported`)."""
         self._reports.reported(peer_id, frame, view)
 
     def hold_of(self, agent: DialedAgent) -> Interrupted | None:
@@ -161,13 +164,13 @@ class AgentSpeech:
             self._sound_ended(agent)
 
     def tell_held(self, view: RoomView, transition: Transition, agent: DialedAgent, peer_id: PeerId) -> None:
-        """Tell a seat that joined that the agent is held, if it is."""
-        if self._is_held(agent):
-            send_in_room(view, transition, [peer_id], AgentHeldFrame(agent.agent_id))
+        """Tell a seat that joined that the agent is held or stopping, if it is; it is not waited for."""
+        if (hold := self._speaking.current_hold(agent)) is not None:
+            send_in_room(view, transition, [peer_id], AgentHeldFrame(agent.agent_id, hold.hold_id, hold.voice_id))
 
     def _turn(self, agent: DialedAgent, seat: PeerId, event: Turn, text: str) -> bool:
-        """A person's turn reaches the agent's floor; when a hold arises with it, the agent is held at once, under the
-        next id of its window."""
+        """A person's turn reaches the agent's floor; when a hold arises with it, the agent is held, or stopping its
+        playing sentence, under the next id of its window."""
         if not self._speaking.turn(agent, seat, event, text):
             return False
         window = self._places.window_of(agent.person, agent.room_id)
@@ -205,20 +208,25 @@ class AgentSpeech:
     def _hold_ended(self, agent: DialedAgent, hold: EndedHold) -> None:
         """The hold over the agent ended: its window follows, and its line is written with the seats' reports, which are
         then forgotten."""
-        self._speech.hold_ended(agent)
+        self._speech.hold_changed(agent)
         hold.timer.reason(hold.ending.value)
         if hold.played_seconds is not None:
             hold.timer.add(played_ms=milliseconds(hold.played_seconds))
-        hold.timer.add(**self._reports.counts(hold.id))
+        hold.timer.add(**self._reports.counts(agent.agent_id, hold.id))
         hold.timer.end()
-        self._reports.clear(hold.id)
+        self._reports.clear(agent.agent_id, hold.id)
 
     def _tell_held_all(self, agents: list[DialedAgent], view: RoomView, transition: Transition) -> None:
         for agent in agents:
-            send_in_room(view, transition, view.members, AgentHeldFrame(agent.agent_id))
+            hold = self._speaking.current_hold(agent)
+            if hold is None:
+                continue
+            self._reports.told(agent.agent_id, hold.hold_id, view.members)
+            send_in_room(view, transition, view.members, AgentHeldFrame(agent.agent_id, hold.hold_id, hold.voice_id))
 
     def _is_held(self, agent: DialedAgent) -> bool:
-        return self._speaking.hold_of(agent) is not None
+        """Whether a hold stops or stands over the agent."""
+        return self._speaking.current_hold(agent) is not None
 
     def _is_speaking_or_held(self, agent: DialedAgent) -> bool:
         return self._speaking.is_speaking(agent) or self._is_held(agent)

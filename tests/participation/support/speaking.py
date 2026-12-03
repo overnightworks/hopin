@@ -1,10 +1,11 @@
 """The agent's speaking side for the participation tests: a fake renderer and the calls that speak and wait."""
 
 import asyncio
+import json
 from dataclasses import dataclass
 
 from hopin.participation.speaking import RenderedSentence, SoundLength
-from hopin.participation.vocabulary import ParticipationSignal, VoiceFailure
+from hopin.participation.vocabulary import HoldOutcome, ParticipationSignal, VoiceFailure
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
 
@@ -16,6 +17,7 @@ VOICE = ParticipationSignal.AGENT_VOICE
 HELD = ParticipationSignal.AGENT_HELD
 CONTINUED = ParticipationSignal.AGENT_CONTINUED
 LONG_MS = 60 * 60 * 1000
+HOLD_ENDED_EVENT = "agent_hold.ended"
 
 
 def a_sentence(wav=b"sound", duration_ms=SENTENCE_MS):
@@ -241,10 +243,41 @@ def window_texts(participation, person, room_id):
     return [(line.text, line.own, line.cut) for line in participation.read_window(person, room_id).lines]
 
 
-async def talks_over(participation, room_id, seat):
-    """A person starts speaking and their voice lasts the bound: the call's agents that speak are held."""
+def hold_report(held_frame, outcome, **fields):
+    """The `agent_hold_played` frame a seat sends for the `agent_held` frame it was told."""
+    return {
+        "type": ParticipationSignal.AGENT_HOLD_PLAYED.value,
+        "agent_id": held_frame["agent_id"],
+        "hold_id": held_frame["hold_id"],
+        "outcome": outcome.value,
+        **fields,
+    }
+
+
+async def seats_stop(*seats, played_seconds=0.0):
+    """Each seat reports for the holds it was told that its player holds: at `played_seconds` in the sound a hold names,
+    and as overtaken where a hold names none."""
+    for seat in seats:
+        for frame in seat.frames(HELD):
+            if "voice_id" in frame:
+                report = hold_report(frame, HoldOutcome.HELD, voice_id=frame["voice_id"], played_seconds=played_seconds)
+            else:
+                report = hold_report(frame, HoldOutcome.OVERTAKEN)
+            await seat.say(report)
+
+
+async def talks_over(participation, room_id, seat, *, seats=()):
+    """A person starts speaking and their voice lasts the bound: the call's agents that speak are stopping, and the
+    `seats` then report that their sound stopped, which places the hold."""
     participation.person_started(room_id, seat)
     await participation.voice_lasted(room_id, seat)
+    await seats_stop(*seats)
+
+
+def hold_lines(capsys):
+    """The `agent_hold.ended` lines logged so far."""
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    return [line for line in lines if line["event"] == HOLD_ENDED_EVENT]
 
 
 async def hold_of_a_playing_sentence(participation, call, text="Guten Tag"):
@@ -254,13 +287,13 @@ async def hold_of_a_playing_sentence(participation, call, text="Guten Tag"):
 
 
 async def hold_with_a_sentence_waiting(participation, call, text="Guten Tag", waiting_text="Zwei", render=LONG):
-    """The room of `hold_of_a_playing_sentence` and the answer of a sentence that waited behind `text` when the hold
-    arose."""
+    """The room of `hold_of_a_playing_sentence`, whose hold the host's and the guest's seats stopped for, and the answer
+    of a sentence that waited behind `text` when the hold arose."""
     host, guest, *_ = call
     room_id = room_of(host)
     await speak(participation, text, room_id=room_id, render=render)
     waiting = None if waiting_text is None else await waiting_to_speak(participation, waiting_text, room_id=room_id)
-    await talks_over(participation, room_id, guest.peer_id)
+    await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
     return room_id, waiting
 
 
@@ -297,7 +330,7 @@ async def queued_behind_a_playing_sentence(participation, host, guest):
 
 async def waiting_behind_a_hold(participation, host, guest):
     waiting = await queued_behind_a_playing_sentence(participation, host, guest)
-    await talks_over(participation, room_of(host), guest.peer_id)
+    await talks_over(participation, room_of(host), guest.peer_id, seats=(host, guest))
     return waiting
 
 
@@ -308,7 +341,7 @@ async def rendering_behind_a_playing_sentence(participation, host, guest):
 
 async def rendering_while_held(participation, host, guest):
     rendering_one = await rendering_behind_a_playing_sentence(participation, host, guest)
-    await talks_over(participation, room_of(host), guest.peer_id)
+    await talks_over(participation, room_of(host), guest.peer_id, seats=(host, guest))
     return rendering_one
 
 

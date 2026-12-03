@@ -19,6 +19,7 @@ from tests.participation.support.speaking import (
     VOICE,
     announced_since,
     rendering,
+    seats_stop,
     sounds,
     speak,
     talks_over,
@@ -75,15 +76,16 @@ class TestTwoAgentsHearingOneSeat:
         self, participation, call, started_while_the_host_seat_blocks
     ):
         """CALL-69."""
-        _, guest, mozart, salieri = call
+        host, guest, mozart, salieri = call
         room_id, held, starting = started_while_the_host_seat_blocks
         known = asyncio.all_tasks()  # sounds[1:] leaves out the voice of the sentence that played before the hold
+        held.release.set()
+        await starting
+        await seats_stop(host, guest)
 
         answers = [
             await participation.speak(person, room_id, "Neu", rendering(), interrupted="1") for person in (HOST, GUEST)
         ]
-        held.release.set()
-        await starting
         await announced_since(known)
 
         assert (answers, [sounds(guest, agent)[1:] for agent in (mozart, salieri)]) == (
@@ -95,15 +97,15 @@ class TestTwoAgentsHearingOneSeat:
         self, participation, call, started_while_the_host_seat_blocks
     ):
         """CALL-69."""
-        _, guest, mozart, salieri = call
+        host, guest, mozart, salieri = call
         room_id, held, starting = started_while_the_host_seat_blocks
+        held.release.set()
+        await starting
+        await seats_stop(host, guest)
 
         continuing = [
             asyncio.create_task(participation.continue_speaking(person, room_id, "1")) for person in (HOST, GUEST)
         ]
-        await asyncio.sleep(0)
-        held.release.set()
-        await starting
 
         assert (await asyncio.gather(*continuing), [sounds(guest, agent)[1:] for agent in (mozart, salieri)]) == (
             [None, None],

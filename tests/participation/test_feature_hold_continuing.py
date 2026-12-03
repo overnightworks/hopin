@@ -73,7 +73,7 @@ class TestContinuingSpeaking:
         room_id = room_of(host)
         await speak(participation, "Eins", room_id=room_id)
         await scheduler.advance(0.5)
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
         await scheduler.advance(100)
         await participation.continue_speaking(GUEST, room_id, "1")
 
@@ -93,7 +93,7 @@ class TestContinuingSpeaking:
         streamed = StreamedSentence()
         await participation.speak(GUEST, room_id, "Eins", streamed.render)
         await scheduler.advance(0.5)
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
         if streamed_at == "during the hold":
             await streamed.ends_after(SENTENCE_MS)
         await scheduler.advance(100)
@@ -238,7 +238,7 @@ class TestContinuingSpeaking:
         await participation.continue_speaking(GUEST, room_id, "1")
         participation.speech.turn_ended(room_id, guest.peer_id)
 
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         assert (standing(participation, room_id), [holds(seat) for seat in (host, guest)]) == (
             ("2", False),
@@ -251,7 +251,7 @@ class TestContinuingSpeaking:
         room_id = await hold_of_a_playing_sentence(participation, call)
         await participation.continue_speaking(GUEST, room_id, "1")
         participation.speech.turn_ended(room_id, guest.peer_id)
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         stale = await participation.continue_speaking(GUEST, room_id, "1")
         continued = await participation.continue_speaking(GUEST, room_id, "2")

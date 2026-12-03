@@ -2,19 +2,26 @@
 own clock, keeps it with the hold and writes one line when the hold ends."""
 
 import asyncio
-import json
 import math
 
 import pytest
 from logline.testing import configured
 
 from hopin.config.constants import ErrorReason, SignalType
-from hopin.participation.vocabulary import HoldEnd, ParticipationSignal, VoiceFailure
+from hopin.participation.vocabulary import (
+    HOLD_REPORT_BOUND_SECONDS,
+    HoldEnd,
+    HoldOutcome,
+    ParticipationSignal,
+    VoiceFailure,
+)
 from hopin.rooms.reference import room_reference
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     LONG,
     StreamedSentence,
+    hold_lines,
+    hold_report,
     rendering,
     speak,
     talks_over,
@@ -24,32 +31,24 @@ from tests.participation.support.speaking import (
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
 GUEST = person_named("guest")
-HOLD_ENDED_EVENT = "agent_hold.ended"
 PLAYED_BEFORE_THE_HOLD_SECONDS = 0.5
 
 
-def report(agent, voice_id, played_seconds):
-    return {
-        "type": ParticipationSignal.AGENT_HOLD_PLAYED.value,
-        "agent_id": agent.agent_id,
-        "voice_id": voice_id,
-        "played_seconds": played_seconds,
-    }
-
-
-def hold_lines(capsys):
-    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
-    return [line for line in lines if line["event"] == HOLD_ENDED_EVENT]
+def report(agent, voice_id, played_seconds, hold_id="1"):
+    """The report of a seat whose player held the sound of `voice_id` at `played_seconds`."""
+    held = {"agent_id": agent.agent_id, "hold_id": hold_id}
+    return hold_report(held, HoldOutcome.HELD, voice_id=voice_id, played_seconds=played_seconds)
 
 
 async def held_after_playing(participation, call, scheduler):
     """The call's room where the agent played a long sentence for half a second when the guest started speaking, and
-    the id of the sentence's voice."""
+    the id of the sentence's voice. No seat reported, so the report bound placed the hold."""
     host, *_ = call
     room_id = room_of(host)
     await speak(participation, room_id=room_id, render=LONG)
     await scheduler.advance(PLAYED_BEFORE_THE_HOLD_SECONDS)
     await talks_over(participation, room_id, call[1].peer_id)
+    await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
     return room_id, voice_ids(host)[0]
 
 
@@ -59,9 +58,10 @@ async def line_of_the_hold_continued(participation, room_id, capsys):
     return line
 
 
-async def a_second_hold_stopped(participation, room_id, guest):
+async def a_second_hold_stopped(participation, room_id, guest, scheduler):
     participation.speech.turn_ended(room_id, guest.peer_id)
     await talks_over(participation, room_id, guest.peer_id)
+    await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
     await participation.stop_speaking(GUEST, room_id, "2")
 
 
@@ -173,22 +173,15 @@ class TestTheServerChecksTheReport:
 
         assert (line["seat_report_count"], line["seat_played_min_ms"]) == (1, 400)
 
-    @pytest.mark.parametrize(
-        "named",
-        [
-            pytest.param("agent", id="an agent that is not joined in the room"),
-            pytest.param("voice", id="a voice that is not the held sentence's"),
-        ],
-    )
-    async def test_call_69_a_report_naming_another_agent_or_voice_is_dropped_without_an_answer(
-        self, participation, call, scheduler, capsys, named
+    async def test_call_69_a_report_naming_an_agent_that_is_not_joined_in_the_room_is_dropped_without_an_answer(
+        self, participation, call, scheduler, capsys
     ):
         """CALL-69."""
         host, _, mozart, _ = call
         with configured("hopin"):
             room_id, voice_id = await held_after_playing(participation, call, scheduler)
             message = report(mozart, voice_id, 0.1)
-            message["agent_id" if named == "agent" else "voice_id"] = "unknown"
+            message["agent_id"] = "unknown"
             sent_before = [len(socket.sent) for socket in host.sockets]
 
             await host.say(message)
@@ -196,6 +189,19 @@ class TestTheServerChecksTheReport:
             line = await line_of_the_hold_continued(participation, room_id, capsys)
 
         assert (sent_after, line["seat_report_count"]) == (sent_before, 0)
+
+    async def test_call_69_a_report_for_another_voice_counts_as_stopped_and_gives_no_played_time(
+        self, participation, call, scheduler, capsys
+    ):
+        """CALL-69."""
+        host, _, mozart, _ = call
+        with configured("hopin"):
+            room_id, _ = await held_after_playing(participation, call, scheduler)
+
+            await host.say(report(mozart, "another", 0.1))
+            line = await line_of_the_hold_continued(participation, room_id, capsys)
+
+        assert (line["seat_report_count"], "seat_played_min_ms" in line) == (1, False)
 
     async def test_call_69_a_report_for_an_agent_that_is_joined_but_not_held_is_dropped(
         self, participation, call, scheduler, capsys
@@ -220,12 +226,14 @@ class TestTheServerChecksTheReport:
             await line_of_the_hold_continued(participation, room_id, capsys)
             await host.say(report(mozart, voice_id, 0.1))
 
-            await a_second_hold_stopped(participation, room_id, guest)
+            await a_second_hold_stopped(participation, room_id, guest, scheduler)
 
         [line] = hold_lines(capsys)
         assert (line["seat_report_count"], host.frames(SignalType.ERROR)) == (0, [])
 
-    async def test_call_69_a_report_for_a_hold_with_no_started_sentence_is_dropped(self, participation, call, capsys):
+    async def test_call_69_a_report_for_a_hold_with_no_started_sentence_counts_and_gives_no_played_time(
+        self, participation, call, capsys
+    ):
         """CALL-69."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
@@ -245,11 +253,13 @@ class TestTheServerChecksTheReport:
                 await participation.stop_speaking(GUEST, room_id, "1")
 
             [line] = hold_lines(capsys)
-            assert (line["seat_report_count"], "played_ms" in line) == (0, False)
+            assert (line["seat_report_count"], "played_ms" in line, "seat_played_min_ms" in line) == (1, False, False)
         finally:
             pending.cancel()
 
-    async def test_call_69_a_report_for_a_sentence_a_voice_failure_cut_is_dropped(self, participation, call, capsys):
+    async def test_call_69_a_report_for_a_sentence_a_voice_failure_cut_counts_and_gives_no_played_time(
+        self, participation, call, scheduler, capsys
+    ):
         """CALL-69."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
@@ -258,13 +268,14 @@ class TestTheServerChecksTheReport:
         voice_id = voice_ids(host)[0]
         with configured("hopin"):
             await talks_over(participation, room_id, guest.peer_id)
+            await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
             await streamed.breaks_off(VoiceFailure.CUT)
 
             await host.say(report(mozart, voice_id, 0.1))
             await participation.stop_speaking(GUEST, room_id, "1")
 
         [line] = hold_lines(capsys)
-        assert (line["seat_report_count"], "played_ms" in line) == (0, False)
+        assert (line["seat_report_count"], "seat_played_min_ms" in line) == (1, False)
 
 
 class TestAHoldWritesOneLineWhenItEnds:
@@ -343,6 +354,6 @@ class TestAHoldWritesOneLineWhenItEnds:
         with configured("hopin"):
             room_id, _ = await held_after_playing(participation, call, scheduler)
             await participation.continue_speaking(GUEST, room_id, "1")
-            await a_second_hold_stopped(participation, room_id, call[1])
+            await a_second_hold_stopped(participation, room_id, call[1], scheduler)
 
         assert [line["reason"] for line in hold_lines(capsys)] == [HoldEnd.CONTINUED, HoldEnd.STOPPED]
