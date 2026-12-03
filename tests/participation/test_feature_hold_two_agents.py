@@ -8,7 +8,7 @@ import pytest_asyncio
 
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.hearing import Hearing
-from hopin.participation.vocabulary import Sense, SpeakStarted
+from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, Sense, SpeakStarted
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     CONTINUED,
@@ -19,7 +19,6 @@ from tests.participation.support.speaking import (
     VOICE,
     announced_since,
     rendering,
-    seats_stop,
     sounds,
     speak,
     talks_over,
@@ -73,19 +72,19 @@ class TestTwoAgentsHearingOneSeat:
         await asyncio.gather(starting, return_exceptions=True)
 
     async def test_call_69_a_speak_with_the_hold_is_accepted_for_both_agents_and_every_hold_is_told_before_its_sound(
-        self, participation, call, started_while_the_host_seat_blocks
+        self, participation, call, started_while_the_host_seat_blocks, scheduler
     ):
         """CALL-69."""
-        host, guest, mozart, salieri = call
+        _, guest, mozart, salieri = call
         room_id, held, starting = started_while_the_host_seat_blocks
         known = asyncio.all_tasks()  # sounds[1:] leaves out the voice of the sentence that played before the hold
-        held.release.set()
-        await starting
-        await seats_stop(host, guest)
+        await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
 
         answers = [
             await participation.speak(person, room_id, "Neu", rendering(), interrupted="1") for person in (HOST, GUEST)
         ]
+        held.release.set()
+        await starting
         await announced_since(known)
 
         assert (answers, [sounds(guest, agent)[1:] for agent in (mozart, salieri)]) == (
@@ -94,18 +93,19 @@ class TestTwoAgentsHearingOneSeat:
         )
 
     async def test_call_69_a_continue_with_the_hold_is_accepted_for_both_agents_and_told_after_the_hold(
-        self, participation, call, started_while_the_host_seat_blocks
+        self, participation, call, started_while_the_host_seat_blocks, scheduler
     ):
         """CALL-69."""
-        host, guest, mozart, salieri = call
+        _, guest, mozart, salieri = call
         room_id, held, starting = started_while_the_host_seat_blocks
-        held.release.set()
-        await starting
-        await seats_stop(host, guest)
+        await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
 
         continuing = [
             asyncio.create_task(participation.continue_speaking(person, room_id, "1")) for person in (HOST, GUEST)
         ]
+        await asyncio.sleep(0)
+        held.release.set()
+        await starting
 
         assert (await asyncio.gather(*continuing), [sounds(guest, agent)[1:] for agent in (mozart, salieri)]) == (
             [None, None],
