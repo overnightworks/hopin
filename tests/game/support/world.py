@@ -16,10 +16,10 @@ from webauth.web_auth import WebAuthStores
 
 from hopin.agent.backend import QuizGameMaster, StarterPerson
 from hopin.agent.settings import AgentSettings
+from hopin.app import load_pages
 from hopin.auth.sign_in import build_sign_in_configs, build_web_auth
 from hopin.game.quiz import QUIZ_TOPICS, Speaker, Turn, question_request
-from hopin.web.page_build import APP_LANGUAGES
-from hopin.web.request_language import RequestLanguage
+from hopin.web.request_language import APP_LANGUAGES, RequestLanguage
 from tests.game.support.fake_agent_backend import FakeAgentBackend
 from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
@@ -109,10 +109,11 @@ def build_world(sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES
     configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits)
     stores = single_process_stores()
     sessions = StoreSpy(stores.sessions)
+    _, sign_in_pages = load_pages(fixture_page_build(), languages, lambda _request: languages.default)
     auth = build_web_auth(
         configs,
         WebAuthStores(sign_in=stores.transaction, sessions=session_transaction_of(sessions)),
-        fixture_page_build(languages),
+        sign_in_pages,
         lambda _request: languages.default,
         SecurityHeadersPolicy(content_security_policy=default_content_security_policy()),
         issuer.transports,

@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from hopin.config.constants import APP_ASSET_PATH, CALL_FEATURES_PATH, IMMUTABLE_ASSET_DIRECTORY
+from hopin.config.constants import CALL_FEATURES_PATH
 from tests.e2e.support.calls import join_by_link, open_more, start_call
 from tests.e2e.support.media import MEDIA_FLOWING_TIMEOUT_MILLISECONDS
 from tests.e2e.support.people import DESKTOP, PHONE
@@ -24,7 +24,7 @@ TWO_PLAYING_VIDEOS = """
 FETCH_JSON = "async (path) => (await fetch(path)).json()"
 START_QUIZ = "#gameStartBtn"
 # What a call may load as a script: the page build's chunks, which hold the call code.
-SCRIPT_PATHS = (f"{APP_ASSET_PATH}/{IMMUTABLE_ASSET_DIRECTORY}/",)
+SCRIPT_PATHS = ("/_app/immutable/",)
 
 
 def record_scripts(person: Page, scripts: list[str]) -> Page:

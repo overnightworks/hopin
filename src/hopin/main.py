@@ -35,6 +35,7 @@ import asyncio
 import re
 import sys
 from contextlib import suppress
+from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
 
 import structlog
@@ -42,6 +43,7 @@ import uvicorn
 from logline import configure
 from pydantic import ValidationError
 from pydantic_settings.exceptions import SettingsError
+from webauth.page_shell import PageBuildError
 
 from hopin.agent.backend import gateway_backend  # game
 from hopin.agent.feature import configured_game_feature  # game
@@ -69,11 +71,9 @@ from hopin.stores.postgres import (
     with_database_readiness,
 )
 from hopin.stores.redis import connect_shared_stores
-from hopin.web.page_build import BUILD_DIRECTORY, PageBuild
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
-    from pathlib import Path
 
     from fastapi import FastAPI
     from pydantic_settings import BaseSettings
@@ -83,6 +83,9 @@ if TYPE_CHECKING:
 
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
+
+# Where `make frontend` writes the page build; the server refuses to start without it.
+BUILD_DIRECTORY = Path(__file__).parent / "web" / "build"
 
 # Pydantic's prefix on a message a model validator raised.
 MODEL_VALIDATOR_MESSAGE_PREFIX = "Value error, "
@@ -131,7 +134,7 @@ def command_line_parser() -> argparse.ArgumentParser:
 def build_application(
     settings: ServerSettings,
     realm: RealmSettings,
-    page_build: PageBuild,
+    page_build: Path,
     shared_stores: SharedStores,
     identity: IdentityStores,
     *,
@@ -194,7 +197,7 @@ def run_uvicorn(application: FastAPI, options: UvicornOptions) -> None:
 def serve(
     settings: ServerSettings,
     realm: RealmSettings,
-    page_build: PageBuild,
+    page_build: Path,
     shared_stores: SharedStores,
     identity: IdentityStores,
     *,
@@ -217,7 +220,7 @@ def serve(
 def serve_on_migrated_database(
     settings: ServerSettings,
     realm: RealmSettings,
-    page_build: PageBuild,
+    page_build: Path,
     *,
     subscription_wait_seconds: float = PLACE_SUBSCRIPTION_WAIT_SECONDS,
     run: Callable[[FastAPI, UvicornOptions], None] = run_uvicorn,
@@ -324,9 +327,11 @@ def main(
         if parsed.command == "migrate":
             migrate_database(DatabaseSettings())
         else:
-            serve_on_migrated_database(ServerSettings(), RealmSettings(), PageBuild.load(build_directory))
+            serve_on_migrated_database(ServerSettings(), RealmSettings(), build_directory)
     except StartRefusedError as refused:
         parser.exit(1, f"{refused}\n")
+    except PageBuildError as refused:
+        parser.exit(1, f"The page build at {build_directory} is refused, {refused}; run make frontend\n")
 
 
 if __name__ == "__main__":

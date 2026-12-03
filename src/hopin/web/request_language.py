@@ -3,10 +3,14 @@ from typing import TYPE_CHECKING
 from webauth.dependencies import account_language_of_session
 from webauth.languages import AppLanguages, resolve_language
 
+from hopin.words import LANGUAGES, SOURCE_LANGUAGE
+
 if TYPE_CHECKING:
     from starlette.requests import HTTPConnection
     from webauth.config import WebAuthConfig
     from webauth.ports import SessionTransaction
+
+APP_LANGUAGES = AppLanguages(offered=LANGUAGES, default=SOURCE_LANGUAGE)
 
 
 class RequestLanguage:

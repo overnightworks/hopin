@@ -20,12 +20,11 @@ from webauth.config import installed_web_auth_config
 from hopin.agent.mcp import ParticipationFeature
 from hopin.agent.speech_settings import SpeechService
 from hopin.app import create_app
-from hopin.main import uvicorn_config, uvicorn_options
+from hopin.main import BUILD_DIRECTORY, uvicorn_config, uvicorn_options
 from hopin.participation.figure_transport import get_figure_over_https
 from hopin.participation.voice import VoiceStore
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import AsyncioScheduler
-from hopin.web.page_build import BUILD_DIRECTORY, PageBuild
 from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.sign_in_settings import TEST_REALM, build_sign_in_settings
@@ -234,7 +233,7 @@ def running_hopin(
     app = create_app(
         loopback.sign_in.settings,
         TEST_REALM,
-        page_build=PageBuild.load(page_build_directory),
+        page_build=page_build_directory,
         shared_stores=loopback.shared_stores,
         scheduler=QuickRecheckScheduler(),
         identity=loopback.stores,

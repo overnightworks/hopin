@@ -4,8 +4,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from hopin.agent.feature import GameFeature
+from hopin.main import BUILD_DIRECTORY
 from hopin.participation.voice import VoiceStore
-from hopin.web.page_build import BUILD_DIRECTORY
 from tests.e2e.game.build_files import GameFile, url_of
 from tests.e2e.support.server import LoopbackSignIn, RunningServer, loopback_sign_in, running_hopin
 from tests.game.support.fake_agent_backend import FakeAgentBackend

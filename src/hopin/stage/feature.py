@@ -27,13 +27,13 @@ if TYPE_CHECKING:
     from webauth.config import WebAuthConfig
     from webauth.middleware import ProtectedResource
     from webauth.oidc import OidcRelyingParty
+    from webauth.page_shell import PageShell
     from webauth.ports import SessionTransaction
 
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.scheduler import Deadlines, Scheduler
     from hopin.signaling.transition import RoomView, Transition
     from hopin.web.ice_servers import TurnRelay
-    from hopin.web.page_build import PageBuild
     from hopin.web.request_language import RequestLanguage
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
@@ -197,12 +197,12 @@ class StageFeature:
         scheduler: Scheduler,
         deadlines: Deadlines,
         request_language: RequestLanguage,
-        page_build: PageBuild,
+        page_shell: PageShell,
         turn_relay: TurnRelay | None,
     ) -> BuiltStageFeature:
-        del relying_party, session_transaction, auth_config, scheduler, deadlines, turn_relay
+        del relying_party, session_transaction, auth_config, scheduler, deadlines, request_language, turn_relay
         transitions = StageTransitions(self.apps)
-        router = create_start_link_router(self.apps, transitions.room_showing, page_build, request_language)
+        router = create_start_link_router(self.apps, transitions.room_showing, page_shell)
         return BuiltStageFeature(transitions, router)
 
 

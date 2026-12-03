@@ -5,13 +5,13 @@ from fastapi.responses import RedirectResponse, Response
 
 from hopin.config.constants import CALL_PATH, READ_METHODS, START_LINK_PATH
 from hopin.stage.settings import named_context
-from hopin.web.page_build import built_page_response
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
+    from webauth.page_shell import PageShell
+
     from hopin.stage.settings import LinkedContext, StageApp
-    from hopin.web.page_build import PageBuild
 
 APP_QUERY = "app"
 CONTEXT_QUERY = "context"
@@ -29,8 +29,7 @@ def _table_of(apps: Sequence[StageApp], request: Request) -> LinkedContext | Non
 def create_start_link_router(
     apps: Sequence[StageApp],
     room_showing: Callable[[str, str], str | None],
-    page_build: PageBuild,
-    request_language: Callable[[Request], str],
+    page_shell: PageShell,
 ) -> APIRouter:
     """`GET /c/new?app=<name>&context=<key>`, behind the session gate: the one open call that shows the table, else the
     page, which starts a call and attaches the table to it. A link naming no registered table is a plain 404."""
@@ -44,6 +43,6 @@ def create_start_link_router(
         room_id = room_showing(table.app.name, table.context)
         if room_id is not None:
             return RedirectResponse(f"{CALL_PATH}/{room_id}", status_code=303)
-        return built_page_response(page_build.shell, request_language(request))
+        return page_shell.page(request)
 
     return router

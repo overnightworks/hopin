@@ -7,10 +7,8 @@ from design.words import text as kit_text
 from playwright.sync_api import Page, Route, expect
 
 from hopin.config.constants import (
-    APP_ASSET_PATH,
     AUTH_CALLBACK_PATH,
     AUTH_START_PATH,
-    IMMUTABLE_ASSET_DIRECTORY,
     LOGIN_PATH,
     LOGOUT_PATH,
     NO_ACCESS_PATH,
@@ -34,6 +32,8 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.e2e
 
 BRAND_NAME = text("de", "call.brandName")
+# SvelteKit's layout of a build: the files whose names carry a content hash.
+IMMUTABLE_FILES = "/_app/immutable/"
 
 FORGED_CALLBACK = f"{AUTH_CALLBACK_PATH}?state=forged&code=x"
 CARD_AND_ACTION_WIDTHS = """(selectors) => {
@@ -268,10 +268,7 @@ def test_a_built_sign_in_page_links_every_stylesheet_and_icon_from_the_builds_im
     inventory = inventory_of(response.body().decode("utf-8"))
     assert inventory.stylesheets
     assert inventory.icons
-    assert all(
-        href.startswith(f"{APP_ASSET_PATH}/{IMMUTABLE_ASSET_DIRECTORY}/")
-        for href in [*inventory.stylesheets, *inventory.icons]
-    )
+    assert all(href.startswith(IMMUTABLE_FILES) for href in [*inventory.stylesheets, *inventory.icons])
 
 
 @pytest.mark.parametrize("path", BUILT_SIGN_IN_PAGES)

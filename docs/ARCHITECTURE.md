@@ -64,7 +64,7 @@ Caption: what each part may import, from the `layers` contract in `pyproject.tom
 | `stores` | the Redis every process shares, the ports `create_app` takes (`SharedStores`, `IdentityStores`), and the Postgres engine, its schema, `hopin migrate` and the accounts and sessions |
 | `rooms` | rooms, participants, the places people and agents share, the lock |
 | `signaling` | the WebSocket: identity, frames, seats, replay, timers, the feature port |
-| `web` | the page build, the request's language, health, the ICE server list |
+| `web` | the request's language, the routes that answer the page, health, the ICE server list; webauth's page shell serves the build |
 | `auth` | sign-in against Keycloak through webauth, built once by `WebAuth.build` before the routes and installed by `auth.install` after the last, and the session gate |
 | `people` | the admin export and erasure of what HopIn holds about one person |
 | `game` | optional: one quiz per call |
@@ -76,7 +76,7 @@ Caption: what each part may import, from the `layers` contract in `pyproject.tom
 
 The feature port is `TransitionFeature` in `signaling`: each optional feature plugs into it and runs on transitions, so the call core compiles and runs without any of them. The call core and the features commit through one store, and the commit is the only writer of rooms, seats and seat logs; a seat's log never holds its resume token. The browser mirrors it: `GET /api/call-features` names the wired features, and the shell imports them before signaling connects.
 
-`make frontend` builds the page into `src/hopin/web/build/`; the server refuses to start without it.
+`make frontend` builds the page into `src/hopin/web/build/`; webauth's page shell reads it once at start, and the server refuses to start without it or with a build the shell refuses, in one line that names the file, the cause and `make frontend`.
 
 ## 3. Runtime View
 
@@ -145,7 +145,7 @@ Every process reaches one Redis at `HOPIN_REDIS_URL`, holding the rate limit win
 
 **Limits.** Request budgets, the body cap and the origin check are webauth's, set in `config/web_policy.py`; Redis holds the windows.
 
-**Headers.** webauth's Content-Security-Policy with the build's script and style hashes, a Permissions-Policy and the build's cache rules (`web/page_build.py`).
+**Headers.** webauth's Content-Security-Policy with the script and style hashes of webauth's page shell, a Permissions-Policy and the cache rules for the answers that are no page (`config/web_policy.py`); the shell sets the cache rule of every page and build file it answers.
 
 **Persistence.** Only the accounts and sessions in Postgres, Redis's rate limit windows and the connector's place records outlast a restart; rooms, seats and replay logs live in process memory. docs/person-data.md says what HopIn holds about a person.
 

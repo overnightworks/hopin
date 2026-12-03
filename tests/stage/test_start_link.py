@@ -13,7 +13,7 @@ from hopin.stage.feature import StageFeature
 from hopin.stage.vocabulary import StageSignal
 from tests.stage.support.tables import OTHER_TABLE_ID, SKAT, TABLE_ID, TABLE_LINK
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.page_build import fixture_page_build
+from tests.support.page_build import FIXTURE_DIRECTORY, fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import RecordingFeature
 from tests.support.signed_in import cookie_header, handshake_headers, seed_member
@@ -21,7 +21,7 @@ from tests.support.stores import single_process_stores
 
 pytestmark = pytest.mark.integration
 
-PAGE = fixture_page_build().shell.variants["de"].content
+PAGE = (FIXTURE_DIRECTORY / "index.html").read_bytes()
 BROWSER_ACCEPT = {"accept": "text/html", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document"}
 FIXED_FEATURE_PATH = "/api/witness/fixed"
 OVERLAPPING_FEATURE_PATH = "/c/{name}"
@@ -103,7 +103,7 @@ class TestTheStartLink:
         """ST-14."""
         response = world.signed_in.get(start_link())
 
-        assert (response.status_code, response.content) == (200, PAGE)
+        assert (response.status_code, response.content, response.headers["cache-control"]) == (200, PAGE, "no-cache")
 
     def test_with_a_call_showing_the_table_it_sends_the_member_to_that_call(self, world):
         """ST-14."""
@@ -138,7 +138,11 @@ class TestTheStartLink:
         """ST-14."""
         response = world.signed_in.get(START_LINK_PATH + query)
 
-        assert (response.status_code, response.json()) == (404, {"detail": "Not Found"})
+        assert (response.status_code, response.json(), response.headers["cache-control"]) == (
+            404,
+            {"detail": "Not Found"},
+            "no-cache",
+        )
 
 
 class TestTheRouteOrder:
