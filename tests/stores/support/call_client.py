@@ -94,7 +94,7 @@ class Browser:
     def __init__(self, pod: Pod, member: SeededMember) -> None:
         self._pod = pod
         self._member = member
-        self.live_sockets: list[SeatSocket] = []
+        self.sockets: list[SeatSocket] = []
         self.peer_id = ""
         self.resume_token = ""
         self.room_id = ""
@@ -102,18 +102,18 @@ class Browser:
 
     @property
     def live_socket(self) -> SeatSocket:
-        return self.live_sockets[-1]
+        return self.sockets[-1]
 
     @property
     def received_seq(self) -> int:
-        return max((frame["seq"] for each in self.live_sockets for frame in each.frames if "seq" in frame), default=0)
+        return max((frame["seq"] for each in self.sockets for frame in each.frames if "seq" in frame), default=0)
 
     @property
     def frames(self) -> list[dict]:
-        return [frame for each in self.live_sockets for frame in each.frames]
+        return [frame for each in self.sockets for frame in each.frames]
 
     def open(self) -> SeatSocket:
-        self.live_sockets.append(SeatSocket(self._pod, self._member))
+        self.sockets.append(SeatSocket(self._pod, self._member))
         return self.live_socket
 
     def join(self, room_id: str | None = None) -> dict:
