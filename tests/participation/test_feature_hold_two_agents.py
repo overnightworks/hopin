@@ -21,6 +21,7 @@ from tests.participation.support.speaking import (
     rendering,
     sounds,
     speak,
+    talks_over,
 )
 from tests.signaling.support.browsers import HeldWrite
 
@@ -57,14 +58,14 @@ class TestTwoAgentsHearingOneSeat:
 
     @pytest_asyncio.fixture
     async def started_while_the_host_seat_blocks(self, participation, call, member_hearing):
-        """The room, the blocked write and the guest's starting to speak, which waits on that write."""
+        """The room, the blocked write and the guest's voice lasting, which waits on that write."""
         host, guest, *_ = call
         room_id = room_of(host)
         MemberHearingRecord(member_hearing).allow(room_id, guest.peer_id, HOST, Sense.HEARING, allowed=True)
         await speak(participation, room_id=room_id, render=LONG)
         await speak(participation, room_id=room_id, render=LONG, who=HOST)
         held = HeldWrite(host.socket, first_only=True)
-        starting = asyncio.create_task(participation.person_started(room_id, guest.peer_id))
+        starting = asyncio.create_task(talks_over(participation, room_id, guest.peer_id))
         await held.reached()
         yield room_id, held, starting
         held.release.set()

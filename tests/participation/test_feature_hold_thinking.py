@@ -6,7 +6,7 @@ from agents.member import SpeakRefusal
 
 from hopin.participation.vocabulary import THINKING_MAX_SECONDS, FigureGesture, ParticipationSignal
 from tests.participation.support.people import person_named, room_of
-from tests.participation.support.speaking import SENTENCE_MS, hold_of_a_playing_sentence, speak
+from tests.participation.support.speaking import SENTENCE_MS, hold_of_a_playing_sentence, speak, talks_over
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -82,7 +82,7 @@ class TestAThinkingAgentWhileHeld:
         room_id = room_of(host)
         await speak(participation, "Eins", room_id=room_id)
         await participation.figures.state_turn(GUEST, room_id, thinking=True)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
         await participation.speak(GUEST, room_id, "Zwei", None)
         await participation.continue_speaking(GUEST, room_id, "1")
         await scheduler.advance(SENTENCE_MS / 1000 + 1)

@@ -1,11 +1,12 @@
 """What the joined agents' windows say of speech: an agent's sentence enters them once it has been said or cut, and
 people talking over a sentence of the agent stand in its window as a record until their turns end.
 
-The record is the agents library's talked-over record. HopIn opens it for each agent that hears a person who starts
-speaking while a sentence of that agent plays or waits, or while it is held, updates it with the words heard, and
-removes it with the last person's turn. The agent's speaking owns the hold and whether a sentence plays, and a read of
-the window takes both from it; the turns of the people the agent hears reach its speaking through one callback, which
-says whether a hold arose. Every change tells the agent whose window changed once.
+The record is the agents library's talked-over record. HopIn opens it for each agent that hears a person whose voice
+has lasted the bound, when the person's turn began while a sentence of that agent played or waited, or while it was
+held, and a sentence plays or waits or the agent is held still. It updates the record with the words heard once the
+voice has lasted and removes it with the last person's turn. The agent's speaking owns the hold and whether a sentence
+plays, and a read of the window takes both from it; the turns of the people the agent hears reach its speaking through
+one callback, which says whether a hold arose. Every change tells the agent whose window changed once.
 
 A line enters each agent's window as `line.entered` (room reference, agent id, the window's `seq`, and `kind`: `heard`
 for the sound of a sentence, `written` for a chat line or an agent's written line), and the agent is handed the change
@@ -233,24 +234,27 @@ class SpeechInWindows:
             if changed:
                 self._on_window_changed(person, agent.room_id)
 
-    async def person_said(self, room_id: str, seat: PeerId, text: str, began_at: float, item_id: str) -> None:
+    async def person_said(
+        self, room_id: str, seat: PeerId, text: str, began_at: float, item_id: str, *, ends_turn: bool
+    ) -> None:
         """A sentence the seat said, which began at `began_at` and which the speech service knows as `item_id`, enters
-        the window of each agent that hears the seat under the name the call shows, in the change that takes the seat's
-        words out of the record."""
+        the window of each agent that hears the seat under the name the call shows. The line replaces the seat's words
+        in the record: when `ends_turn` they go with the seat; a sentence of an earlier item than the seat's turn that
+        stands leaves that turn in the record with no words."""
         heard = self._hearing.heard(room_id, seat, await self._name_of(seat), text, began_at)
         if heard is None:
             return
         for person, window in self._places.windows_in(room_id).items():
             hears = person in heard.hearers
-            if hears:
+            if hears and ends_turn:
                 self._turn(self._agent_of(person, room_id), seat, Turn.LINE, heard.text)
             appended = hears and window.append(
                 heard.kind, heard.name, heard.text, own=False, spoken=True, traceparent=current_traceparent()
             )
-            turn_ended = window.turn_ended(seat)
+            words_replaced = window.turn_ended(seat) if ends_turn else window.hear_partial(seat, "")
             if appended:
                 self._line_entered(person, room_id, window, EntryKind.HEARD, item_id)
-            if turn_ended or appended:
+            if words_replaced or appended:
                 self._on_window_changed(person, room_id)
             if appended:
                 self._pulse_sent(person, room_id, window)
@@ -274,22 +278,29 @@ class SpeechInWindows:
         agent = self._places.get(person, room_id)
         return agent.agent_id if isinstance(agent, DialedAgent) else None
 
-    async def person_started(
-        self, room_id: str, seat: PeerId, opens: Callable[[DialedAgent], bool]
-    ) -> list[DialedAgent]:
-        """A person starts speaking: each agent that hears the seat is told the turn began and is talked over, a new
-        record opening only when `opens` says a sentence of the agent plays or waits or it is held. A turn the record
-        already holds begins no second one. The agents a hold arose over."""
+    def person_started(self, room_id: str, seat: PeerId, opens: Callable[[DialedAgent], bool]) -> None:
+        """A person starts speaking: each agent that hears the seat is told the turn began, and whether it began over
+        the agent, `opens` saying that a sentence of the agent plays or waits or it is held. Only the voice's lasting
+        holds and opens a record (`voice_lasted`)."""
+        for person in self._hearing.hearers(room_id, seat):
+            window = self._places.window_of(person, room_id)
+            assert window is not None  # noqa: S101 - only a joined agent hears
+            agent = self._agent_of(person, room_id)
+            window.turn_began(seat, over=opens(agent))
+            self._turn(agent, seat, Turn.BEGAN, "")
+
+    async def voice_lasted(self, room_id: str, seat: PeerId, opens: Callable[[DialedAgent], bool]) -> list[DialedAgent]:
+        """A person's voice has lasted the bound: each agent that hears the seat is talked over, a new record opening
+        only when `opens` says a sentence of the agent plays or waits or it is held now and the turn began over it. The
+        agents a hold arose over."""
         arisen: list[DialedAgent] = []
         for person in self._hearing.hearers(room_id, seat):
             window = self._places.window_of(person, room_id)
             assert window is not None  # noqa: S101 - only a joined agent hears
             agent = self._agent_of(person, room_id)
-            name = await self._name_of(seat)
-            added = window.talk_over(seat, name, opens=opens(agent))
-            if added:
+            if window.voice_lasted(seat, await self._name_of(seat), opens=opens(agent)):
                 self._on_window_changed(person, room_id)
-            if (added or not window.has_record) and self._turn(agent, seat, Turn.BEGAN, ""):
+            if self._turn(agent, seat, Turn.LASTED, ""):
                 arisen.append(agent)
         return arisen
 
@@ -300,11 +311,13 @@ class SpeechInWindows:
             self._on_window_changed(agent.person, agent.room_id)
 
     def words_heard(self, room_id: str, seat: PeerId, text: str) -> None:
-        """The words the seat has said so far in its turn."""
+        """The words the seat has said so far in its turn, once its voice has lasted the bound: before, they reach
+        neither the agent's floor nor its record."""
         hearers = self._hearing.hearers(room_id, seat)
         for person, window in self._places.windows_in(room_id).items():
-            if person in hearers:
-                self._turn(self._agent_of(person, room_id), seat, Turn.WORDS, text)
+            if person not in hearers or not window.has_lasted(seat):
+                continue
+            self._turn(self._agent_of(person, room_id), seat, Turn.WORDS, text)
             if window.hear_partial(seat, text):
                 self._on_window_changed(person, room_id)
 

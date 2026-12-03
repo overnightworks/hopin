@@ -6,7 +6,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 import structlog
-from agents.member import ContinueSpeakingRefusal, StopSpeakingRefusal
+from agents.member import ContinueSpeakingRefusal, Interrupted, StopSpeakingRefusal
 
 from hopin.participation.frames import (
     AgentContinuedFrame,
@@ -125,10 +125,16 @@ class AgentSpeech:
             await self._tell_room(agent, AgentContinuedFrame(agent.agent_id), None)
         return refusal
 
-    async def person_started(self, room_id: str, seat: PeerId) -> None:
-        """A person starts speaking: the windows say so, each agent that hears the seat and speaks is held, and every
-        seat is told all the holds in one transition, so no sound of an agent reaches a seat before its hold."""
-        arisen = await self._speech.person_started(room_id, seat, self._is_speaking_or_held)
+    def person_started(self, room_id: str, seat: PeerId) -> None:
+        """A person starts speaking: each agent that hears the seat notes whether the turn began while it speaks or is
+        held. Nothing holds an agent before the voice lasts (`voice_lasted`)."""
+        self._speech.person_started(room_id, seat, self._is_speaking_or_held)
+
+    async def voice_lasted(self, room_id: str, seat: PeerId) -> None:
+        """A person's voice has lasted the bound: the windows say so, each agent that hears the seat and speaks is held,
+        and every seat is told all the holds in one transition, so no sound of an agent reaches a seat before its
+        hold."""
+        arisen = await self._speech.voice_lasted(room_id, seat, self._is_speaking_or_held)
         if arisen:
             await self._transitions.apply(room_id, partial(self._tell_held_all, arisen))
 
@@ -136,8 +142,8 @@ class AgentSpeech:
         """Keep what a seat reports of the sentence an agent's hold keeps (`HoldReports.reported`)."""
         self._reports.reported(peer_id, frame, view)
 
-    def hold_of(self, agent: DialedAgent) -> str | None:
-        """The id of the hold that stands over the agent, none while it is not held."""
+    def hold_of(self, agent: DialedAgent) -> Interrupted | None:
+        """The hold that stands over the agent and where it stopped it, none while it is not held."""
         return self._speaking.hold_of(agent)
 
     def plays(self, agent: DialedAgent) -> bool:

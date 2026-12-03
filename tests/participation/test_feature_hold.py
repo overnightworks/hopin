@@ -1,5 +1,6 @@
-"""A person the agent hears who starts speaking while a sentence of the agent plays or waits holds the agent,
-at participation's real feature and the agents library's real record of who may hear whom."""
+"""A person the agent hears whose voice lasts the bound while a sentence of the agent plays or waits holds the agent,
+and the hold states where it stopped it, at participation's real feature and the agents library's real record of who
+may hear whom."""
 
 import asyncio
 
@@ -8,6 +9,8 @@ from agents.member import (
     CONTINUE_SPEAKING_TOOL,
     STOP_SPEAKING_TOOL,
     DroppedSpeaking,
+    HoldPlace,
+    HoldPoint,
     SpeakRefusal,
     StopSpeakingRefusal,
 )
@@ -31,6 +34,7 @@ from tests.participation.support.speaking import (
     STOP,
     VOICE,
     StreamedSentence,
+    hold_id,
     hold_of_a_playing_sentence,
     hold_with_a_sentence_waiting,
     holds,
@@ -39,6 +43,7 @@ from tests.participation.support.speaking import (
     speak,
     standing,
     still_rendering,
+    talks_over,
     voice_ids,
     waiting_to_speak,
     window_texts,
@@ -68,7 +73,7 @@ class TestAPersonStartsSpeaking:
 
         monkeypatch.setattr(InMemoryCallStore, "commit", noting)
 
-        await participation.person_started(room_of(host), guest.peer_id)
+        await talks_over(participation, room_of(host), guest.peer_id)
 
         assert (committed, holds(host)) == ([], [])
 
@@ -81,7 +86,7 @@ class TestAPersonStartsSpeaking:
         await speak(participation, room_id=room_id, render=LONG)
         window_changes.clear()
 
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         assert (standing(participation, room_id), window_changes) == (("1", False), [(GUEST, room_id)])
 
@@ -91,7 +96,7 @@ class TestAPersonStartsSpeaking:
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
 
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         assert [(holds(seat), stops(seat)) for seat in (host, guest)] == [([mozart.agent_id], [])] * 2
 
@@ -104,7 +109,7 @@ class TestAPersonStartsSpeaking:
         try:
             await asyncio.sleep(0)
 
-            await participation.person_started(room_id, guest.peer_id)
+            await talks_over(participation, room_id, guest.peer_id)
 
             assert [holds(seat) for seat in (host, guest)] == [[mozart.agent_id]] * 2
         finally:
@@ -118,7 +123,7 @@ class TestAPersonStartsSpeaking:
         room_id = room_of(host)
         await speak(participation, "Eins", room_id=room_id)
         waiting = await waiting_to_speak(participation, "Zwei", room_id=room_id)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         await scheduler.advance(10 * SENTENCE_MS / 1000)
 
@@ -134,7 +139,7 @@ class TestAPersonStartsSpeaking:
         rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
         try:
             await asyncio.sleep(0)
-            await participation.person_started(room_id, guest.peer_id)
+            await talks_over(participation, room_id, guest.peer_id)
 
             rendered.set()
             for _ in range(20):
@@ -149,12 +154,49 @@ class TestAPersonStartsSpeaking:
         finally:
             rendering_sentence.cancel()
 
+    async def test_call_69_a_hold_over_a_playing_sentence_states_the_sentence_and_no_heard_to(
+        self, participation, call
+    ):
+        """CALL-69."""
+        room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag")
+
+        interrupted = participation.read_window(GUEST, room_id).interrupted
+
+        assert interrupted.place == HoldPlace(at=HoldPoint.IN_SENTENCE, sentence="Guten Tag")
+
+    async def test_call_69_a_hold_over_a_sentence_that_only_renders_states_between_sentences(self, participation, call):
+        """CALL-69."""
+        host, guest, *_ = call
+        room_id = room_of(host)
+        rendered = asyncio.Event()
+        rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
+        try:
+            await asyncio.sleep(0)
+
+            await talks_over(participation, room_id, guest.peer_id)
+
+            interrupted = participation.read_window(GUEST, room_id).interrupted
+            assert interrupted.place == HoldPlace(at=HoldPoint.BETWEEN_SENTENCES)
+        finally:
+            rendering_sentence.cancel()
+
+    async def test_call_69_the_place_stays_as_it_was_while_the_hold_stands(self, participation, call):
+        """CALL-69."""
+        _, guest, *_ = call
+        room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag")
+        first = participation.read_window(GUEST, room_id).interrupted
+        participation.speech.turn_ended(room_id, guest.peer_id)
+
+        await talks_over(participation, room_id, guest.peer_id)
+
+        assert participation.read_window(GUEST, room_id).interrupted == first
+
     async def test_call_69_nothing_is_held_while_the_agent_is_silent(self, participation, call):
         """CALL-69."""
         host, guest, *_ = call
         room_id = room_of(host)
 
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         assert (standing(participation, room_id), stops(host)) == ((None, None), [])
 
@@ -165,7 +207,7 @@ class TestAPersonStartsSpeaking:
         await speak(participation, room_id=room_id, render=LONG)
         await speak(participation, room_id=room_id, render=LONG, who=HOST)
 
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         assert [standing(participation, room_id, person) for person in (GUEST, HOST)] == [("1", False), (None, None)]
 
@@ -177,7 +219,7 @@ class TestAPersonStartsSpeaking:
         room_id = await hold_of_a_playing_sentence(participation, call)
         participation.speech.turn_ended(room_id, guest.peer_id)
 
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         assert (standing(participation, room_id), holds(host), stops(host)) == (("1", False), [mozart.agent_id], [])
 
@@ -190,10 +232,10 @@ class TestAPersonStartsSpeaking:
         participation.speech.turn_ended(room_id, guest.peer_id)
         gone = participation.read_window(GUEST, room_id)
 
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         window = participation.read_window(GUEST, room_id)
-        assert (gone.interrupted, gone.talked_over, window.interrupted, window.talked_over.id) == ("1", None, "1", "2")
+        assert (hold_id(gone), gone.talked_over, hold_id(window), window.talked_over.id) == ("1", None, "1", "2")
 
     async def test_call_69_nothing_leaves_the_hold_by_itself(self, participation, call, scheduler):
         """CALL-69."""
@@ -204,7 +246,7 @@ class TestAPersonStartsSpeaking:
         await scheduler.advance(10 * SENTENCE_MS / 1000)
 
         assert (
-            participation.read_window(GUEST, room_id).interrupted,
+            hold_id(participation.read_window(GUEST, room_id)),
             window_texts(participation, GUEST, room_id),
             len(voice_ids(host)),
         ) == ("1", [], 1)
@@ -229,7 +271,7 @@ class TestASpeakWhileHeld:
 
         refused = await speak(participation, "Zwei", room_id=room_id, interrupted=interrupted)
 
-        assert (refused, participation.read_window(GUEST, room_id).interrupted, len(voice_ids(host))) == (
+        assert (refused, hold_id(participation.read_window(GUEST, room_id)), len(voice_ids(host))) == (
             refusal,
             "1",
             1,
@@ -257,7 +299,7 @@ class TestASpeakWhileHeld:
 
         assert (
             answered,
-            participation.read_window(GUEST, room_id).interrupted,
+            hold_id(participation.read_window(GUEST, room_id)),
             window_texts(participation, GUEST, room_id),
         ) == (SpeakStarted.SPOKEN, None, [("Eins", True, True)])
         assert (len(voice_ids(host)), voice_ids(host)[: len(voice_before)]) == (2, voice_before)
@@ -271,7 +313,7 @@ class TestASpeakWhileHeld:
         await speak(participation, room_id=room_id, render=LONG)
         for _ in range(SENTENCES_WAITING_PER_AGENT):
             await waiting_to_speak(participation, room_id=room_id, render=LONG)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         answered = await speak(participation, "Zwei", room_id=room_id, interrupted="1")
 
@@ -291,7 +333,7 @@ class TestASpeakWhileHeld:
 
         refused = await participation.speak(GUEST, room_id, "   ", None, interrupted="1")
 
-        assert (refused, participation.read_window(GUEST, room_id).interrupted) == (AgentRefusal.UNAVAILABLE, "1")
+        assert (refused, hold_id(participation.read_window(GUEST, room_id))) == (AgentRefusal.UNAVAILABLE, "1")
 
 
 class TestAStopWhileHeld:
@@ -304,7 +346,7 @@ class TestAStopWhileHeld:
 
         answered = await participation.stop_speaking(GUEST, room_id, interrupted)
 
-        assert (answered, participation.read_window(GUEST, room_id).interrupted) == ("Guten Tag", None)
+        assert (answered, hold_id(participation.read_window(GUEST, room_id))) == ("Guten Tag", None)
         assert window_texts(participation, GUEST, room_id) == [("Guten Tag", True, True)]
 
     async def test_call_69_a_stop_of_a_hold_with_no_started_sentence_answers_dropped_and_enters_no_line(
@@ -316,14 +358,14 @@ class TestAStopWhileHeld:
         rendered = asyncio.Event()
         rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
         await asyncio.sleep(0)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         answered = await participation.stop_speaking(GUEST, room_id, "1")
         rendered.set()
 
         assert (
             answered,
-            participation.read_window(GUEST, room_id).interrupted,
+            hold_id(participation.read_window(GUEST, room_id)),
             window_texts(participation, GUEST, room_id),
             await rendering_sentence,
         ) == (DroppedSpeaking(dropped=True), None, [], SpeakRefusal.STOPPED)
@@ -336,7 +378,7 @@ class TestAStopWhileHeld:
 
         refused = await participation.stop_speaking(GUEST, room_id, "7")
 
-        assert (refused, participation.read_window(GUEST, room_id).interrupted) == (
+        assert (refused, hold_id(participation.read_window(GUEST, room_id))) == (
             StopSpeakingRefusal.NOT_INTERRUPTED,
             "1",
         )
@@ -372,7 +414,7 @@ class TestAStopThatOnlyDropsDuringAHold:
         rendered = asyncio.Event()
         rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
         await asyncio.sleep(0)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         answered = await participation.stop_speaking(GUEST, room_id, "1")
         rendered.set()
@@ -393,7 +435,7 @@ class TestTheStopToolOverAHoldWithNoStartedSentence:
         rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
         try:
             await asyncio.sleep(0)
-            await participation.person_started(room_id, guest.peer_id)
+            await talks_over(participation, room_id, guest.peer_id)
             [stop] = [
                 tool
                 for tool in participation_tools(lambda: participation, None)
@@ -453,11 +495,11 @@ class TestTheHoldEnds:
         room_id = room_of(host)
         streamed = StreamedSentence()
         await participation.speak(GUEST, room_id, "Eins", streamed.render)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         await streamed.breaks_off(VoiceFailure.CUT)
 
-        assert (participation.read_window(GUEST, room_id).interrupted, window_texts(participation, GUEST, room_id)) == (
+        assert (hold_id(participation.read_window(GUEST, room_id)), window_texts(participation, GUEST, room_id)) == (
             "1",
             [("Eins", True, True)],
         )
@@ -470,12 +512,12 @@ class TestTheHoldEnds:
         room_id = room_of(host)
         streamed = StreamedSentence()
         await participation.speak(GUEST, room_id, "Eins", streamed.render)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         await streamed.ends_after(SENTENCE_MS)
         await scheduler.advance(10 * SENTENCE_MS / 1000)
 
-        assert (participation.read_window(GUEST, room_id).interrupted, window_texts(participation, GUEST, room_id)) == (
+        assert (hold_id(participation.read_window(GUEST, room_id)), window_texts(participation, GUEST, room_id)) == (
             "1",
             [],
         )
@@ -508,7 +550,7 @@ class TestTheHoldEnds:
         room_id = room_of(host)
         started = asyncio.create_task(speak(participation, room_id=room_id, render=LONG))
         await asyncio.sleep(0)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
         await started
 
         assert (sorted(sounds(host)), standing(participation, room_id)) == (

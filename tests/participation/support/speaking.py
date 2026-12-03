@@ -241,6 +241,12 @@ def window_texts(participation, person, room_id):
     return [(line.text, line.own, line.cut) for line in participation.read_window(person, room_id).lines]
 
 
+async def talks_over(participation, room_id, seat):
+    """A person starts speaking and their voice lasts the bound: the call's agents that speak are held."""
+    participation.person_started(room_id, seat)
+    await participation.voice_lasted(room_id, seat)
+
+
 async def hold_of_a_playing_sentence(participation, call, text="Guten Tag"):
     """The call's room, where the guest's agent plays `text` and the guest has started speaking: its hold."""
     room_id, _ = await hold_with_a_sentence_waiting(participation, call, text, None)
@@ -254,7 +260,7 @@ async def hold_with_a_sentence_waiting(participation, call, text="Guten Tag", wa
     room_id = room_of(host)
     await speak(participation, text, room_id=room_id, render=render)
     waiting = None if waiting_text is None else await waiting_to_speak(participation, waiting_text, room_id=room_id)
-    await participation.person_started(room_id, guest.peer_id)
+    await talks_over(participation, room_id, guest.peer_id)
     return room_id, waiting
 
 
@@ -291,7 +297,7 @@ async def queued_behind_a_playing_sentence(participation, host, guest):
 
 async def waiting_behind_a_hold(participation, host, guest):
     waiting = await queued_behind_a_playing_sentence(participation, host, guest)
-    await participation.person_started(room_of(host), guest.peer_id)
+    await talks_over(participation, room_of(host), guest.peer_id)
     return waiting
 
 
@@ -302,7 +308,7 @@ async def rendering_behind_a_playing_sentence(participation, host, guest):
 
 async def rendering_while_held(participation, host, guest):
     rendering_one = await rendering_behind_a_playing_sentence(participation, host, guest)
-    await participation.person_started(room_of(host), guest.peer_id)
+    await talks_over(participation, room_of(host), guest.peer_id)
     return rendering_one
 
 
@@ -326,7 +332,12 @@ def continues(browser):
     return [frame["agent_id"] for frame in browser.frames(CONTINUED)]
 
 
+def hold_id(window):
+    """The id of the hold a window read states, none when it states none."""
+    return None if window.interrupted is None else window.interrupted.id
+
+
 def standing(participation, room_id, person=GUEST):
     window = participation.read_window(person, room_id)
     record = window.talked_over
-    return window.interrupted, None if record is None else record.playing
+    return hold_id(window), None if record is None else record.playing

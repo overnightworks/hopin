@@ -13,6 +13,7 @@ from speech_client.realtime_wire import (
     SessionCreated,
     SpeechStarted,
     SpeechStopped,
+    SpeechSustained,
     TranscriptCompleted,
     TranscriptDelta,
     TranscriptionSession,
@@ -38,6 +39,7 @@ PEEK_BYTES = 65536
 UPGRADE_HEADER = b"upgrade: websocket"
 POLL_SECONDS = 0.02
 ITEM = "item_one"
+LASTING_VOICE_MS = 400
 _QUIET = logging.getLogger("fake_speech")
 _QUIET.setLevel(logging.CRITICAL)
 AUDIO_APPEND_TYPE = "input_audio_buffer.append"
@@ -101,6 +103,13 @@ class Session:
             self._arrived.notify_all()
 
 
+def a_voice_that_lasts(*, item_id: str = ITEM, started_ms: int = 0) -> Iterator[ServerEvent]:
+    """The events of a person's voice from its start to the moment it has lasted the service's bound, which an item that
+    ends sooner never gets (`a_sentence` sends only its start)."""
+    yield SpeechStarted(item_id=item_id, audio_start_ms=started_ms)
+    yield SpeechSustained(item_id=item_id, audio_end_ms=started_ms + LASTING_VOICE_MS)
+
+
 def a_sentence(
     text: str,
     *,
@@ -109,8 +118,8 @@ def a_sentence(
     item_id: str = ITEM,
     traceparent: str | None = None,
 ) -> Iterator[ServerEvent]:
-    """The events of one finished item, the way the service sends them: its speech's bounds, a delta, the transcript,
-    which carries the turn's `traceparent` when the service sends one."""
+    """The events of one finished item that ended before its voice lasted the bound, the way the service sends them: its
+    speech's bounds, a delta, the transcript, which carries the turn's `traceparent` when the service sends one."""
     if started_ms is not None:
         yield SpeechStarted(item_id=item_id, audio_start_ms=started_ms)
     if stopped_ms is not None:

@@ -11,12 +11,7 @@ from hopin.errors import InvalidMessageError
 from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
 from hopin.participation.figures import Figure, FigureSource, judge_figure
-from hopin.participation.frames import (
-    AgentInvitationEndedFrame,
-    AgentLineFrame,
-    AgentRefusedFrame,
-    ParticipationFrame,
-)
+from hopin.participation.frames import AgentInvitationEndedFrame, AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
 from hopin.participation.line_budget import full_budget, spent_on_a_line
 from hopin.participation.live_agents import LiveAgents
@@ -250,9 +245,14 @@ class Participation(TransitionFeature):
             return agent
         return await self._agent_speech.continue_speaking(agent, interrupted)
 
-    async def person_started(self, room_id: str, seat: PeerId) -> None:
-        """A person starts speaking: the windows say so, then each agent that hears the seat and speaks is held."""
-        await self._agent_speech.person_started(room_id, seat)
+    def person_started(self, room_id: str, seat: PeerId) -> None:
+        """A person starts speaking: each agent that hears the seat notes whether it speaks or is held; none is held
+        before the voice lasts."""
+        self._agent_speech.person_started(room_id, seat)
+
+    async def voice_lasted(self, room_id: str, seat: PeerId) -> None:
+        """A person's voice has lasted the bound: the windows say so, then each agent that hears and speaks is held."""
+        await self._agent_speech.voice_lasted(room_id, seat)
 
     async def look(self, person: Person, room_id: str) -> Picture:
         """The JPEG of the camera of the person's agent's sponsor, which the sponsor's seeing switch lets it take; why
@@ -295,12 +295,12 @@ class Participation(TransitionFeature):
             return HearingRefusal.SEAT_AWAY
         return self._hearing.open(account, view.room_id, seat, holds_token)
 
-    async def heard(self, seat: PeerId, text: str, began_at: float, item_id: str) -> None:
+    async def heard(self, seat: PeerId, text: str, began_at: float, item_id: str, *, ends_turn: bool) -> None:
         """Add a finished sentence the seat said, which began at `began_at` on the deadlines' clock and which the
         speech service knows as `item_id`, to the window of each joined agent that hears the seat, under the name the
-        call shows for the seat."""
+        call shows for the seat. `ends_turn` says it is the sentence of the seat's newest item, which ends its turn."""
         if (room_id := (await self._transitions.seat_view(seat)).room_id) is not None:
-            await self.speech.person_said(room_id, seat, text, began_at, item_id)
+            await self.speech.person_said(room_id, seat, text, began_at, item_id, ends_turn=ends_turn)
 
     def is_live_agent(self, person: Person) -> bool:
         """Whether the person is an agent with an account of its own whose lease is registered."""
