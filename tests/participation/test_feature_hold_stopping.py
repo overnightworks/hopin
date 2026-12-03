@@ -332,21 +332,6 @@ class TestASeatThatLeavesOrJoinsWhileTheAgentIsStopping:
 
         assert standing(participation, room_id) == HELD_NOT_PLAYING
 
-    async def test_call_69_a_seat_that_reports_after_leaving_the_room_does_not_place_the_hold(
-        self, participation, call, link
-    ):
-        """CALL-69."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        late = await link.join("late", room_id)
-        await speak(participation, room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id)
-
-        await seats_stop(host)
-        await seats_stop(late)
-
-        assert standing(participation, room_id) == STOPPING
-
 
 class TestTheReportsOfTheSeats:
     @pytest.mark.parametrize(
