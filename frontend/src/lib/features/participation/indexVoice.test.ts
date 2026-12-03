@@ -181,7 +181,7 @@ describe("an agent's voice", () => {
     it.each([
         { case: "an agent this browser muted", voice: "first", prepare: mute },
         { case: "a hold that names no voice", voice: undefined, prepare: () => Promise.resolve() },
-    ])("CALL-69: reports overtaken for $case, once and with no place", async ({ voice, prepare }) => {
+    ])("CALL-69, CALL-204: reports overtaken for $case, once and with no place", async ({ voice, prepare }) => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         await page.players.created[0]?.sounds[0]?.start();

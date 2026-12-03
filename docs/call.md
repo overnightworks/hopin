@@ -207,7 +207,7 @@ Ruled by the operator:
   - CALL-204: A muted seat and a seat with no playback of the named voice report `overtaken`, and a reloaded page reports nothing, which the report bound covers.
   - CALL-205: Any well-formed report counts as that the seat stopped, whatever its voice.
   - CALL-206: HopIn refuses a report that breaks this grammar, the old shape without a hold id included, and a played time that is no finite non-negative number, as an invalid message.
-  - CALL-207: HopIn drops without an answer a report for an agent not joined in the seat's room, for an id no hold of the agent has, or a second one of the same seat for the hold.
+  - CALL-207: HopIn drops without an answer a report for an agent not joined in the seat's room, for an id that neither the hold stopping the agent nor the standing one has, or a seat's second for the hold.
   - CALL-208: HopIn keeps the played time only of a `held` report for the held sentence's voice and cuts a time above its own clock for the sentence down to it.
   - CALL-209: A report that arrives after the placement still counts while the hold stands.
   - CALL-210: The reports live in memory by the agent's id and the hold's id and end with it.
