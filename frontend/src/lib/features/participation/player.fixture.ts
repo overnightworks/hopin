@@ -29,11 +29,20 @@ async function settled() {
     await Promise.resolve();
 }
 
+// How each playback of a fake player ended, until it does.
+const endings = new WeakMap<Playback, PlaybackEnd>();
+
 /** The playback a fake player hands over for a sound; its start and end are the test's. */
 function playOn(fake: FakePlayer, sound: Sound): Playback {
     const started = Promise.withResolvers<PlaybackStart>();
     const ended = Promise.withResolvers<PlaybackEnd>();
+    const playback: Playback = {
+        started: started.promise,
+        ended: ended.promise,
+        playedSeconds: () => fake.playedSeconds,
+    };
     const end = async (how: PlaybackEnd) => {
+        endings.set(playback, how);
         started.resolve({ kind: "ended" });
         ended.resolve(how);
         await settled();
@@ -57,10 +66,10 @@ function playOn(fake: FakePlayer, sound: Sound): Playback {
     fake.stoppers.push(() => end({ kind: "stopped", playedSeconds: 0 }));
     fake.mutes.push(() => end({ kind: "muted", playedSeconds: 0 }));
     if (fake.muted) void end({ kind: "muted", playedSeconds: 0 });
-    return { started: started.promise, ended: ended.promise, playedSeconds: () => fake.playedSeconds };
+    return playback;
 }
 
-/** The players a feature created, in order, and the `createPlayer` that creates them. Like the player, a pause holds every sound where it is: a sound handed over meanwhile starts only at `resume`, one that plays does not play out, and a stop ends them at once and leaves the pause standing. It runs no sound to a position, so a hold the app asks for with `pauseAt` never comes. */
+/** The players a feature created, in order, and the `createPlayer` that creates them. Like the player, a pause holds every sound where it is: a sound handed over meanwhile starts only at `resume`, one that plays does not play out, and a stop ends them at once and leaves the pause standing. `pauseAt` at position 0 holds like a pause and settles as the player does: `held` where the playback's sound stands, `held_after_end` for one that played out or failed, `overtaken` for one a stop or a mute ended; it runs no sound to a later position. */
 export function fakePlayers() {
     const created: FakePlayer[] = [];
     const createPlayer = (): Player => {
@@ -91,7 +100,16 @@ export function fakePlayers() {
                 fake.held.length = 0;
                 for (const muteSound of fake.mutes.splice(0)) void muteSound();
             },
-            pauseAt: () => Promise.resolve({ kind: "overtaken" }),
+            pauseAt: (playback) => {
+                const ending = endings.get(playback)?.kind;
+                if (ending === "stopped" || ending === "muted") return Promise.resolve({ kind: "overtaken" });
+                fake.paused = true;
+                return Promise.resolve(
+                    ending === undefined
+                        ? { kind: "held", playedSeconds: playback.playedSeconds() }
+                        : { kind: "held_after_end" },
+                );
+            },
             pause: () => {
                 fake.paused = true;
             },

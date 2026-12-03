@@ -76,7 +76,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
 
     async def test_call_69_the_window_shows_no_hold_and_playing_until_every_seat_stopped(self, participation, call):
         """CALL-69."""
-        host, guest, *_ = call
+        host, *_ = call
         room_id = await stopping_over_a_playing_sentence(participation, call)
         await seats_stop(host)
 
@@ -483,7 +483,7 @@ class TestTheReportsOfTheSeats:
         self, participation, call, scheduler, capsys
     ):
         """CALL-69."""
-        host, guest, *_ = call
+        host, *_ = call
         with configured("hopin"):
             room_id = await stopping_over_a_playing_sentence(participation, call)
             await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)

@@ -22,7 +22,7 @@ import {
     turnStateOf,
     type Ending,
 } from "./offers.svelte.ts";
-import { createAgentVoices, type HeldPlace, type PlayerFactory } from "./voice.ts";
+import { createAgentVoices, type AgentVoices, type PlayerFactory } from "./voice.ts";
 import {
     HEARING_PATH,
     PARTICIPATION_SIGNAL,
@@ -32,14 +32,19 @@ import {
     type TURN_OUTCOME,
 } from "./wire.ts";
 
-/** Tells the server where the player stood in the sentence a hold stopped, when a sound of the agent had started here. */
-function reportHold(core: FeatureCore, agentId: string, place: HeldPlace | null) {
-    if (place === null) return;
+/** Holds the player of the agent a hold of the server stops, then tells the server how the hold went here, once for the hold, whatever the outcome: a hold at a place also says where the sound of the hold's voice stood. */
+async function holdAndReport(
+    core: FeatureCore,
+    voices: AgentVoices,
+    frame: ParticipationFrameByType[PARTICIPATION_SIGNAL.AGENT_HELD],
+) {
+    const outcome = await voices.hold(frame.agent_id, frame.voice_id);
     core.send({
         type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
-        agent_id: agentId,
-        voice_id: place.voiceId,
-        played_seconds: place.playedSeconds,
+        agent_id: frame.agent_id,
+        hold_id: frame.hold_id,
+        outcome: outcome.kind,
+        ...(outcome.kind === "held" && { voice_id: frame.voice_id, played_seconds: outcome.playedSeconds }),
     });
 }
 
@@ -334,7 +339,7 @@ export async function installWith(
         if (shown.has(frame.agent_id)) voices.play(frame.agent_id, frame.voice_id, frame.mood);
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_HELD, (frame) => {
-        if (shown.has(frame.agent_id)) reportHold(core, frame.agent_id, voices.pause(frame.agent_id));
+        if (shown.has(frame.agent_id)) void holdAndReport(core, voices, frame);
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_CONTINUED, (frame) => {
         voices.resume(frame.agent_id);
