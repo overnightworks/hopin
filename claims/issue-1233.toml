@@ -1,8 +1,0 @@
-claim_id = "25be8958a4aa46e9a919ef66ffb8d5db"
-agent = "Claude e545699d-3992-41a3-822c-926cda536960"
-role = "builder"
-base = "b7ec0a5a22e80773cfd03754335056e04f9db116"
-branch = "claude/issue-1233-hold-on-a-lasting-voice-and-state-every"
-scope = ["docs/call.md", "src/hopin/agent/hearing_route.py", "src/hopin/agent/mcp.py", "src/hopin/participation/agent_speech.py", "src/hopin/participation/chat_window.py", "src/hopin/participation/feature.py", "src/hopin/participation/speaking.py", "src/hopin/participation/speech_in_windows.py", "tests/e2e/participation/test_agent_hears_sponsor.py", "tests/e2e/participation/test_agent_held.py", "tests/e2e/participation/test_two_agents_one_seat.py", "tests/participation", "tests/support/fake_speech.py"]
-opened_commit = "3a4a2b4dbed9f4ac7e7a3840fde7c330d58a9f62"
-whole_reason = "The hold's trigger and its place are one change to how a hold arises, from the hearing route through participation's floor and window to the MCP read, with the CALL rules and the tests that pin the old trigger."
