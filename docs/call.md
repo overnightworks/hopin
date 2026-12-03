@@ -172,6 +172,7 @@ Ruled by the operator:
   - CALL-171: A `speak` still being rendered counts as waiting, and a sentence still rendering does not start while the agent is held.
   - CALL-172: A voice that ends before the bound holds nothing, and the words heard before the voice lasted hold nothing.
   - CALL-173: A turn that began before the agent had a sentence that plays or waits, or before it was held, holds nothing when it lasts.
+  - CALL-224: A voice that lasts when no sentence of the agent plays or waits any more, and the agent is not held, holds nothing.
   - CALL-174: With a sentence of the agent playing it is Stopping until the hold is placed; with none playing the hold is placed at once and tells no voice.
   - CALL-175: The agents library's floor decides the hold and where it stopped the agent (`Floor.hear_partial`, `Floor.sound_stopped_at`, `Floor.place`).
   - CALL-176: The window's `interrupted` states the place at every placed hold: `in_sentence` for the sentence that answered `Spoken` and that the hold stopped, with no `heard_to` because HopIn reads no word marks.

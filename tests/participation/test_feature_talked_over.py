@@ -218,7 +218,7 @@ class TestAPersonTalksOverASentence:
     async def test_call_54_the_sentence_that_ended_before_the_voice_lasted_opens_no_record(
         self, participation, call, scheduler
     ):
-        """CALL-54, CALL-107."""
+        """CALL-54, CALL-107, CALL-224."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id)
