@@ -100,12 +100,15 @@ def seat_on(page_on) -> Callable[[Pod, SeededMember], SeatSocket]:
 
 @pytest.fixture
 def a_call(page_on) -> Callable[[Pod, SeededMember, Pod, SeededMember], tuple[Browser, Browser]]:
-    """A call whose host sits on one pod and whose guest on another."""
+    """A call whose host sits on one pod and whose guest on another, each join handled to its end: a seat's join goes
+    on after its reply, and a change from the other pod that meets it fails loud and closes the seat's socket."""
 
     def start(host_pod: Pod, host_member: SeededMember, guest_pod: Pod, guest_member: SeededMember):
         host, guest = page_on(host_pod, host_member), page_on(guest_pod, guest_member)
         host.join()
+        host.socket.until_quiet()
         guest.join(host.room_id)
+        guest.socket.until_quiet()
         return host, guest
 
     return start
@@ -374,9 +377,8 @@ class TestAJoinAcrossProcesses:
     ):
         """CALL-14: a seat the other process holds is no work of this one."""
         first, second = pods
-        _, guest = a_call(first, other_member, second, other_member)
+        a_call(first, other_member, second, other_member)
 
-        guest.socket.until_quiet()  # the frames of the join; the work has run when the socket falls quiet
         for pod in pods:
             assert "feature_work.failed" not in pod.log.read_text()
 
