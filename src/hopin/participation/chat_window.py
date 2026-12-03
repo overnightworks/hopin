@@ -9,7 +9,10 @@ bounds.
 from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Final
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING:
+    from agents.member import Interrupted
 
 LINES_PER_WINDOW: Final = 100
 TEXT_BYTES_PER_WINDOW: Final = 256 * 1024
@@ -71,7 +74,7 @@ class WindowRead:
     lines: tuple[WindowLine, ...]
     talked_over: WindowTalkedOver | None = None
     voice: WindowVoice | None = None
-    interrupted: str | None = None
+    interrupted: Interrupted | None = None
 
 
 def utf8_length(text: str) -> int | None:
@@ -92,6 +95,8 @@ class ChatWindow:
         self._next_seq = 1
         self._talked_over: _TalkedOver | None = None
         self._talked_over_count = 0
+        self._began_over: set[str] = set()
+        self._lasted: set[str] = set()
         self._hold_count = 0
         self._voice: WindowVoice | None = None
 
@@ -127,20 +132,34 @@ class ChatWindow:
         """The `seq` of the newest line, 0 for a window that never held one."""
         return self._next_seq - 1
 
-    def talk_over(self, speaker: str, name: str, *, opens: bool) -> bool:
-        """A person starts speaking: they join the record that stands, or open one when `opens`, which is when a
-        sentence of the agent plays or waits or the agent is held; say whether the speaker was added. The record keeps
-        its id until its last person's turn has ended."""
+    def turn_began(self, speaker: str, *, over: bool) -> None:
+        """A person starts speaking, `over` when a sentence of the agent plays or waits or the agent is held: only such
+        a turn opens a record once its voice has lasted. Nothing enters the record yet."""
+        self._lasted.discard(speaker)
+        if over:
+            self._began_over.add(speaker)
+        else:
+            self._began_over.discard(speaker)
+
+    def voice_lasted(self, speaker: str, name: str, *, opens: bool) -> bool:
+        """A person's voice has lasted the app's bound: they join the record that stands, or open one when `opens`,
+        which is when a sentence of the agent plays or waits or the agent is held now and the turn began over; say
+        whether the speaker was added. The record keeps its id until its last person's turn has ended."""
+        self._lasted.add(speaker)
         record = self._talked_over
         if record is not None and speaker in record.partials:
             return False
         if record is None:
-            if not opens:
+            if not (opens and speaker in self._began_over):
                 return False
             self._talked_over_count += 1
             record = self._talked_over = _TalkedOver(str(self._talked_over_count))
         record.partials[speaker] = WindowPartial(name, "")
         return True
+
+    def has_lasted(self, speaker: str) -> bool:
+        """Whether the speaker's voice has lasted the bound in the turn that stands."""
+        return speaker in self._lasted
 
     @property
     def has_record(self) -> bool:
@@ -169,6 +188,8 @@ class ChatWindow:
     def turn_ended(self, speaker: str) -> bool:
         """The speaker's turn ended, or they can no longer be heard: their partial goes, and the record with its last
         one; say whether the record changed."""
+        self._began_over.discard(speaker)
+        self._lasted.discard(speaker)
         record = self._talked_over
         if record is None or record.partials.pop(speaker, None) is None:
             return False
@@ -193,8 +214,8 @@ class ChatWindow:
             self._voice = WindowVoice.AVAILABLE
         return turned
 
-    def read(self, *, interrupted: str | None, playing: bool) -> WindowRead:
-        """The window, saying the agent is held under `interrupted` and whether a sentence of it `playing`, which its
+    def read(self, *, interrupted: Interrupted | None, playing: bool) -> WindowRead:
+        """The window, saying the agent is held as `interrupted` does and whether a sentence of it `playing`, which its
         speaking knows."""
         lines = tuple(line for line, _ in self._lines)
         record = self._talked_over

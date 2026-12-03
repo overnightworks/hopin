@@ -5,6 +5,10 @@ The socket is `/ws/hearing/<seat>`, registered with the MCP route on participati
 `HOPIN_SPEECH__HEARING` is on. It asks participation for the seat's hop and takes the agent's token from
 `hearing_token.py`; the languages, the one-hour deadline and the held sound limit are its constants.
 
+The session asks the service for its lasting-voice event with the service's default duration: the start of a person's
+speech only begins their turn, and the event holds the agent that speaks and opens the record of the people talking over
+it.
+
 A hop runs in its socket's session trace, apart from each turn's; `transcript_relay.ended` times a person's transcript
 arriving to its entry in the agents' windows, in the trace the service names, else one of its own.
 
@@ -20,7 +24,15 @@ from typing import TYPE_CHECKING, Final, assert_never
 
 import structlog
 from logline import StepTimer, unit_trace
-from speech_client.hearing import NEEDED_HOLD_BYTES, Closed, NoToken, ReconnectFailed, Refused, SessionTokens
+from speech_client.hearing import (
+    NEEDED_HOLD_BYTES,
+    Closed,
+    NoToken,
+    Reconnected,
+    ReconnectFailed,
+    Refused,
+    SessionTokens,
+)
 from speech_client.outcomes import Busy, Cut, Malformed, OverCap, PastDeadline, Unreachable
 from speech_client.relay import HOP_FRAME_BYTES, AppEnded, BrowserLeft, RuleBroken
 from speech_client.utterances import (
@@ -28,6 +40,7 @@ from speech_client.utterances import (
     Partial,
     ServiceFailed,
     SpeechStart,
+    SustainedVoice,
     TurnEnd,
     Utterance,
     UtteranceOutcome,
@@ -93,6 +106,32 @@ class _AudioClock:
 
     def _at(self, position_ms: int) -> float:
         return self.opened_at + position_ms / MILLISECONDS_PER_SECOND
+
+
+@dataclass
+class _AnnouncedItems:
+    """The items the service announced for the seat with a speech start and has not finished with a turn end. The
+    service may announce an item before the final of the one before arrives (WIRE-81, WIRE-84), and an item's end
+    belongs to the seat's turn only while no later item stands: the oldest item ends first (WIRE-80)."""
+
+    standing: int = 0
+
+    def announced(self) -> None:
+        self.standing += 1
+
+    def ends_the_turn(self) -> bool:
+        """Whether the oldest standing item is the only one, so its end ends the seat's turn."""
+        return self.standing <= 1
+
+    def finished(self) -> bool:
+        """The oldest standing item finished; whether that ended the seat's turn."""
+        ends = self.ends_the_turn()
+        self.standing = max(0, self.standing - 1)
+        return ends
+
+    def forgotten(self) -> None:
+        """The service's session was reopened: the old session's unfinished items finish no more."""
+        self.standing = 0
 
 
 class _SessionRecheck:
@@ -192,29 +231,6 @@ class HearingRoute:
         return SessionTokens(workload_token=workload.get_secret_value(), person_token=person_token.get_secret_value())
 
     async def _hear(self, websocket: WebSocket, handle: HearingHandle) -> None:
-        clock = _AudioClock(self._scheduler.now())
-
-        async def on_utterance(utterance: Utterance) -> None:
-            # The turn runs in the trace the service names, else starts one here: the socket's task outlives the turn.
-            with (
-                unit_trace(utterance.traceparent),
-                StepTimer("transcript_relay.ended", _STEPS, room_ref=room_reference(handle.room_id)),
-            ):
-                await self._participation().heard(
-                    handle.seat, utterance.text, clock.began_at(utterance), utterance.item_id
-                )
-
-        async def on_speech_started(_: SpeechStart) -> None:
-            await self._participation().person_started(handle.room_id, handle.seat)
-
-        def on_partial(partial: Partial) -> Awaitable[None]:
-            self._participation().speech.words_heard(handle.room_id, handle.seat, partial.text)
-            return asyncio.sleep(0)
-
-        def on_turn_ended(_: TurnEnd) -> Awaitable[None]:
-            self._participation().speech.turn_ended(handle.room_id, handle.seat)
-            return asyncio.sleep(0)
-
         async with StepTimer(
             "hearing.ended", _STEPS, room_ref=room_reference(handle.room_id), peer_id=handle.seat
         ) as step:
@@ -226,16 +242,59 @@ class HearingRoute:
                 deadline_seconds=HEARING_DEADLINE_SECONDS,
                 held_limit_bytes=HELD_LIMIT_BYTES,
                 ended=handle.ended,
-                callbacks=HearingCallbacks(
-                    on_utterance=on_utterance,
-                    on_partial=on_partial,
-                    on_speech_started=on_speech_started,
-                    on_turn_ended=on_turn_ended,
-                ),
+                callbacks=self._callbacks(handle),
             )
             reason = ending_reason(outcome)
             if reason is not None:
                 step.refuse(reason)
+
+    def _callbacks(self, handle: HearingHandle) -> HearingCallbacks:
+        clock = _AudioClock(self._scheduler.now())
+        items = _AnnouncedItems()
+
+        async def on_utterance(utterance: Utterance) -> None:
+            # The turn runs in the trace the service names, else starts one here: the socket's task outlives the turn.
+            with (
+                unit_trace(utterance.traceparent),
+                StepTimer("transcript_relay.ended", _STEPS, room_ref=room_reference(handle.room_id)),
+            ):
+                await self._participation().heard(
+                    handle.seat,
+                    utterance.text,
+                    clock.began_at(utterance),
+                    utterance.item_id,
+                    ends_turn=items.ends_the_turn(),
+                )
+
+        def on_speech_started(_: SpeechStart) -> Awaitable[None]:
+            items.announced()
+            self._participation().person_started(handle.room_id, handle.seat)
+            return asyncio.sleep(0)
+
+        async def on_speech_sustained(_: SustainedVoice) -> None:
+            await self._participation().voice_lasted(handle.room_id, handle.seat)
+
+        def on_partial(partial: Partial) -> Awaitable[None]:
+            self._participation().speech.words_heard(handle.room_id, handle.seat, partial.text)
+            return asyncio.sleep(0)
+
+        def on_turn_ended(_: TurnEnd) -> Awaitable[None]:
+            if items.finished():
+                self._participation().speech.turn_ended(handle.room_id, handle.seat)
+            return asyncio.sleep(0)
+
+        def on_reconnected(_: Reconnected) -> Awaitable[None]:
+            items.forgotten()
+            return asyncio.sleep(0)
+
+        return HearingCallbacks(
+            on_utterance=on_utterance,
+            on_partial=on_partial,
+            on_speech_started=on_speech_started,
+            on_speech_sustained=on_speech_sustained,
+            on_turn_ended=on_turn_ended,
+            on_reconnected=on_reconnected,
+        )
 
     async def _workload_token_unless(self, ended: asyncio.Event) -> SecretStr | OidcRefusal | None:
         """HopIn's own token for the service, or none when the hop ended while the issuer was still answering."""

@@ -19,6 +19,7 @@ from agents.floor import AfterAnEnding, Drop, Floor, HoldEnding, PlayOn, Start
 from agents.member import (
     ContinueSpeakingRefusal,
     DroppedSpeaking,
+    Interrupted,
     SpeakRefusal,
     StopSpeakingRefusal,
     hold_place,
@@ -205,10 +206,11 @@ class _Queue:
 
 
 class Turn(StrEnum):
-    """What a person's turn tells the floor of an agent that hears them: it began and its voice lasted the bound, the
+    """What a person's turn tells the floor of an agent that hears them: it began, its voice lasted the bound, the
     words it has said so far, its finished line (which ends it) or its end."""
 
     BEGAN = "began"
+    LASTED = "lasted"
     WORDS = "words"
     LINE = "line"
     ENDED = "ended"
@@ -342,10 +344,13 @@ class Speaking:
             return None
         return HeldSentence(hold_id, started.voice.id, queue.played)
 
-    def hold_of(self, agent: DialedAgent) -> str | None:
-        """The id of the hold that stands over the agent's queue, none while it is not held."""
+    def hold_of(self, agent: DialedAgent) -> Interrupted | None:
+        """The hold that stands over the agent's queue with the place the floor states for it, none while it is not
+        held."""
         queue = self._queues.get(agent.agent_id)
-        return None if queue is None else queue.floor.hold_id
+        if queue is None or (hold_id := queue.floor.hold_id) is None:
+            return None
+        return Interrupted(id=hold_id, place=queue.floor.place)
 
     def plays(self, agent: DialedAgent) -> bool:
         """Whether a sentence of the agent plays now: not one that waits, is held or is still being rendered."""
@@ -368,6 +373,8 @@ class Speaking:
         floor = queue.floor
         if event is Turn.BEGAN:
             floor.utterance_began(key)
+            return False
+        if event is Turn.LASTED:
             return floor.hear_partial(key, "")
         if event is Turn.WORDS:
             return floor.hear_partial(key, text)

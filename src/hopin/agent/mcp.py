@@ -29,7 +29,6 @@ from agents.member import (
     LEASE_SECONDS,
     SET_FRAMING_TOOL,
     STANDING_URI,
-    Interrupted,
     Invitation,
     MemberStanding,
     PartialSpeech,
@@ -359,7 +358,7 @@ def _window_of(window: WindowRead) -> PlaceWindow:
             for line in window.lines
         ),
         talked_over=None if window.talked_over is None else _talked_over_of(window.talked_over),
-        interrupted=None if window.interrupted is None else Interrupted(id=window.interrupted),
+        interrupted=window.interrupted,
         voice_state=None if window.voice is None else VoiceState(window.voice.value),
     )
 

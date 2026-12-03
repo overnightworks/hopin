@@ -29,6 +29,7 @@ from tests.participation.support.speaking import (
     speak,
     standing,
     still_rendering,
+    talks_over,
     voice_ids,
     window_texts,
 )
@@ -73,7 +74,7 @@ class TestContinuingSpeaking:
         room_id = room_of(host)
         await speak(participation, "Eins", room_id=room_id)
         await scheduler.advance(0.5)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
         await scheduler.advance(100)
         await participation.continue_speaking(GUEST, room_id, "1")
 
@@ -93,7 +94,7 @@ class TestContinuingSpeaking:
         streamed = StreamedSentence()
         await participation.speak(GUEST, room_id, "Eins", streamed.render)
         await scheduler.advance(0.5)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
         if streamed_at == "during the hold":
             await streamed.ends_after(SENTENCE_MS)
         await scheduler.advance(100)
@@ -128,7 +129,7 @@ class TestContinuingSpeaking:
         rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
         await asyncio.sleep(0)
         known = asyncio.all_tasks()
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
         rendered.set()
         await announced_since(known)
 
@@ -152,7 +153,7 @@ class TestContinuingSpeaking:
         rendered = asyncio.Event()
         rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
         await asyncio.sleep(0)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         continued = await participation.continue_speaking(GUEST, room_id, "1")
         rendered.set()
@@ -227,7 +228,7 @@ class TestContinuingSpeaking:
         room_id = await hold_of_a_playing_sentence(participation, call)
         await participation.continue_speaking(GUEST, room_id, "1")
 
-        await participation.person_started(room_id, guest.peer_id)
+        participation.speech.words_heard(room_id, guest.peer_id, "weiter")
 
         assert (standing(participation, room_id), holds(host)) == ((None, True), [call[2].agent_id])
 
@@ -240,7 +241,7 @@ class TestContinuingSpeaking:
         await participation.continue_speaking(GUEST, room_id, "1")
         participation.speech.turn_ended(room_id, guest.peer_id)
 
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         assert (standing(participation, room_id), [holds(seat) for seat in (host, guest)]) == (
             ("2", False),
@@ -253,7 +254,7 @@ class TestContinuingSpeaking:
         room_id = await hold_of_a_playing_sentence(participation, call)
         await participation.continue_speaking(GUEST, room_id, "1")
         participation.speech.turn_ended(room_id, guest.peer_id)
-        await participation.person_started(room_id, guest.peer_id)
+        await talks_over(participation, room_id, guest.peer_id)
 
         stale = await participation.continue_speaking(GUEST, room_id, "1")
         continued = await participation.continue_speaking(GUEST, room_id, "2")

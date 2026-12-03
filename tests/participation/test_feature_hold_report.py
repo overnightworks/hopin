@@ -17,6 +17,7 @@ from tests.participation.support.speaking import (
     StreamedSentence,
     rendering,
     speak,
+    talks_over,
     voice_ids,
 )
 
@@ -48,7 +49,7 @@ async def held_after_playing(participation, call, scheduler):
     room_id = room_of(host)
     await speak(participation, room_id=room_id, render=LONG)
     await scheduler.advance(PLAYED_BEFORE_THE_HOLD_SECONDS)
-    await participation.person_started(room_id, call[1].peer_id)
+    await talks_over(participation, room_id, call[1].peer_id)
     return room_id, voice_ids(host)[0]
 
 
@@ -60,7 +61,7 @@ async def line_of_the_hold_continued(participation, room_id, capsys):
 
 async def a_second_hold_stopped(participation, room_id, guest):
     participation.speech.turn_ended(room_id, guest.peer_id)
-    await participation.person_started(room_id, guest.peer_id)
+    await talks_over(participation, room_id, guest.peer_id)
     await participation.stop_speaking(GUEST, room_id, "2")
 
 
@@ -238,7 +239,7 @@ class TestTheServerChecksTheReport:
         try:
             await asyncio.sleep(0)
             with configured("hopin"):
-                await participation.person_started(room_id, guest.peer_id)
+                await talks_over(participation, room_id, guest.peer_id)
 
                 await host.say(report(mozart, "any", 0.1))
                 await participation.stop_speaking(GUEST, room_id, "1")
@@ -256,7 +257,7 @@ class TestTheServerChecksTheReport:
         await speak(participation, "Eins", room_id=room_id, render=streamed.render)
         voice_id = voice_ids(host)[0]
         with configured("hopin"):
-            await participation.person_started(room_id, guest.peer_id)
+            await talks_over(participation, room_id, guest.peer_id)
             await streamed.breaks_off(VoiceFailure.CUT)
 
             await host.say(report(mozart, voice_id, 0.1))
