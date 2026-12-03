@@ -25,6 +25,7 @@ from tests.participation.support.speaking import (
     StreamedSentence,
     hold_id,
     hold_lines,
+    hold_of_a_playing_sentence,
     hold_report,
     holds,
     seats_stop,
@@ -32,6 +33,7 @@ from tests.participation.support.speaking import (
     speak,
     standing,
     still_rendering,
+    stops,
     talks_over,
     voice_ids,
     waiting_to_speak,
@@ -46,26 +48,13 @@ HELD_NOT_PLAYING = ("1", False)
 JUST_BEFORE_THE_BOUND_SECONDS = HOLD_REPORT_BOUND_SECONDS - 0.1
 
 
-async def stopping_over_a_playing_sentence(participation, call, text="Guten Tag", render=LONG):
-    """The call's room where the guest's agent plays `text` and the guest's voice has lasted: no seat has reported."""
-    host, guest, *_ = call
-    room_id = room_of(host)
-    await speak(participation, text, room_id=room_id, render=render)
-    await talks_over(participation, room_id, guest.peer_id)
-    return room_id
-
-
-def stops(browser):
-    return [frame["agent_id"] for frame in browser.frames(STOP)]
-
-
 class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
     async def test_call_69_every_seat_is_told_the_hold_with_its_id_and_the_voice_it_stops_in_one_transition(
         self, participation, call
     ):
         """CALL-69."""
         host, guest, mozart, _ = call
-        await stopping_over_a_playing_sentence(participation, call)
+        await hold_of_a_playing_sentence(participation, call, seats=())
 
         [voice] = voice_ids(host)
 
@@ -77,7 +66,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
     async def test_call_69_the_window_shows_no_hold_and_playing_until_every_seat_stopped(self, participation, call):
         """CALL-69."""
         host, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call)
+        room_id = await hold_of_a_playing_sentence(participation, call, seats=())
         await seats_stop(host)
 
         assert standing(participation, room_id) == STOPPING
@@ -87,7 +76,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
     ):
         """CALL-69."""
         host, guest, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call, "Guten Tag")
+        room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag", seats=())
         await seats_stop(host)
         window_changes.clear()
 
@@ -104,7 +93,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
     ):
         """CALL-69."""
         host, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call, "Guten Tag")
+        room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag", seats=())
         await seats_stop(host)
 
         await scheduler.advance(JUST_BEFORE_THE_BOUND_SECONDS)
@@ -142,7 +131,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
     ):
         """CALL-69."""
         host, guest, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call, "Guten Tag")
+        room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag", seats=())
 
         await seats_stop(host, guest)
         placed = window_texts(participation, GUEST, room_id)
@@ -155,7 +144,7 @@ class TestWhileTheAgentIsStopping:
     async def test_call_69_a_speak_without_an_id_queues_and_is_not_refused_held(self, participation, call):
         """CALL-69."""
         host, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call)
+        room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
         waiting = await waiting_to_speak(participation, "Zwei", room_id=room_id)
 
@@ -185,7 +174,7 @@ class TestWhileTheAgentIsStopping:
         self, participation, call, tool, refusal
     ):
         """CALL-69, CALL-70."""
-        room_id = await stopping_over_a_playing_sentence(participation, call)
+        room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
         refused = await tool(participation, room_id)
 
@@ -196,7 +185,7 @@ class TestWhileTheAgentIsStopping:
     ):
         """CALL-69."""
         host, guest, mozart, _ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call, "Guten Tag")
+        room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag", seats=())
 
         answered = await participation.stop_speaking(GUEST, room_id)
         await seats_stop(host, guest)
@@ -215,7 +204,7 @@ class TestWhileTheAgentIsStopping:
         """CALL-69."""
         host, *_ = call
         with configured("hopin"):
-            room_id = await stopping_over_a_playing_sentence(participation, call)
+            room_id = await hold_of_a_playing_sentence(participation, call, seats=())
             await seats_stop(host)
 
             await participation.stop_speaking(GUEST, room_id)
@@ -228,7 +217,7 @@ class TestWhileTheAgentIsStopping:
     ):
         """CALL-69."""
         host, guest, mozart, _ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call)
+        room_id = await hold_of_a_playing_sentence(participation, call, seats=())
         participation.speech.turn_ended(room_id, guest.peer_id)
 
         await talks_over(participation, room_id, guest.peer_id)
@@ -278,7 +267,7 @@ class TestWhileTheAgentIsStopping:
         """CALL-70."""
         host, guest, *_ = call
         with configured("hopin"):
-            room_id = await stopping_over_a_playing_sentence(participation, call)
+            room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
             await guest.drop()
             await scheduler.advance(2 * HOLD_REPORT_BOUND_SECONDS)
@@ -304,7 +293,7 @@ class TestASeatThatLeavesOrJoinsWhileTheAgentIsStopping:
     ):
         """CALL-69."""
         host, guest, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call)
+        room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
         late = await link.join("late", room_id)
         await seats_stop(host, guest)
@@ -346,7 +335,7 @@ class TestTheReportsOfTheSeats:
     ):
         """CALL-69."""
         host, guest, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call)
+        room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
         for seat, outcome in ((host, outcome_of_host), (guest, outcome_of_guest)):
             fields = {"voice_id": "another", "played_seconds": 0} if outcome is HoldOutcome.HELD else {}
@@ -370,7 +359,7 @@ class TestTheReportsOfTheSeats:
     ):
         """CALL-69."""
         host, guest, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call)
+        room_id = await hold_of_a_playing_sentence(participation, call, seats=())
         [voice] = voice_ids(host)
         report = {
             "type": ParticipationSignal.AGENT_HOLD_PLAYED.value,
@@ -392,7 +381,7 @@ class TestTheReportsOfTheSeats:
     async def test_call_69_the_report_of_the_old_shape_is_an_invalid_message(self, participation, call):
         """CALL-69."""
         host, *_ = call
-        await stopping_over_a_playing_sentence(participation, call)
+        await hold_of_a_playing_sentence(participation, call, seats=())
 
         await host.say(
             {
@@ -410,7 +399,7 @@ class TestTheReportsOfTheSeats:
     ):
         """CALL-69."""
         host, guest, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call)
+        room_id = await hold_of_a_playing_sentence(participation, call, seats=())
         errors_before = len(host.frames(SignalType.ERROR))
 
         await host.say(hold_report({**host.frames(HELD)[0], "hold_id": "9"}, HoldOutcome.OVERTAKEN))
@@ -421,7 +410,7 @@ class TestTheReportsOfTheSeats:
     async def test_call_69_a_seat_that_reports_twice_counts_once(self, participation, call):
         """CALL-69."""
         host, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call)
+        room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
         await seats_stop(host)
         await seats_stop(host)
@@ -433,7 +422,7 @@ class TestTheReportsOfTheSeats:
     ):
         """CALL-69."""
         host, guest, *_ = call
-        room_id = await stopping_over_a_playing_sentence(participation, call)
+        room_id = await hold_of_a_playing_sentence(participation, call, seats=())
         first = host.frames(HELD)[0]
         await participation.stop_speaking(GUEST, room_id)
         participation.speech.turn_ended(room_id, guest.peer_id)
@@ -453,7 +442,7 @@ class TestTheReportsOfTheSeats:
         """CALL-69."""
         host, guest, *_ = call
         with configured("hopin"):
-            room_id = await stopping_over_a_playing_sentence(participation, call)
+            room_id = await hold_of_a_playing_sentence(participation, call, seats=())
             await host.say(
                 hold_report(host.frames(HELD)[0], HoldOutcome.HELD, voice_id=voice_ids(host)[0], played_seconds=0)
             )
@@ -470,7 +459,7 @@ class TestTheReportsOfTheSeats:
         """CALL-69."""
         host, *_ = call
         with configured("hopin"):
-            room_id = await stopping_over_a_playing_sentence(participation, call)
+            room_id = await hold_of_a_playing_sentence(participation, call, seats=())
             await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
             await seats_stop(host)
 

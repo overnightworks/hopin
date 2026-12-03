@@ -43,6 +43,7 @@ from tests.participation.support.speaking import (
     speak,
     standing,
     still_rendering,
+    stops,
     talks_over,
     voice_ids,
     waiting_to_speak,
@@ -52,10 +53,6 @@ from tests.participation.support.speaking import (
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
 GUEST = person_named("guest")
-
-
-def stops(browser):
-    return [frame["agent_id"] for frame in browser.frames(STOP)]
 
 
 class TestAPersonStartsSpeaking:

@@ -280,20 +280,23 @@ def hold_lines(capsys):
     return [line for line in lines if line["event"] == HOLD_ENDED_EVENT]
 
 
-async def hold_of_a_playing_sentence(participation, call, text="Guten Tag"):
-    """The call's room, where the guest's agent plays `text` and the guest has started speaking: its hold."""
-    room_id, _ = await hold_with_a_sentence_waiting(participation, call, text, None)
+async def hold_of_a_playing_sentence(participation, call, text="Guten Tag", *, seats=None):
+    """The call's room, where the guest's agent plays `text` and the guest has started speaking: its hold, which the
+    `seats` stopped for (the host's and the guest's when none are named; `()` leaves the agent Stopping)."""
+    room_id, _ = await hold_with_a_sentence_waiting(participation, call, text, None, seats=seats)
     return room_id
 
 
-async def hold_with_a_sentence_waiting(participation, call, text="Guten Tag", waiting_text="Zwei", render=LONG):
-    """The room of `hold_of_a_playing_sentence`, whose hold the host's and the guest's seats stopped for, and the answer
-    of a sentence that waited behind `text` when the hold arose."""
+async def hold_with_a_sentence_waiting(
+    participation, call, text="Guten Tag", waiting_text="Zwei", render=LONG, *, seats=None
+):
+    """The room of `hold_of_a_playing_sentence` and the answer of a sentence that waited behind `text` when the hold
+    arose."""
     host, guest, *_ = call
     room_id = room_of(host)
     await speak(participation, text, room_id=room_id, render=render)
     waiting = None if waiting_text is None else await waiting_to_speak(participation, waiting_text, room_id=room_id)
-    await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
+    await talks_over(participation, room_id, guest.peer_id, seats=(host, guest) if seats is None else seats)
     return room_id, waiting
 
 
@@ -355,6 +358,10 @@ def still_rendering(rendered, entered=None):
         return a_sentence()
 
     return render
+
+
+def stops(browser):
+    return [frame["agent_id"] for frame in browser.frames(STOP)]
 
 
 def holds(browser):
