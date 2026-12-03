@@ -81,7 +81,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
     def test_call_54_a_voice_that_ends_before_the_bound_holds_nothing_opens_no_record_and_enters_only_as_its_line(
         self, agent_speaking, fake_speech
     ):
-        """CALL-54 and CALL-69."""
+        """CALL-54 and CALL-69, CALL-172."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.next_session()
@@ -100,7 +100,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
     def test_call_69_the_final_of_an_earlier_item_arriving_after_a_later_start_does_not_cost_the_lasting_voice_its_hold(
         self, agent_speaking, fake_speech
     ):
-        """CALL-54 and CALL-69."""
+        """CALL-54 and CALL-69, CALL-104, CALL-172."""
         starts, lasts_event = a_voice_that_lasts(item_id=LATER_ITEM, started_ms=900)
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
@@ -176,7 +176,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         assert ("talked_over" in window, [entry["text"] for entry in window["entries"]]) == (False, ["Moment bitte"])
 
     def test_call_54_a_turn_without_words_removes_the_record(self, agent_speaking, fake_speech):
-        """CALL-54."""
+        """CALL-54, CALL-105."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.next_session()
@@ -192,7 +192,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
     def test_call_54_the_end_of_the_hop_removes_the_record_of_a_turn_that_never_ended(
         self, agent_speaking, fake_speech
     ):
-        """CALL-54."""
+        """CALL-54, CALL-105."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.next_session()
@@ -248,11 +248,11 @@ class TestTheAgentDecidesWhileHeld:
         [pytest.param(None, "held", id="no id"), pytest.param("9", "not_interrupted", id="a stale id")],
     )
     def test_call_69_a_speak_that_names_no_hold_or_a_stale_one_is_refused(self, held_agent, interrupted, refusal):
-        """CALL-69."""
+        """CALL-69, CALL-191."""
         assert refusal_of(speak(held_agent, seconds=None, interrupted=interrupted)) == (True, {"refused": refusal})
 
     def test_call_69_a_stop_with_a_stale_hold_is_refused_not_interrupted_and_the_hold_stands(self, held_agent):
-        """CALL-69."""
+        """CALL-69, CALL-195."""
         refused = call_in(held_agent, tool=STOP_SPEAKING_TOOL, interrupted="9")
 
         assert (refusal_of(refused), held_agent.window()["interrupted"]) == (
@@ -263,7 +263,7 @@ class TestTheAgentDecidesWhileHeld:
     def test_call_69_a_stop_with_the_hold_answers_the_cut_text_and_the_window_leaves_the_hold_with_the_cut_line(
         self, held_agent
     ):
-        """CALL-69."""
+        """CALL-69, CALL-198."""
         stopped = call_in(held_agent, tool=STOP_SPEAKING_TOOL, interrupted="1")
 
         window = held_agent.window()
@@ -280,7 +280,7 @@ class TestTheAgentDecidesWhileHeld:
 
 class TestTheAgentContinuesWhileHeld:
     def test_call_70_a_continue_with_the_hold_answers_continued_and_the_window_leaves_the_hold(self, held_agent):
-        """CALL-70."""
+        """CALL-70, CALL-213."""
         continued = call_in(held_agent, tool=CONTINUE_SPEAKING_TOOL, interrupted="1")
 
         window = held_agent.window()
@@ -291,7 +291,7 @@ class TestTheAgentContinuesWhileHeld:
         )
 
     def test_call_70_a_continue_with_a_stale_hold_is_refused_not_interrupted_and_the_hold_stands(self, held_agent):
-        """CALL-70."""
+        """CALL-70, CALL-215."""
         refused = call_in(held_agent, tool=CONTINUE_SPEAKING_TOOL, interrupted="9")
 
         assert (refusal_of(refused), held_agent.window()["interrupted"]) == (
@@ -300,7 +300,7 @@ class TestTheAgentContinuesWhileHeld:
         )
 
     def test_call_70_a_continue_at_a_place_the_agent_does_not_hold_is_not_active(self, held_agent):
-        """CALL-70."""
+        """CALL-70, CALL-216."""
         refused = call_in(held_agent, "no-such-room", tool=CONTINUE_SPEAKING_TOOL, interrupted="1")
 
         assert refusal_of(refused) == (True, {"refused": "not_active"})

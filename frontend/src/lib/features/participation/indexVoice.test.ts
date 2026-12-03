@@ -34,7 +34,7 @@ describe("an agent's voice", () => {
         await Promise.resolve();
     }
 
-    it("CALL-60: plays each voice through the player of its agent, in the order the frames arrive", async () => {
+    it("CALL-60, CALL-157: plays each voice through the player of its agent, in the order the frames arrive", async () => {
         const page = await pageWithAgents("a1");
 
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
@@ -45,7 +45,7 @@ describe("an agent's voice", () => {
         ]);
     });
 
-    it("CALL-60: shows the agent speaking from the start of its sound to the end of it, with the tile's other fields kept", async () => {
+    it("CALL-60, CALL-166: shows the agent speaking from the start of its sound to the end of it, with the tile's other fields kept", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         const [sound] = page.players.created[0]?.sounds ?? [];
@@ -62,7 +62,7 @@ describe("an agent's voice", () => {
         ]);
     });
 
-    it("CALL-60: shows the agent present again when the server stops its voice, and plays the voice that follows", async () => {
+    it("CALL-60, CALL-162: shows the agent present again when the server stops its voice, and plays the voice that follows", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         await page.players.created[0]?.sounds[0]?.start();
@@ -77,7 +77,7 @@ describe("an agent's voice", () => {
         expect([afterStop, tileActivities(page)]).toEqual([[AGENT_ACTIVITY.PRESENT], [AGENT_ACTIVITY.SPEAKING]]);
     });
 
-    it("CALL-70: pauses the agent's player when the server holds it, so its tile and figure leave speaking, and goes on where it paused at the continue", async () => {
+    it("CALL-70, CALL-217: pauses the agent's player when the server holds it, so its tile and figure leave speaking, and goes on where it paused at the continue", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         const [player] = page.players.created;
@@ -125,7 +125,7 @@ describe("an agent's voice", () => {
         expect([page.players.created[0]?.paused, tileActivities(page)]).toEqual([false, [AGENT_ACTIVITY.SPEAKING]]);
     });
 
-    it("CALL-69: reports the hold's id, that the player holds and the seconds its sound had played at the hold", async () => {
+    it("CALL-69, CALL-202, CALL-203: reports the hold's id, that the player holds and the seconds its sound had played at the hold", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         const [player] = page.players.created;
@@ -164,7 +164,7 @@ describe("an agent's voice", () => {
         ]);
     });
 
-    it("CALL-69: reports the sound that had played out as held after its end, with no place", async () => {
+    it("CALL-69, CALL-203: reports the sound that had played out as held after its end, with no place", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         const [sound] = page.players.created[0]?.sounds ?? [];
@@ -359,7 +359,7 @@ describe("an agent's voice", () => {
         expect(tileActivities(page)).toEqual([AGENT_ACTIVITY.PRESENT]);
     });
 
-    it("CALL-60: shows only the agent whose sound plays as speaking while two agents' sounds overlap", async () => {
+    it("CALL-60, CALL-167: shows only the agent whose sound plays as speaking while two agents' sounds overlap", async () => {
         const page = await pageWithAgents("a1", "a2");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a2", "second"));
@@ -374,7 +374,7 @@ describe("an agent's voice", () => {
         ]);
     });
 
-    it("CALL-60: shows no error when the browser refuses to play a sound", async () => {
+    it("CALL-60, CALL-169: shows no error when the browser refuses to play a sound", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
 
@@ -393,7 +393,7 @@ describe("an agent's voice", () => {
         expect(tileActivities(page)).toEqual([AGENT_ACTIVITY.SPEAKING]);
     });
 
-    it("CALL-60: closes the player of an agent that leaves and plays no later voice of it", async () => {
+    it("CALL-60, CALL-168: closes the player of an agent that leaves and plays no later voice of it", async () => {
         const page = await pageWithAgents("a1", "a2");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a2", "second"));
@@ -407,7 +407,7 @@ describe("an agent's voice", () => {
         ]);
     });
 
-    it("CALL-60: plays no voice of an agent that was never announced", async () => {
+    it("CALL-60, CALL-165: plays no voice of an agent that was never announced", async () => {
         const page = await pageWithAgents();
 
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
@@ -415,7 +415,7 @@ describe("an agent's voice", () => {
         expect(page.players.created).toEqual([]);
     });
 
-    it("CALL-60: closes every player when the call ends", async () => {
+    it("CALL-60, CALL-168: closes every player when the call ends", async () => {
         const page = await pageWithAgents("a1", "a2");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a2", "second"));
@@ -425,7 +425,7 @@ describe("an agent's voice", () => {
         expect(page.players.created.map((player) => player.closed)).toEqual([true, true]);
     });
 
-    it("CALL-60: closes the players of the agents a new seat is not told of", async () => {
+    it("CALL-60, CALL-168: closes the players of the agents a new seat is not told of", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
 

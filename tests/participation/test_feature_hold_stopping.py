@@ -52,7 +52,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
     async def test_call_69_every_seat_is_told_the_hold_with_its_id_and_the_voice_it_stops_in_one_transition(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-179."""
         host, guest, mozart, _ = call
         await hold_of_a_playing_sentence(participation, call, seats=())
 
@@ -64,7 +64,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
         ] == [[(mozart.agent_id, "1", voice)]] * 2
 
     async def test_call_69_the_window_shows_no_hold_and_playing_until_every_seat_stopped(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-98, CALL-178."""
         host, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
         await seats_stop(host)
@@ -74,7 +74,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
     async def test_call_69_the_hold_is_placed_in_one_change_once_every_seat_stopped_with_the_place_and_no_heard_to(
         self, participation, call, window_changes
     ):
-        """CALL-69."""
+        """CALL-69, CALL-99, CALL-175, CALL-183."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag", seats=())
         await seats_stop(host)
@@ -91,7 +91,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
     async def test_call_69_the_hold_is_placed_at_the_report_bound_when_a_seat_never_reports(
         self, participation, call, scheduler
     ):
-        """CALL-69."""
+        """CALL-69, CALL-182."""
         host, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag", seats=())
         await seats_stop(host)
@@ -108,7 +108,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
     async def test_call_69_a_hold_while_no_sentence_plays_is_placed_at_once_and_tells_no_voice(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-100, CALL-174."""
         host, guest, *_ = call
         room_id = room_of(host)
         rendered = asyncio.Event()
@@ -142,7 +142,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
 
 class TestWhileTheAgentIsStopping:
     async def test_call_69_a_speak_without_an_id_queues_and_is_not_refused_held(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-188."""
         host, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
@@ -173,7 +173,7 @@ class TestWhileTheAgentIsStopping:
     async def test_call_69_70_a_tool_that_names_a_hold_is_refused_not_interrupted_and_changes_nothing(
         self, participation, call, tool, refusal
     ):
-        """CALL-69, CALL-70."""
+        """CALL-69, CALL-70, CALL-189."""
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
         refused = await tool(participation, room_id)
@@ -183,7 +183,7 @@ class TestWhileTheAgentIsStopping:
     async def test_call_69_a_stop_without_an_id_cuts_the_sentence_leaves_the_agent_silent_and_places_no_hold(
         self, participation, call, scheduler
     ):
-        """CALL-69."""
+        """CALL-69, CALL-190."""
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag", seats=())
 
@@ -229,7 +229,7 @@ class TestWhileTheAgentIsStopping:
     async def test_call_69_a_sentence_a_voice_failure_ends_enters_its_line_when_the_hold_is_placed(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-199."""
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
@@ -264,7 +264,7 @@ class TestWhileTheAgentIsStopping:
     async def test_call_69_a_pause_tells_the_seats_to_stop_ends_the_hold_line_and_places_no_hold_later(
         self, participation, call, scheduler, capsys
     ):
-        """CALL-69."""
+        """CALL-69, CALL-200."""
         host, guest, *_ = call
         with configured("hopin"):
             room_id = await hold_of_a_playing_sentence(participation, call, seats=())
@@ -291,7 +291,7 @@ class TestASeatThatLeavesOrJoinsWhileTheAgentIsStopping:
     async def test_call_69_a_seat_that_joins_is_told_the_hold_with_the_same_id_and_voice_and_is_not_waited_for(
         self, participation, call, link
     ):
-        """CALL-69."""
+        """CALL-69, CALL-186."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
@@ -309,7 +309,7 @@ class TestASeatThatLeavesOrJoinsWhileTheAgentIsStopping:
         )
 
     async def test_call_69_a_seat_that_left_is_no_longer_waited_for(self, participation, call, link):
-        """CALL-69."""
+        """CALL-69, CALL-182."""
         host, guest, *_ = call
         room_id = room_of(host)
         late = await link.join("late", room_id)
@@ -333,7 +333,7 @@ class TestTheReportsOfTheSeats:
     async def test_call_69_a_report_of_any_outcome_counts_as_stopped_whatever_its_voice(
         self, participation, call, outcome_of_host, outcome_of_guest
     ):
-        """CALL-69."""
+        """CALL-69, CALL-205."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
@@ -361,7 +361,7 @@ class TestTheReportsOfTheSeats:
     async def test_call_69_a_report_that_breaks_the_grammar_is_an_invalid_message_and_counts_not(
         self, participation, call, fields
     ):
-        """CALL-69."""
+        """CALL-69, CALL-206."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
         [voice] = voice_ids(host)
@@ -385,7 +385,7 @@ class TestTheReportsOfTheSeats:
     async def test_call_69_a_report_for_another_hold_is_dropped_without_an_answer_and_counts_not(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-207."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
         errors_before = len(host.frames(SignalType.ERROR))
@@ -408,7 +408,7 @@ class TestTheReportsOfTheSeats:
     async def test_call_69_a_stop_and_a_new_hold_within_the_bound_wait_for_the_new_holds_reports(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-210."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
         first = host.frames(HELD)[0]
@@ -427,7 +427,7 @@ class TestTheReportsOfTheSeats:
     async def test_call_69_every_seats_report_counts_in_the_hold_line_and_only_a_held_one_gives_played_seconds(
         self, participation, call, capsys
     ):
-        """CALL-69."""
+        """CALL-69, CALL-212."""
         host, guest, *_ = call
         with configured("hopin"):
             room_id = await hold_of_a_playing_sentence(participation, call, seats=())
@@ -444,7 +444,7 @@ class TestTheReportsOfTheSeats:
     async def test_call_69_a_report_after_the_bound_still_counts_in_the_line_while_the_hold_stands(
         self, participation, call, scheduler, capsys
     ):
-        """CALL-69."""
+        """CALL-69, CALL-209."""
         host, *_ = call
         with configured("hopin"):
             room_id = await hold_of_a_playing_sentence(participation, call, seats=())

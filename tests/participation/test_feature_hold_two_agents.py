@@ -74,7 +74,7 @@ class TestTwoAgentsHearingOneSeat:
     async def test_call_69_a_speak_with_the_hold_is_accepted_for_both_agents_and_every_hold_is_told_before_its_sound(
         self, participation, call, started_while_the_host_seat_blocks, scheduler
     ):
-        """CALL-69."""
+        """CALL-69, CALL-185."""
         _, guest, mozart, salieri = call
         room_id, held, starting = started_while_the_host_seat_blocks
         known = asyncio.all_tasks()  # sounds[1:] leaves out the voice of the sentence that played before the hold

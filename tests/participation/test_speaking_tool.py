@@ -82,7 +82,7 @@ class TestSpeakingOff:
     def test_call_60_with_the_setting_off_speak_is_unavailable_logs_speaking_off_and_nobody_is_called(
         self, joined_agent
     ):
-        """CALL-60."""
+        """CALL-60, CALL-133."""
         with captured_lines() as logs:
             dialed = speak(joined_agent)
         drained(joined_agent)
@@ -129,7 +129,7 @@ class TestSpeaking:
     def test_call_60_every_seat_gets_one_voice_and_the_sound_is_served_no_store_to_a_seat_of_the_room(
         self, joined_agent, spoken
     ):
-        """CALL-60."""
+        """CALL-60, CALL-127."""
         for seat in (joined_agent.owner, joined_agent.member):
             fetched = sound_at(joined_agent, seat, joined_agent.member_login)
 
@@ -159,7 +159,7 @@ class TestSpeaking:
     def test_call_60_the_window_read_marks_the_line_whose_next_sentence_already_waits_as_continues(
         self, joined_agent, spoken, speaking_behind
     ):
-        """CALL-60."""
+        """CALL-60, CALL-126."""
         second = speaking_behind()
 
         joined_agent.call.pass_time(SENTENCE_SECONDS)
@@ -171,7 +171,7 @@ class TestSpeaking:
     def test_call_60_the_sentence_goes_to_speech_on_the_agents_held_token_and_hopins_workload_token(
         self, joined_agent, spoken, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-114."""
         issuer = joined_agent.call.issuer
 
         [request] = speech_requests(speech_origin)
@@ -187,7 +187,7 @@ class TestSpeaking:
     def test_call_60_a_sound_that_streams_with_no_size_yet_is_as_long_as_the_frames_it_holds(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-117."""
         speaking(speech_origin, chunked_wav(with_data_size(SOUND, STREAMING_DATA_SIZE)))
 
         dialed = speak(joined_agent)
@@ -205,7 +205,7 @@ class TestSpeaking:
     def test_call_60_the_bound_counts_the_sentence_after_its_breaks_and_runs_of_spaces_become_one_space(
         self, joined_agent, text
     ):
-        """CALL-60."""
+        """CALL-60, CALL-132."""
         dialed = speak(joined_agent, text)
 
         assert dialed.is_error is False
@@ -222,7 +222,8 @@ class TestTheWorkloadToken:
     def test_call_60_sentences_within_one_tokens_lifetime_post_one_grant_and_carry_the_same_token(
         self, joined_agent, speech_origin
     ):
-        """CALL-60: HopIn's token for the service is fetched once for the sentences that follow within its lifetime."""
+        """CALL-60, CALL-170: HopIn's token for the service is fetched once for the sentences that follow within its
+        lifetime."""
         for _ in range(2):
             speak_until_it_ends(joined_agent)
 
@@ -234,7 +235,7 @@ class TestTheWorkloadToken:
     def test_call_60_a_token_at_the_end_of_its_lifetime_is_fetched_anew_before_the_next_sentence(
         self, joined_agent, issuer_clock
     ):
-        """CALL-60."""
+        """CALL-60, CALL-170."""
         speak_until_it_ends(joined_agent)
         issuer_clock.advance(TOKEN_LIFETIME_SECONDS)
         speak_until_it_ends(joined_agent)
@@ -265,7 +266,7 @@ class TestTheVoiceOfASentence:
     def test_call_60_each_agent_speaks_with_the_voice_its_accept_named_and_one_that_named_none_with_the_configured_one(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-112."""
         joined_agent.add_second_agent()
 
         speak(joined_agent)
@@ -300,7 +301,7 @@ class TestTheVoicesOfAnAgent:
     def test_call_60_the_sentence_is_spoken_with_the_first_voice_of_the_list_that_speech_offers(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-110."""
         speak(joined_agent)
 
         assert spoken_voices(speech_origin) == [VoiceId.RYAN]
@@ -308,7 +309,7 @@ class TestTheVoicesOfAnAgent:
     def test_call_60_the_next_voice_of_the_list_speaks_once_the_first_is_not_offered_and_no_restart_is_needed(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-111."""
         first = speak(joined_agent)
         joined_agent.call.pass_time(SENTENCE_SECONDS)
         offering(speech_origin, VoiceId.THORSTEN)
@@ -321,7 +322,7 @@ class TestTheVoicesOfAnAgent:
         )
 
     def test_call_60_a_voice_that_is_offered_but_not_ready_is_passed_over(self, joined_agent, speech_origin):
-        """CALL-60."""
+        """CALL-60, CALL-110."""
         offering(speech_origin, VoiceId.THORSTEN, unready=(VoiceId.RYAN,))
 
         speak(joined_agent)
@@ -331,7 +332,7 @@ class TestTheVoicesOfAnAgent:
     def test_call_60_a_voice_of_the_list_that_takes_no_style_speaks_the_sentence_without_it(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-142."""
         offering(speech_origin, VoiceId.THORSTEN)
 
         dialed = speak(joined_agent, style="louder")
@@ -406,7 +407,7 @@ class TestTheVoicesOfAnAgent:
     def test_call_60_an_agent_whose_accept_named_no_voice_speaks_with_the_configured_voice_whatever_the_others_name(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-112."""
         joined_agent.add_second_agent()
 
         speak(joined_agent, token=joined_agent.second_token)
@@ -416,7 +417,7 @@ class TestTheVoicesOfAnAgent:
     def test_call_60_an_agent_whose_accept_names_a_voice_speech_does_not_know_first_speaks_with_the_next_one(
         self, scene, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-150."""
         scene.invite()
         scene.accept(scene.standings()[0], voices=[UNKNOWN_VOICE, VoiceId.KERSTIN])
         scene.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)
@@ -442,7 +443,7 @@ class TestTheLanguageOfASentence:
     def test_call_60_the_sentence_is_spoken_in_the_language_it_names_and_in_german_when_it_names_none(
         self, joined_agent, speech_origin, named, spoken_in
     ):
-        """CALL-60."""
+        """CALL-60, CALL-113."""
         dialed = speak(joined_agent, **named)
 
         [request] = speech_requests(speech_origin)
@@ -452,14 +453,14 @@ class TestTheLanguageOfASentence:
     def test_call_60_a_language_the_voice_or_speech_does_not_know_is_language_unavailable_and_nobody_is_called(
         self, joined_agent, speech_origin, language
     ):
-        """CALL-60."""
+        """CALL-60, CALL-138."""
         dialed = speak(joined_agent, language=language)
 
         assert (refusal_of(dialed), speech_requests(speech_origin)) == ((True, {"refused": "language_unavailable"}), [])
         assert joined_agent.call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT) == []
 
     def test_call_60_a_refused_language_leaves_the_agent_able_to_speak(self, joined_agent, speech_origin):
-        """CALL-60."""
+        """CALL-60, CALL-138."""
         speak(joined_agent, language="zz")
 
         dialed = speak(joined_agent, language="en")
@@ -469,7 +470,7 @@ class TestTheLanguageOfASentence:
     def test_call_60_a_sentence_for_an_inactive_agent_is_not_active_whatever_language_it_names(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-136."""
         dialed = speak(joined_agent, room_id="no-such-room", language="zz")
 
         assert (refusal_of(dialed), speech_requests(speech_origin)) == ((True, {"refused": "not_active"}), [])
@@ -481,14 +482,14 @@ class TestTheStyleOfASentence:
         return SpeechService(speech_origin.base_url, VoiceId.RYAN, AUDIENCE_SCOPE)
 
     def test_call_60_the_style_reaches_speech_as_the_instructions_unchanged(self, joined_agent, speech_origin):
-        """CALL-60."""
+        """CALL-60, CALL-140."""
         dialed = speak(joined_agent, style="louder and angrier")
 
         [request] = speech_requests(speech_origin)
         assert (dialed.is_error, spoken_request(request).instructions) == (False, "louder and angrier")
 
     def test_call_60_a_sentence_without_a_style_asks_speech_for_no_instructions(self, joined_agent, speech_origin):
-        """CALL-60."""
+        """CALL-60, CALL-140."""
         speak(joined_agent)
 
         [request] = speech_requests(speech_origin)
@@ -498,7 +499,7 @@ class TestTheStyleOfASentence:
     def test_call_60_a_style_speech_refuses_is_style_unavailable_and_the_agent_speaks_on(
         self, joined_agent, speech_origin, style
     ):
-        """CALL-60."""
+        """CALL-60, CALL-141."""
         refused = speak(joined_agent, style=style)
 
         after = speak(joined_agent)
@@ -509,7 +510,7 @@ class TestTheStyleOfASentence:
         )
 
     def test_call_60_a_style_the_service_refuses_is_style_unavailable(self, joined_agent, speech_origin):
-        """CALL-60."""
+        """CALL-60, CALL-141."""
         speaking(speech_origin, refusal_answer(RefusalCode.INVALID_REQUEST, "instructions"))
 
         dialed = speak(joined_agent, style="whispering")
@@ -540,7 +541,7 @@ class TestAVoiceThatTakesNoStyle:
     def test_call_60_a_style_for_a_voice_without_styles_is_style_unavailable_and_speech_is_not_called(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-141."""
         dialed = speak(joined_agent, style="louder")
 
         assert (refusal_of(dialed), speech_requests(speech_origin)) == ((True, {"refused": "style_unavailable"}), [])
@@ -548,7 +549,7 @@ class TestAVoiceThatTakesNoStyle:
 
 class TestStoppingASentence:
     def test_call_60_it_cuts_the_playing_sentence_everywhere_and_the_window_holds_its_line_as_cut(self, joined_agent):
-        """CALL-60."""
+        """CALL-60, CALL-108, CALL-143."""
         speak(joined_agent)
 
         stopped = stop(joined_agent)
@@ -579,7 +580,7 @@ class TestStoppingASentence:
         assert refusal_of(stop(joined_agent)) == (True, {"refused": "nothing_playing"})
 
     def test_call_60_for_a_place_the_agent_does_not_hold_it_is_not_active(self, joined_agent):
-        """CALL-60."""
+        """CALL-60, CALL-147."""
         assert refusal_of(stop(joined_agent, room_id="no-such-room")) == (True, {"refused": "not_active"})
 
     def test_call_60_a_stop_at_a_place_of_another_kind_is_not_active(self, joined_agent):
@@ -591,7 +592,7 @@ class TestStoppingASentence:
         assert refusal_of(dialed) == (True, {"refused": "not_active"})
 
     def test_call_60_the_agent_speaks_again_after_a_stop(self, joined_agent):
-        """CALL-60."""
+        """CALL-60, CALL-149."""
         speak(joined_agent)
         stop(joined_agent)
 
@@ -608,7 +609,7 @@ class TestTheLanguageOfAnAgentWithAVoiceOfItsOwn:
     def test_call_60_a_voice_the_accept_named_decides_which_language_it_speaks_not_the_configured_one(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-139."""
         german = speak(joined_agent)
         english = speak(joined_agent, language="en")
 
@@ -631,7 +632,7 @@ class TestAVoiceSpeechDoesNotName:
     def test_call_60_the_agent_joins_and_speaks_with_the_configured_voice_and_the_log_holds_a_closed_code_and_no_name(
         self, scene, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-150."""
         scene.invite()
         with captured_lines() as logs:
             accepted = scene.accept(scene.standings()[0], voices=[UNKNOWN_VOICE])
@@ -661,7 +662,7 @@ class TestTheVoiceRoute:
         return f"{VOICE_PATH}/{joined_agent.member.frame_of_type(VOICE)['voice_id']}"
 
     def test_call_60_a_signed_in_person_with_no_seat_in_the_room_gets_nothing(self, joined_agent, path):
-        """CALL-60."""
+        """CALL-60, CALL-130."""
         [_, stranger] = joined_agent.call.member()
 
         assert joined_agent.call.voice(stranger, path).status_code == 404
@@ -673,7 +674,7 @@ class TestTheVoiceRoute:
     def test_call_60_the_seat_check_runs_on_the_event_loop_which_changes_the_seats(
         self, joined_agent, path, monkeypatch
     ):
-        """CALL-60."""
+        """CALL-60, CALL-127."""
         runs_in_the_loop = []
         holds_seat = Participation.holds_seat
 
@@ -693,7 +694,7 @@ class TestTheVoiceRoute:
         assert (fetched.status_code, runs_in_the_loop) == (200, [True])
 
     def test_call_60_an_id_nobody_was_told_gets_nothing(self, joined_agent, path):
-        """CALL-60."""
+        """CALL-60, CALL-130."""
         unknown = f"{VOICE_PATH}/{secrets.token_urlsafe(16)}"
 
         assert joined_agent.call.voice(joined_agent.member_login, unknown).status_code == 404

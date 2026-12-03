@@ -84,7 +84,7 @@ async def nine_waiting(participation, call, scheduler):
 
 class TestASentenceStarts:
     async def test_call_60_it_answers_that_the_sentence_plays(self, participation, call):
-        """CALL-60."""
+        """CALL-60, CALL-115."""
         host, *_ = call
 
         answered = await speak(participation, room_id=room_of(host))
@@ -104,7 +104,7 @@ class TestASentenceStarts:
     async def test_call_60_every_seat_is_told_one_voice_of_the_agent_with_the_sound_stored_under_it(
         self, participation, call, voices
     ):
-        """CALL-60."""
+        """CALL-60, CALL-123."""
         host, guest, mozart, _ = call
 
         await speak(participation, room_id=room_of(host), render=rendering(b"the sound"))
@@ -114,7 +114,7 @@ class TestASentenceStarts:
             assert (frame["agent_id"], await sound_of(voices.get(frame["voice_id"]))) == (mozart.agent_id, b"the sound")
 
     async def test_call_60_every_seat_reads_it_once_as_the_agents_line(self, participation, call):
-        """CALL-60."""
+        """CALL-60, CALL-122."""
         host, guest, mozart, _ = call
 
         await speak(participation, "Guten Tag", room_id=room_of(host))
@@ -126,7 +126,7 @@ class TestASentenceStarts:
     async def test_call_60_it_enters_the_agents_window_as_own_and_spoken_and_every_other_agents_as_spoken_once_it_ended(
         self, participation, call, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-124."""
         host, *_ = call
         await speak(participation, "Guten Tag", room_id=room_of(host))
         while_playing = [participation.read_window(person, room_of(host)).lines for person in (GUEST, HOST)]
@@ -142,7 +142,7 @@ class TestASentenceStarts:
     async def test_call_60_a_sentence_that_ended_with_the_next_one_waiting_enters_every_window_marked_continues(
         self, participation, call, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-126."""
         host, *_ = call
         room_id = room_of(host)
         await speak(participation, "one", room_id=room_id)
@@ -201,7 +201,7 @@ class TestTheAnswerComesWhenTheSentenceStarts:
     async def test_call_60_each_waiting_sentence_answers_when_the_previous_ones_length_has_run_out(
         self, participation, call, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-118."""
         host, *_ = call
         room_id = room_of(host)
         first = await speak(participation, room_id=room_id)
@@ -281,7 +281,7 @@ class TestTheAnswerComesWhenTheSentenceStarts:
         assert answered_while_blocked
 
     async def test_call_60_a_refusal_answers_while_the_agents_sentences_still_wait(self, participation, call):
-        """CALL-60."""
+        """CALL-60, CALL-118."""
         host, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
@@ -299,7 +299,7 @@ class TestTheOrder:
     async def test_call_60_three_sentences_start_in_order_each_when_the_previous_ones_length_has_run_out(
         self, participation, call, scheduler, voices
     ):
-        """CALL-60."""
+        """CALL-60, CALL-119."""
         host, *_ = call
         sounds = [b"one", b"two", b"three"]
         await speak(participation, "one", room_id=room_of(host), render=rendering(b"one"))
@@ -320,7 +320,7 @@ class TestTheOrder:
     async def test_call_60_a_sentence_waits_for_the_previous_ones_whole_length_even_when_it_is_longer(
         self, participation, call, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-121."""
         host, *_ = call
         await speak(participation, room_id=room_of(host), render=rendering(duration_ms=5000))
         await waiting_to_speak(participation, room_id=room_of(host))
@@ -334,7 +334,7 @@ class TestTheOrder:
     async def test_call_60_the_sound_of_a_sentence_is_gone_when_its_length_has_run_out(
         self, participation, call, scheduler, voices
     ):
-        """CALL-60."""
+        """CALL-60, CALL-131."""
         host, *_ = call
         await speak(participation, room_id=room_of(host))
         [voice_id] = voice_ids(host)
@@ -344,7 +344,7 @@ class TestTheOrder:
         assert voices.get(voice_id) is None
 
     async def test_call_60_each_agent_has_a_queue_of_its_own(self, participation, call):
-        """CALL-60."""
+        """CALL-60, CALL-119."""
         host, _, mozart, salieri = call
 
         await speak(participation, room_id=room_of(host), who=GUEST)
@@ -380,7 +380,7 @@ class TestEveryEndDropsTheQueue:
     async def test_call_60_the_open_speak_answers_not_active_its_sound_is_gone_and_the_next_speak_is_refused(
         self, participation, call, scheduler, voices, open_speak, end, next_refusal, passes
     ):
-        """CALL-60."""
+        """CALL-60, CALL-153, CALL-154."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
         open_one = await open_speak(participation, host, guest)
@@ -402,7 +402,7 @@ class TestEveryEndDropsTheQueue:
 
     @pytest.mark.parametrize("open_speak", OPEN_STATES)
     async def test_call_60_a_stop_answers_the_open_speak_stopped(self, participation, call, open_speak):
-        """CALL-60."""
+        """CALL-60, CALL-153."""
         host, guest, *_ = call
         open_one = await open_speak(participation, host, guest)
 
@@ -422,7 +422,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
     async def test_call_60_it_answers_the_text_of_the_cut_sentence_and_tells_every_seat_to_stop_that_agents_player(
         self, participation, call
     ):
-        """CALL-60."""
+        """CALL-60, CALL-144, CALL-145."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
         await speak(participation, "Guten Tag", room_id=room_id, render=LONG)
@@ -453,7 +453,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
     async def test_call_60_the_cut_sentence_enters_every_window_as_a_cut_spoken_line_before_the_stop_answers(
         self, participation, call
     ):
-        """CALL-60."""
+        """CALL-60, CALL-125."""
         host, *_ = call
         room_id = room_of(host)
         await speak(participation, "Guten Tag", room_id=room_id, render=LONG)
@@ -468,7 +468,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
     async def test_call_60_every_waiting_sentence_answers_stopped_and_its_sound_is_gone(
         self, participation, call, voices
     ):
-        """CALL-60."""
+        """CALL-60, CALL-144."""
         host, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
@@ -486,7 +486,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
     async def test_call_60_a_sentence_still_rendering_when_the_stop_comes_answers_stopped_and_never_starts(
         self, participation, call
     ):
-        """CALL-60."""
+        """CALL-60, CALL-143."""
         host, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
@@ -504,7 +504,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
     async def test_call_60_the_agent_speaks_again_at_its_next_sentence_and_the_cut_one_adds_no_second_line(
         self, participation, call, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-149."""
         host, *_ = call
         room_id = room_of(host)
         await speak(participation, "Eins", room_id=room_id, render=LONG)
@@ -519,7 +519,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
         )
 
     async def test_call_60_with_nothing_playing_it_answers_nothing_playing_and_tells_no_seat(self, participation, call):
-        """CALL-60."""
+        """CALL-60, CALL-147."""
         host, *_ = call
         room_id = room_of(host)
 
@@ -530,7 +530,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
     async def test_call_60_a_stop_with_only_sentences_still_rendering_answers_dropped_and_drops_them(
         self, participation, call
     ):
-        """CALL-60."""
+        """CALL-60, CALL-146."""
         host, _, mozart, _ = call
         room_id = room_of(host)
         entered, release = asyncio.Event(), asyncio.Event()
@@ -563,7 +563,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
     async def test_call_60_an_agent_without_a_joined_place_or_with_its_sponsor_away_is_not_active(
         self, participation, call
     ):
-        """CALL-60."""
+        """CALL-60, CALL-136."""
         host, guest, *_ = call
         room_id = room_of(host)
         never_joined = await participation.stop_speaking(person_named("nobody"), room_id)
@@ -576,7 +576,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
     async def test_call_60_an_agent_removed_while_its_sentence_plays_leaves_it_cut_in_the_other_windows(
         self, participation, call
     ):
-        """CALL-60."""
+        """CALL-60, CALL-151."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
         await speak(participation, "Guten Tag", room_id=room_id, render=LONG)
@@ -599,7 +599,7 @@ class TestASentenceThatIsNotSpoken:
     async def test_call_60_a_sentence_with_no_text_is_refused_not_rendered_and_logs_no_text(
         self, participation, call, text
     ):
-        """CALL-60."""
+        """CALL-60, CALL-134."""
         host, *_ = call
         rendered = []
 
@@ -630,7 +630,7 @@ class TestASentenceThatIsNotSpoken:
     async def test_call_60_with_no_renderer_it_refuses_unavailable_logs_speaking_off_after_the_place_is_checked(
         self, participation, call
     ):
-        """CALL-60."""
+        """CALL-60, CALL-134."""
         host, *_ = call
 
         with captured_lines() as logs:
@@ -663,7 +663,7 @@ class TestTheBounds:
     async def test_call_60_a_sentence_over_the_queue_is_refused_not_rendered_and_logs_its_outcome(
         self, participation, call, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-120, CALL-133."""
         room_id = await a_full_queue(participation, room_of(call[0]), scheduler)
         rendered = []
 
@@ -682,7 +682,7 @@ class TestTheBounds:
     async def test_call_60_sentences_rendering_at_once_never_leave_more_than_the_queue_allows_waiting(
         self, participation, nine_waiting
     ):
-        """CALL-60."""
+        """CALL-60, CALL-120."""
         room_id = nine_waiting
 
         entered = asyncio.Event()
@@ -703,7 +703,7 @@ class TestTheBounds:
     async def test_call_60_a_sentence_that_fails_to_render_leaves_its_place_in_the_queue_free(
         self, participation, nine_waiting, failing
     ):
-        """CALL-60."""
+        """CALL-60, CALL-135."""
         room_id = nine_waiting
         with contextlib.suppress(Exception, asyncio.CancelledError):
             await speak(participation, render=failing, room_id=room_id)

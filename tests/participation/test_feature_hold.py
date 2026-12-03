@@ -59,7 +59,7 @@ class TestAPersonStartsSpeaking:
     async def test_call_69_a_person_starting_to_speak_where_no_sentence_plays_commits_no_transition(
         self, participation, call, monkeypatch
     ):
-        """CALL-69."""
+        """CALL-69, CALL-173."""
         host, guest, *_ = call
         committed = []
         commit = InMemoryCallStore.commit
@@ -85,7 +85,7 @@ class TestAPersonStartsSpeaking:
         assert [(holds(seat), stops(seat)) for seat in (host, guest)] == [([mozart.agent_id], [])] * 2
 
     async def test_call_69_every_seat_is_told_the_hold_also_when_no_sentence_had_started(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-179."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
         rendered = asyncio.Event()
@@ -102,7 +102,7 @@ class TestAPersonStartsSpeaking:
     async def test_call_69_the_sentence_that_waits_does_not_start_when_the_played_one_would_have_ended(
         self, participation, call, scheduler
     ):
-        """CALL-69."""
+        """CALL-69, CALL-181."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, "Eins", room_id=room_id)
@@ -116,7 +116,7 @@ class TestAPersonStartsSpeaking:
     async def test_call_69_a_sentence_still_rendering_counts_as_waiting_and_does_not_start_while_held(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-171."""
         host, guest, *_ = call
         room_id = room_of(host)
         rendered = asyncio.Event()
@@ -141,7 +141,7 @@ class TestAPersonStartsSpeaking:
     async def test_call_69_a_hold_over_a_playing_sentence_states_the_sentence_and_no_heard_to(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-176."""
         room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag")
 
         interrupted = participation.read_window(GUEST, room_id).interrupted
@@ -149,7 +149,7 @@ class TestAPersonStartsSpeaking:
         assert interrupted.place == HoldPlace(at=HoldPoint.IN_SENTENCE, sentence="Guten Tag")
 
     async def test_call_69_a_hold_over_a_sentence_that_only_renders_states_between_sentences(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-177."""
         host, guest, *_ = call
         room_id = room_of(host)
         rendered = asyncio.Event()
@@ -165,7 +165,7 @@ class TestAPersonStartsSpeaking:
             rendering_sentence.cancel()
 
     async def test_call_69_the_place_stays_as_it_was_while_the_hold_stands(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-178."""
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag")
         first = participation.read_window(GUEST, room_id).interrupted
@@ -176,7 +176,7 @@ class TestAPersonStartsSpeaking:
         assert participation.read_window(GUEST, room_id).interrupted == first
 
     async def test_call_69_nothing_is_held_while_the_agent_is_silent(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-173."""
         host, guest, *_ = call
         room_id = room_of(host)
 
@@ -198,7 +198,7 @@ class TestAPersonStartsSpeaking:
     async def test_call_69_a_person_starting_while_the_agent_is_held_opens_no_second_hold_and_tells_no_second_frame(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-184."""
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
         participation.speech.turn_ended(room_id, guest.peer_id)
@@ -210,7 +210,7 @@ class TestAPersonStartsSpeaking:
     async def test_call_69_the_hold_outlives_its_record_and_a_person_starting_afresh_opens_no_new_hold(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-184."""
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
         participation.speech.turn_ended(room_id, guest.peer_id)
@@ -222,7 +222,7 @@ class TestAPersonStartsSpeaking:
         assert (hold_id(gone), gone.talked_over, hold_id(window), window.talked_over.id) == ("1", None, "1", "2")
 
     async def test_call_69_nothing_leaves_the_hold_by_itself(self, participation, call, scheduler):
-        """CALL-69."""
+        """CALL-69, CALL-187."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
         participation.speech.turn_ended(room_id, guest.peer_id)
@@ -249,7 +249,7 @@ class TestASpeakWhileHeld:
     async def test_call_69_a_speak_that_names_no_hold_or_another_is_refused_and_changes_nothing(
         self, participation, call, interrupted, refusal
     ):
-        """CALL-69."""
+        """CALL-69, CALL-148, CALL-191."""
         host, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
 
@@ -274,7 +274,7 @@ class TestASpeakWhileHeld:
     async def test_call_69_a_speak_with_the_hold_enters_the_cut_line_first_then_plays_at_once(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-196."""
         host, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, "Eins")
         voice_before = voice_ids(host)
@@ -291,7 +291,7 @@ class TestASpeakWhileHeld:
     async def test_call_69_a_speak_with_the_hold_plays_at_once_although_the_queue_behind_it_is_full(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-196."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
@@ -304,7 +304,7 @@ class TestASpeakWhileHeld:
         assert answered == SpeakStarted.SPOKEN
 
     async def test_call_69_a_speak_with_the_hold_answers_the_queued_speaks_stopped(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-196."""
         room_id, waiting = await hold_with_a_sentence_waiting(participation, call)
 
         await speak(participation, "Drei", room_id=room_id, interrupted="1")
@@ -312,7 +312,7 @@ class TestASpeakWhileHeld:
         assert await waiting == SpeakRefusal.STOPPED
 
     async def test_call_69_a_speak_the_agents_contract_refuses_leaves_the_hold_and_its_rest(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-137, CALL-192."""
         room_id = await hold_of_a_playing_sentence(participation, call)
 
         refused = await participation.speak(GUEST, room_id, "   ", None, interrupted="1")
@@ -325,7 +325,7 @@ class TestAStopWhileHeld:
     async def test_call_69_a_stop_ends_the_hold_silent_and_answers_the_text_of_the_cut_sentence(
         self, participation, call, interrupted
     ):
-        """CALL-69."""
+        """CALL-69, CALL-148, CALL-194."""
         room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag")
 
         answered = await participation.stop_speaking(GUEST, room_id, interrupted)
@@ -336,7 +336,7 @@ class TestAStopWhileHeld:
     async def test_call_69_a_stop_of_a_hold_with_no_started_sentence_answers_dropped_and_enters_no_line(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-194, CALL-198."""
         host, guest, *_ = call
         room_id = room_of(host)
         rendered = asyncio.Event()
@@ -357,7 +357,7 @@ class TestAStopWhileHeld:
     async def test_call_69_a_stop_with_a_stale_id_is_refused_not_interrupted_and_changes_nothing(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-195."""
         room_id = await hold_of_a_playing_sentence(participation, call)
 
         refused = await participation.stop_speaking(GUEST, room_id, "7")
@@ -371,7 +371,7 @@ class TestAStopWhileHeld:
     async def test_call_69_a_stop_with_an_id_while_no_hold_stands_is_refused_not_interrupted(
         self, participation, call, sentence_plays
     ):
-        """CALL-69."""
+        """CALL-69, CALL-195."""
         host, *_ = call
         room_id = room_of(host)
         if sentence_plays:
@@ -392,7 +392,7 @@ class TestAStopWhileHeld:
 
 class TestAStopThatOnlyDropsDuringAHold:
     async def test_call_69_a_stop_that_drops_without_a_cut_ends_the_sound_in_every_seat(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-193."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
         rendered = asyncio.Event()
@@ -474,7 +474,7 @@ class TestTheHoldEnds:
     async def test_call_69_a_voice_failure_while_held_enters_the_started_sentence_cut_and_the_hold_stands(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-199."""
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
@@ -491,7 +491,7 @@ class TestTheHoldEnds:
     async def test_call_69_a_held_sentence_whose_sound_runs_out_changes_nothing_and_the_hold_stands(
         self, participation, call, scheduler
     ):
-        """CALL-69."""
+        """CALL-69, CALL-187."""
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
@@ -507,7 +507,7 @@ class TestTheHoldEnds:
         )
 
     async def test_call_69_a_pause_ends_the_hold_and_the_cut_line_enters(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-200."""
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
 
@@ -517,7 +517,7 @@ class TestTheHoldEnds:
         assert (window.interrupted, [(line.text, line.cut) for line in window.lines]) == (None, [("Guten Tag", True)])
 
     async def test_call_69_a_cut_line_is_never_marked_continues(self, participation, call):
-        """CALL-69."""
+        """CALL-69, CALL-198."""
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
 
@@ -529,7 +529,7 @@ class TestTheHoldEnds:
     async def test_call_69_a_hold_that_arises_while_the_line_is_announced_still_gives_the_seats_the_voice_behind_it(
         self, participation, call
     ):
-        """CALL-69."""
+        """CALL-69, CALL-185."""
         host, guest, *_ = call
         room_id = room_of(host)
         started = asyncio.create_task(speak(participation, room_id=room_id, render=LONG))

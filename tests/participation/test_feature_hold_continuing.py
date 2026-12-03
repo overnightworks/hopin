@@ -40,7 +40,7 @@ class TestContinuingSpeaking:
     async def test_call_70_a_continue_ends_the_hold_and_the_window_shows_the_sentence_playing_in_one_change(
         self, participation, call, window_changes
     ):
-        """CALL-70."""
+        """CALL-70, CALL-101, CALL-213."""
         room_id = await hold_of_a_playing_sentence(participation, call)
         window_changes.clear()
 
@@ -55,7 +55,7 @@ class TestContinuingSpeaking:
     async def test_call_70_every_seat_is_told_the_hold_then_the_continue_and_no_stop_in_between(
         self, participation, call
     ):
-        """CALL-70."""
+        """CALL-70, CALL-217."""
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
 
@@ -68,7 +68,7 @@ class TestContinuingSpeaking:
     async def test_call_70_the_held_sentence_ends_when_the_time_it_played_has_run_out(
         self, participation, call, scheduler
     ):
-        """CALL-70."""
+        """CALL-70, CALL-218."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, "Eins", room_id=room_id)
@@ -87,7 +87,7 @@ class TestContinuingSpeaking:
     async def test_call_70_a_sentence_still_streaming_at_the_hold_ends_when_the_time_it_played_has_run_out(
         self, participation, call, scheduler, streamed_at
     ):
-        """CALL-70."""
+        """CALL-70, CALL-219."""
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
@@ -108,7 +108,7 @@ class TestContinuingSpeaking:
         assert (before_its_end, window_texts(participation, GUEST, room_id)) == ([], [("Eins", True, False)])
 
     async def test_call_70_the_queue_plays_after_the_continued_sentence(self, participation, call, scheduler):
-        """CALL-70."""
+        """CALL-70, CALL-214."""
         host, *_ = call
         room_id, waiting = await hold_with_a_sentence_waiting(participation, call, "Eins", "Zwei", render=rendering())
         await participation.continue_speaking(GUEST, room_id, "1")
@@ -121,7 +121,7 @@ class TestContinuingSpeaking:
     async def test_call_70_a_hold_over_a_sentence_that_never_started_lets_the_queue_start_at_the_continue(
         self, participation, call
     ):
-        """CALL-70."""
+        """CALL-70, CALL-220."""
         host, guest, *_ = call
         room_id = room_of(host)
         rendered = asyncio.Event()
@@ -165,7 +165,7 @@ class TestContinuingSpeaking:
     async def test_call_70_a_continue_that_names_another_hold_is_refused_and_changes_nothing(
         self, participation, call, interrupted
     ):
-        """CALL-70."""
+        """CALL-70, CALL-215."""
         host, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
 
@@ -181,7 +181,7 @@ class TestContinuingSpeaking:
     async def test_call_70_a_continue_while_no_hold_stands_is_refused_not_interrupted(
         self, participation, call, sentence_plays
     ):
-        """CALL-70."""
+        """CALL-70, CALL-215."""
         host, *_ = call
         room_id = room_of(host)
         if sentence_plays:
@@ -194,7 +194,7 @@ class TestContinuingSpeaking:
     async def test_call_70_a_speak_with_the_hold_that_a_continue_ended_meanwhile_is_refused_not_interrupted(
         self, participation, call
     ):
-        """CALL-70."""
+        """CALL-70, CALL-197."""
         host, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
         rendered = asyncio.Event()
@@ -212,7 +212,7 @@ class TestContinuingSpeaking:
         )
 
     async def test_call_70_a_continue_of_an_agent_with_no_active_place_is_refused(self, participation, call):
-        """CALL-70."""
+        """CALL-70, CALL-216."""
         host, *_ = call
 
         refused = await participation.continue_speaking(person_named("stranger"), room_of(host), "1")
@@ -220,7 +220,7 @@ class TestContinuingSpeaking:
         assert refused == AgentRefusal.GONE
 
     async def test_call_70_a_person_who_is_already_speaking_does_not_hold_the_agent_again(self, participation, call):
-        """CALL-70."""
+        """CALL-70, CALL-221."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
         await participation.continue_speaking(GUEST, room_id, "1")
@@ -232,7 +232,7 @@ class TestContinuingSpeaking:
     async def test_call_70_a_person_who_starts_afresh_holds_the_agent_again_under_a_new_id_and_every_seat_hears_it(
         self, participation, call
     ):
-        """CALL-70."""
+        """CALL-70, CALL-201, CALL-222."""
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
         await participation.continue_speaking(GUEST, room_id, "1")
@@ -246,7 +246,7 @@ class TestContinuingSpeaking:
         )
 
     async def test_call_70_the_second_hold_is_continued_under_its_own_id_only(self, participation, call):
-        """CALL-70."""
+        """CALL-70, CALL-222."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
         await participation.continue_speaking(GUEST, room_id, "1")

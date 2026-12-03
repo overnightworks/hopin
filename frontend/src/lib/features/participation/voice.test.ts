@@ -13,7 +13,7 @@ function voices() {
 }
 
 describe("an agent's voices", () => {
-    it("plays an agent's voice from the route of its id through a player of its own", () => {
+    it("CALL-158: plays an agent's voice from the route of its id through a player of its own", () => {
         const { players, agentVoices } = voices();
 
         agentVoices.play("a1", "first");
@@ -72,7 +72,7 @@ describe("whether an agent is speaking", () => {
         ]);
     });
 
-    it("reports the agent silent where a sound that streams in breaks off", async () => {
+    it("CALL-159: reports the agent silent where a sound that streams in breaks off", async () => {
         const { players, reported, agentVoices } = voices();
         agentVoices.play("a1", "first");
         const [sound] = players.created[0]?.sounds ?? [];
@@ -149,7 +149,7 @@ describe("whether an agent is speaking", () => {
 });
 
 describe("stopping an agent's voice", () => {
-    it("ends the playing sound and the waiting ones of the agent and reports it silent", async () => {
+    it("CALL-161: ends the playing sound and the waiting ones of the agent and reports it silent", async () => {
         const { players, reported, agentVoices } = voices();
         agentVoices.play("a1", "first");
         agentVoices.play("a1", "second");
@@ -217,7 +217,7 @@ describe("holding an agent's voice", () => {
         return { ...scene, sound };
     }
 
-    it("reports the agent silent at the pause and speaking again at the resume while the same sound plays on", async () => {
+    it("CALL-164: reports the agent silent at the pause and speaking again at the resume while the same sound plays on", async () => {
         const { players, reported, agentVoices, sound } = await speakingAgent();
 
         await agentVoices.hold("a1", "first");
@@ -242,7 +242,7 @@ describe("holding an agent's voice", () => {
         ]);
     });
 
-    it("keeps a sound that arrives during the pause waiting, and reports the agent speaking only once it starts after the resume", async () => {
+    it("CALL-163: keeps a sound that arrives during the pause waiting, and reports the agent speaking only once it starts after the resume", async () => {
         const { players, reported, agentVoices } = voices();
         void agentVoices.hold("a1", undefined);
         agentVoices.play("a1", "first");
@@ -257,7 +257,7 @@ describe("holding an agent's voice", () => {
         expect([whilePaused, reported]).toEqual([[], [["a1", true]]]);
     });
 
-    it("does not report the agent speaking for a sound that starts inside the pause's ramp until the resume", async () => {
+    it("CALL-164: does not report the agent speaking for a sound that starts inside the pause's ramp until the resume", async () => {
         const { players, reported, agentVoices } = voices();
         agentVoices.play("a1", "first");
         const [sound] = players.created[0]?.sounds ?? [];
@@ -271,7 +271,7 @@ describe("holding an agent's voice", () => {
         expect([whilePaused, reported]).toEqual([[], [["a1", true]]]);
     });
 
-    it("ends the sound of a stop that comes during the pause and leaves the player ready, so the next voice plays", async () => {
+    it("CALL-162: ends the sound of a stop that comes during the pause and leaves the player ready, so the next voice plays", async () => {
         const { players, reported, agentVoices } = await speakingAgent();
         await agentVoices.hold("a1", "first");
 
@@ -472,7 +472,7 @@ describe("how an agent's hold went in its player", () => {
         return { ...scene, player };
     }
 
-    it("CALL-69: holds at once where the named sound stands and answers the seconds it had played", async () => {
+    it("CALL-69, CALL-163: holds at once where the named sound stands and answers the seconds it had played", async () => {
         const { agentVoices, player } = await startedSound();
         if (player) player.playedSeconds = 0.75;
 
@@ -512,7 +512,7 @@ describe("how an agent's hold went in its player", () => {
         expect(outcomes).toEqual([{ kind: "overtaken" }, { kind: "held_after_end" }]);
     });
 
-    it("CALL-69: leaves the player unpaused for a hold that is overtaken", async () => {
+    it("CALL-69, CALL-204: leaves the player unpaused for a hold that is overtaken", async () => {
         const { agentVoices, players } = voices();
         agentVoices.setMuted("a1", true);
         agentVoices.play("a1", "first");

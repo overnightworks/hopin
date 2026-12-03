@@ -23,7 +23,7 @@ class TestAnEndWhileTheSentenceRenders:
     async def test_call_60_an_agent_removed_and_dialed_in_again_meanwhile_is_not_spoken_for(
         self, participation, call, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-152."""
         host, guest, mozart, _ = call
 
         async def render_while_replaced(sentence, voice):
@@ -39,7 +39,7 @@ class TestAnEndWhileTheSentenceRenders:
     async def test_call_60_an_agent_paused_and_resumed_meanwhile_does_not_speak_the_sentence(
         self, participation, call, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-152."""
         host, guest, *_ = call
 
         async def render_while_paused(sentence, voice):
@@ -66,7 +66,7 @@ class TestAnEndWhileTheSentenceIsAnnounced:
     async def test_call_60_a_removal_or_a_stop_while_the_line_is_sent_gives_no_seat_the_voice(
         self, participation, call, end
     ):
-        """CALL-60."""
+        """CALL-60, CALL-152."""
         host, guest, mozart, _ = call
         held = HeldWrite(host.socket, first_only=True)
         speaking = asyncio.create_task(speak(participation, room_id=room_of(host)))
