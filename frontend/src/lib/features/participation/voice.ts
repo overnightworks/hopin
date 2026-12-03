@@ -8,7 +8,7 @@ export type PlayerFactory = () => Player;
 export interface AgentVoices {
     /** Queues the voice of the route's id, spoken with `mood`, behind the agent's earlier ones; the agent's first voice creates its player. */
     play(agentId: string, voiceId: string, mood?: FIGURE_MOOD): void;
-    /** Holds the agent's player at once where the sound of the route's `voiceId` is, which also holds the sounds that arrive meanwhile, and reports the agent silent until `resume`. Answers how the hold went: where the sound stood, that the sound had ended and the player holds after it, or `overtaken` when no hold came: the player has no sound of that voice here (none was handed over, the agent was stopped or muted since, or `voiceId` is absent), so it holds the sounds that start later and sets the pause. */
+    /** Holds the agent's player at once where the sound of the route's `voiceId` is, which also holds the sounds that arrive meanwhile, and reports the agent silent until `resume`. Answers how the hold went: where the sound stood, that the sound had ended and the player holds after it, or `overtaken` when no hold came: the player has no sound of that voice here (none was handed over, the agent was stopped or muted since, the sound ended before a later one ended, or `voiceId` is absent), so it holds the sounds that start later and sets the pause. */
     hold(agentId: string, voiceId: string | undefined): Promise<Held>;
     /** Lets the agent's player go on from where it paused, and reports the agent speaking again when a sound plays. */
     resume(agentId: string): void;
