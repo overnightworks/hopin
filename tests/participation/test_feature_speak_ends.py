@@ -70,10 +70,10 @@ class TestAnEndWhileTheSentenceRenders:
         await rendering.wait()
 
         await participation.leave(GUEST, room_id)
-        open_after_the_end, _ = await asyncio.wait({speaking}, timeout=0)
+        answered_by_the_end, _ = await asyncio.wait({speaking}, timeout=0)
         returns.set()
 
-        assert (open_after_the_end, await speaking) == (set(), AgentRefusal.GONE)
+        assert (answered_by_the_end, await speaking) == (set(), AgentRefusal.GONE)
 
 
 async def removed_by_its_sponsor(participation, guest, mozart, room_id):

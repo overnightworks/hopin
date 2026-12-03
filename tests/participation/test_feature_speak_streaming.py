@@ -176,7 +176,7 @@ class TestASentenceThatPlaysWhileItRenders:
     async def test_call_60_an_end_of_the_agent_answers_a_written_sentence_waiting_behind_its_sound_as_gone(
         self, participation, room_id
     ):
-        """CALL-60, CALL-155."""
+        """CALL-60, CALL-153."""
         await speak(participation, room_id=room_id)
         written = await waiting_to_speak(participation, "Zwei", render=renders_failing, room_id=room_id)
 
@@ -213,7 +213,7 @@ class TestASentenceThatPlaysWhileItRenders:
     async def test_call_60_an_end_of_the_agent_ends_the_rendering_of_its_sentences(
         self, participation, streaming, room_id
     ):
-        """CALL-60, CALL-155."""
+        """CALL-60, CALL-152."""
         waiting = StreamedSentence()
         await waiting_to_speak(participation, room_id=room_id, render=waiting.render)
 
