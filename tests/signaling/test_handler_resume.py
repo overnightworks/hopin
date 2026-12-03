@@ -607,7 +607,7 @@ class TestResumeOfASeatNoSocketHolds:
     async def test_the_seat_resumes_and_nothing_is_closed(self, unheld):
         await unheld.resume()
 
-        assert unheld.frames(SignalType.RESUMED)
+        assert (bool(unheld.frames(SignalType.RESUMED)), unheld.socket.closed_with) == (True, None)
 
     async def test_a_browser_log_beyond_the_server_releases_the_seat(self, unheld, call_store):
         await unheld.resume(sent_floor=1)

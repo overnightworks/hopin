@@ -76,6 +76,15 @@ async def link_with(call_store, scheduler):
         await link.close_all()
 
 
+@pytest_asyncio.fixture
+async def other_link(redis_server, scheduler):
+    """A link to a handler of another process over the same stores."""
+    link = Link(handler_with(call_store_over(redis_server), scheduler, WorkingFeature()))
+    yield link
+    await link.close_all()
+    await link.handler.shut_down()
+
+
 async def say_twice(browser, data):
     """Send the frame, then the same frame again under the same sequence number, as a resent duplicate."""
     await browser.say(data)
@@ -450,11 +459,10 @@ class TestTransitions:
         await link.handler.shut_down()
 
     async def test_a_work_for_a_seat_another_process_holds_is_left_to_that_process(
-        self, redis_server, call_store, scheduler
+        self, call_store, scheduler, other_link
     ):
         feature = WorkingFeature()
         link = Link(handler_with(call_store, scheduler, feature))
-        other_link = Link(handler_with(call_store_over(redis_server), scheduler, WorkingFeature()))
         host = await link.join("host")
         guest = await other_link.join("guest", host.room_id)
 
@@ -465,9 +473,7 @@ class TestTransitions:
 
         assert feature.stop_asked == ["own"]
         await link.close_all()
-        await other_link.close_all()
         await link.handler.shut_down()
-        await other_link.handler.shut_down()
 
     async def test_a_rooms_end_stops_only_the_work_dispatched_in_that_room(self, call_store, scheduler):
         feature = WorkingFeature()

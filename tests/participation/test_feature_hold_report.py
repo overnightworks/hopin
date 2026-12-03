@@ -230,9 +230,7 @@ class TestTheServerChecksTheReport:
         host, guest, mozart, _ = call
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
-        pending = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
-        )
+        pending = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered)))
         try:
             await entered.wait()
             with configured("hopin"):

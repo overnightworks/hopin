@@ -167,7 +167,8 @@ class TestTheCommit:
         assert survivors == set()
 
     async def test_no_key_holds_a_resume_token(self, redis_server, call_store):
-        token = "plaintext-token"  # noqa: S105 - a value the store must never write
+        # A value the store must never write.
+        token = "plaintext-token"  # noqa: S105
         record = SeatRecord(Account(id="host", name="host"), hash_token(token), call_store.generation)
         await call_store.commit(Commit(edits=(SeatOpened(PeerId("host-seat"), record),)))
 
@@ -223,7 +224,8 @@ class TestAFrameBeyondTheCap:
 class TestTheLeaseFence:
     async def test_a_commit_after_the_lease_lapsed_opens_no_seat_and_takes_no_place(self, redis_server, call_store):
         room = await host_room(call_store, "host")
-        lease = call_store._lease  # noqa: SLF001 - the lease the store commits under
+        # The lease the store commits under.
+        lease = call_store._lease  # noqa: SLF001
         await lease.leases.end(lease.holder, lease.generation)
 
         with pytest.raises(CommitRefusedError) as refusal:
@@ -510,14 +512,6 @@ class TestEditsMeetingWhatIsGone:
 
         assert await call_store.get_room(room.room_id) == room
 
-    async def test_a_clear_of_a_grace_in_a_room_that_ended_brings_no_room_back(self, call_store):
-        room = await host_room(call_store, "host")
-        await end_room(call_store, room.room_id)
-
-        await call_store.commit(Commit(edits=(HostGraceCleared(room.room_id),)))
-
-        assert await call_store.find_room(room.room_id) is None
-
     async def test_the_end_of_a_room_names_a_seat_that_is_gone_and_still_ends_it(self, call_store):
         room = await host_room(call_store, "host")
 
@@ -525,11 +519,20 @@ class TestEditsMeetingWhatIsGone:
 
         assert await call_store.find_room(room.room_id) is None
 
-    async def test_a_release_of_a_place_in_a_room_that_ended_brings_no_room_back(self, call_store):
+    @pytest.mark.parametrize(
+        "commit_after_the_end",
+        [
+            pytest.param(lambda room_id: Commit(edits=(HostGraceCleared(room_id),)), id="a_clear_of_a_grace"),
+            pytest.param(
+                lambda room_id: Commit(room_id=room_id, places_released=("agent",)), id="a_release_of_a_place"
+            ),
+        ],
+    )
+    async def test_a_commit_in_a_room_that_ended_brings_no_room_back(self, call_store, commit_after_the_end):
         room = await host_room(call_store, "host")
         await end_room(call_store, room.room_id)
 
-        await call_store.commit(Commit(room_id=room.room_id, places_released=("agent",)))
+        await call_store.commit(commit_after_the_end(room.room_id))
 
         assert await call_store.find_room(room.room_id) is None
 
@@ -546,7 +549,9 @@ class TestOneCommitOfSeveralEdits:
 
         assert (await call_store.get_room(room_id)).locked
 
-    async def test_a_decision_nested_in_another_room_ends_with_its_block_and_the_next_one_there_reads_afresh(self, call_store):
+    async def test_a_decision_nested_in_another_room_ends_with_its_block_and_the_next_one_there_reads_afresh(
+        self, call_store
+    ):
         async with call_store.action("one-room"):
             async with call_store.action("another-room") as inner:
                 inner["read"] = True
