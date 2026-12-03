@@ -1,0 +1,8 @@
+claim_id = "b1de426b3e5549009cadb34dd1d6579a"
+agent = "Claude e545699d-3992-41a3-822c-926cda536960"
+role = "builder"
+base = "801d4a55f79e0fa897356650ec35dcd5de6d1bb1"
+branch = "claude/issue-1245-pages-through-webauth-page-shell"
+scope = ["docs/ARCHITECTURE.md", "quality/baseline.toml", "src/hopin/agent/feature.py", "src/hopin/agent/mcp.py", "src/hopin/app.py", "src/hopin/auth/__init__.py", "src/hopin/auth/gate.py", "src/hopin/auth/sign_in.py", "src/hopin/config/constants.py", "src/hopin/config/web_policy.py", "src/hopin/main.py", "src/hopin/stage/feature.py", "src/hopin/stage/start_link.py", "src/hopin/web/__init__.py", "src/hopin/web/page_build.py", "src/hopin/web/request_language.py", "src/hopin/web/routes.py", "tests/auth/conftest.py", "tests/auth/test_gate.py", "tests/auth/test_sign_in_routes.py", "tests/e2e/game/conftest.py", "tests/e2e/support/server.py", "tests/e2e/test_call.py", "tests/e2e/test_page_shell.py", "tests/e2e/test_sign_in_pages.py", "tests/game/support/world.py", "tests/stage/test_start_link.py", "tests/stores/support/serve_hopin.py", "tests/support/page_build.py", "tests/test_main.py", "tests/web/test_page_build.py", "tests/web/test_routes.py"]
+opened_commit = "e286c1a4369f88df1fe7906293f3a52401b9c4c5"
+whole_reason = "One predecessor with one set of callers: the page build, its asset mount and its sign-in answers leave together or two page servers stay."
