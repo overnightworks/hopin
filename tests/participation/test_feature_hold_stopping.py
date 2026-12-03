@@ -261,10 +261,10 @@ class TestWhileTheAgentIsStopping:
 
         assert (standing(participation, room_id), window_texts(participation, GUEST, room_id)) == (STOPPING, [])
 
-    async def test_call_70_a_pause_tells_the_seats_to_stop_ends_the_hold_line_and_places_no_hold_later(
+    async def test_call_69_a_pause_tells_the_seats_to_stop_ends_the_hold_line_and_places_no_hold_later(
         self, participation, call, scheduler, capsys
     ):
-        """CALL-70."""
+        """CALL-69."""
         host, guest, *_ = call
         with configured("hopin"):
             room_id = await hold_of_a_playing_sentence(participation, call, seats=())
@@ -352,6 +352,10 @@ class TestTheReportsOfTheSeats:
             pytest.param({"outcome": "held", "played_seconds": None}, id="a held outcome with no played seconds"),
             pytest.param({"outcome": "held", "voice_id": None}, id="a held outcome with no voice"),
             pytest.param({"outcome": "held", "played_seconds": -1}, id="a held outcome with negative seconds"),
+            pytest.param(
+                {"hold_id": None, "outcome": None, "played_seconds": 0.1},
+                id="the old shape without hold id and outcome",
+            ),
         ],
     )
     async def test_call_69_a_report_that_breaks_the_grammar_is_an_invalid_message_and_counts_not(
@@ -377,22 +381,6 @@ class TestTheReportsOfTheSeats:
             ErrorReason.INVALID_MESSAGE.value,
             STOPPING,
         )
-
-    async def test_call_69_the_report_of_the_old_shape_is_an_invalid_message(self, participation, call):
-        """CALL-69."""
-        host, *_ = call
-        await hold_of_a_playing_sentence(participation, call, seats=())
-
-        await host.say(
-            {
-                "type": ParticipationSignal.AGENT_HOLD_PLAYED.value,
-                "agent_id": host.frames(HELD)[0]["agent_id"],
-                "voice_id": voice_ids(host)[0],
-                "played_seconds": 0.1,
-            }
-        )
-
-        assert host.frames(SignalType.ERROR)[-1]["reason"] == ErrorReason.INVALID_MESSAGE.value
 
     async def test_call_69_a_report_for_another_hold_is_dropped_without_an_answer_and_counts_not(
         self, participation, call

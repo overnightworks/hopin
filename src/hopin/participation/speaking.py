@@ -402,7 +402,7 @@ class Speaking:
         """A hold arises over the agent under `hold_id`: the playing sentence stops where it is, keeping the time it has
         played, and its end is no longer timed, and no waiting sentence starts, until a continue lets them go on or a
         stop or a sentence that names the id drops them. The hold is placed at once when no sentence plays; else the
-        agent is stopping until `place` or the report bound places it, and speaks and is not held until then."""
+        agent is stopping until `place` or the report bound places it, and the floor states no hold until then."""
         queue = self._queues[agent.agent_id]
         queue.played = queue.played_at(self._deadlines.now())
         queue.resumed_at = None

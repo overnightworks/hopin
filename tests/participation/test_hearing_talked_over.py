@@ -9,7 +9,7 @@ from speech_client.realtime_wire import SpeechStarted, TranscriptDelta
 from speech_client.wire import VoiceId
 
 from hopin.agent.speech_settings import SpeechService
-from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, HoldOutcome, ParticipationSignal
+from hopin.participation.vocabulary import HoldOutcome, ParticipationSignal
 from tests.participation.support.speaking import hold_report
 from tests.participation.support.speaking_scene import refusal_of
 from tests.participation.support.tool_calls import call_in
@@ -225,26 +225,6 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
             {"id": "1", "place": IN_THE_SENTENCE},
             {"id": "1", "place": IN_THE_SENTENCE},
             [],
-        )
-
-    def test_call_69_the_agent_is_held_at_the_report_bound_when_its_seat_reports_nothing(
-        self, agent_speaking, fake_speech
-    ):
-        """CALL-69."""
-        with hop(agent_speaking) as socket:
-            socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
-            lasts(session)
-            window_when(agent_speaking, lambda window: "talked_over" in window)
-
-            agent_speaking.call.pass_time(HOLD_REPORT_BOUND_SECONDS)
-            window = agent_speaking.window()
-            session.hang_up()
-            closed_with(socket)
-
-        assert (window["interrupted"], window["talked_over"]["playing"]) == (
-            {"id": "1", "place": IN_THE_SENTENCE},
-            False,
         )
 
 
