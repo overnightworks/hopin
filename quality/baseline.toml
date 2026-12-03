@@ -46,3 +46,73 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 uncited = [
     "ST-10",
 ]
+
+[test_twins]
+"tests/agent/test_speech_settings.py" = { twins = 1 }
+"tests/auth/test_gate.py" = { twins = 1 }
+"tests/auth/test_sign_in_backchannel_erasure.py" = { helpers = 1 }
+"tests/auth/test_sign_in_rate_limit.py" = { helpers = 1 }
+"tests/conftest.py" = { helpers = 1 }
+"tests/e2e/game/test_game_agent_tile.py" = { helpers = 1 }
+"tests/e2e/game/test_game_voice.py" = { helpers = 1 }
+"tests/e2e/participation/conftest.py" = { helpers = 3 }
+"tests/e2e/participation/test_agent_hearing.py" = { helpers = 1 }
+"tests/e2e/participation/test_agent_hears_sponsor.py" = { helpers = 1 }
+"tests/e2e/participation/test_agent_held.py" = { helpers = 1 }
+"tests/e2e/participation/test_agent_speaks.py" = { helpers = 1 }
+"tests/e2e/participation/test_agent_voice_mute.py" = { helpers = 2 }
+"tests/e2e/participation/test_two_agents_one_seat.py" = { helpers = 1 }
+"tests/game/support/call_world.py" = { helpers = 3 }
+"tests/game/support/table_world.py" = { helpers = 2 }
+"tests/game/support/world.py" = { helpers = 1 }
+"tests/game/test_quiz_agent_backend.py" = { helpers = 1 }
+"tests/game/test_quiz_agent_backend_runs.py" = { helpers = 1 }
+"tests/game/test_voice_speech.py" = { helpers = 2 }
+"tests/participation/conftest.py" = { helpers = 3 }
+"tests/participation/support/figures.py" = { helpers = 1 }
+"tests/participation/support/speaking.py" = { helpers = 1 }
+"tests/participation/support/speaking_scene.py" = { helpers = 2 }
+"tests/participation/test_feature_adding.py" = { helpers = 1 }
+"tests/participation/test_feature_chat_resource.py" = { helpers = 1 }
+"tests/participation/test_feature_chat_window.py" = { helpers = 1 }
+"tests/participation/test_feature_dial_in.py" = { helpers = 1 }
+"tests/participation/test_feature_figure.py" = { helpers = 1 }
+"tests/participation/test_feature_frames.py" = { helpers = 2 }
+"tests/participation/test_feature_hearing.py" = { helpers = 1 }
+"tests/participation/test_feature_hold_report.py" = { twins = 1 }
+"tests/participation/test_feature_invitation.py" = { helpers = 1 }
+"tests/participation/test_feature_lease_timer.py" = { helpers = 2 }
+"tests/participation/test_feature_lines_for_agents.py" = { helpers = 1 }
+"tests/participation/test_feature_look.py" = { helpers = 1 }
+"tests/participation/test_feature_persona_room.py" = { helpers = 1 }
+"tests/participation/test_feature_removal.py" = { helpers = 1 }
+"tests/participation/test_feature_seeing.py" = { helpers = 1 }
+"tests/participation/test_feature_send_away.py" = { helpers = 1 }
+"tests/participation/test_feature_speak.py" = { helpers = 1 }
+"tests/participation/test_feature_video_looks.py" = { twins = 1 }
+"tests/participation/test_hearing_talked_over.py" = { helpers = 1 }
+"tests/participation/test_hearing_trace.py" = { helpers = 1 }
+"tests/participation/test_looking_tool.py" = { helpers = 2 }
+"tests/participation/test_speaking_failure.py" = { helpers = 1 }
+"tests/participation/test_speaking_tool.py" = { helpers = 1 }
+"tests/signaling/test_handler.py" = { helpers = 2 }
+"tests/signaling/test_handler_commits.py" = { helpers = 1 }
+"tests/signaling/test_handler_connection_outcome.py" = { helpers = 1 }
+"tests/signaling/test_handler_feature.py" = { helpers = 2 }
+"tests/signaling/test_handler_flow.py" = { helpers = 1 }
+"tests/signaling/test_handler_person_end.py" = { helpers = 1 }
+"tests/signaling/test_handler_resume.py" = { helpers = 2 }
+"tests/signaling/test_handler_seat_cap.py" = { helpers = 2 }
+"tests/signaling/test_seats_close_intent.py" = { helpers = 1 }
+"tests/stage/conftest.py" = { helpers = 1 }
+"tests/stores/support/pod_pair.py" = { helpers = 1 }
+"tests/stores/test_redis_agent_place_signals.py" = { helpers = 2 }
+"tests/stores/test_redis_standing_listeners.py" = { helpers = 1 }
+"tests/support/dialed_call.py" = { helpers = 2 }
+"tests/support/fake_speech.py" = { helpers = 4 }
+"tests/support/fake_video.py" = { helpers = 4 }
+"tests/support/signaling_fakes.py" = { helpers = 1 }
+"tests/test_app.py" = { twins = 1 }
+"tests/test_main.py" = { twins = 2 }
+"tests/test_people.py" = { twins = 1, helpers = 1 }
+"tests/test_rooms.py" = { helpers = 1 }
