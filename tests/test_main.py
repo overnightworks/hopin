@@ -171,10 +171,17 @@ class TestMain:
         assert "sentinel" not in line
 
     @pytest.mark.parametrize(
-        "break_the_build", [missing_build, shell_that_is_not_utf8, sign_in_page_with_a_script], ids=lambda f: f.__name__
+        ("break_the_build", "refused_file", "cause_fragment"),
+        [
+            pytest.param(missing_build, "index.html", "cannot be read", id="missing_build"),
+            pytest.param(shell_that_is_not_utf8, "index.html", "UTF-8", id="shell_that_is_not_utf8"),
+            pytest.param(
+                sign_in_page_with_a_script, f"{SOURCE_LANGUAGE}/login.html", "script", id="sign_in_page_with_a_script"
+            ),
+        ],
     )
-    def test_ends_a_build_the_page_shell_refuses_in_one_line_naming_the_build_command(
-        self, sign_in_settings, monkeypatch, tmp_path, capsys, break_the_build
+    def test_ends_a_build_the_page_shell_refuses_in_one_line_naming_the_file_the_cause_and_the_build_command(
+        self, sign_in_settings, monkeypatch, tmp_path, capsys, break_the_build, refused_file, cause_fragment
     ):
         for name, value in sign_in_settings().environment.items():
             monkeypatch.setenv(name, value)
@@ -184,6 +191,8 @@ class TestMain:
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
+        assert refused_file in line
+        assert cause_fragment in line
         assert "make frontend" in line
 
     def test_ends_a_start_on_a_database_that_does_not_answer_in_one_line_naming_the_setting(
