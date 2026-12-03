@@ -2,16 +2,20 @@
 
 The worker that reads the stream runs in the trace of the turn that asked for the sentence."""
 
+import asyncio
 import secrets
 
 import pytest
 from logline import current_traceparent, unit_trace
 from logline.testing import configured
 from pydantic import SecretStr
-from speech_client.wire import Language, VoiceId
+from speech_client.wire import SPEECH_PATH, Language, VoiceId
 
-from hopin.agent.speaking import SpeechRenderer
+from hopin.agent.speaking import SPEECH_STREAM, SpeechRenderer
 from hopin.agent.speech_settings import SpeechService
+from hopin.participation.vocabulary import VoiceFailure
+from tests.support.loopback_origin import Origin
+from tests.support.speech_origin import SPOKEN_WAV, chunked_wav, offering
 
 pytestmark = pytest.mark.asyncio
 
@@ -21,10 +25,10 @@ class StubRelyingParty:
         return SecretStr("workload-token")
 
 
-def renderer_of(speak_stream):
+def renderer_of(speak_stream, origin="http://speech.test", deadline_seconds=1):
     return SpeechRenderer(
-        SpeechService("http://speech.test", VoiceId.THORSTEN, "speech-scope"),
-        deadline_seconds=1,
+        SpeechService(origin, VoiceId.THORSTEN, "speech-scope"),
+        deadline_seconds=deadline_seconds,
         cap_bytes=1024,
         relying_party=StubRelyingParty(),
         speak_stream=speak_stream,
@@ -62,3 +66,21 @@ async def test_call_61_a_stream_that_crashes_after_the_first_chunk_ends_the_piec
     with pytest.raises(RuntimeError, match="the crash"):
         await anext(rendered.rest)
     assert rendered.first == b"first"
+
+
+@pytest.mark.integration
+async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_past_the_deadline():
+    """CALL-223."""
+    origin = Origin()
+    try:
+        offering(origin, VoiceId.THORSTEN)
+        origin.serve(SPEECH_PATH, chunked_wav(SPOKEN_WAV), held=True)
+        renderer = renderer_of(SPEECH_STREAM, origin.base_url, deadline_seconds=0.2)
+
+        rendered = await asyncio.wait_for(
+            renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,)), timeout=5
+        )
+    finally:
+        origin.close()
+
+    assert rendered is VoiceFailure.PAST_DEADLINE

@@ -55,7 +55,7 @@ class TestAnEndWhileTheSentenceRenders:
     async def test_call_60_an_end_does_not_cancel_a_render_and_the_speak_answers_when_the_render_returns(
         self, participation, call
     ):
-        """CALL-60, CALL-155, CALL-223."""
+        """CALL-60, CALL-155."""
         host, *_ = call
         room_id = room_of(host)
         rendering = asyncio.Event()
