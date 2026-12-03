@@ -778,6 +778,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "7990bb77c78146bebae5936e71af3332-3",
+      "start_tip": "c8e430dac78e107edbf5973eb9e0b951e13d8192",
+      "follows": true
     }
   ]
 }
