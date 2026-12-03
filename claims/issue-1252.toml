@@ -1,0 +1,8 @@
+claim_id = "17c99cad87d54efaa76d4ae83cc066d6"
+agent = "Claude e545699d-3992-41a3-822c-926cda536960"
+role = "builder"
+base = "bc3950ad306dd098207a6aae00b003d806d3a1bd"
+branch = "claude/issue-1252-stop-at-once-until-every-seat-stopped"
+scope = ["docs/call.md", "frontend/src/lib/features/participation", "src/hopin/participation/agent_speech.py", "src/hopin/participation/feature.py", "src/hopin/participation/frames.py", "src/hopin/participation/hold_reports.py", "src/hopin/participation/speaking.py", "src/hopin/participation/speech_in_windows.py", "src/hopin/participation/vocabulary.py", "src/hopin/signaling/scheduler.py", "tests/e2e/participation/test_agent_held.py", "tests/participation"]
+opened_commit = "c841eb62b2fefffba5d2313d2464375fc3f65245"
+whole_reason = "The Stopping state spans the floor's hold in participation's speaking, the seats' reports and the browser's hold, which one change must keep consistent; the hold's id, its frames and its report are one grammar."
