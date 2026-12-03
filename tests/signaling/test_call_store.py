@@ -546,7 +546,7 @@ class TestOneCommitOfSeveralEdits:
 
         assert (await call_store.get_room(room_id)).locked
 
-    async def test_a_decision_in_one_room_holds_a_decision_in_another_inside_it(self, call_store):
+    async def test_a_decision_nested_in_another_room_ends_with_its_block_and_the_next_one_there_reads_afresh(self, call_store):
         async with call_store.action("one-room"):
             async with call_store.action("another-room") as inner:
                 inner["read"] = True
