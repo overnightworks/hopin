@@ -1,8 +1,0 @@
-claim_id = "62b37923b69f4c3c8537627576c23df5"
-agent = "Claude e545699d-3992-41a3-822c-926cda536960"
-role = "builder"
-base = "bc3950ad306dd098207a6aae00b003d806d3a1bd"
-branch = "claude/issue-1243-take-webauth-0-49-0"
-scope = ["pyproject.toml", "tests/stores/test_identity_store_contract.py", "tests/support/stores.py", "tests/test_people.py", "uv.lock"]
-opened_commit = "e727ff54223662f64edadefe149eabc985d4b55e"
-whole_reason = "One version step: the pin and the call sites it breaks land together or CI is red."
