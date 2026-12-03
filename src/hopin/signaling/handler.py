@@ -123,9 +123,10 @@ class SignalingHandler:
 
     async def seats_of(self, account_id: str) -> tuple[SeatSnapshot, ...]:
         """The seats an account holds, on every process, parked ones included."""
-        return tuple(
-            [await self._snapshot_of(peer_id, record) for peer_id, record in await self._store.held_by(account_id)]
-        )
+        snapshots = []
+        for peer_id, record in await self._store.held_by(account_id):
+            snapshots.append(await self._snapshot_of(peer_id, record))
+        return tuple(snapshots)
 
     async def reach_of(self, account_id: str) -> PersonReach:
         """What the account holds on every process. A call the account hosts counts when another seat or an agent is in

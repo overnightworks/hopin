@@ -397,6 +397,8 @@ class TestAServingProcess:
 
         monkeypatch.setattr(pod.process.lease.leases, "kept", kept_failing)
 
+        serving = pod.owner.serving()
+
         with pytest.raises(RuntimeError, match="not usable"):
-            async with pod.owner.serving():
+            async with serving:
                 pytest.fail("the start went on")

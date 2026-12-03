@@ -102,16 +102,22 @@ class TestRoom:
 
 class TestAdmission:
     def test_a_locked_room_refuses_a_stranger(self):
+        room = room_with("h1", locked=True)
+
         with pytest.raises(RoomLockedError):
-            room_with("h1", locked=True).check_admission(ACCOUNT_P1, SEAT_LIMIT)
+            room.check_admission(ACCOUNT_P1, SEAT_LIMIT)
 
     def test_a_locked_and_full_room_refuses_as_locked(self):
+        room = room_with("h1", "p1", "p2", locked=True)
+
         with pytest.raises(RoomLockedError):
-            room_with("h1", "p1", "p2", locked=True).check_admission(ACCOUNT_P3, SEAT_LIMIT)
+            room.check_admission(ACCOUNT_P3, SEAT_LIMIT)
 
     def test_a_full_room_refuses_with_its_capacity(self):
+        room = room_with("h1", "p1", "p2")
+
         with pytest.raises(RoomFullError) as refusal:
-            room_with("h1", "p1", "p2").check_admission(ACCOUNT_P3, SEAT_LIMIT)
+            room.check_admission(ACCOUNT_P3, SEAT_LIMIT)
         assert refusal.value.capacity == SEAT_LIMIT
 
     def test_the_host_account_passes_the_lock(self):
@@ -130,12 +136,17 @@ class TestAdmission:
     def test_an_agent_takes_a_place_a_person_could_have_taken(self):
         room = room_with("h1", "p1", agents=0).with_agent(AgentPlace("agent0", "generation"), SEAT_LIMIT)
 
+        stranger = account_named("p2")
+
         with pytest.raises(RoomFullError):
-            room.check_admission(account_named("p2"), SEAT_LIMIT)
+            room.check_admission(stranger, SEAT_LIMIT)
 
     def test_an_agent_is_refused_when_people_fill_the_places(self):
+        room = room_with("h1", "p1", "p2")
+        place = AgentPlace("agent0", "generation")
+
         with pytest.raises(RoomFullError) as refusal:
-            room_with("h1", "p1", "p2").with_agent(AgentPlace("agent0", "generation"), SEAT_LIMIT)
+            room.with_agent(place, SEAT_LIMIT)
         assert refusal.value.capacity == SEAT_LIMIT
 
     def test_a_released_agent_frees_its_place(self):

@@ -444,7 +444,7 @@ class TestTransitions:
         assert [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"] == [
             ("feature_work.failed", "CommitRefusedError")
         ]
-        assert (len(host.socket.sent), len(guest.socket.sent)) == heard_before
+        assert heard_before == (len(host.socket.sent), len(guest.socket.sent))
         assert (host.socket.closed_with, guest.socket.closed_with) == (None, None)
         await link.close_all()
         await link.handler.shut_down()

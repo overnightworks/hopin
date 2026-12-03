@@ -315,9 +315,17 @@ def _acting_peers(edits: Sequence[Edit]) -> set[PeerId]:
                 acting.add(peer_id)
             case SeatParked(peer_id, _) | SeatTakenOver(peer_id, _):
                 acting.add(peer_id)
-            case _:
-                pass
     return acting
+
+
+def _one_version_on[Versioned: (Room, SeatRecord)](
+    record: Versioned | None, before: Versioned | None
+) -> Versioned | None:
+    """The record a commit leaves, one version past the one the decision read; none when the commit removes it."""
+    if record is None:
+        return None
+    version = 1 if before is None else before.version + 1
+    return replace(record, version=version)  # NOSONAR(S5886) replace returns the record's own type
 
 
 class _Draft:
@@ -780,18 +788,10 @@ class CallStore:
         if scope is None:
             return
         for room_id, room in draft.rooms.items():
-            before = draft.room_reads[room_id]
-            if room != before:
-                scope[room_key(room_id)] = (
-                    None if room is None else replace(room, version=(0 if before is None else before.version) + 1)
-                )
+            if room != draft.room_reads[room_id]:
+                scope[room_key(room_id)] = _one_version_on(room, draft.room_reads[room_id])
         for peer_id, seat in draft.seats.items():
-            before_seat = draft.seat_reads[peer_id]
-            if seat != before_seat:
-                scope[seat_key(peer_id)] = (
-                    None
-                    if seat is None
-                    else replace(seat, version=(0 if before_seat is None else before_seat.version) + 1)
-                )
+            if seat != draft.seat_reads[peer_id]:
+                scope[seat_key(peer_id)] = _one_version_on(seat, draft.seat_reads[peer_id])
         for account_id in draft.account_bumps:
             scope[account_key(account_id)] = draft.account_reads[account_id] + 1

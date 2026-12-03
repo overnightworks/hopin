@@ -397,8 +397,6 @@ class Calls:
                 self._deadlines.set(DeadlineKind.HOST_GRACE, room_id, deadline - self._deadlines.now())
             case HostGraceCleared(room_id):
                 self._deadlines.cancel(DeadlineKind.HOST_GRACE, room_id)
-            case _:
-                pass
 
     async def wake_committed(self, committed: Sequence[Committed]) -> None:
         """Wake the seats of transitions committed together once every one of them is logged, so a frame of one

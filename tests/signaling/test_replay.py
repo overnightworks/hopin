@@ -6,5 +6,7 @@ from hopin.signaling.replay import Supersedes
 
 
 def test_a_supersede_that_names_another_key_than_the_agents_fails_loud():
+    keys = frozenset({"agent_state"})
+
     with pytest.raises(ValueError, match="agent_id"):
-        Supersedes(frozenset({"agent_state"}), holding=("name", "one"))
+        Supersedes(keys, holding=("name", "one"))

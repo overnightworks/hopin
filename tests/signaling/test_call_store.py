@@ -211,8 +211,10 @@ class TestAFrameBeyondTheCap:
         host = await open_seat(call_store, "host")
         too_large = relay(PeerId("other"), "x" * (STORED_FRAME_MAX_BYTES + 1))
 
+        oversized = Commit(frames=(Outbound(host, too_large),), edits=(RoomCreated("r", host),))
+
         with pytest.raises(CommitRefusedError) as refusal:
-            await call_store.commit(Commit(frames=(Outbound(host, too_large),), edits=(RoomCreated("r", host),)))
+            await call_store.commit(oversized)
 
         assert refusal.value.refusal is CommitRefusal.FRAME_TOO_LARGE
         assert (await call_store.find_room("r"), await call_store.log_length(host)) == (None, 0)
@@ -250,8 +252,10 @@ class TestTheGenerationFence:
     ):
         host = await open_seat(call_store, "host")
 
+        creation = Commit(edits=(RoomCreated("r", host),))
+
         with pytest.raises(CommitRefusedError) as refusal:
-            await other_process.commit(Commit(edits=(RoomCreated("r", host),)))
+            await other_process.commit(creation)
 
         assert refusal.value.refusal is CommitRefusal.FENCE
         assert await call_store.find_room("r") is None
@@ -303,8 +307,9 @@ class TestConcurrentDecisions:
             second = SeatRecord(Account(id="account", name="account"), hash_token("b"), other_process.generation)
             await call_store.commit(Commit(edits=(SeatOpened(PeerId("first"), first),)))
 
+            opening = Commit(edits=(SeatOpened(PeerId("second"), second),))
             with pytest.raises(VersionConflictError):
-                await other_process.commit(Commit(edits=(SeatOpened(PeerId("second"), second),)))
+                await other_process.commit(opening)
 
         assert len(await call_store.held_by("account")) == 2
 
@@ -319,8 +324,9 @@ class TestConcurrentDecisions:
             await other_process.get_room(room.room_id)
             await call_store.commit(Commit(edits=(ParticipantAdded(room.room_id, late_seats[0]),)))
 
+            joining = Commit(edits=(ParticipantAdded(room.room_id, late_seats[1]),))
             with pytest.raises(VersionConflictError):
-                await other_process.commit(Commit(edits=(ParticipantAdded(room.room_id, late_seats[1]),)))
+                await other_process.commit(joining)
 
         assert (await call_store.get_room(room.room_id)).participant_ids[-1] == late_seats[0]
 
@@ -334,8 +340,9 @@ class TestConcurrentDecisions:
             await call_store.record_of(seat)
             await commits_elsewhere(call_store, Commit(edits=(SeatTakenOver(seat, hash_token("first")),)))
 
+            takeover = Commit(edits=(SeatTakenOver(seat, hash_token("second")),))
             with pytest.raises(VersionConflictError):
-                await call_store.commit(Commit(edits=(SeatTakenOver(seat, hash_token("second")),)))
+                await call_store.commit(takeover)
 
         assert (await call_store.account_version("host")) - before == 1
         assert (await call_store.record_of(seat)).accepts("first")
@@ -429,8 +436,10 @@ class TestADepartureTold:
 
         await other_process.commit(Commit(edits=(DepartureTold(room.room_id, guest),)))
 
+        telling = Commit(edits=(DepartureTold(room.room_id, guest),))
+
         with pytest.raises(DepartureAlreadyToldError):
-            await call_store.commit(Commit(edits=(DepartureTold(room.room_id, guest),)))
+            await call_store.commit(telling)
         assert (await call_store.get_room(room.room_id)).departures == ()
 
     async def test_a_seat_that_left_is_no_seat_of_its_account_and_cannot_be_resumed(self, call_store):
@@ -478,8 +487,10 @@ class TestEditsMeetingWhatIsGone:
         await open_seat(call_store, "guest")
         keys_before = await keys_of(redis_server)
 
+        refusing = Commit(edits=(arrange(call_store, room.room_id),))
+
         with pytest.raises(refused):
-            await call_store.commit(Commit(edits=(arrange(call_store, room.room_id),)))
+            await call_store.commit(refusing)
 
         assert await keys_of(redis_server) == keys_before
 

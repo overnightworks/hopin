@@ -154,25 +154,29 @@ class Room:
             raise NotHostError(self.room_id)
 
     def with_participant(self, participant: Participant) -> Room:
-        return replace(self, participants=(*self.participants, participant))
+        return replace(  # NOSONAR(S5886) replace returns a Room here
+            self, participants=(*self.participants, participant)
+        )
 
     def without_participant(self, participant_id: str) -> Room:
         kept = tuple(p for p in self.participants if p.participant_id != participant_id)
-        return replace(self, participants=kept)
+        return replace(self, participants=kept)  # NOSONAR(S5886) replace returns a Room here
 
     def with_lock(self, *, locked: bool) -> Room:
-        return replace(self, locked=locked)
+        return replace(self, locked=locked)  # NOSONAR(S5886) replace returns a Room here
 
     def with_grace(self, grace: HostGrace | None) -> Room:
-        return replace(self, grace=grace)
+        return replace(self, grace=grace)  # NOSONAR(S5886) replace returns a Room here
 
     def with_agent(self, place: AgentPlace, place_limit: int) -> Room:
         if not self.has_free_place_for_agent(place_limit):
             raise RoomFullError(self.room_id, place_limit)
-        return replace(self, places=(*self.places, place))
+        return replace(self, places=(*self.places, place))  # NOSONAR(S5886) replace returns a Room here
 
     def without_agent(self, agent_id: str) -> Room:
-        return replace(self, places=tuple(place for place in self.places if place.agent_id != agent_id))
+        return replace(  # NOSONAR(S5886) replace returns a Room here
+            self, places=tuple(place for place in self.places if place.agent_id != agent_id)
+        )
 
     def departure_of(self, participant_id: str, generation: str) -> Departure:
         """What the room must hear once the seat leaves it; the one rule the leave, the announcement and a lapse's leave
@@ -188,10 +192,12 @@ class Room:
         )
 
     def with_departure(self, departure: Departure) -> Room:
-        return replace(self, departures=(*self.departures, departure))
+        return replace(self, departures=(*self.departures, departure))  # NOSONAR(S5886) replace returns a Room here
 
     def without_departure(self, participant_id: str) -> Room:
-        return replace(self, departures=tuple(d for d in self.departures if d.peer_id != participant_id))
+        return replace(  # NOSONAR(S5886) replace returns a Room here
+            self, departures=tuple(d for d in self.departures if d.peer_id != participant_id)
+        )
 
     def departure_naming(self, participant_id: str) -> Departure | None:
         return next((d for d in self.departures if d.peer_id == participant_id), None)
