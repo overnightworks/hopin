@@ -25,7 +25,7 @@
 "installedParticipation" = 154
 
 [function_lines."frontend/src/lib/features/participation/voice.ts"]
-"createAgentVoices" = 67
+"createAgentVoices" = 66
 
 [function_lines."frontend/src/lib/features/stage/index.test.ts"]
 "installedStage" = 75

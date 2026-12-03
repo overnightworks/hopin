@@ -135,9 +135,7 @@ export function createAgentVoices(createPlayer: PlayerFactory, report: SentenceR
             const playback = held.player.play(`${VOICE_PATH}/${voiceId}`);
             void follow(report, agentId, held, { playback, voiceId, mood });
         },
-        hold(agentId, voiceId) {
-            return holdPlayer(report, agentId, playerOf(agentId), voiceId);
-        },
+        hold: (agentId, voiceId) => holdPlayer(report, agentId, playerOf(agentId), voiceId),
         resume(agentId) {
             const held = players.get(agentId);
             if (held === undefined) return;
