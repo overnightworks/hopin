@@ -44,8 +44,7 @@ class InThreadIdentity:
         return nullcontext(self.sessions)
 
     def records_of(self, subject: str) -> PersonRecords:
-        records = self.sessions.records_of(subject)
-        account = records.account
+        account = self.accounts.get(subject)
         return PersonRecords(
             account=None
             if account is None
@@ -57,13 +56,14 @@ class InThreadIdentity:
                     holds_refresh_token=session.holds_refresh_token,
                     holds_id_token=session.holds_id_token,
                 )
-                for session in records.sessions
+                for session in self.sessions.summaries_for_user(subject)
             ),
         )
 
     def erase(self, subject: str) -> ErasedIdentity:
-        erased = self.sessions.erase(subject)
-        return ErasedIdentity(accounts=int(erased.account is not None), sessions=len(erased.sessions))
+        sessions = self.sessions.delete_for_user(subject)
+        deleted = self.accounts.delete(subject)
+        return ErasedIdentity(accounts=int(deleted), sessions=sessions)
 
     def delete_expired(self, at: datetime) -> int:
         return self.sessions.delete_expired(at)
