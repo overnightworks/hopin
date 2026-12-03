@@ -105,10 +105,12 @@ class TestAPersonStartsSpeaking:
         """CALL-69."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
-        rendered = asyncio.Event()
-        rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
+        rendered, entered = asyncio.Event(), asyncio.Event()
+        rendering_sentence = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+        )
         try:
-            await asyncio.sleep(0)
+            await entered.wait()
 
             await talks_over(participation, room_id, guest.peer_id)
 
@@ -136,10 +138,12 @@ class TestAPersonStartsSpeaking:
         """CALL-69."""
         host, guest, *_ = call
         room_id = room_of(host)
-        rendered = asyncio.Event()
-        rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
+        rendered, entered = asyncio.Event(), asyncio.Event()
+        rendering_sentence = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+        )
         try:
-            await asyncio.sleep(0)
+            await entered.wait()
             await talks_over(participation, room_id, guest.peer_id)
 
             rendered.set()
@@ -169,10 +173,12 @@ class TestAPersonStartsSpeaking:
         """CALL-69."""
         host, guest, *_ = call
         room_id = room_of(host)
-        rendered = asyncio.Event()
-        rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
+        rendered, entered = asyncio.Event(), asyncio.Event()
+        rendering_sentence = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+        )
         try:
-            await asyncio.sleep(0)
+            await entered.wait()
 
             await talks_over(participation, room_id, guest.peer_id)
 
@@ -356,9 +362,11 @@ class TestAStopWhileHeld:
         """CALL-69."""
         host, guest, *_ = call
         room_id = room_of(host)
-        rendered = asyncio.Event()
-        rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
-        await asyncio.sleep(0)
+        rendered, entered = asyncio.Event(), asyncio.Event()
+        rendering_sentence = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+        )
+        await entered.wait()
         await talks_over(participation, room_id, guest.peer_id)
 
         answered = await participation.stop_speaking(GUEST, room_id, "1")
@@ -412,9 +420,11 @@ class TestAStopThatOnlyDropsDuringAHold:
         """CALL-69."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
-        rendered = asyncio.Event()
-        rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
-        await asyncio.sleep(0)
+        rendered, entered = asyncio.Event(), asyncio.Event()
+        rendering_sentence = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+        )
+        await entered.wait()
         await talks_over(participation, room_id, guest.peer_id)
 
         answered = await participation.stop_speaking(GUEST, room_id, "1")
@@ -432,10 +442,12 @@ class TestTheStopToolOverAHoldWithNoStartedSentence:
         """CALL-69."""
         host, guest, *_ = call
         room_id = room_of(host)
-        rendered = asyncio.Event()
-        rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
+        rendered, entered = asyncio.Event(), asyncio.Event()
+        rendering_sentence = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+        )
         try:
-            await asyncio.sleep(0)
+            await entered.wait()
             await talks_over(participation, room_id, guest.peer_id)
             [stop] = [
                 tool
@@ -549,8 +561,14 @@ class TestTheHoldEnds:
         """CALL-69."""
         host, guest, *_ = call
         room_id = room_of(host)
-        started = asyncio.create_task(speak(participation, room_id=room_id, render=LONG))
-        await asyncio.sleep(0)
+        entered = asyncio.Event()
+
+        async def noting_long(text, voice):
+            entered.set()
+            return await LONG(text, voice)
+
+        started = asyncio.create_task(speak(participation, room_id=room_id, render=noting_long))
+        await entered.wait()
         await talks_over(participation, room_id, guest.peer_id)
         await started
 
