@@ -37,10 +37,12 @@ def person_part(places: Places, view: RoomView, account: str, *, call_ends: bool
     kept_by_others = 0
     if not call_ends:
         kept_by_others = sum(
-            bool(window.sayings_of(account)) and person.subject != account and sponsors[person] not in seats
+            bool(window.sayings_of(account)) and not _held_under(person, account) and sponsors[person] not in seats
             for person, window in windows.items()
         )
-    withheld = sum(window.count_of_others(account) for person, window in windows.items() if person.subject == account)
+    withheld = sum(
+        window.count_of_others(account) for person, window in windows.items() if _held_under(person, account)
+    )
     return PersonPart(
         kinds=(KindCount(LINE_KIND, len(sayings)),),
         affects_others=(OthersCount(WINDOW_KIND, kept_by_others, OthersAction.REDACT),),
@@ -59,17 +61,24 @@ def take_out(
     call_ends: bool,
 ) -> PersonPart:
     """Take every line said under the account out of the room's windows, tell the agent of each window that lost one,
-    and answer what `person_part` read before. The agents held under the account stop speaking first, so the sentence
-    they cut enters the windows before the lines leave them."""
+    and answer what `person_part` read before. The agents held under the account that leave with its seats stop
+    speaking first, so the sentence they cut enters the windows before the lines leave them; an agent that is told of
+    the cut line is told again when it leaves. An agent with an account of its own stays joined and keeps speaking.
+    """
     part = person_part(places, view, account, call_ends=call_ends)
     if view.room_id is not None:
+        seats = view.seats_in(account)
         for agent in places.joined_in(view.room_id):
-            if agent.person.subject == account:
+            if _held_under(agent.person, account) and agent.sponsor in seats:
                 end_speaking(agent)
         for person, window in places.windows_in(view.room_id).items():
             if window.remove_lines_of(account):
                 on_window_changed(person, view.room_id)
     return part
+
+
+def _held_under(person: Person, account: str) -> bool:
+    return person.subject == account
 
 
 def _entry(saying: Saying) -> dict[str, ExportValue]:

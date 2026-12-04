@@ -8,7 +8,7 @@ import pytest_asyncio
 
 from hopin.config.constants import SignalType
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
-from hopin.participation.vocabulary import ParticipationSignal
+from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.participation.support.hearing_scene import heard
 from tests.participation.support.own_accounts import (
     AGENT,
@@ -19,7 +19,7 @@ from tests.participation.support.own_accounts import (
     offers_sent_to,
 )
 from tests.participation.support.people import person_named, room_of
-from tests.participation.support.speaking import LONG, SENTENCE_MS, speak
+from tests.participation.support.speaking import LONG, SENTENCE_MS, speak, waiting_to_speak
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.fake_issuer import FakeIssuer
@@ -310,6 +310,20 @@ class TestAnAgentWithAnAccountOfItsOwn:
         assert counted(holdings) == the_persons_lines(1, windows=1)
         assert texts(participation, host) == ["olga line"]
         assert [line.text for line in participation.read_window(AGENT, room_of(host)).lines] == ["olga line"]
+
+    async def test_call_244_the_erased_agents_waiting_sentence_is_not_refused_while_its_place_stays(
+        self, handler, participation, owned_agent, scheduler
+    ):
+        """CALL-244: An agent with an account of its own that stays joined keeps speaking: its sentence waiting behind
+        the playing one is not answered as gone and starts once the playing one ends."""
+        host, _ = owned_agent
+        await speak(participation, "playing", who=AGENT, room_id=room_of(host))
+        waiting = await waiting_to_speak(participation, "waiting", who=AGENT, room_id=room_of(host))
+
+        await handler.erase(AGENT.subject)
+        await scheduler.advance(SENTENCE_MS / 1000)
+
+        assert await waiting is not AgentRefusal.GONE
 
 
 @pytest.fixture
