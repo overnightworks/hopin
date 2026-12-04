@@ -1,0 +1,8 @@
+claim_id = "91a7fabc020a4de997850ba7a454d2be"
+agent = "Claude e545699d-3992-41a3-822c-926cda536960"
+role = "builder"
+base = "1c86032c34a7ba417dbb29a1534e3ab8dd253ca9"
+branch = "claude/issue-1259-a-nearly-finished-sentence-plays-to-its"
+scope = ["docs/call.md", "frontend/src/lib/features/participation", "src/hopin/participation/agent_speech.py", "src/hopin/participation/frames.py", "src/hopin/participation/speaking.py", "src/hopin/participation/vocabulary.py", "tests/e2e/participation/test_agent_held.py", "tests/participation"]
+opened_commit = "0c0bca96988dbfac31a3c4b03dac0566f49da5ec"
+whole_reason = "The let-finish branch changes how Stopping ends in participation's speaking, the frame and the browser's hold together, so one change keeps the three consistent."
