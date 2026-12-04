@@ -1,0 +1,136 @@
+"""A sentence's sound as it arrives from the speech service: its chunks, the marks of its words and how it ended, and
+how far every seat heard it, read from the marks.
+
+The marks are provider output, so a set whose word ends do not lie inside the text and rise, in code points and in time,
+is read as no marks. A sentence's `heard_to` is never estimated from time: it is stated only where the marks reach the
+played time."""
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Final
+
+import structlog
+
+from hopin.participation.vocabulary import VoiceFailure
+
+if TYPE_CHECKING:
+    import asyncio
+    from collections.abc import AsyncGenerator
+
+    from hopin.participation.voice import StoredVoice
+
+MILLISECONDS_PER_SECOND: Final = 1000
+
+logger: structlog.stdlib.BoundLogger = structlog.get_logger()
+
+
+def milliseconds(seconds: float) -> int:
+    return round(seconds * MILLISECONDS_PER_SECOND)
+
+
+@dataclass(frozen=True)
+class SoundLength:
+    """The last piece of a sound that came whole: how long it plays."""
+
+    duration_ms: int
+
+
+@dataclass(frozen=True)
+class WordEnd:
+    """Where a marked word ends: the code points of the text up to its end, and the milliseconds from the sound's first
+    sample."""
+
+    end_char: int
+    end_ms: int
+
+
+@dataclass(frozen=True)
+class WordMarks:
+    """The marks of one voice sentence: where its words end, none where speech proved none."""
+
+    ends: tuple[WordEnd, ...] | None
+
+
+type SoundPiece = bytes | WordMarks | SoundLength | VoiceFailure
+"""A chunk of the sound, or the marks of the voice sentence it completed, then exactly one last piece: its length when
+the sound came whole, or why it broke off."""
+
+
+@dataclass
+class SoundMarks:
+    """The word ends a sentence's sound has gathered so far, in order, and whether it marked at least one voice sentence
+    and had the words of each proven."""
+
+    ends: list[WordEnd] = field(default_factory=list)
+    marked: bool = False
+    proven: bool = True
+
+    def add(self, marks: WordMarks) -> None:
+        self.marked = True
+        if marks.ends is None:
+            self.proven = False
+        else:
+            self.ends.extend(marks.ends)
+
+    def heard_to(self, text: str, played_ms: int, *, finished: bool) -> int | None:
+        """The code points of `text` up to the end of the last word that ends by `played_ms`, 0 when no word does, and
+        none when the marks cannot tell: they are not valid, or they stop before `played_ms` while the stream has not
+        finished with every voice sentence proven. It stays below the text's length: a last word that ends the text
+        gives the end of the word before it, or none when no word ends before it."""
+        if not _rise_inside(self.ends, len(text)):
+            return None
+        reaches = bool(self.ends) and self.ends[-1].end_ms >= played_ms
+        if not (reaches or (finished and self.marked and self.proven)):
+            return None
+        reached = [end for end in self.ends if end.end_ms <= played_ms]
+        if not reached:
+            return 0
+        if reached[-1].end_char < len(text):
+            return reached[-1].end_char
+        return reached[-2].end_char if len(reached) > 1 else None
+
+
+def _rise_inside(ends: list[WordEnd], length: int) -> bool:
+    """Whether every end lies inside the text and each one is after the one before, in code points and in time."""
+    previous = WordEnd(0, -1)
+    for end in ends:
+        if not 0 < end.end_char <= length or end.end_char <= previous.end_char or end.end_ms <= previous.end_ms:
+            return False
+        previous = end
+    return True
+
+
+@dataclass(frozen=True)
+class RenderedSentence:
+    """A sentence whose sound has begun: its first chunk, and the pieces after it, which end with the sound's length or
+    the failure that broke it off. Closing `rest` ends the rendering."""
+
+    first: bytes = field(repr=False)
+    rest: AsyncGenerator[SoundPiece] = field(repr=False)
+
+
+async def fill(
+    voice: StoredVoice,
+    ended: asyncio.Future[int | VoiceFailure],
+    marks: SoundMarks,
+    pieces: AsyncGenerator[SoundPiece],
+) -> None:
+    """Keep each chunk of the sound as it arrives, and its marks, and settle how it ended: whole with its length, or
+    broken off."""
+    try:
+        async for piece in pieces:
+            match piece:
+                case bytes():
+                    voice.append(piece)
+                case WordMarks():
+                    marks.add(piece)
+                case SoundLength(duration_ms=duration_ms):
+                    voice.finish()
+                    ended.set_result(duration_ms)
+                case _:
+                    voice.break_off()
+                    ended.set_result(piece)
+                    logger.info("voice_stream.broken", reason=piece.value)
+    except Exception:
+        logger.error("voice_stream.failed", reason=VoiceFailure.CUT.value)
+        voice.break_off()
+        ended.set_result(VoiceFailure.CUT)

@@ -30,7 +30,7 @@ from logline import current_traceparent
 
 from hopin.participation.chat_window import LineKind
 from hopin.participation.participants import DialedAgent
-from hopin.participation.speaking import RenderedSentence, SentenceEnd, Turn, speak_timer
+from hopin.participation.speaking import SentenceEnd, Turn, speak_timer
 from hopin.participation.vocabulary import (
     NO_VOICE_REASON,
     VOICE_RECOVERY_SECONDS,
@@ -51,7 +51,8 @@ if TYPE_CHECKING:
     from hopin.participation.hearing import Hearing
     from hopin.participation.participants import Person
     from hopin.participation.places import Places
-    from hopin.participation.speaking import QueuedSentence, Renderer, VoicesOffered
+    from hopin.participation.sentence_sound import RenderedSentence
+    from hopin.participation.speaking import Renderer, VoicesOffered
     from hopin.signaling.frames import PeerId
     from hopin.signaling.scheduler import Deadlines
 
@@ -217,14 +218,15 @@ class SpeechInWindows:
         if window is not None and window.has_record and not at_once:
             self._on_window_changed(agent.person, agent.room_id)
 
-    def sentence_ended(self, agent: DialedAgent, sentence: QueuedSentence, end: SentenceEnd) -> None:
-        """A sentence of the agent was said to its end or cut: it enters every window in the room as a spoken line, the
-        agent's own as its own, in one change of each window."""
+    def sentence_ended(self, agent: DialedAgent, line: str, end: SentenceEnd) -> None:
+        """A sentence of the agent was said to its end or cut: its `line`, the whole sentence or the part every seat
+        heard, enters every window in the room as a spoken line, the agent's own as its own, in one change of each
+        window."""
         for person, window in self._places.windows_in(agent.room_id).items():
             changed = window.append(
                 LineKind.AGENT,
                 agent.name,
-                sentence.text,
+                line,
                 own=person == agent.person,
                 spoken=True,
                 cut=end is SentenceEnd.CUT,

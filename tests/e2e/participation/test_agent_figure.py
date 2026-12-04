@@ -19,7 +19,7 @@ from tests.e2e.support.media import LOUD, SILENCE, SPEAK_ON_DEMAND
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker
 from tests.participation.support.figures import Answer, FigureOrigin, digest_of, figure_url, glb, ok
-from tests.support.speech_origin import chunked_wav, silent_wav, speaking
+from tests.support.speech_origin import event_stream, silent_wav, speaking
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -418,7 +418,7 @@ def test_the_figure_speaks_an_agents_sentence_with_its_voice_and_mood_on_every_p
     scene.member_adds_and_the_agent_accepts(figure_of(DRAWABLE_URL, DRAWABLE))
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
-    speaking(speech_origin, chunked_wav(silent_wav(SENTENCE_SECONDS)))
+    speaking(speech_origin, event_stream(silent_wav(SENTENCE_SECONDS)))
     place = PlaceRef(kind=CALL_KIND, id=room_of_link(scene.link))
 
     spoken = scene.agent.call(

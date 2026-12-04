@@ -32,6 +32,12 @@ async function settled() {
 // How each playback of a fake player ended, until it does.
 const endings = new WeakMap<Playback, PlaybackEnd>();
 
+// Like the player: a sound that ended reads what its end says (0 for a refused one), a failed one and one still going what the test set.
+function playedBy(fake: FakePlayer, end: PlaybackEnd | undefined) {
+    if (end === undefined || end.kind === "failed") return fake.playedSeconds;
+    return end.kind === "refused" ? 0 : end.playedSeconds;
+}
+
 /** The playback a fake player hands over for a sound; its start and end are the test's. */
 function playOn(fake: FakePlayer, sound: Sound): Playback {
     const started = Promise.withResolvers<PlaybackStart>();
@@ -39,9 +45,10 @@ function playOn(fake: FakePlayer, sound: Sound): Playback {
     const playback: Playback = {
         started: started.promise,
         ended: ended.promise,
-        playedSeconds: () => fake.playedSeconds,
+        playedSeconds: () => playedBy(fake, endings.get(playback)),
     };
     const end = async (how: PlaybackEnd) => {
+        if (endings.has(playback)) return;
         endings.set(playback, how);
         started.resolve({ kind: "ended" });
         ended.resolve(how);
@@ -63,13 +70,13 @@ function playOn(fake: FakePlayer, sound: Sound): Playback {
         },
         end: (how) => whenRunning(() => end(how)),
     });
-    fake.stoppers.push(() => end({ kind: "stopped", playedSeconds: 0 }));
-    fake.mutes.push(() => end({ kind: "muted", playedSeconds: 0 }));
+    fake.stoppers.push(() => end({ kind: "stopped", playedSeconds: fake.playedSeconds }));
+    fake.mutes.push(() => end({ kind: "muted", playedSeconds: fake.playedSeconds }));
     if (fake.muted) void end({ kind: "muted", playedSeconds: 0 });
     return playback;
 }
 
-/** The settling of a fake player's pending `pauseAt` at `Infinity`, which each of the calls that overtake it ends. */
+/** The settling of a fake player's pending `pauseAt`, which each of the calls that overtake it ends. */
 function pauseAtOf(fake: FakePlayer) {
     let overtakeable: ((held: Held) => void) | undefined;
     const overtake = () => {
@@ -79,29 +86,36 @@ function pauseAtOf(fake: FakePlayer) {
     const pauseAt = (playback: Playback, seconds: number): Promise<Held> => {
         const ending = endings.get(playback)?.kind;
         if (ending === "stopped" || ending === "muted") return Promise.resolve({ kind: "overtaken" });
-        if (seconds === Infinity && ending === undefined) {
-            return new Promise<Held>((resolve) => {
-                overtake();
-                overtakeable = resolve;
+        return new Promise<Held>((resolve) => {
+            overtake();
+            overtakeable = resolve;
+            const settle = (held: Held) => {
+                if (overtakeable !== resolve) return;
+                overtakeable = undefined;
+                fake.paused = true;
+                resolve(held);
+            };
+            if (seconds === Infinity && ending === undefined) {
                 void playback.ended.then(() => {
-                    if (overtakeable !== resolve) return;
-                    overtakeable = undefined;
-                    fake.paused = true;
-                    resolve({ kind: "held_after_end" });
+                    settle({ kind: "held_after_end" });
                 });
+                return;
+            }
+            // The pause begins at once and the hold settles a turn later, so a mute, a stop or a resume that follows the call overtakes it.
+            fake.paused = true;
+            queueMicrotask(() => {
+                settle(
+                    ending === undefined
+                        ? { kind: "held", playedSeconds: playback.playedSeconds() }
+                        : { kind: "held_after_end" },
+                );
             });
-        }
-        fake.paused = true;
-        return Promise.resolve(
-            ending === undefined
-                ? { kind: "held", playedSeconds: playback.playedSeconds() }
-                : { kind: "held_after_end" },
-        );
+        });
     };
     return { overtake, pauseAt };
 }
 
-/** The players a feature created, in order, and the `createPlayer` that creates them. Like the player, a pause holds every sound where it is: a sound handed over meanwhile starts only at `resume`, one that plays does not play out, and a stop ends them at once and leaves the pause standing. `pauseAt` at a finite position holds like a pause and settles as the player does: `held` where the playback's sound stands, `held_after_end` for one that played out or failed, `overtaken` for one a stop or a mute ended; it runs no sound to a later position. At `Infinity` it lets the sound end and then holds, settling `held_after_end`; a stop, a mute, a resume or a close that comes first settles it `overtaken`. */
+/** The players a feature created, in order, and the `createPlayer` that creates them. Like the player, a pause holds every sound where it is: a sound handed over meanwhile starts only at `resume`, one that plays does not play out, and a stop ends them at once and leaves the pause standing. `pauseAt` at a finite position holds like a pause and settles a turn later, as the player does: `held` where the playback's sound stands, `held_after_end` for one that played out or failed, `overtaken` for one a stop or a mute ended; it runs no sound to a later position. At `Infinity` it lets the sound end and then holds, settling `held_after_end`; a stop, a mute, a resume or a close that comes first settles it `overtaken`. */
 export function fakePlayers() {
     const created: FakePlayer[] = [];
     const createPlayer = (): Player => {

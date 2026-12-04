@@ -9,13 +9,14 @@ import pytest
 from logline import current_traceparent, unit_trace
 from logline.testing import configured
 from pydantic import SecretStr
-from speech_client.wire import SPEECH_PATH, Language, VoiceId
+from speech_client.wire import SPEECH_PATH, Language, StreamFormat, VoiceId, Word
 
 from hopin.agent.speaking import SPEECH_STREAM, SpeechRenderer
 from hopin.agent.speech_settings import SpeechService
+from hopin.participation.sentence_sound import SoundLength, WordEnd, WordMarks
 from hopin.participation.vocabulary import VoiceFailure
 from tests.support.loopback_origin import Origin
-from tests.support.speech_origin import SPOKEN_WAV, chunked_wav, offering
+from tests.support.speech_origin import SPOKEN_WAV, event_stream, offering, speech_requests, spoken_request
 
 pytestmark = pytest.mark.asyncio
 
@@ -25,11 +26,11 @@ class StubRelyingParty:
         return SecretStr("workload-token")
 
 
-def renderer_of(speak_stream, origin="http://speech.test", deadline_seconds=1):
+def renderer_of(speak_stream, origin="http://speech.test", deadline_seconds=1, cap_bytes=1024):
     return SpeechRenderer(
         SpeechService(origin, VoiceId.THORSTEN, "speech-scope"),
         deadline_seconds=deadline_seconds,
-        cap_bytes=1024,
+        cap_bytes=cap_bytes,
         relying_party=StubRelyingParty(),
         speak_stream=speak_stream,
     )
@@ -74,7 +75,7 @@ async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_p
     origin = Origin()
     try:
         offering(origin, VoiceId.THORSTEN)
-        origin.serve(SPEECH_PATH, chunked_wav(SPOKEN_WAV), held=True)
+        origin.serve(SPEECH_PATH, event_stream(SPOKEN_WAV), held=True)
         renderer = renderer_of(SPEECH_STREAM, origin.base_url, deadline_seconds=0.2)
 
         rendered = await asyncio.wait_for(
@@ -84,3 +85,36 @@ async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_p
         origin.close()
 
     assert rendered is VoiceFailure.PAST_DEADLINE
+
+
+GUTEN = Word(text="Guten", start_char=0, end_char=5, start=0.0, end=0.04)
+TAG = Word(text="Tag", start_char=6, end_char=9, start=0.05, end=0.09)
+
+
+@pytest.mark.parametrize(
+    ("words", "marks"),
+    [
+        pytest.param((GUTEN, TAG), WordMarks((WordEnd(5, 40), WordEnd(9, 90))), id="the words speech proved"),
+        pytest.param(None, WordMarks(None), id="a voice that marks nothing"),
+    ],
+)
+@pytest.mark.integration
+async def test_call_116_the_sentence_is_asked_with_its_marks_which_arrive_after_its_audio(words, marks):
+    """CALL-116."""
+    origin = Origin()
+    try:
+        offering(origin, VoiceId.THORSTEN)
+        origin.serve(SPEECH_PATH, event_stream(SPOKEN_WAV, words=words))
+        renderer = renderer_of(SPEECH_STREAM, origin.base_url, deadline_seconds=5, cap_bytes=len(SPOKEN_WAV))
+
+        rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
+        pieces = [piece async for piece in rendered.rest]
+        [request] = speech_requests(origin)
+    finally:
+        origin.close()
+
+    assert (spoken_request(request).stream_format, rendered.first, pieces) == (
+        StreamFormat.SSE,
+        SPOKEN_WAV,
+        [marks, SoundLength(100)],
+    )
