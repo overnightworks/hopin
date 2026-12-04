@@ -13,7 +13,7 @@ pytestmark = pytest.mark.e2e
 DRIVE_ISSUER = "https://issuer.drive.localhost:8443/realms/drive"
 
 
-def test_the_joint_drives_hopin_signs_people_in_at_the_drive_issuer_and_is_reached_by_its_drive_host(
+def test_a_loopback_sign_in_builds_its_realm_at_the_given_issuer_and_is_reached_as_the_named_host(
     tmp_path: Path,
 ) -> None:
     loopback = loopback_sign_in(tmp_path, HOST, DRIVE_ISSUER)
