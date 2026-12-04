@@ -1,10 +1,7 @@
-import json
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from webauth.admission import AppRole
-from webauth.ports import AccountKind
 
 from hopin.config.constants import ACCOUNT_PATH, HEALTH_PATH, LOGOUT_PATH
 from tests.stores.support.pod_pair import starting_pod
@@ -16,7 +13,6 @@ if TYPE_CHECKING:
 
     from webauth.config import WebAuthConfig
 
-    from tests.stores.support.pod_pair import Pod
     from tests.stores.support.postgres_identity import PostgresStores
     from tests.support.signed_in import SeededMember
 
@@ -34,14 +30,6 @@ def member(pods, postgres_stores: PostgresStores, web_auth_config: WebAuthConfig
 @pytest.fixture
 def signed_in_cookie(member: SeededMember) -> dict[str, str]:
     return {"cookie": cookie_header(member.set_cookie_headers)}
-
-
-@pytest.fixture
-def admin_headers(postgres_stores: PostgresStores, web_auth_config: WebAuthConfig) -> dict[str, str]:
-    """The headers of an admin's page asking to change something."""
-    account = postgres_stores.accounts.create_for_subject("olga", "olga", AppRole.ADMIN, AccountKind.PERSON)
-    cookies = seed_member(postgres_stores, web_auth_config, account=account).set_cookie_headers
-    return {"cookie": cookie_header(cookies)} | SAME_ORIGIN_POST
 
 
 class TestIdentityInTwoProcesses:
@@ -76,39 +64,37 @@ class TestIdentityInTwoProcesses:
 
 
 class TestErasureInTwoProcesses:
-    @staticmethod
-    def erased_through(pod: Pod, subject: str, headers: dict[str, str], *, dry_run: bool = False) -> tuple[int, dict]:
-        query = "?dry_run=true" if dry_run else ""
-        status, body = pod.answer(f"/api/admin/people/{subject}{query}", method="DELETE", headers=headers)
-        return status, json.loads(body)
-
-    @staticmethod
-    def counts(answer: dict) -> tuple[list[int], list[int]]:
-        return [kind["count"] for kind in answer["kinds"]], [effect["count"] for effect in answer["affects_others"]]
-
-    def test_an_erasure_through_one_process_is_refused_by_the_other_which_then_answers_zeros(
-        self, pods, member, signed_in_cookie, admin_headers
+    def test_an_erasure_through_the_people_routes_is_refused_by_both_pods_and_deletes_the_account(
+        self, pods, member, signed_in_cookie, people_app, postgres_stores: PostgresStores
     ):
         first, second = pods
         assert second.status(ACCOUNT_PATH, headers=signed_in_cookie) == HTTPStatus.OK
         subject = member.account.id
 
-        status, erased = self.erased_through(first, subject, admin_headers)
+        counted = people_app.erase(subject, dry_run=True)
+        erased = people_app.erase(subject)
 
-        assert (status, self.counts(erased)) == (HTTPStatus.OK, ([1, 1, 0], [0]))
-        assert second.status(ACCOUNT_PATH, headers={**signed_in_cookie, "accept": "application/json"}) == (
-            HTTPStatus.UNAUTHORIZED
-        )
-        assert second.status(ACCOUNT_PATH, headers={**signed_in_cookie, "accept": "text/html"}) == HTTPStatus.FOUND
-        assert self.counts(self.erased_through(second, subject, admin_headers)[1]) == ([0, 0, 0], [0])
+        assert [(kind["kind"], kind["count"]) for kind in erased["kinds"]] == [
+            ("session", 1),
+            ("account", 1),
+            ("seat", 0),
+        ]
+        assert erased == {**counted, "dry_run": False}
+        for pod in (first, second):
+            assert pod.status(ACCOUNT_PATH, headers={**signed_in_cookie, "accept": "application/json"}) == (
+                HTTPStatus.UNAUTHORIZED
+            )
+        assert postgres_stores.account_of(subject) is None
+        assert people_app.export(subject)["data"] == {}
+        assert [kind["count"] for kind in people_app.erase(subject, dry_run=True)["kinds"]] == [0, 0, 0]
 
-    def test_a_dry_run_answers_while_a_sign_in_entry_holds_the_lock_and_deletes_nothing(
-        self, pods, member, signed_in_cookie, admin_headers, postgres_stores: PostgresStores
+    def test_an_unknown_subject_exports_nothing_counts_zeros_and_creates_no_account(
+        self, people_app, postgres_stores: PostgresStores
     ):
-        first, second = pods
+        exported = people_app.export("ghost")
+        counted = people_app.erase("ghost", dry_run=True)
+        erased = people_app.erase("ghost")
 
-        with postgres_stores.sign_in_transaction():
-            status, counted = self.erased_through(first, member.account.id, admin_headers, dry_run=True)
-
-        assert (status, counted["dry_run"], self.counts(counted)) == (HTTPStatus.OK, True, ([1, 1, 0], [0]))
-        assert second.status(ACCOUNT_PATH, headers=signed_in_cookie) == HTTPStatus.OK
+        assert (exported["data"], exported["withheld"]) == ({}, [])
+        assert [[kind["count"] for kind in answer["kinds"]] for answer in (counted, erased)] == [[0, 0, 0]] * 2
+        assert postgres_stores.account_of("ghost") is None

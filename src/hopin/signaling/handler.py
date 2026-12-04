@@ -16,7 +16,7 @@ from hopin.config.constants import (
 )
 from hopin.errors import HopInError, InvalidMessageError, TooManyCallsError
 from hopin.signaling.call_store import COMMIT_FAILURES, DepartureTold
-from hopin.signaling.features import TransitionHost, build_features
+from hopin.signaling.features import PersonPart, TransitionHost, build_features
 from hopin.signaling.frames import (
     ConnectionOutcomeFrame,
     DispatchedFrame,
@@ -37,7 +37,7 @@ from hopin.signaling.seats import Connection, SeatSnapshot
 from hopin.signaling.transition import Calls, Committed, CoreTransition, RoomView
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Awaitable, Callable, Sequence
 
     from hopin.rooms.models import Departure, SeatRecord
     from hopin.signaling.call_store import CallStore
@@ -50,11 +50,13 @@ logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
 @dataclass(frozen=True)
-class PersonReach:
-    """What an account holds in this process: its seats, and the calls it hosts that others take part in."""
+class CallHoldings:
+    """What the call side holds of an account: its seats on every process, the calls it hosts that others take part
+    in, and what the features hold of it in the rooms this process holds sections for."""
 
-    seats: int
+    seats: tuple[SeatSnapshot, ...]
     calls: int
+    features: PersonPart
 
 
 class SignalingHandler:
@@ -121,26 +123,17 @@ class SignalingHandler:
             await feature.shut_down()
         self._calls.end_all()
 
-    async def seats_of(self, account_id: str) -> tuple[SeatSnapshot, ...]:
-        """The seats an account holds, on every process, parked ones included."""
-        snapshots = []
-        for peer_id, record in await self._store.held_by(account_id):
-            snapshots.append(await self._snapshot_of(peer_id, record))
-        return tuple(snapshots)
+    async def holdings_of(self, account_id: str) -> CallHoldings:
+        """What the account holds, read and changed by nothing. A call the account hosts counts when another seat or an
+        agent is in it; a host alone in its grace changes nothing for others."""
+        return await self._holdings(account_id, TransitionHost.person_part)
 
-    async def reach_of(self, account_id: str) -> PersonReach:
-        """What the account holds on every process. A call the account hosts counts when another seat or an agent is in
-        it; a host alone in its grace changes nothing for others."""
-        hosted = await self._store.hosted_by(account_id)
-        return PersonReach(
-            seats=len(await self._store.held_by(account_id)), calls=sum(room.has_guests for room in hosted)
-        )
-
-    async def end_all_of(self, account_id: str) -> PersonReach:
-        """Ends the calls the account hosts at once for everyone, unnamed, then closes every seat it still holds as a
-        session end does, a parked one included, and answers what was there when it began. A seat whose socket another
-        process holds is gone from the store, and that process closes its socket at its next commit or minute check."""
-        reach = await self.reach_of(account_id)
+    async def erase(self, account_id: str) -> CallHoldings:
+        """Takes the account out of the call side and answers what was there when it began: first out of the features'
+        rooms, then the calls it hosts end at once for everyone, unnamed, then every seat it still holds closes as a
+        session end does, a parked one included. A seat whose socket another process holds is gone from the store,
+        and that process closes its socket at its next commit or minute check."""
+        holdings = await self._holdings(account_id, TransitionHost.take_out)
         # Each pass reads again, because a call or a seat can end on its own while an earlier one is being closed.
         while hosted := await self._store.hosted_by(account_id):
             await self._routing.end_room_unnamed(hosted[0].room_id)
@@ -148,7 +141,16 @@ class SignalingHandler:
             peer_id, _ = held[0]
             socket = self._seats.find(peer_id)
             await self._end_seat(peer_id, None if socket is None else socket.websocket, SESSION_ENDED_CLOSE_CODE)
-        return reach
+        return holdings
+
+    async def _holdings(
+        self, account_id: str, reach: Callable[[TransitionHost, str, frozenset[str]], Awaitable[PersonPart]]
+    ) -> CallHoldings:
+        hosted = await self._store.hosted_by(account_id)
+        seats = [await self._snapshot_of(peer_id, record) for peer_id, record in await self._store.held_by(account_id)]
+        ending_calls = frozenset(room.room_id for room in hosted)
+        parts = [await reach(feature, account_id, ending_calls) for feature in self._features]
+        return CallHoldings(tuple(seats), sum(room.has_guests for room in hosted), PersonPart.merged(parts))
 
     async def _snapshot_of(self, peer_id: PeerId, record: SeatRecord) -> SeatSnapshot:
         room_id = record.room_id

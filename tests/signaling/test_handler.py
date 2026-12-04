@@ -11,7 +11,6 @@ from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from hopin.config.constants import (
     HOST_GRACE_SECONDS,
-    RESUME_WINDOW_SECONDS,
     ErrorReason,
     RoomClosedReason,
     SignalType,
@@ -347,16 +346,16 @@ class TestDisconnect:
         await browsers["host1"].drop(1000)
         await assert_room_exists(call_store, room.room_id)
 
-    async def test_disconnect_without_room_is_safe(self, link, handler):
+    async def test_disconnect_without_room_is_safe(self, link, call_store):
         browser = await connect(link, "c1")
         await browser.drop(1000)
-        assert await handler.seats_of("c1") == ()
+        assert await call_store.held_by("c1") == ()
 
-    async def test_disconnect_from_deleted_room(self, link, handler, call_store):
+    async def test_disconnect_from_deleted_room(self, link, call_store):
         room, browsers = await seat_in_room(link, call_store, "p1")
         await end_room(call_store, room.room_id)
         await browsers["p1"].drop(1000)
-        assert await handler.seats_of("p1") == ()
+        assert await call_store.held_by("p1") == ()
 
 
 class TestPeerInNoRoom:
@@ -395,31 +394,6 @@ class TestLockUnlock:
 
         assert sent_types(browsers["host1"]) == [SignalType.ROOM_UNLOCKED.value]
         assert (await call_store.get_room(room.room_id)).locked is False
-
-
-class TestSeatsOf:
-    async def test_lists_the_seats_of_one_account_a_parked_one_until_its_window_ends(
-        self, link, handler, call_store, scheduler
-    ):
-        room, _ = await seat_in_room(link, call_store, "host1", "ben")
-        guest = FakeSocket(
-            [text_frame(join_message(room.room_id)), disconnect_frame(1006)], account=account_named("anna")
-        )
-        await handler.handle_websocket(guest)
-
-        [parked] = await handler.seats_of("anna")
-        assert (parked.call_id, parked.host, parked.replay_frames) == (room.room_id, False, len(guest.sent))
-        assert [(seat.call_id, seat.host) for seat in await handler.seats_of("host1")] == [(room.room_id, True)]
-        assert [(seat.call_id, seat.host) for seat in await handler.seats_of("ben")] == [(room.room_id, False)]
-
-        await scheduler.advance(RESUME_WINDOW_SECONDS)
-
-        assert await handler.seats_of("anna") == ()
-
-    async def test_lists_a_seat_that_has_not_joined_a_call_without_a_call_id(self, link, handler):
-        await connect(link, "anna")
-
-        assert [(seat.call_id, seat.host) for seat in await handler.seats_of("anna")] == [(None, False)]
 
 
 class TestHandleWebsocket:

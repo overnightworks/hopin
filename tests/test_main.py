@@ -309,7 +309,9 @@ class TestMain:
     ):
         serve_refusal(setting, value, expected_line)
 
-    @pytest.mark.parametrize("key", [f"REALM_{name.upper()}" for name in RealmSettings.model_fields])
+    @pytest.mark.parametrize(
+        "key", [f"REALM_{name.upper()}" for name, field in RealmSettings.model_fields.items() if field.is_required()]
+    )
     @pytest.mark.parametrize("value", [None, ""], ids=["missing", "empty"])
     def test_refuses_a_missing_or_empty_realm_key_in_one_line_naming_it(self, serve_refusal, key, value):
         serve_refusal(key, value, f"{key} is missing")

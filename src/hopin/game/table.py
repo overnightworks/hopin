@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Final, Protocol
 
 import structlog
 from logline import StepTimer
+from webauth.ports import KindCount, OthersAction, OthersCount, Withheld, WithheldReason
 
 from hopin.errors import InvalidMessageError
 from hopin.game.frames import (
@@ -44,7 +45,7 @@ from hopin.game.vocabulary import (
 )
 from hopin.game.voice import GAME_SPEAKER, GAME_VOICES_KEPT, VOICE_DEADLINE_CUT
 from hopin.rooms.reference import room_reference
-from hopin.signaling.features import TransitionFeature
+from hopin.signaling.features import PersonPart, TransitionFeature
 from hopin.signaling.replay import Supersedes
 from hopin.signaling.scheduler import DeadlineKind
 from hopin.signaling.transition import Section, Work
@@ -53,6 +54,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
     from starlette.requests import HTTPConnection
+    from webauth.ports import ExportValue
 
     from hopin.game.quiz import Turn, Verdict
     from hopin.game.voice import StoredVoice, Voice, VoiceShelf
@@ -63,6 +65,11 @@ if TYPE_CHECKING:
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 _STEPS: Final = logging.getLogger(__name__)
 
+# The words of the quiz in the people routes' export and erasure.
+QUIZ_DATA_KEY: Final = "quizzes"
+QUIZ_PART_KIND: Final = "quiz_part"
+QUIZ_KIND: Final = "quiz"
+QUIZ_TRANSCRIPT_KIND: Final = "quiz_transcript"
 RUN_ENDED_REASON: Final = "ended"
 RUN_KEY_BYTES: Final = 8
 # A seat a slow write holds back gets only the newest count, and nothing of a run an end has ended.
@@ -276,7 +283,7 @@ class Game(TransitionFeature):
         if len(text.strip()) > GAME_ANSWER_MAX_CHARACTERS:
             transition.send(peer_id, RefusedFrame(GameRefusal.ANSWER_TOO_LONG).to_json())
             return
-        answered = quiz.with_answer(peer_id, view.name_of(peer_id), text.strip())
+        answered = quiz.with_answer(peer_id, view.accounts[peer_id], view.name_of(peer_id), text.strip())
         self._count_and_reveal_when_due(view, table, answered, transition)
 
     def _count_and_reveal_when_due(self, view: RoomView, table: _Table, quiz: Quiz, transition: Transition) -> None:
@@ -321,6 +328,26 @@ class Game(TransitionFeature):
             _end_for_everyone(view, table, EndedFrame(leaver=view.name_of(peer_id)), transition)
         elif quiz.counts_leave_of(peer_id):
             self._count_and_reveal_when_due(view, table, quiz.without_player(peer_id), transition)
+
+    def person_part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
+        """The quiz of the room when it names the account: its entry of the export, one quiz transcript withheld, a
+        `quiz_part` and, unless the call ends with it, a `quiz` the erasure ends for others."""
+        quiz = _named_quiz(view, account)
+        entries = [] if quiz is None else [_export_entry(view, quiz, account)]
+        return PersonPart(
+            kinds=(KindCount(QUIZ_PART_KIND, len(entries)),),
+            affects_others=(OthersCount(QUIZ_KIND, len(entries) * int(not call_ends), OthersAction.END),),
+            data={QUIZ_DATA_KEY: entries} if entries else {},
+            withheld=(Withheld(QUIZ_TRANSCRIPT_KIND, len(entries), WithheldReason.OTHERS),) if entries else (),
+        )
+
+    def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:
+        """End the quiz that names the account for everyone, without a name, as GM-45 says."""
+        part = self.person_part(view, account, call_ends=call_ends)
+        if view.room_id is not None and _named_quiz(view, account) is not None:
+            _end_for_everyone(view, _table_of(view), EndedFrame(), transition)
+            self._voices.forget_speaker(view.room_id, GAME_SPEAKER)
+        return part
 
     def room_ended(self, room_id: str) -> None:
         self._voices.forget_speaker(room_id, GAME_SPEAKER)
@@ -501,10 +528,25 @@ def _end_for_everyone(view: RoomView, table: _Table, notice: EndedFrame, transit
     """Send the room's seats the notice, then idle, and remove the quiz; its runs stop and stay until they end."""
     for run in table.runs:
         transition.stop(run.key)
-    transition.put(TABLE, _Table(runs=tuple(replace(run, ended=True) for run in table.runs)))
+    ended_runs = tuple(replace(run, ended=True, quiz=run.quiz.ended()) for run in table.runs)
+    transition.put(TABLE, _Table(runs=ended_runs))
     transition.log_broken_writes_with(_log_end_write_broke)
     _send_each(transition, view.members, notice, _AN_END)
     _send_each(transition, view.members, IdlePhaseFrame(GamePhase.IDLE))
+
+
+def _named_quiz(view: RoomView, account: str) -> Quiz | None:
+    """The room's running quiz when it names the account."""
+    quiz = _table_of(view).quiz
+    return quiz if quiz is not None and quiz.names(account, view.seats_in(account)) else None
+
+
+def _export_entry(view: RoomView, quiz: Quiz, account: str) -> dict[str, ExportValue]:
+    """The account's part of the quiz: the room, its newest answer to the open round if it gave one, and the
+    questions its seats got right so far; a seat comes and goes, the account stays."""
+    answer = next((answer.text for answer in reversed(quiz.answers) if answer.account == account), None)
+    correct = sum(score.correct for score in quiz.scores if score.account == account)
+    return {"call_id": view.room_id, "answer": answer, "correct": correct}
 
 
 def _asked_quiz(key: str, live: _LiveRun, view: RoomView) -> Quiz | None:

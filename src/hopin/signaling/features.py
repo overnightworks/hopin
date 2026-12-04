@@ -2,8 +2,9 @@
 
 Every feature runs on transitions (`TransitionFeature`; `transition.py` runs it). The handler holds the features as a
 tuple and offers each the frames of the types it declares (`ForeignFrame`); a clash between features, or with the
-core's types, is refused at start (`FeatureClashError`). The hooks tell a feature what happens to its seats and rooms;
-each states its own contract.
+core's types, is refused at start (`FeatureClashError`). The hooks tell a feature what happens to its seats and rooms,
+and what a person holds in it (`person_part`) and loses at an erasure (`take_out`), which run over every room whose
+sections the process holds; each states its own contract.
 
 `create_app` takes the features as `call_features`: builders it calls on the app's own sign-in, scheduler, deadlines
 and sign-in transaction, whose product is the feature, its router and, for a feature that serves a bearer token, the
@@ -16,18 +17,60 @@ names the browser modules of every wired feature. `main.py` passes the game and 
 
 from abc import ABC, abstractmethod
 from collections import Counter
+from dataclasses import dataclass, field
 from functools import partial
+from types import MappingProxyType
 from typing import TYPE_CHECKING
+
+from webauth.ports import KindCount, OthersAction, OthersCount, Withheld, WithheldReason
 
 from hopin.config.constants import SignalType
 from hopin.config.secret_files import StartRefusedError
-from hopin.signaling.transition import Change, Committed, FeatureTransitions, Transition
+from hopin.signaling.transition import Change, Committed, FeatureTransitions, RoomView, Transition
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
+
+    from webauth.ports import ExportValue
 
     from hopin.signaling.frames import ForeignFrame, PeerId
-    from hopin.signaling.transition import Calls, LiveSeats, RoomView, Work, WorkRoom
+    from hopin.signaling.transition import Calls, LiveSeats, Work, WorkRoom
+
+
+@dataclass(frozen=True)
+class PersonPart:
+    """What one feature holds of a person, in webauth's own words for the people routes: the kinds of the person's own,
+    what an erasure changes for others, the feature's entries of the export under its keys (each key lists the entries
+    of every room) and what the export withholds."""
+
+    kinds: tuple[KindCount, ...] = ()
+    affects_others: tuple[OthersCount, ...] = ()
+    data: Mapping[str, Sequence[ExportValue]] = field(default_factory=lambda: MappingProxyType({}))
+    withheld: tuple[Withheld, ...] = ()
+
+    @classmethod
+    def merged(cls, parts: Iterable[PersonPart]) -> PersonPart:
+        """The parts as one: counts of one kind (and action) summed, entries of one key joined, so a person who sits in
+        two rooms loses nothing from the export."""
+        kinds: Counter[str] = Counter()
+        others: Counter[tuple[str, OthersAction]] = Counter()
+        withheld: Counter[tuple[str, WithheldReason]] = Counter()
+        data: dict[str, list[ExportValue]] = {}
+        for part in parts:
+            for kind in part.kinds:
+                kinds[kind.kind] += kind.count
+            for other in part.affects_others:
+                others[other.kind, other.action] += other.count
+            for entry in part.withheld:
+                withheld[entry.kind, entry.reason] += entry.count
+            for key, entries in part.data.items():
+                data.setdefault(key, []).extend(entries)
+        return cls(
+            kinds=tuple(KindCount(kind, count) for kind, count in kinds.items()),
+            affects_others=tuple(OthersCount(kind, count, action) for (kind, action), count in others.items()),
+            data=MappingProxyType(data),
+            withheld=tuple(Withheld(kind, count, reason) for (kind, reason), count in withheld.items()),
+        )
 
 
 class TransitionFeature(ABC):
@@ -77,6 +120,17 @@ class TransitionFeature(ABC):
         seat that left, and the change commits at once, before the call core awaits anything. It sends nothing: a
         leave is told to the room by `seat_left`."""
 
+    def person_part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - optional and an empty part for a feature without one
+        """What the feature holds of the account in the room, a read that changes nothing; none for the view of no
+        room, which still lists the feature's kinds at zero. `call_ends` is true when an erasure of the account ends
+        the room's call, so an activity that ends with the call counts nothing for others of its own."""
+        return PersonPart()
+
+    def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - optional and an empty part for a feature without one
+        """Take what the feature holds of the account out of the room as the account's erasure begins, in the
+        transition, and answer what `person_part` read before it."""
+        return PersonPart()
+
     def room_ended(self, room_id: str) -> None:  # noqa: B027 - optional and a no-op for a feature without one
         """Release what the feature keeps for the room beside its sections; its sections are dropped and its work
         stopped already."""
@@ -99,6 +153,7 @@ class TransitionHost:
 
     def __init__(self, feature: TransitionFeature, store: Calls, live_seats: LiveSeats) -> None:
         self._feature = feature
+        self._calls = store
         self._transitions = FeatureTransitions(feature, store, live_seats)
         feature.attach(self._transitions)
 
@@ -141,6 +196,31 @@ class TransitionHost:
         change = Change()
         self._feature.seat_changed(view, peer_id, change)
         await self._transitions.commit(view, change)
+
+    async def person_part(self, account: str, ending_calls: frozenset[str]) -> PersonPart:
+        """What the feature holds of the account in every room this process holds sections for, merged."""
+        views = [await self._transitions.view(room_id) for room_id in self._calls.rooms_with_sections()]
+        return PersonPart.merged(
+            [
+                self._in_no_room(account),
+                *(self._feature.person_part(view, account, call_ends=view.room_id in ending_calls) for view in views),
+            ]
+        )
+
+    async def take_out(self, account: str, ending_calls: frozenset[str]) -> PersonPart:
+        """Take the account out of every room this process holds sections for, one committed transition per room,
+        and answer what each held, merged."""
+        parts = await self._transitions.apply_each(
+            list(self._calls.rooms_with_sections()),
+            lambda view, transition: self._feature.take_out(
+                view, account, transition, call_ends=view.room_id in ending_calls
+            ),
+        )
+        return PersonPart.merged([self._in_no_room(account), *parts])
+
+    def _in_no_room(self, account: str) -> PersonPart:
+        """The part of the view of no room, which lists the feature's kinds at zero when no room holds anything."""
+        return self._feature.person_part(RoomView(), account, call_ends=False)
 
     def room_ended(self, room_id: str) -> None:
         self._transitions.room_ended(room_id)

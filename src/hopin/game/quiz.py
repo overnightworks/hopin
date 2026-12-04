@@ -73,6 +73,7 @@ class Verdict:
 @dataclass(frozen=True)
 class PlayerAnswer:
     player: PeerId
+    account: str = field(repr=False)
     name: str = field(repr=False)
     text: str = field(repr=False)
 
@@ -82,6 +83,7 @@ class Score:
     """How many questions of this quiz a player has answered correctly, by the verdicts."""
 
     player: PeerId
+    account: str = field(repr=False)
     name: str = field(repr=False)
     correct: int
 
@@ -153,6 +155,16 @@ class Quiz:
             transcript=(),
             players=frozenset(),
             answers=(),
+            scores=(),
+        )
+
+    def names(self, account: str, seats: tuple[PeerId, ...]) -> bool:
+        """Whether the quiz holds something of the account: the starter is one of its seats, or an answer or a score
+        carries it. A seat only among the round's players, with no answer, is not named."""
+        return (
+            self.starter in seats
+            or any(answer.account == account for answer in self.answers)
+            or any(score.account == account for score in self.scores)
         )
 
     def may_reveal(self, peer_id: PeerId) -> bool:
@@ -161,9 +173,10 @@ class Quiz:
     def may_answer(self, peer_id: PeerId) -> bool:
         return self.step is QuizStep.ANSWERING and peer_id in self.players
 
-    def with_answer(self, player: PeerId, name: str, text: str) -> Quiz:
+    def with_answer(self, player: PeerId, account: str, name: str, text: str) -> Quiz:
         """The quiz once the player's answer is in; it replaces the player's earlier one."""
-        answers = (*(answer for answer in self.answers if answer.player != player), PlayerAnswer(player, name, text))
+        kept = (answer for answer in self.answers if answer.player != player)
+        answers = (*kept, PlayerAnswer(player, account, name, text))
         return replace(self, answers=answers)  # NOSONAR(S5886) replace returns a Quiz here
 
     def counts_leave_of(self, peer_id: PeerId) -> bool:
@@ -251,7 +264,7 @@ class Quiz:
         """The quiz with every given answer's player on the scores, a correct verdict adding one."""
         points = {score.player: score for score in self.scores}
         for number, answer in enumerate(self.answers, start=1):
-            current = points.get(answer.player, Score(answer.player, answer.name, 0))
+            current = points.get(answer.player, Score(answer.player, answer.account, answer.name, 0))
             correct = any(verdict.nr == number and verdict.judgement is Judgement.CORRECT for verdict in verdicts)
             points[answer.player] = replace(current, correct=current.correct + int(correct))
         return replace(self, scores=tuple(points.values()))  # NOSONAR(S5886) replace returns a Quiz here

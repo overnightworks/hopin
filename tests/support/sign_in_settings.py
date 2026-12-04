@@ -23,6 +23,7 @@ TEST_REALM = RealmSettings(
     agent_group=GroupPath("/agents-test"),
     mcp_client_id="agents-test",
 )
+TEST_PEOPLE_REALM = TEST_REALM.model_copy(update={"people_client_id": "people-test"})
 SESSION_SECRET_BYTES = 36
 CLIENT_SECRET_BYTES = 24
 
@@ -59,7 +60,7 @@ def build_sign_in_settings(directory: Path, **overrides: str | int | Path | None
     return SignInSettings(
         environment={
             **{f"HOPIN_{name.upper()}": str(value) for name, value in present.items()},
-            **{f"REALM_{name.upper()}": str(value) for name, value in TEST_REALM},
+            **{f"REALM_{name.upper()}": str(value) for name, value in TEST_REALM if value is not None},
         },
         settings=ServerSettings(**present),
         client_secret=client_secret,

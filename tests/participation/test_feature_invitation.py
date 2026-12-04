@@ -401,12 +401,12 @@ class TestAnInvitation:
         ) == (None, CallOutcome.BUSY.value, True, True, [], (), False)
 
     async def test_a_decline_after_the_room_ended_is_stale(self, invited):
-        await invited.owner.link.handler.end_all_of(OWNER)
+        await invited.owner.link.handler.erase(OWNER)
 
         assert await invited.decline() is DeclineInvitationRefusal.STALE_INVITATION
 
     async def test_its_timer_after_the_room_ended_closes_nothing_and_logs_nothing(self, invited, scheduler):
-        await invited.owner.link.handler.end_all_of(OWNER)
+        await invited.owner.link.handler.erase(OWNER)
 
         with structlog.testing.capture_logs() as logs:
             await scheduler.advance(INVITATION_SECONDS)

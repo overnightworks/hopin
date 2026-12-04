@@ -1,6 +1,6 @@
 import threading
-from contextlib import nullcontext
-from dataclasses import dataclass, field
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from webauth.single_process_stores import (
@@ -12,13 +12,21 @@ from webauth.single_process_stores import (
 from hopin.auth.sign_in import LoggingAuditSink
 from hopin.participation.voice import StoredVoice, VoiceStore
 from hopin.stores.accounts import AccountRecord
-from hopin.stores.identity import ErasedIdentity, PersonRecords, SessionTimes
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from contextlib import AbstractContextManager
     from datetime import datetime
 
-    from webauth.ports import AuditSink, SessionRecord, SessionRecordStore, SessionTransaction, SignInStores
+    from webauth.ports import (
+        AccountKind,
+        AuditSink,
+        SessionRecord,
+        SessionRecordStore,
+        SessionTransaction,
+        SignInStores,
+    )
+    from webauth.single_process_stores import StoredAccount
 
 
 def session_transaction_of(sessions: SessionRecordStore) -> SessionTransaction:
@@ -26,44 +34,63 @@ def session_transaction_of(sessions: SessionRecordStore) -> SessionTransaction:
     return lambda: nullcontext(sessions)
 
 
+class _AccountsWithout:
+    """The account store of a sign-in entry, answering none for a subject whose account was deleted until a sign-in
+    creates it afresh; every other call goes to webauth's store."""
+
+    def __init__(self, accounts: SingleProcessAccountStore, deleted: set[str]) -> None:
+        self._accounts = accounts
+        self._deleted = deleted
+
+    def get(self, user_id: str) -> StoredAccount | None:
+        return None if user_id in self._deleted else self._accounts.get(user_id)
+
+    def create_for_subject(self, subject: str, username: str, role: str, kind: AccountKind) -> StoredAccount:
+        self._deleted.discard(subject)
+        return self._accounts.create_for_subject(subject, username, role, kind)
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._accounts, name)
+
+
 class InThreadIdentity:
     """webauth's single-process stores behind `IdentityStores`, for the tests that run the app in one process.
 
     A test seeds `accounts` and `sessions`, and may replace `sessions` with a watching wrapper the app then reads.
+    webauth's single-process account store has no delete, so a deleted subject is remembered here: `account_of` and
+    the sign-in entry's account store answer none for it until a sign-in creates the subject afresh. A test reads an
+    erasure's outcome through `account_of` and the routes, never through `accounts.get`, and a sign-in entry that
+    rolls back after a delete leaves the subject deleted. The cascade of a session that arises after webauth's
+    session step is proven over Postgres.
     """
 
     def __init__(self, audit: AuditSink) -> None:
         self.accounts = SingleProcessAccountStore()
         self.sessions = SingleProcessSessionStore(self.accounts)
         self.transaction = SingleProcessSignInTransaction(self.sessions, audit=audit)
+        self._deleted: set[str] = set()
 
-    def sign_in_transaction(self) -> AbstractContextManager[SignInStores]:
-        return self.transaction()
+    @contextmanager
+    def sign_in_transaction(self) -> Iterator[SignInStores]:
+        with self.transaction() as stores:
+            yield replace(stores, accounts=_AccountsWithout(stores.accounts, self._deleted))
 
     def session_transaction(self) -> AbstractContextManager[SessionRecordStore]:
         return nullcontext(self.sessions)
 
-    def records_of(self, subject: str) -> PersonRecords:
-        account = self.accounts.get(subject)
-        return PersonRecords(
-            account=None
+    def account_of(self, subject: str) -> AccountRecord | None:
+        account = None if subject in self._deleted else self.accounts.get(subject)
+        return (
+            None
             if account is None
-            else AccountRecord(id=account.id, username=account.username, role=account.role, kind=account.kind),
-            sessions=tuple(
-                SessionTimes(
-                    started_at=session.started_at,
-                    expires_at=session.expires_at,
-                    holds_refresh_token=session.holds_refresh_token,
-                    holds_id_token=session.holds_id_token,
-                )
-                for session in self.sessions.summaries_for_user(subject)
-            ),
+            else AccountRecord(id=account.id, username=account.username, role=account.role, kind=account.kind)
         )
 
-    def erase(self, subject: str) -> ErasedIdentity:
-        sessions = self.sessions.delete_for_user(subject)
-        deleted = self.accounts.delete(subject)
-        return ErasedIdentity(accounts=int(deleted), sessions=sessions)
+    def delete_account(self, subject: str) -> int:
+        held = self.account_of(subject) is not None
+        if held:
+            self._deleted.add(subject)
+        return int(held)
 
     def delete_expired(self, at: datetime) -> int:
         return self.sessions.delete_expired(at)
