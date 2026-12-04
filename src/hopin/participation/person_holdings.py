@@ -71,12 +71,12 @@ class PersonHoldings:
         if not call_ends:
             kept_by_others = sum(
                 bool(window.sayings_of(account))
-                and not _held_under(person, account)
+                and not person.is_held_under(account)
                 and not _leaves_with_seats(sponsors[person], seats)
                 for person, window in windows.items()
             )
         withheld = sum(
-            window.count_of_others(account) for person, window in windows.items() if _held_under(person, account)
+            window.count_of_others(account) for person, window in windows.items() if person.is_held_under(account)
         )
         rows = 0 if view.room_id is None else self._places.rows_under(account, view.room_id)
         kinds = [KindCount(LINE_KIND, len(sayings)), KindCount(PLACE_KIND, rows)]
@@ -112,10 +112,6 @@ class PersonHoldings:
             if window.remove_lines_of(account):
                 self._on_window_changed(person, room_id)
         return part
-
-
-def _held_under(person: Person, account: str) -> bool:
-    return person.subject == account
 
 
 def _leaves_with_seats(sponsor: PeerId, seats: tuple[PeerId, ...]) -> bool:

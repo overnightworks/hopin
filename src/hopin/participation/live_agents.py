@@ -25,6 +25,12 @@ class LiveAgent:
     deadline: float
     generation: int
 
+    def is_held_under(self, account: str) -> bool:
+        return self.person.is_held_under(account)
+
+    def is_owned_by(self, account: str) -> bool:
+        return self.owner_subject == account
+
 
 @dataclass(frozen=True)
 class Admission:
@@ -85,16 +91,18 @@ class LiveAgents:
 
     def registered_as(self, account: str) -> int:
         """How many registrations the account has: its own, which is 0 or 1."""
-        return sum(agent.person.subject == account for agent in self.by_person.values())
+        return sum(agent.is_held_under(account) for agent in self.by_person.values())
 
     def owned_by(self, account: str) -> int:
         """How many registrations name the account as their owner."""
-        return sum(agent.owner_subject == account for agent in self.by_person.values())
+        return sum(agent.is_owned_by(account) for agent in self.by_person.values())
 
     def forgetting(self, account: str) -> Forgotten:
         """The registry without the account's own registration and the registrations that name it as owner."""
         gone = tuple(
-            agent for agent in self.by_person.values() if account in (agent.person.subject, agent.owner_subject)
+            agent
+            for agent in self.by_person.values()
+            if agent.is_held_under(account) or agent.is_owned_by(account)
         )
         remaining = {person: agent for person, agent in self.by_person.items() if agent not in gone}
         return Forgotten(LiveAgents(remaining, self.registrations), gone)

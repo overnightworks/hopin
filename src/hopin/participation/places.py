@@ -86,7 +86,7 @@ class PlaceStanding:
 def _is_under(key: PlaceKey, account: str, room_id: str | None) -> bool:
     """Whether the (agent, room) is held under the account: its subject, and in the room when one is named."""
     person, held_room = key
-    return person.subject == account and room_id in (None, held_room)
+    return person.is_held_under(account) and room_id in (None, held_room)
 
 
 class Places:
