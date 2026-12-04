@@ -360,7 +360,7 @@ async def agent_in_two_calls(link, participation, listeners):
 @pytest.mark.asyncio
 class TestTheErasureOfAnAgentAccount:
     async def test_call_250_its_invitation_in_one_call_and_its_tile_in_another_end_with_its_speech_and_window(
-        self, handler, participation, agent_in_two_calls
+        self, handler, participation, deadlines, agent_in_two_calls
     ):
         """CALL-250, CALL-251: An erasure ends every place held under the account as a lease end does, in every call,
         and stops its speech before the lines leave; a dry run counts one place per call, then none."""
@@ -379,6 +379,7 @@ class TestTheErasureOfAnAgentAccount:
         assert (await participation.standings_of(AGENT), participation.read_window(AGENT, room_id)) == ((), None)
         assert (texts(participation, host), len(host.frames(ParticipationSignal.AGENT_LEFT))) == ([], 1)
         assert (counted(after), offers_sent_to(owner_where_invited)) == (the_persons_lines(0), [])
+        assert deadlines_naming_the_agent(deadlines) == set()
 
     async def test_call_251_a_call_that_holds_only_an_epoch_of_the_account_is_counted_and_the_epoch_dropped(
         self, link, handler, participation

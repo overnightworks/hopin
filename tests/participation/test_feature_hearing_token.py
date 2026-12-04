@@ -20,6 +20,11 @@ from tests.support.sign_in_settings import TEST_ISSUER, TEST_PEOPLE_REALM
 pytestmark = pytest.mark.integration
 
 
+def timers_pending(call):
+    """The delays of the timers the app's scheduler still holds: the lease and the expiry of a held token among them."""
+    return sorted(timer.delay for timer in call.scheduler.pending_timers())
+
+
 class Agent:
     """An agent with an account of its own, as the call and the issuer see it."""
 
@@ -268,21 +273,30 @@ class TestAnErasureOfTheAgentAccount:
     ):
         """CALL-252: The token outlives neither the account nor the erasure; the re-created account discovers and
         listens, and holds a token of its next call."""
+        idle = timers_pending(adding_call)
         token = agent.token()
         agent.calls(token)
         erased = erase(adding_call.client, agent.subject, people_token(adding_call.issuer))
-        after_the_erasure = agent.held()
+        after_the_erasure = (agent.held(), timers_pending(adding_call))
         renewed = next_token(adding_call.issuer.exchange_answer_members)
 
         response = agent.calls(token)
 
         assert (erased.status_code, after_the_erasure, response.status_code, len(exchanges(adding_call))) == (
             200,
-            None,
+            (None, idle),
             200,
             2,
         )
         assert agent.held() == renewed
+
+    def test_call_252_the_erasure_counts_the_held_token(self, adding_call, agent):
+        """CALL-252: A dry run counts the token the account holds as `hearing_token`."""
+        agent.calls(agent.token())
+
+        dry = erase(adding_call.client, agent.subject, people_token(adding_call.issuer), dry_run=True)
+
+        assert {kind["kind"]: kind["count"] for kind in dry.json()["kinds"]}["hearing_token"] == 1
 
     def test_call_252_an_exchange_in_flight_at_the_erasure_holds_no_token_once_it_returns(self, adding_call, agent):
         """CALL-252: A token exchanged for the account after its erasure began is dropped."""
