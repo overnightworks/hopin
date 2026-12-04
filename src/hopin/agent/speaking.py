@@ -165,7 +165,7 @@ class SpeechRenderer:
         loop = asyncio.get_running_loop()
         loop.run_in_executor(
             None,
-            _read,
+            read_until_stopped,
             items,
             lambda item: loop.call_soon_threadsafe(arrived.put_nowait, item),
             stopped,
@@ -235,7 +235,7 @@ def _health_refusal(outcome: HealthRefusal) -> str:
             assert_never(outcome)
 
 
-def _read(
+def read_until_stopped(
     items: Generator[PreferenceStreamItem],
     deliver: Callable[[PreferenceStreamItem | Exception], object],
     stopped: threading.Event,
