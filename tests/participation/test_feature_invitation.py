@@ -113,6 +113,7 @@ class TestAnInvitation:
             0,
             datetime.fromtimestamp(WALL_CLOCK_SECONDS + INVITATION_SECONDS, UTC),
         )
+        await changes.settled()
         assert changes[-1:] == [(AGENT, (PlaceState.INVITED,))]
 
     async def test_accepting_it_puts_the_agent_in_the_call_under_its_name_and_everyone_sees_the_tile(self, invited):
@@ -161,9 +162,11 @@ class TestAnInvitation:
         """CALL-52: The invitation lasts the library's INVITATION_SECONDS."""
         await scheduler.advance(INVITATION_SECONDS - 1)
         await agent_calls_and_listens(participation, listeners)  # the agent keeps calling, so its lease holds
+        await changes.settled()
         told = len(changes)
         await scheduler.advance(1)
 
+        await changes.settled()
         assert await invited.participation.standings_of(AGENT) == ()
         assert offers_sent_to(invited.member)[0]["pending"] is False
         assert len(changes) > told
@@ -238,10 +241,12 @@ class TestAnInvitation:
         self, invited, link, changes
     ):
         """CALL-52: It ends when the owner's seat leaves for good, and an accept after it is stale."""
+        await changes.settled()
         told = len(changes)
         await invited.owner.drop(code=1000)
         await link.join(OWNER, invited.owner.room_id)
 
+        await changes.settled()
         assert await invited.participation.standings_of(AGENT) == ()
         assert len(changes) > told
         assert await invited.accept() is AgentRefusal.STALE_INVITATION
@@ -483,13 +488,16 @@ class TestAnInvitation:
     async def test_it_stays_invited_while_its_owners_seat_parks_and_resumes_and_its_standing_signals_both(
         self, invited, changes
     ):
+        await changes.settled()
         told = len(changes)
 
         await invited.owner.drop()
+        await changes.settled()
         after_the_park = len(changes)
         states_while_parked = [standing.state for standing in await invited.participation.standings_of(AGENT)]
         await invited.owner.resume()
 
+        await changes.settled()
         assert told < after_the_park < len(changes)
         assert states_while_parked == [PlaceState.INVITED]
         assert [standing.state for standing in await invited.participation.standings_of(AGENT)] == [PlaceState.INVITED]
@@ -520,10 +528,12 @@ class TestAnAgentInTheCall:
 
     async def test_it_leaves_with_its_owners_seat_for_good_and_its_standing_signals(self, invited, changes):
         await invited.accept()
+        await changes.settled()
         told = len(changes)
 
         await invited.owner.drop(code=1000)
 
+        await changes.settled()
         assert (await invited.participation.standings_of(AGENT), len(changes) > told) == ((), True)
         assert len(frames_of(invited.member, ParticipationSignal.AGENT_LEFT)) == 1
 
@@ -531,15 +541,18 @@ class TestAnAgentInTheCall:
         self, invited, changes
     ):
         await invited.accept()
+        await changes.settled()
         told = len(changes)
 
         await invited.owner.drop()
         paused = [standing.state for standing in await invited.participation.standings_of(AGENT)]
+        await changes.settled()
         after_the_park = len(changes)
         await invited.owner.resume()
         active = [standing.state for standing in await invited.participation.standings_of(AGENT)]
 
         assert (paused, active) == ([PlaceState.PAUSED], [PlaceState.ACTIVE])
+        await changes.settled()
         assert told < after_the_park < len(changes)
 
     async def test_its_place_ends_with_its_lease_and_the_room_sees_the_tile_go(self, invited, scheduler):
@@ -652,9 +665,11 @@ class TestTheStandingSignal:
     ):
         if prepare is not None:
             await prepare(invited, scheduler)
+        await changes.settled()
         told = len(changes)
 
         await act(invited, scheduler)
 
+        await changes.settled()
         assert [change.person for change in changes[told:]][-1:] == [AGENT]
         assert changes[-1].states == states

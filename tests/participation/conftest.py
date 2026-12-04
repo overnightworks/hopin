@@ -48,19 +48,31 @@ class Change(NamedTuple):
 
 
 class Changes(list):
-    """What each `on_changed` call named, in order: the person and the states of that person's standings readable at
-    the moment of the call. `watch` names the feature whose standings are read."""
+    """What each `on_changed` call named, in order: the person and the states of that person's standings, read once the
+    signal arrived. A record lands when its read ends, so a test awaits `settled` before it counts or reads them.
+    `watch` names the feature whose standings are read."""
 
     feature = None
+
+    def __init__(self):
+        super().__init__()
+        self._reading = set()
 
     def watch(self, feature):
         self.feature = feature
 
     def __call__(self, person):
-        asyncio.get_running_loop().create_task(self.record(person), eager_start=True)
+        reading = asyncio.get_running_loop().create_task(self.record(person), eager_start=True)
+        if not reading.done():
+            self._reading.add(reading)
+            reading.add_done_callback(self._reading.discard)
 
     async def record(self, person):
         self.append(Change(person, tuple(standing.state for standing in await self.feature.standings_of(person))))
+
+    async def settled(self):
+        """Wait until every signal heard so far is recorded."""
+        await asyncio.gather(*self._reading)
 
 
 @pytest.fixture
