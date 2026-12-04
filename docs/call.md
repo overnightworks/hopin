@@ -70,6 +70,7 @@ Ruled by the operator:
   - CALL-88: A person's line is added for the agents the sender's page shows as joined when it is said (CALL-71), so a line said before the page shows the join is not read.
   - CALL-89: An empty or non-UTF-8 line or name, or a line beyond CALL-71's limits, takes no `seq`.
   - CALL-90: The window is kept in memory only and goes with the agent's place.
+  - CALL-244: An erasure of an account takes every line said on its token, the lines of the person's own agent included, out of each joined agent's window on its process; every other line keeps its `seq`.
   - CALL-91: The window is read only through the agent's own principal (a person's own agent through its person, an agent with an account of its own through that account), and holds no line of the game.
   - CALL-92: A person's own agent and an agent with an account of its own are read the same way.
   - CALL-93: While people talk over a sentence of the agent the window also holds `talked_over`, from the moment the voice of a person the agent hears (CALL-57) has lasted the speech service's bound, about 0.4 s.

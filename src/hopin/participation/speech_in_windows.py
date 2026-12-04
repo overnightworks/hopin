@@ -21,6 +21,7 @@ the agent is offered again, and the window turns available once it is, with no s
 nothing is asked.
 """
 
+import itertools
 from contextlib import contextmanager
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
@@ -28,9 +29,12 @@ from typing import TYPE_CHECKING, Final
 import structlog
 from logline import current_traceparent
 
-from hopin.participation.chat_window import LineKind
+from hopin.errors import InvalidMessageError
+from hopin.participation.chat_window import LineKind, Saying
+from hopin.participation.line_budget import full_budget, spent_on_a_line
 from hopin.participation.participants import DialedAgent
 from hopin.participation.speaking import SentenceEnd, Turn, speak_timer
+from hopin.participation.text import clean_line
 from hopin.participation.vocabulary import (
     NO_VOICE_REASON,
     VOICE_RECOVERY_SECONDS,
@@ -49,12 +53,14 @@ if TYPE_CHECKING:
 
     from hopin.participation.chat_window import ChatWindow
     from hopin.participation.hearing import Hearing
+    from hopin.participation.memberships import SeatViews
     from hopin.participation.participants import Person
     from hopin.participation.places import Places
     from hopin.participation.sentence_sound import RenderedSentence
     from hopin.participation.speaking import Renderer, VoicesOffered
-    from hopin.signaling.frames import PeerId
+    from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.scheduler import Deadlines
+    from hopin.signaling.transition import RoomView
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
@@ -83,20 +89,24 @@ def _note_rendering(step: StepTimer, rendered: RenderedSentence | VoiceFailure |
 
 
 class SpeechInWindows:
-    """Writes speech into the windows of the agents joined in a room, the seats under the names the call shows, which
-    `name_of` reads; `on_window_changed` tells an agent its window changed."""
+    """Writes speech into the windows of the agents joined in a room, the seats under the names the call shows and the
+    accounts that hold them, which `seat_view` reads; each line is one saying, numbered in the order the process made
+    them and shared by every window it enters. `on_window_changed` tells an agent its window changed."""
 
     def __init__(
         self,
         places: Places,
         hearing: Hearing,
-        name_of: Callable[[PeerId], Awaitable[str]],
+        seat_views: SeatViews,
+        seat_view: Callable[[PeerId], Awaitable[RoomView]],
         on_window_changed: Callable[[Person, str], None],
         deadlines: Deadlines,
     ) -> None:
         self._places = places
         self._hearing = hearing
-        self._name_of = name_of
+        self._seat_views = seat_views
+        self._seat_view = seat_view
+        self._sayings = itertools.count(1)
         self._on_window_changed = on_window_changed
         self._deadlines = deadlines
         deadlines.register(DeadlineKind.WINDOW_RECOVERY, self._ask_whether_voices_are_back)
@@ -108,14 +118,35 @@ class SpeechInWindows:
         with a turn's beginning."""
         self._turn = turn
 
-    def line_said(self, room_id: str, kind: LineKind, name: str, text: str, *, sayer: Person | None) -> None:
-        """Add a written line to each joined agent's window in the room and tell the agent; `sayer` is the person whose
-        agent said it, whose window marks it own."""
+    def person_line(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
+        """Add a person's line to the window of every agent joined in the sender's room, under the name the call shows;
+        a line beyond the limits, or one nobody reads, is dropped."""
+        text = frame.data.get("text")
+        if not isinstance(text, str):
+            raise InvalidMessageError("A line for agents needs its text")
+        line = clean_line(text)
+        if line is None or view.room_id is None:
+            return
+        seat = self._seat_views.of(peer_id, view.room_id)
+        now = self._deadlines.now()
+        budget = spent_on_a_line(seat.line_budget or full_budget(now), now)
+        if budget is None:
+            return
+        seat.line_budget = budget
+        self.line_said(view.room_id, LineKind.PERSON, view.name_of(peer_id), line, account=view.accounts[peer_id])
+
+    def line_said(self, room_id: str, kind: LineKind, name: str, text: str, *, account: str) -> None:
+        """Add a written line said under the account to each joined agent's window in the room and tell the agent; an
+        agent's line is its own in the window of the agent that holds that account."""
+        saying = self._saying(room_id, account, kind, text, spoken=False)
         for person, window in self._places.windows_in(room_id).items():
-            if window.append(kind, name, text, own=person == sayer, traceparent=current_traceparent()):
+            if window.append(saying, name, own=saying.is_own_to(person.subject), traceparent=current_traceparent()):
                 self._line_entered(person, room_id, window, EntryKind.WRITTEN)
                 self._on_window_changed(person, room_id)
                 self._pulse_sent(person, room_id, window)
+
+    def _saying(self, room_id: str, account: str, kind: LineKind, text: str, *, spoken: bool) -> Saying:
+        return Saying(next(self._sayings), account, room_id, text, kind, spoken)
 
     @contextmanager
     def speak_step(self, agent: DialedAgent, text: str) -> Iterator[StepTimer]:
@@ -222,13 +253,12 @@ class SpeechInWindows:
         """A sentence of the agent was said to its end or cut: its `line`, the whole sentence or the part every seat
         heard, enters every window in the room as a spoken line, the agent's own as its own, in one change of each
         window."""
+        saying = self._saying(agent.room_id, agent.person.subject, LineKind.AGENT, line, spoken=True)
         for person, window in self._places.windows_in(agent.room_id).items():
             changed = window.append(
-                LineKind.AGENT,
+                saying,
                 agent.name,
-                line,
-                own=person == agent.person,
-                spoken=True,
+                own=saying.is_own_to(person.subject),
                 cut=end is SentenceEnd.CUT,
                 continues=end is SentenceEnd.CONTINUED,
                 traceparent=current_traceparent(),
@@ -243,15 +273,17 @@ class SpeechInWindows:
         the window of each agent that hears the seat under the name the call shows. The line replaces the seat's words
         in the record: when `ends_turn` they go with the seat; a sentence of an earlier item than the seat's turn that
         stands leaves that turn in the record with no words."""
-        heard = self._hearing.heard(room_id, seat, await self._name_of(seat), text, began_at)
+        view = await self._seat_view(seat)
+        heard = self._hearing.heard(room_id, seat, view.name_of(seat), text, began_at)
         if heard is None:
             return
+        saying = self._saying(room_id, view.accounts[seat], heard.kind, heard.text, spoken=True)
         for person, window in self._places.windows_in(room_id).items():
             hears = person in heard.hearers
             if hears and ends_turn:
                 self._turn(self._agent_of(person, room_id), seat, Turn.LINE, heard.text)
             appended = hears and window.append(
-                heard.kind, heard.name, heard.text, own=False, spoken=True, traceparent=current_traceparent()
+                saying, heard.name, own=saying.is_own_to(person.subject), traceparent=current_traceparent()
             )
             words_replaced = window.turn_ended(seat) if ends_turn else window.hear_partial(seat, "")
             if appended:
@@ -296,7 +328,7 @@ class SpeechInWindows:
         only when `opens` says a sentence of the agent plays or waits or it is held now and the turn began over it. The
         agents a hold arose over, which nothing suspends before the caller tells them."""
         hearers = self._hearing.hearers(room_id, seat)
-        name = await self._name_of(seat) if hearers else ""
+        name = (await self._seat_view(seat)).name_of(seat) if hearers else ""
         arisen: list[DialedAgent] = []
         for person in hearers:
             window = self._places.window_of(person, room_id)
