@@ -326,6 +326,24 @@ async def talked_over_at(participation, call, scheduler, seconds, text, render):
     return room_id
 
 
+async def settled():
+    """Let the steps the feature runs in turns of their own, such as a hold's going on, run."""
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+async def turn_ends(participation, room_id, seat):
+    """The person's turn ends with no word heard in it, and the steps it started have run."""
+    participation.speech.turn_ended(room_id, seat)
+    await settled()
+
+
+def ends_a_turn_with_a_word(participation, room_id, seat):
+    """The person says a word, then their turn ends: a hold their talk-over stands in goes on only by a decision."""
+    participation.speech.words_heard(room_id, seat, "Moment")
+    participation.speech.turn_ended(room_id, seat)
+
+
 def hold_lines(capsys):
     """The `agent_hold.ended` lines logged so far."""
     lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]

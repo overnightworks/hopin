@@ -359,6 +359,7 @@ def _window_of(window: WindowRead) -> PlaceWindow:
         ),
         talked_over=None if window.talked_over is None else _talked_over_of(window.talked_over),
         interrupted=window.interrupted,
+        went_on=window.went_on,
         voice_state=None if window.voice is None else VoiceState(window.voice.value),
     )
 

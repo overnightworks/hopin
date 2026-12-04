@@ -41,7 +41,7 @@ class TestContinuingSpeaking:
     async def test_call_70_a_continue_ends_the_hold_and_the_window_shows_the_sentence_playing_in_one_change(
         self, participation, call, window_changes
     ):
-        """CALL-70, CALL-101, CALL-213."""
+        """CALL-70, CALL-101, CALL-213, CALL-246."""
         room_id = await hold_of_a_playing_sentence(participation, call)
         window_changes.clear()
 

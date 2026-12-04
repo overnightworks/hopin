@@ -33,7 +33,7 @@ from hopin.errors import InvalidMessageError
 from hopin.participation.chat_window import LineKind, Saying
 from hopin.participation.line_budget import full_budget, spent_on_a_line
 from hopin.participation.participants import DialedAgent
-from hopin.participation.speaking import SentenceEnd, Turn, speak_timer
+from hopin.participation.speaking import HoldChange, SentenceEnd, Turn, speak_timer
 from hopin.participation.text import clean_line
 from hopin.participation.vocabulary import (
     NO_VOICE_REASON,
@@ -67,8 +67,9 @@ logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 WINDOW_RECOVERY_KEY: Final = "voices"
 
 
-type TurnHeard = Callable[[DialedAgent, PeerId, Turn, str], bool]
-"""Tells an agent's speaking what a person's turn did, its words or finished line as the text; whether a hold arose."""
+type TurnHeard = Callable[[DialedAgent, PeerId, Turn, str], HoldChange]
+"""Tells an agent's speaking what a person's turn did, its words or finished line as the text; what that did to the
+agent's hold."""
 
 
 class EntryKind(StrEnum):
@@ -111,11 +112,12 @@ class SpeechInWindows:
         self._deadlines = deadlines
         deadlines.register(DeadlineKind.WINDOW_RECOVERY, self._ask_whether_voices_are_back)
         self._recovery_offered: VoicesOffered | None = None
+        self._speaking_seats: dict[str, set[PeerId]] = {}
         self._turn: TurnHeard
 
     def hear_turns_through(self, turn: TurnHeard) -> None:
-        """Hand the turns of the people an agent hears to `turn`, the agent's speaking, which says whether a hold arose
-        with a turn's beginning."""
+        """Hand the turns of the people an agent hears to `turn`, the agent's speaking, which says what a turn did to
+        the agent's hold."""
         self._turn = turn
 
     def person_line(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
@@ -280,15 +282,18 @@ class SpeechInWindows:
         saying = self._saying(room_id, view.accounts[seat], heard.kind, heard.text, spoken=True)
         for person, window in self._places.windows_in(room_id).items():
             hears = person in heard.hearers
-            if hears and ends_turn:
-                self._turn(self._agent_of(person, room_id), seat, Turn.LINE, heard.text)
+            holds_words = (
+                hears
+                and ends_turn
+                and self._turn(self._agent_of(person, room_id), seat, Turn.LINE, heard.text) is HoldChange.WORDS_HEARD
+            )
             appended = hears and window.append(
                 saying, heard.name, own=saying.is_own_to(person.subject), traceparent=current_traceparent()
             )
             words_replaced = window.turn_ended(seat) if ends_turn else window.hear_partial(seat, "")
             if appended:
                 self._line_entered(person, room_id, window, EntryKind.HEARD, item_id)
-            if words_replaced or appended:
+            if words_replaced or appended or holds_words:
                 self._on_window_changed(person, room_id)
             if appended:
                 self._pulse_sent(person, room_id, window)
@@ -315,7 +320,8 @@ class SpeechInWindows:
     def person_started(self, room_id: str, seat: PeerId, opens: Callable[[DialedAgent], bool]) -> None:
         """A person starts speaking: each agent that hears the seat is told the turn began, and whether it began over
         the agent, `opens` saying that a sentence of the agent plays or waits or it is held. Only the voice's lasting
-        holds and opens a record (`voice_lasted`)."""
+        holds and opens a record (`voice_lasted`). The turn stands, for every agent in the room, until `turn_ended`."""
+        self._speaking_seats.setdefault(room_id, set()).add(seat)
         for person in self._hearing.hearers(room_id, seat):
             window = self._places.window_of(person, room_id)
             assert window is not None  # noqa: S101 - only a joined agent hears
@@ -336,7 +342,7 @@ class SpeechInWindows:
             agent = self._agent_of(person, room_id)
             if window.voice_lasted(seat, name, opens=opens(agent)):
                 self._on_window_changed(person, room_id)
-            if self._turn(agent, seat, Turn.LASTED, ""):
+            if self._turn(agent, seat, Turn.LASTED, "") is HoldChange.ARISEN:
                 arisen.append(agent)
         return arisen
 
@@ -353,8 +359,8 @@ class SpeechInWindows:
         for person, window in self._places.windows_in(room_id).items():
             if person not in hearers or not window.has_lasted(seat):
                 continue
-            self._turn(self._agent_of(person, room_id), seat, Turn.WORDS, text)
-            if window.hear_partial(seat, text):
+            holds_words = self._turn(self._agent_of(person, room_id), seat, Turn.WORDS, text) is HoldChange.WORDS_HEARD
+            if window.hear_partial(seat, text) or holds_words:
                 self._on_window_changed(person, room_id)
 
     def hearing_switched(self, agent: DialedAgent, *, on: bool) -> None:
@@ -369,10 +375,20 @@ class SpeechInWindows:
 
     def turn_ended(self, room_id: str, seat: PeerId) -> None:
         """The seat's turn ended, or it can be heard no more: its words leave every window in the room."""
+        seats = self._speaking_seats.get(room_id, set())
+        seats.discard(seat)
+        if not seats:
+            self._speaking_seats.pop(room_id, None)
         for person, window in self._places.windows_in(room_id).items():
             self._turn(self._agent_of(person, room_id), seat, Turn.ENDED, "")
             if window.turn_ended(seat):
                 self._on_window_changed(person, room_id)
+
+    def may_go_on(self, agent: DialedAgent) -> bool:
+        """Whether nobody speaks over the agent now: no person it hears has a turn that stands, whenever that turn
+        began; a record of people talking over it stands only while such a turn does."""
+        seats = self._speaking_seats.get(agent.room_id, ())
+        return not any(agent.person in self._hearing.hearers(agent.room_id, seat) for seat in seats)
 
     def _agent_of(self, person: Person, room_id: str) -> DialedAgent:
         agent = self._places.get(person, room_id)
