@@ -328,6 +328,13 @@ def _one_version_on[Versioned: (Room, SeatRecord)](
     return replace(record, version=version)  # NOSONAR(S5886) replace returns the record's own type
 
 
+def _changed[Versioned: (Room, SeatRecord)](
+    records: dict[str, Versioned | None], reads: dict[str, Versioned | None]
+) -> list[tuple[str, Versioned | None, Versioned | None]]:
+    """Each record the edits changed, as its id, the record read and the record now."""
+    return [(key, reads[key], record) for key, record in records.items() if record != reads[key]]
+
+
 class _Draft:
     """The records one commit changes, read through the store as the decision read them and changed by its edits."""
 
@@ -482,10 +489,7 @@ class _Draft:
         return command.as_script_command()
 
     def _add_room_changes(self, command: _CommandParts) -> None:
-        for room_id, room in self.rooms.items():
-            before = self.room_reads[room_id]
-            if room == before:
-                continue
+        for room_id, before, room in _changed(self.rooms, self.room_reads):
             version = 0 if before is None else before.version
             command.reads[room_key(room_id)] = version
             command.before_index |= room_index(before)
@@ -497,10 +501,7 @@ class _Draft:
                 command.writes.append({"key": room_key(room_id), "fields": fields})
 
     def _add_seat_changes(self, command: _CommandParts) -> None:
-        for peer_id, seat in self.seats.items():
-            before = self.seat_reads[peer_id]
-            if seat == before:
-                continue
+        for peer_id, before, seat in _changed(self.seats, self.seat_reads):
             version = 0 if before is None else before.version
             command.reads[seat_key(peer_id)] = version
             command.before_index |= seat_index(peer_id, before)
@@ -787,11 +788,9 @@ class CallStore:
         scope = self._scope()
         if scope is None:
             return
-        for room_id, room in draft.rooms.items():
-            if room != draft.room_reads[room_id]:
-                scope[room_key(room_id)] = _one_version_on(room, draft.room_reads[room_id])
-        for peer_id, seat in draft.seats.items():
-            if seat != draft.seat_reads[peer_id]:
-                scope[seat_key(peer_id)] = _one_version_on(seat, draft.seat_reads[peer_id])
+        for room_id, room_before, room in _changed(draft.rooms, draft.room_reads):
+            scope[room_key(room_id)] = _one_version_on(room, room_before)
+        for peer_id, seat_before, seat in _changed(draft.seats, draft.seat_reads):
+            scope[seat_key(peer_id)] = _one_version_on(seat, seat_before)
         for account_id in draft.account_bumps:
             scope[account_key(account_id)] = draft.account_reads[account_id] + 1
