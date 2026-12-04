@@ -332,9 +332,8 @@ class Game(TransitionFeature):
     def person_part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
         """The quiz of the room when it names the account: its entry of the export, one quiz transcript withheld, a
         `quiz_part` and, unless the call ends with it, a `quiz` the erasure ends for others."""
-        quiz = _table_of(view).quiz
-        named = quiz is not None and quiz.names(account, view.seats_in(account))
-        entries = [] if quiz is None or not named else [_export_entry(view, quiz, account)]
+        quiz = _named_quiz(view, account)
+        entries = [] if quiz is None else [_export_entry(view, quiz, account)]
         return PersonPart(
             kinds=(KindCount(QUIZ_PART_KIND, len(entries)),),
             affects_others=(OthersCount(QUIZ_KIND, len(entries) * int(not call_ends), OthersAction.END),),
@@ -345,7 +344,7 @@ class Game(TransitionFeature):
     def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:
         """End the quiz that names the account for everyone, without a name, as GM-45 says."""
         part = self.person_part(view, account, call_ends=call_ends)
-        if view.room_id is not None and part.kinds[0].count:
+        if view.room_id is not None and _named_quiz(view, account) is not None:
             _end_for_everyone(view, _table_of(view), EndedFrame(), transition)
             self._voices.forget_speaker(view.room_id, GAME_SPEAKER)
         return part
@@ -536,11 +535,17 @@ def _end_for_everyone(view: RoomView, table: _Table, notice: EndedFrame, transit
     _send_each(transition, view.members, IdlePhaseFrame(GamePhase.IDLE))
 
 
+def _named_quiz(view: RoomView, account: str) -> Quiz | None:
+    """The room's running quiz when it names the account."""
+    quiz = _table_of(view).quiz
+    return quiz if quiz is not None and quiz.names(account, view.seats_in(account)) else None
+
+
 def _export_entry(view: RoomView, quiz: Quiz, account: str) -> dict[str, ExportValue]:
-    """The account's part of the quiz: the room, its answer to the open round if it gave one, and the questions it
-    got right so far."""
-    answer = next((answer.text for answer in quiz.answers if answer.account == account), None)
-    correct = next((score.correct for score in quiz.scores if score.account == account), 0)
+    """The account's part of the quiz: the room, its newest answer to the open round if it gave one, and the
+    questions its seats got right so far; a seat comes and goes, the account stays."""
+    answer = next((answer.text for answer in reversed(quiz.answers) if answer.account == account), None)
+    correct = sum(score.correct for score in quiz.scores if score.account == account)
     return {"call_id": view.room_id, "answer": answer, "correct": correct}
 
 

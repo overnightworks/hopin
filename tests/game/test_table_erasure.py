@@ -148,7 +148,7 @@ class TestWhatTheRoomKeepsAfterTheTakeOut:
 
 
 class TestWhatTheCensusAndTheExportHoldOfAQuiz:
-    async def test_the_export_lists_the_answer_to_the_open_round_and_the_points_of_each_person_and_withholds_the_transcript(
+    async def test_the_export_lists_each_persons_answer_and_points_and_withholds_the_transcript(
         self, link, handler, game_master
     ):
         """The export lists the quiz of each person that names them with their own answer and points."""
@@ -162,6 +162,26 @@ class TestWhatTheCensusAndTheExportHoldOfAQuiz:
         assert dict(guests.features.data) == {"quizzes": [{"call_id": host.room_id, "answer": "Faro", "correct": 1}]}
         assert dict(hosts.features.data) == {"quizzes": [{"call_id": host.room_id, "answer": None, "correct": 1}]}
         assert withheld_of(guests) == {"quiz_transcript": 1}
+
+    async def test_the_export_adds_up_the_points_of_the_seats_a_person_held_in_the_quiz(
+        self, link, handler, game_master
+    ):
+        """A person who left and came back during a quiz has the points of every seat they held counted."""
+        host, guest = await call_of(link, "host", "guest")
+        game_master.answer_next(Line("Frage?"), Line("Lissabon."), Line("Zweite?"), Line("Porto."), Line("Dritte?"))
+        await open_a_question([host, guest], host)
+        await guest.say(answer("Porto"))
+        await guest.drop(code=1000)
+        returned = await link.join("guest", host.room_id)
+        await host.say(answer("Lissabon"))
+        await sent_to_all([host, returned], answering(host, 2))
+        await returned.say(answer("Faro"))
+        await host.say(answer("Tejo"))
+        await sent_to_all([host, returned], answering(host, 3))
+
+        holdings = await handler.holdings_of("guest")
+
+        assert dict(holdings.features.data) == {"quizzes": [{"call_id": host.room_id, "answer": None, "correct": 2}]}
 
     async def test_the_export_lists_a_quiz_of_each_call_a_person_sits_in(self, link, handler, game_master):
         """The export drops no quiz of a person who sits in two calls."""

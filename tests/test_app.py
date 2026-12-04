@@ -117,37 +117,31 @@ class TestCreateApp:
                 identity=single_process_stores(),
             )
 
-    @pytest.mark.parametrize(
-        ("realm", "refused"),
-        [
-            pytest.param(TEST_PEOPLE_REALM, True, id="with the people client"),
-            pytest.param(TEST_REALM, False, id="without the people client"),
-        ],
-    )
-    def test_a_login_group_that_is_no_app_group_ends_the_start_in_one_line_only_while_the_people_client_is_set(
-        self, sign_in_settings, realm, refused
-    ):
+    @staticmethod
+    def start_with_login_group_outside_apps(sign_in_settings, realm):
         realm = realm.model_copy(
             update={"login_group": GroupPath("/teams/test"), "admin_group": GroupPath("/teams/test/admin")}
         )
+        return create_app(
+            sign_in_settings().settings,
+            realm,
+            page_build=fixture_page_build(),
+            shared_stores=in_thread_stores(),
+            identity=single_process_stores(),
+        )
 
-        def start():
-            return create_app(
-                sign_in_settings().settings,
-                realm,
-                page_build=fixture_page_build(),
-                shared_stores=in_thread_stores(),
-                identity=single_process_stores(),
-            )
+    def test_a_login_group_that_is_no_app_group_ends_the_start_in_one_line_while_the_people_client_is_set(
+        self, sign_in_settings
+    ):
+        with pytest.raises(StartRefusedError) as refusal:
+            self.start_with_login_group_outside_apps(sign_in_settings, TEST_PEOPLE_REALM)
 
-        if refused:
-            with pytest.raises(StartRefusedError) as refusal:
-                start()
-            assert str(refusal.value) == (
-                "REALM_LOGIN_GROUP must be a group path /apps/<name> while REALM_PEOPLE_CLIENT_ID is set"
-            )
-        else:
-            assert isinstance(start(), FastAPI)
+        assert str(refusal.value) == (
+            "REALM_LOGIN_GROUP must be a group path /apps/<name> while REALM_PEOPLE_CLIENT_ID is set"
+        )
+
+    def test_a_login_group_that_is_no_app_group_starts_without_the_people_client(self, sign_in_settings):
+        assert isinstance(self.start_with_login_group_outside_apps(sign_in_settings, TEST_REALM), FastAPI)
 
     def test_does_not_start_with_two_call_features_serving_a_bearer_resource(self, sign_in_settings):
         class BearerFeature:
