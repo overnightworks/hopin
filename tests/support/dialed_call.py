@@ -527,10 +527,7 @@ def serving_dialed_call(
         issuer_transports=issuer.transports,
         identity=stores,
         scheduler=scheduler,
-        call_features=(
-            *more_call_features,
-            participation,
-        ),
+        call_features=(*more_call_features, participation),
         monotonic_clock=monotonic_clock,
         **({} if turn_transport is None else {"turn_transport": turn_transport}),
     )
