@@ -4,10 +4,11 @@ may add."""
 
 import secrets
 from functools import partial
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from hopin.participation.live_agents import LiveAgents
 from hopin.participation.participants import DialedAgent, Person
+from hopin.participation.places import invitation_key
 from hopin.participation.telling import tell_left
 from hopin.participation.vocabulary import AGENT_ID_BYTES
 from hopin.signaling.scheduler import DeadlineKind
@@ -85,17 +86,36 @@ class Leases:
             await self._end(check.ended)
 
     async def _end(self, ended: LiveAgent) -> None:
-        """End every place of the agent, committing every room's transition before any seat hears of it; then signal
-        the standing and tell the rooms what they may add."""
-        rooms = [room_id for room_id, _ in self._places.of_person(ended.person)]
-        await self._transitions.apply_each(rooms, partial(self._ended_in, ended.person))
-        self._on_changed(ended.person)
+        """End every place of the agent, then tell the rooms what they may add."""
+        await self.end_places(ended.person)
         await self._update_every_room_offers()
 
-    def _ended_in(self, person: Person, view: RoomView, transition: Transition) -> None:
-        room_id = cast("str", view.room_id)  # the person's place is in it, and the room's end drops its places
-        place = self._places.get(person, room_id)
+    async def end_places(self, person: Person) -> None:
+        """End every place of the person, committing every room's transition before any seat hears of it; then signal
+        the standing."""
+        rooms = [room_id for room_id, _ in self._places.of_person(person)]
+        await self._transitions.apply_each(rooms, partial(self.end_in, person))
+        self._on_changed(person)
+
+    def release(self, account: str) -> tuple[LiveAgent, ...]:
+        """Take the account's own registration and every registration that names it as owner out of the registry,
+        and their leases with them; the registrations taken. Their places stay for `end_places`."""
+        forgotten = self.agents.forgetting(account)
+        self.agents = forgotten.agents
+        for agent in forgotten.gone:
+            self._deadlines.cancel(DeadlineKind.LEASE, agent.person.key)
+        return forgotten.gone
+
+    def end_in(self, person: Person, view: RoomView, transition: Transition) -> None:
+        """End the person's place in the view's room as a lease end does: nothing for a room that has ended or a place
+        already gone, the tile's end for a joined agent, the deadline's end for an invitation."""
+        room_id = view.room_id
+        place = None if room_id is None else self._places.get(person, room_id)
+        if room_id is None or place is None:
+            return
         self._places.take_out(person, room_id)
         if isinstance(place, DialedAgent):
             self._agent_ended(place, transition)
             tell_left(place, view.members, transition)
+        else:
+            self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
