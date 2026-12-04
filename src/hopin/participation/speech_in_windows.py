@@ -139,8 +139,7 @@ class SpeechInWindows:
         agent's line is its own in the window of the agent that holds that account."""
         saying = self._saying(room_id, account, kind, text, spoken=False)
         for person, window in self._places.windows_in(room_id).items():
-            own = kind is LineKind.AGENT and person.subject == account
-            if window.append(saying, name, own=own, traceparent=current_traceparent()):
+            if window.append(saying, name, own=saying.is_own_to(person.subject), traceparent=current_traceparent()):
                 self._line_entered(person, room_id, window, EntryKind.WRITTEN)
                 self._on_window_changed(person, room_id)
                 self._pulse_sent(person, room_id, window)
@@ -257,7 +256,7 @@ class SpeechInWindows:
             changed = window.append(
                 saying,
                 agent.name,
-                own=person == agent.person,
+                own=saying.is_own_to(person.subject),
                 cut=end is SentenceEnd.CUT,
                 continues=end is SentenceEnd.CONTINUED,
                 traceparent=current_traceparent(),
@@ -281,7 +280,9 @@ class SpeechInWindows:
             hears = person in heard.hearers
             if hears and ends_turn:
                 self._turn(self._agent_of(person, room_id), seat, Turn.LINE, heard.text)
-            appended = hears and window.append(saying, heard.name, own=False, traceparent=current_traceparent())
+            appended = hears and window.append(
+                saying, heard.name, own=saying.is_own_to(person.subject), traceparent=current_traceparent()
+            )
             words_replaced = window.turn_ended(seat) if ends_turn else window.hear_partial(seat, "")
             if appended:
                 self._line_entered(person, room_id, window, EntryKind.HEARD, item_id)

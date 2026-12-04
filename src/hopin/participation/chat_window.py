@@ -60,6 +60,11 @@ class Saying:
     kind: LineKind
     spoken: bool
 
+    def is_own_to(self, holder: str) -> bool:
+        """Whether the window of the agent held under the account `holder` marks the line own: an agent's line said
+        under that account."""
+        return self.kind is LineKind.AGENT and self.account == holder
+
 
 @dataclass(frozen=True)
 class WindowPartial:
