@@ -69,16 +69,42 @@ function playOn(fake: FakePlayer, sound: Sound): Playback {
     return playback;
 }
 
+/** The settling of a fake player's pending `pauseAt` at `Infinity`, which each of the calls that overtake it ends. */
+function pauseAtOf(fake: FakePlayer) {
+    let overtakeable: ((held: Held) => void) | undefined;
+    const overtake = () => {
+        overtakeable?.({ kind: "overtaken" });
+        overtakeable = undefined;
+    };
+    const pauseAt = (playback: Playback, seconds: number): Promise<Held> => {
+        const ending = endings.get(playback)?.kind;
+        if (ending === "stopped" || ending === "muted") return Promise.resolve({ kind: "overtaken" });
+        if (seconds === Infinity && ending === undefined) {
+            return new Promise<Held>((resolve) => {
+                overtake();
+                overtakeable = resolve;
+                void playback.ended.then(() => {
+                    if (overtakeable !== resolve) return;
+                    overtakeable = undefined;
+                    fake.paused = true;
+                    resolve({ kind: "held_after_end" });
+                });
+            });
+        }
+        fake.paused = true;
+        return Promise.resolve(
+            ending === undefined
+                ? { kind: "held", playedSeconds: playback.playedSeconds() }
+                : { kind: "held_after_end" },
+        );
+    };
+    return { overtake, pauseAt };
+}
+
 /** The players a feature created, in order, and the `createPlayer` that creates them. Like the player, a pause holds every sound where it is: a sound handed over meanwhile starts only at `resume`, one that plays does not play out, and a stop ends them at once and leaves the pause standing. `pauseAt` at a finite position holds like a pause and settles as the player does: `held` where the playback's sound stands, `held_after_end` for one that played out or failed, `overtaken` for one a stop or a mute ended; it runs no sound to a later position. At `Infinity` it lets the sound end and then holds, settling `held_after_end`; a stop, a mute, a resume or a close that comes first settles it `overtaken`. */
 export function fakePlayers() {
     const created: FakePlayer[] = [];
     const createPlayer = (): Player => {
-        // The settling of a pending `pauseAt` at `Infinity`, which each of the calls that overtake it ends.
-        let overtakeable: ((held: Held) => void) | undefined;
-        const overtake = () => {
-            overtakeable?.({ kind: "overtaken" });
-            overtakeable = undefined;
-        };
         const fake: FakePlayer = {
             tap: {} as AudioNode,
             sounds: [],
@@ -91,6 +117,7 @@ export function fakePlayers() {
             playedSeconds: 0,
         };
         created.push(fake);
+        const { overtake, pauseAt } = pauseAtOf(fake);
         return {
             tap: fake.tap,
             play: (sound) => playOn(fake, sound),
@@ -108,28 +135,7 @@ export function fakePlayers() {
                 fake.held.length = 0;
                 for (const muteSound of fake.mutes.splice(0)) void muteSound();
             },
-            pauseAt: (playback, seconds) => {
-                const ending = endings.get(playback)?.kind;
-                if (ending === "stopped" || ending === "muted") return Promise.resolve({ kind: "overtaken" });
-                if (seconds === Infinity && ending === undefined) {
-                    return new Promise<Held>((resolve) => {
-                        overtake();
-                        overtakeable = resolve;
-                        void playback.ended.then(() => {
-                            if (overtakeable !== resolve) return;
-                            overtakeable = undefined;
-                            fake.paused = true;
-                            resolve({ kind: "held_after_end" });
-                        });
-                    });
-                }
-                fake.paused = true;
-                return Promise.resolve(
-                    ending === undefined
-                        ? { kind: "held", playedSeconds: playback.playedSeconds() }
-                        : { kind: "held_after_end" },
-                );
-            },
+            pauseAt,
             pause: () => {
                 fake.paused = true;
             },
