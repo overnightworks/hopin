@@ -219,8 +219,7 @@ class AgentSpeech:
     def _tell_held_all(self, agents: list[DialedAgent], view: RoomView, transition: Transition) -> None:
         for agent in agents:
             hold = self._speaking.current_hold(agent)
-            if hold is None:
-                continue
+            assert hold is not None  # noqa: S101 - nothing suspends between the hold's arising and its telling
             self._reports.told(agent.agent_id, hold.hold_id, view.members)
             send_in_room(view, transition, view.members, AgentHeldFrame(agent.agent_id, hold.hold_id, hold.voice_id))
 

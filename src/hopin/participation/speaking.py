@@ -433,9 +433,10 @@ class Speaking:
         self._hold_placed(agent)
 
     async def _report_bound_passed(self, agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
-        queue = self._queues.get(agent_id)
-        if queue is not None and queue.stopping is not None:
-            self.place(queue.agent, queue.stopping)
+        queue = self._queues[agent_id]
+        stopping = queue.stopping
+        assert stopping is not None  # noqa: S101 - every end of a stopping hold cancels the report bound
+        self.place(queue.agent, stopping)
 
     def continue_speaking(self, agent: DialedAgent, interrupted: str) -> ContinueSpeakingRefusal | None:
         """End the hold `interrupted` names: the held sentence that had started plays on, its end timed from the time it
