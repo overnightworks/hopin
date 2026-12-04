@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heldSound, voices } from "./voice.fixture.ts";
+import { heldSound, speakingAgent, voices } from "./voice.fixture.ts";
 import { VOICE_PATH } from "./wire.ts";
 
 describe("an agent's voices", () => {
@@ -199,14 +199,6 @@ describe("stopping an agent's voice", () => {
 });
 
 describe("holding an agent's voice", () => {
-    async function speakingAgent() {
-        const scene = voices();
-        scene.agentVoices.play("a1", "first");
-        const [sound] = scene.players.created[0]?.sounds ?? [];
-        await sound?.start();
-        return { ...scene, sound };
-    }
-
     it("CALL-164: reports the agent silent at the pause and speaking again at the resume while the same sound plays on", async () => {
         const { players, reported, agentVoices, sound } = await speakingAgent();
 
@@ -454,16 +446,8 @@ describe("muting an agent's voice", () => {
 });
 
 describe("how an agent's hold went in its player", () => {
-    async function startedSound() {
-        const scene = voices();
-        scene.agentVoices.play("a1", "first");
-        const [player] = scene.players.created;
-        await player?.sounds[0]?.start();
-        return { ...scene, player };
-    }
-
     it("CALL-69, CALL-163: holds at once where the named sound stands and answers the seconds it had played", async () => {
-        const { agentVoices, player } = await startedSound();
+        const { agentVoices, player } = await speakingAgent();
         if (player) player.playedSeconds = 0.75;
 
         const outcome = await agentVoices.hold("a1", heldSound("first", false));
@@ -481,7 +465,7 @@ describe("how an agent's hold went in its player", () => {
     });
 
     it("CALL-69, CALL-203: answers that the player holds after a named sound that had played out, with the seconds it played", async () => {
-        const { agentVoices, players } = await startedSound();
+        const { agentVoices, players } = await speakingAgent();
         await players.created[0]?.sounds[0]?.end({ kind: "played", playedSeconds: 1 });
 
         const outcome = await agentVoices.hold("a1", heldSound("first", false));
@@ -490,7 +474,7 @@ describe("how an agent's hold went in its player", () => {
     });
 
     it("CALL-69: forgets a sound that played out once a later one played out, and keeps the one that ended last", async () => {
-        const { agentVoices, players } = await startedSound();
+        const { agentVoices, players } = await speakingAgent();
         const [player] = players.created;
         agentVoices.play("a1", "second");
         await player?.sounds[0]?.end({ kind: "played", playedSeconds: 1 });
@@ -561,15 +545,6 @@ describe("how an agent's hold went in its player", () => {
 });
 
 describe("how far this browser heard the sentence a hold names", () => {
-    async function startedSound() {
-        const scene = voices();
-        scene.agentVoices.play("a1", "first");
-        const [player] = scene.players.created;
-        const [sound] = player?.sounds ?? [];
-        await sound?.start();
-        return { ...scene, player, sound };
-    }
-
     it.each([
         { case: "the autoplay rule refused it", ending: { kind: "refused" } as const },
         { case: "it failed before its start", ending: { kind: "failed" } as const },
@@ -584,7 +559,7 @@ describe("how far this browser heard the sentence a hold names", () => {
     });
 
     it("CALL-204: answers overtaken for a sound that still waits behind an earlier one, and holds it once it starts", async () => {
-        const { agentVoices, players } = await startedSound();
+        const { agentVoices, players } = await speakingAgent();
         agentVoices.play("a1", "second");
 
         const outcome = await agentVoices.hold("a1", heldSound("second", false));
@@ -593,7 +568,7 @@ describe("how far this browser heard the sentence a hold names", () => {
     });
 
     it("CALL-203: answers where a sound broke that failed after its start", async () => {
-        const { agentVoices, player, sound } = await startedSound();
+        const { agentVoices, player, sound } = await speakingAgent();
         if (player) player.playedSeconds = 0.4;
         await sound?.end({ kind: "failed" });
 
@@ -606,7 +581,7 @@ describe("how far this browser heard the sentence a hold names", () => {
         const MUTE_POINT_SECONDS = 0.6;
 
         async function mutedAt() {
-            const scene = await startedSound();
+            const scene = await speakingAgent();
             if (scene.player) scene.player.playedSeconds = MUTE_POINT_SECONDS;
             return scene;
         }
@@ -675,7 +650,7 @@ describe("how far this browser heard the sentence a hold names", () => {
         });
 
         it("CALL-204: answers the whole seconds of a sound that ended on its own and was muted afterwards", async () => {
-            const { agentVoices, sound } = await startedSound();
+            const { agentVoices, sound } = await speakingAgent();
             await sound?.end({ kind: "played", playedSeconds: 1.5 });
             agentVoices.setMuted("a1", true);
 

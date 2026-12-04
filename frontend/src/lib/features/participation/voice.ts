@@ -171,10 +171,12 @@ function holdWithoutSound(report: SentenceReport, agentId: string, held: AgentPl
     return Promise.resolve(heard !== undefined && heard.voiceId === voiceId ? heardTo(heard.playback) : OVERTAKEN);
 }
 
+const MILLISECONDS_PER_SECOND = 1000;
+
 // The first word end after the sound's position, in seconds; 0 holds at once, for a sound past the last end or without ends.
 function nextWordEnd(playedSeconds: number, wordEndsMs: readonly number[]): number {
-    const end = wordEndsMs.find((endMs) => endMs / 1000 > playedSeconds);
-    return end === undefined ? 0 : end / 1000;
+    const end = wordEndsMs.find((endMs) => endMs / MILLISECONDS_PER_SECOND > playedSeconds);
+    return end === undefined ? 0 : end / MILLISECONDS_PER_SECOND;
 }
 
 // The player holds the sound of the hold's voice at its next word end, after its end when it plays out, or at once when it has not started here. An agent held at once counts as paused from the call, not from its settling, so a sound that starts inside the ramp is not shown; a resume, a stop or a mute that overtakes the hold ends the pause.

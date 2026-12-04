@@ -1,17 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { heldSound, voices } from "./voice.fixture.ts";
+import { heldSound, speakingAgent, voices } from "./voice.fixture.ts";
 import type { AgentVoices } from "./voice.ts";
 
-describe("holding an agent's voice that plays out", () => {
-    async function speakingAgent() {
-        const scene = voices();
-        scene.agentVoices.play("a1", "first");
-        const [player] = scene.players.created;
-        const [sound] = player?.sounds ?? [];
-        await sound?.start();
-        return { ...scene, player, sound };
-    }
+const WORD_ENDS_MS = [400, 800, 1200];
 
+describe("holding an agent's voice that plays out", () => {
     it("CALL-225: lets the sound end, shows the agent speaking until then and silent after, and answers that the player holds after the end", async () => {
         const { reported, agentVoices, player, sound } = await speakingAgent();
 
@@ -47,65 +40,15 @@ describe("holding an agent's voice that plays out", () => {
 
         expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
     });
-
-    it.each([
-        {
-            case: "a stop",
-            answer: { kind: "overtaken" },
-            overtakes: (agentVoices: AgentVoices) => {
-                agentVoices.stop("a1");
-            },
-        },
-        {
-            case: "a mute",
-            answer: { kind: "held_after_end", playedSeconds: 0 },
-            overtakes: (agentVoices: AgentVoices) => {
-                agentVoices.setMuted("a1", true);
-            },
-        },
-        {
-            case: "a resume",
-            answer: { kind: "overtaken" },
-            overtakes: (agentVoices: AgentVoices) => {
-                agentVoices.resume("a1");
-            },
-        },
-    ])(
-        "CALL-166, CALL-225: sets no paused mark when $case came before the sound ended, so the next voice shows the agent speaking",
-        async ({ answer, overtakes }) => {
-            const { reported, agentVoices, players } = await speakingAgent();
-            const holding = agentVoices.hold("a1", heldSound("first", true));
-
-            overtakes(agentVoices);
-            const outcome = await holding;
-            agentVoices.setMuted("a1", false);
-            agentVoices.play("a1", "later");
-            await players.created[0]?.sounds[1]?.start();
-
-            expect([outcome, reported.at(-1)]).toEqual([answer, ["a1", true]]);
-        },
-    );
 });
 
 describe("holding an agent's voice at its next word end", () => {
-    const WORD_ENDS_MS = [400, 800, 1200];
-
-    async function speakingAgent(playedSeconds: number) {
-        const scene = voices();
-        scene.agentVoices.play("a1", "first");
-        const [player] = scene.players.created;
-        const [sound] = player?.sounds ?? [];
-        await sound?.start();
-        if (player) player.playedSeconds = playedSeconds;
-        return { ...scene, player, sound };
-    }
-
     it.each([
         { case: "between two ends", playedSeconds: 0.5, heldAt: 0.8 },
         { case: "at an end", playedSeconds: 0.4, heldAt: 0.8 },
         { case: "before the first end", playedSeconds: 0, heldAt: 0.4 },
     ])(
-        "CALL-163, CALL-241: holds the sound at the first word end after its position, $case, and answers where it held",
+        "CALL-163, CALL-180, CALL-241: holds the sound at the first word end after its position, $case, and answers where it held",
         async ({ playedSeconds, heldAt }) => {
             const { agentVoices, player } = await speakingAgent(playedSeconds);
 
@@ -150,39 +93,50 @@ describe("holding an agent's voice at its next word end", () => {
 
         expect([outcome, pausedAtOnce, reported]).toEqual([{ kind: "overtaken" }, true, []]);
     });
+});
 
-    it.each([
+describe("a hold that a stop, a mute or a resume overtakes before it settles", () => {
+    const holds = [
+        { sentence: "plays out", playedSeconds: 0, hold: heldSound("first", true) },
+        { sentence: "stops at a word end", playedSeconds: 0.5, hold: heldSound("first", false, WORD_ENDS_MS) },
+    ];
+    const overtakers = [
         {
             case: "a stop",
-            answer: { kind: "overtaken" },
+            answered: () => ({ kind: "overtaken" }),
             overtakes: (agentVoices: AgentVoices) => {
                 agentVoices.stop("a1");
             },
         },
         {
             case: "a mute",
-            answer: { kind: "held_after_end", playedSeconds: 0.5 },
+            answered: (playedSeconds: number) => ({ kind: "held_after_end", playedSeconds }),
             overtakes: (agentVoices: AgentVoices) => {
                 agentVoices.setMuted("a1", true);
             },
         },
         {
             case: "a resume",
-            answer: { kind: "overtaken" },
+            answered: () => ({ kind: "overtaken" }),
             overtakes: (agentVoices: AgentVoices) => {
                 agentVoices.resume("a1");
             },
         },
-    ])("CALL-242: sets no pause when $case came before the hold settled", async ({ answer, overtakes }) => {
-        const { agentVoices, players } = await speakingAgent(0.5);
-        const holding = agentVoices.hold("a1", heldSound("first", false, WORD_ENDS_MS));
+    ];
 
-        overtakes(agentVoices);
-        const outcome = await holding;
-        agentVoices.setMuted("a1", false);
-        agentVoices.play("a1", "later");
-        await players.created[0]?.sounds[1]?.start();
+    it.each(holds.flatMap((held) => overtakers.map((overtaker) => ({ ...held, ...overtaker }))))(
+        "CALL-166, CALL-225, CALL-242: sets no paused mark when $case came before the hold of a sentence that $sentence settled, so the next voice shows the agent speaking",
+        async ({ playedSeconds, hold, answered, overtakes }) => {
+            const { reported, agentVoices, players } = await speakingAgent(playedSeconds);
+            const holding = agentVoices.hold("a1", hold);
 
-        expect([outcome, players.created[0]?.paused]).toEqual([answer, false]);
-    });
+            overtakes(agentVoices);
+            const outcome = await holding;
+            agentVoices.setMuted("a1", false);
+            agentVoices.play("a1", "later");
+            await players.created[0]?.sounds[1]?.start();
+
+            expect([outcome, reported.at(-1)]).toEqual([answered(playedSeconds), ["a1", true]]);
+        },
+    );
 });
