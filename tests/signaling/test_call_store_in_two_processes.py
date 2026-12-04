@@ -1,15 +1,11 @@
 """Calls on two `hopin serve` processes over one Redis: a lost process's seats are freed by its lapse, and a call
 reaches across the processes."""
 
-import json
-import secrets
 import time
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from webauth.admission import AppRole
-from webauth.ports import AccountKind
 from websockets.exceptions import ConnectionClosed
 
 from hopin.config.constants import (
@@ -19,15 +15,15 @@ from hopin.config.constants import (
     HEALTH_PATH,
     HOST_GRACE_SECONDS,
     MAX_LIVE_SEATS_PER_ACCOUNT,
-    PERSON_EXPORT_PATH,
-    PERSON_PATH,
     SERVER_ERROR_CLOSE_CODE,
+    SESSION_ENDED_CLOSE_CODE,
+    SESSION_RECHECK_SECONDS,
     ErrorReason,
     ResumeRefusalCause,
     RoomClosedReason,
     SignalType,
 )
-from hopin.people import ErasedKind
+from hopin.people import CALL_KIND, SEAT_KIND
 from hopin.rooms.models import Account
 from hopin.signaling.call_store import Commit, ParticipantRemoved, SeatForgotten
 from tests.stores.support.call_client import Browser, candidate_to, lock_round_trip, received
@@ -40,8 +36,7 @@ from tests.stores.support.call_redis import (
 )
 from tests.stores.support.waiting import wait_for
 from tests.support.call_state import played_process, seat_in, take_agent_place
-from tests.support.people_export import read_archive
-from tests.support.signed_in import handshake_headers, seed_member
+from tests.support.signed_in import seed_member
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -80,14 +75,6 @@ def other_member(pods, postgres_stores, web_auth_config) -> SeededMember:
 @pytest.fixture
 def third_member(pods, postgres_stores, web_auth_config) -> SeededMember:
     return seed_member(postgres_stores, web_auth_config)
-
-
-@pytest.fixture
-def admin(pods, postgres_stores, web_auth_config) -> SeededMember:
-    account = postgres_stores.accounts.create_for_subject(
-        f"admin-{secrets.token_hex(4)}", "admin", AppRole.ADMIN, kind=AccountKind.PERSON
-    )
-    return seed_member(postgres_stores, web_auth_config, account=account)
 
 
 @pytest.fixture
@@ -178,24 +165,11 @@ def account_of(member: SeededMember) -> Account:
     return Account(id=member.account.id, name=member.account.username)
 
 
-def export_seats(pod: Pod, admin: SeededMember, subject: str) -> list[dict]:
-    status, body = pod.answer(PERSON_EXPORT_PATH.format(subject=subject), headers=handshake_headers(admin, origin=None))
-    assert status == HTTPStatus.OK
-    return read_archive(body)[1]["data"]["seats"]
-
-
-def erasure(pod: Pod, admin: SeededMember, subject: str, *, dry_run: bool) -> dict:
-    path = PERSON_PATH.format(subject=subject) + ("?dry_run=true" if dry_run else "")
-    status, body = pod.answer(path, method="DELETE", headers=handshake_headers(admin))
-    assert status == HTTPStatus.OK
-    return json.loads(body)
-
-
 def counted(erased: dict) -> tuple[int, int]:
     """The seats and the calls an erasure counts."""
     return (
-        next(entry["count"] for entry in erased["kinds"] if entry["kind"] == ErasedKind.SEAT.value),
-        erased["affects_others"][0]["count"],
+        next(entry["count"] for entry in erased["kinds"] if entry["kind"] == SEAT_KIND),
+        next(entry["count"] for entry in erased["affects_others"] if entry["kind"] == CALL_KIND),
     )
 
 
@@ -425,7 +399,7 @@ class TestWhatALostProcessLeaves:
         assert keys_naming(redis, lost.generation) == set()
 
     def test_a_departure_its_process_never_announced_is_told_once_at_the_lapse_and_counts_nowhere(
-        self, pods, member, other_member, third_member, admin, a_call, page_on, seat_on, redis, redis_url
+        self, pods, member, other_member, third_member, people_app, a_call, page_on, seat_on, redis, redis_url
     ):
         first, second = pods
         host, guest = a_call(first, member, second, other_member)
@@ -440,7 +414,7 @@ class TestWhatALostProcessLeaves:
         lost, leaver = played_process(redis_url, depart_untold)
 
         assert seats_held(redis, third_member.account.id) == 0
-        assert export_seats(first, admin, third_member.account.id) == []
+        assert people_app.export(third_member.account.id)["data"].get("seats") is None
         ghost = page_on(first, third_member)
         ghost.peer_id, ghost.resume_token = leaver, "a-token"
         assert ghost.resume().frame_of_type(SignalType.ERROR.value)["reason"] == ErrorReason.RESUME_REFUSED.value
@@ -461,21 +435,23 @@ class TestWhatALostProcessLeaves:
 
 class TestPersonDataAcrossProcesses:
     def test_export_dry_run_and_erase_count_and_remove_the_seats_and_hosted_calls_of_both_processes(
-        self, pods, member, other_member, admin, a_call, seat_on, redis
+        self, pods, member, other_member, people_app, a_call, seat_on, redis
     ):
         first, second = pods
         subject = member.account.id
         host, guest = a_call(first, member, second, other_member)
-        assert seat_on(second, member).stays_quiet()
-        for pod in pods:
-            seats = export_seats(pod, admin, subject)
-            assert sorted((seat["host"], seat["call_id"]) for seat in seats) == [(False, None), (True, host.room_id)]
+        parked_elsewhere = seat_on(second, member)
+        assert parked_elsewhere.stays_quiet()
+        seats = people_app.export(subject)["data"]["seats"]
+        assert sorted((seat["host"], seat["call_id"]) for seat in seats) == [(False, None), (True, host.room_id)]
         held = call_state(redis)
 
-        dry_run = erasure(second, admin, subject, dry_run=True)
+        dry_run = people_app.erase(subject, dry_run=True)
         assert (counted(dry_run), call_state(redis)) == ((2, 1), held)
 
-        erased = erasure(first, admin, subject, dry_run=False)
+        erased = people_app.erase(subject)
         assert counted(erased) == (2, 1)
         assert [seats_held(redis, account) for account in (subject, other_member.account.id)] == [0, 0]
         assert (room_record(redis, host.room_id), seat_record(redis, guest.peer_id)) == (None, None)
+        assert parked_elsewhere.close_code(timeout=SESSION_RECHECK_SECONDS + STOP_SECONDS) == SESSION_ENDED_CLOSE_CODE
+        assert "seats" not in people_app.export(subject)["data"]

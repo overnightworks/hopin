@@ -46,3 +46,4 @@ Ruled by the operator:
 - GM-42: Each run is one chat completion at the fleet's LiteLLM gateway with HopIn's own key as the bearer, which never reaches a log, a frame or a refusal.
 - GM-43: A reveal request carries every answer given to that question, numbered and each with the player's name as the call shows it, and lists no player without an answer; every later run of that quiz carries the answers again.
 - GM-44: HopIn never logs a prompt, a line or what the gateway answered.
+- GM-45: An erasure of a person ends every running quiz on its process that names them, as starter, answerer or scorer, for everyone, showing "Quiz beendet." without a name; a quiz that merely lists them as a player goes on.

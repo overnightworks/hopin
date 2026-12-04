@@ -66,7 +66,7 @@ Caption: what each part may import, from the `layers` contract in `pyproject.tom
 | `signaling` | the WebSocket: identity, frames, the call store and its one commit, the process's lease and the lapse that frees a lost process's seats, seats, timers, the feature port |
 | `web` | the request's language, the routes that answer the page, health, the ICE server list; webauth's page shell serves the build |
 | `auth` | sign-in against Keycloak through webauth, built once by `WebAuth.build` before the routes and installed by `auth.install` after the last, and the session gate |
-| `people` | the admin export and erasure of what HopIn holds about one person |
+| `people` | what HopIn holds about one person, for webauth's people routes, which `app` mounts after the sign-in routes |
 | `game` | optional: one quiz per call |
 | `participation` | optional: the agents a person dials in or calls, with no AI in it; `agents.calling` decides the call and the end of an invitation, `agents.floor` the order of an agent's sentences and its holds |
 | `stage` | optional: the table of a registered app that a call shows, and its start link `/c/new`, which sends a member to the open call showing a table or starts one |

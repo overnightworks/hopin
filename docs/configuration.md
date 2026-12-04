@@ -2,7 +2,7 @@
 
 This page lists every setting of HopIn, its default and its form, for the person who sets HopIn up.
 
-Every setting is an environment variable with the `HOPIN_` prefix, except the nine `REALM_` keys, which name HopIn's objects in the Keycloak realm, the AI gateway's group and the speech scope under the same keys in every app. The settings classes own them: `src/hopin/config/settings.py` the database, server and realm settings, and the classes named below the table the game, speech, video, participation and stage ones. The client secret, the session signing key and the two TURN key files are the exception in content: the variables name files, HopIn reads them at start, and the secrets never enter the environment.
+Every setting is an environment variable with the `HOPIN_` prefix, except the ten `REALM_` keys, which name HopIn's objects in the Keycloak realm, the AI gateway's group and the speech scope under the same keys in every app. The settings classes own them: `src/hopin/config/settings.py` the database, server and realm settings, and the classes named below the table the game, speech, video, participation and stage ones. The client secret, the session signing key and the two TURN key files are the exception in content: the variables name files, HopIn reads them at start, and the secrets never enter the environment.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -27,6 +27,7 @@ Every setting is an environment variable with the `HOPIN_` prefix, except the ni
 | `REALM_MCP_SCOPE` | required | The Keycloak scope a token for `/mcp` carries |
 | `REALM_AGENT_GROUP` | required | The Keycloak group path of agents' own accounts, which `/mcp` admits from any client |
 | `REALM_MCP_CLIENT_ID` | required | The public Keycloak client a person's own agent signs in through |
+| `REALM_PEOPLE_CLIENT_ID` | optional | The Keycloak client whose access token reaches the people routes (`GET /api/admin/people/<id>/export`, `DELETE /api/admin/people/<id>`); without it neither route exists. While it is set, `REALM_LOGIN_GROUP` must be `/apps/<name>`, which webauth takes as the app's name in the export |
 | `HOPIN_REDIS_URL` | required | The `redis://` or `rediss://` URL of the Redis that every HopIn process shares. The per-address request budgets live there, so a budget spent through one process is refused through the others, and so do the signals that wake an agent's open listen. HopIn refuses to start without it and has no in-memory fallback; with Redis down `/health` is not ready and every budgeted route answers 503 |
 | `HOPIN_DATABASE_URL` | required | The `postgresql://user@host:port/database` URL of the Postgres that every HopIn process shares; no password and no query parameter, which HopIn refuses. `hopin migrate` and `hopin serve` read it; the schema holds the accounts and the sessions, which every process reads and writes; an empty port (`host:/database`) is refused. With the database down `/health` is not ready and a request that needs a session answers 503 with `Retry-After`; every other database failure stays a 500 |
 | `HOPIN_DATABASE_PASSWORD_FILE` | required | Absolute path of the file holding only the database user's password |

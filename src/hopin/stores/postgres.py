@@ -24,7 +24,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Engine, create_engine, select, text
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 from webauth.postgres import PostgresSessionStore, database_errors_as_store_errors, delete_expired, sign_in_entry
@@ -40,7 +40,6 @@ from hopin.config.constants import (
 )
 from hopin.config.secret_files import StartRefusedError, read_secret_file
 from hopin.stores.accounts import PostgresSubjectUserStore
-from hopin.stores.identity import ErasedIdentity, PersonRecords, SessionTimes
 from hopin.stores.schema import sessions
 from hopin.stores.shared import SharedStores
 
@@ -52,6 +51,7 @@ if TYPE_CHECKING:
     from webauth.ports import AuditSink, SessionRecordStore, SignInStores
 
     from hopin.config.settings import DatabaseSettings
+    from hopin.stores.accounts import AccountRecord
 
 logger = structlog.get_logger()
 
@@ -185,31 +185,15 @@ class PostgresIdentity:
         with database_errors_as_store_errors(), self.engine.begin() as connection:
             yield PostgresSessionStore(connection, PostgresSubjectUserStore(connection), sessions)
 
-    def records_of(self, subject: str) -> PersonRecords:
-        """The account and, per session, its start, its expiry and whether it holds each token; never a token or id."""
+    def account_of(self, subject: str) -> AccountRecord | None:
         with database_errors_as_store_errors(), self.engine.begin() as connection:
-            account = PostgresSubjectUserStore(connection).get(subject)
-            rows = connection.execute(
-                select(
-                    sessions.c.created_at,
-                    sessions.c.expires_at,
-                    sessions.c.refresh_token.is_not(None),
-                    sessions.c.id_token.is_not(None),
-                )
-                .where(sessions.c.account_id == subject)
-                .order_by(sessions.c.created_at)
-            ).all()
-        return PersonRecords(
-            account=account,
-            sessions=tuple(SessionTimes(*row) for row in rows),
-        )
+            return PostgresSubjectUserStore(connection).get(subject)
 
-    def erase(self, subject: str) -> ErasedIdentity:
-        """The subject's sessions and then the account go in one entry, so every sign-in, logout and bearer admission
-        of every process waits for the commit and a failure deletes nothing."""
-        with self._entry() as (accounts, stores):
-            ended = stores.sessions.delete_for_user(subject)
-            return ErasedIdentity(accounts=int(accounts.delete(subject)), sessions=ended)
+    def delete_account(self, subject: str) -> int:
+        """The account goes in one entry, so every sign-in, logout and bearer admission of every process waits for the
+        commit, and the account's cascade ends any session that arose meanwhile."""
+        with self._entry() as (accounts, _):
+            return int(accounts.delete(subject))
 
     def delete_expired(self, at: datetime) -> int:
         with database_errors_as_store_errors(), self.engine.begin() as connection:

@@ -42,10 +42,10 @@ def enter_session_read(identity):
     [
         enter_sign_in,
         enter_session_read,
-        lambda identity: identity.records_of("subject"),
+        lambda identity: identity.account_of("subject"),
         lambda identity: identity.delete_expired(datetime.now(UTC)),
     ],
-    ids=["sign-in entry", "session read", "records", "expiry sweep"],
+    ids=["sign-in entry", "session read", "account read", "expiry sweep"],
 )
 def test_a_database_that_cannot_be_reached_raises_the_unavailable_error_and_leaks_no_connection_detail(identity, call):
     with pytest.raises(StoreUnavailableError) as refusal:

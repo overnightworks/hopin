@@ -152,13 +152,13 @@ class TestParkingAndWindow:
 
         assert host.frames(SignalType.PARTICIPANT_LEFT)
 
-    async def test_abnormal_close_of_a_socket_in_no_room_leaves_at_once(self, link, handler):
+    async def test_abnormal_close_of_a_socket_in_no_room_leaves_at_once(self, link, call_store):
         socket = await link.open(account_named("stranger"))
 
         socket.push(disconnect_frame(1006))
         await link.tasks[socket]
 
-        assert await handler.seats_of("stranger") == ()
+        assert await call_store.held_by("stranger") == ()
 
     @pytest.mark.parametrize("silent_seconds", [5, RESUME_WINDOW_SECONDS - 0.1])
     async def test_guest_resuming_inside_the_window_keeps_its_seat_and_the_others_hear_nothing(

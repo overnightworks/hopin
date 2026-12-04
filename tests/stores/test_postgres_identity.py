@@ -9,7 +9,6 @@ import pytest
 from webauth.ports import AccountKind
 from webauth.postgres import SessionStoreError
 
-from hopin.stores.identity import ErasedIdentity
 from tests.stores.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
@@ -67,8 +66,9 @@ def test_the_sweep_deletes_the_expired_sessions_and_keeps_the_live_ones(seeded_a
 
 def held_by(stores: PostgresStores, subject: str) -> tuple[bool, int]:
     """Whether the subject's account exists and how many sessions it holds."""
-    records = stores.records_of(subject)
-    return records.account is not None, len(records.sessions)
+    with stores.session_transaction() as sessions:
+        held_sessions = len(sessions.summaries_for_user(subject))
+    return stores.account_of(subject) is not None, held_sessions
 
 
 @pytest.fixture
@@ -82,29 +82,28 @@ def two_persons(seeded_account: PostgresStores) -> PostgresStores:
     return seeded_account
 
 
-def test_an_erasure_removes_the_account_and_its_sessions_and_counts_them(two_persons: PostgresStores) -> None:
-    erased = two_persons.erase(SUBJECT)
+def test_deleting_an_account_removes_it_and_its_sessions_and_counts_one(two_persons: PostgresStores) -> None:
+    deleted = two_persons.delete_account(SUBJECT)
 
-    assert erased == ErasedIdentity(accounts=1, sessions=2)
-    assert held_by(two_persons, SUBJECT) == (False, 0)
+    assert (deleted, held_by(two_persons, SUBJECT)) == (1, (False, 0))
 
 
-def test_an_erasure_leaves_another_persons_rows(two_persons: PostgresStores) -> None:
-    two_persons.erase(SUBJECT)
+def test_deleting_an_account_leaves_another_persons_rows(two_persons: PostgresStores) -> None:
+    two_persons.delete_account(SUBJECT)
 
     assert held_by(two_persons, OTHER_SUBJECT) == (True, 1)
 
 
-def test_an_erasure_of_an_unknown_subject_counts_zeros_and_creates_nothing(two_persons: PostgresStores) -> None:
-    erased = two_persons.erase("ghost")
+def test_deleting_an_unknown_account_counts_zero_and_creates_nothing(two_persons: PostgresStores) -> None:
+    deleted = two_persons.delete_account("ghost")
 
-    assert (erased, held_by(two_persons, "ghost")) == (ErasedIdentity(accounts=0, sessions=0), (False, 0))
+    assert (deleted, held_by(two_persons, "ghost")) == (0, (False, 0))
 
 
-def test_a_second_erasure_counts_zeros(two_persons: PostgresStores) -> None:
-    two_persons.erase(SUBJECT)
+def test_a_second_delete_counts_zero(two_persons: PostgresStores) -> None:
+    two_persons.delete_account(SUBJECT)
 
-    assert two_persons.erase(SUBJECT) == ErasedIdentity(accounts=0, sessions=0)
+    assert two_persons.delete_account(SUBJECT) == 0
 
 
 FAIL_ACCOUNT_DELETE = """
@@ -117,28 +116,28 @@ FAIL_ACCOUNT_DELETE = """
 RESTORE_ACCOUNT_DELETE = "DROP TRIGGER refuse_account_delete ON accounts"
 
 
-def test_a_database_failure_after_the_sessions_went_deletes_nothing_and_a_rerun_completes(
+def test_a_database_failure_at_the_delete_changes_nothing_and_a_rerun_completes(
     two_persons: PostgresStores, empty_database: ScratchDatabase
 ) -> None:
     with empty_database.connect() as connection:
         connection.execute(FAIL_ACCOUNT_DELETE)
         with pytest.raises(SessionStoreError):
-            two_persons.erase(SUBJECT)
+            two_persons.delete_account(SUBJECT)
         assert held_by(two_persons, SUBJECT) == (True, 2)
         connection.execute(RESTORE_ACCOUNT_DELETE)
 
-    assert two_persons.erase(SUBJECT) == ErasedIdentity(accounts=1, sessions=2)
+    assert two_persons.delete_account(SUBJECT) == 1
 
 
-def test_an_erasure_waits_for_an_open_sign_in_entry_and_then_removes_what_the_entry_wrote(
+def test_a_delete_waits_for_an_open_sign_in_entry_and_takes_the_session_that_entry_wrote_with_the_account(
     seeded_account: PostgresStores, empty_database: ScratchDatabase
 ) -> None:
-    erased: list[ErasedIdentity] = []
+    deleted: list[int] = []
     with seeded_account.sign_in_transaction() as entry:
-        erasing = threading.Thread(target=lambda: erased.append(seeded_account.erase(SUBJECT)))
-        erasing.start()
+        deleting = threading.Thread(target=lambda: deleted.append(seeded_account.delete_account(SUBJECT)))
+        deleting.start()
         wait_for(lambda: empty_database.waiting_for_advisory_lock() > 0)
-        assert erased == []
+        assert deleted == []
         entry.sessions.create(
             SUBJECT,
             session_id="signed-in-meanwhile",
@@ -148,7 +147,7 @@ def test_an_erasure_waits_for_an_open_sign_in_entry_and_then_removes_what_the_en
             id_token=None,
             account_language=None,
         )
-    erasing.join(WAIT_SECONDS)
+    deleting.join(WAIT_SECONDS)
 
-    assert erased == [ErasedIdentity(accounts=1, sessions=1)]
+    assert deleted == [1]
     assert held_by(seeded_account, SUBJECT) == (False, 0)

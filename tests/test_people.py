@@ -1,15 +1,13 @@
 import io
-import json
+import logging
 import secrets
 import time
 import zipfile
 from contextlib import ExitStack
-from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
-import structlog.testing
+from fakeredis import FakeServer
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from starlette.websockets import WebSocketDisconnect
@@ -18,37 +16,29 @@ from webauth.config import installed_web_auth_config
 from webauth.ports import AccountKind
 from webauth.sessions import new_session_id
 
+from hopin.agent.feature import GameFeature
 from hopin.agent.tools import JOIN_CALL
 from hopin.app import create_app
 from hopin.config.constants import (
     ACCOUNT_PATH,
-    AUTH_CALLBACK_PATH,
-    AUTH_START_PATH,
-    HEALTH_PATH,
-    HOME_PATH,
-    NO_ACCESS_PATH,
     SESSION_ENDED_CLOSE_CODE,
     WEBSOCKET_PATH,
     RoomClosedReason,
     SignalType,
 )
-from hopin.config.web_policy import RETURN_TO_QUERY_PARAMETER
-from tests.support.dialed_call import join_arguments
+from hopin.participation.voice import VoiceStore
+from hopin.people import HopinHoldings
+from tests.game.support.fake_agent_backend import FakeAgentBackend
+from tests.support.dialed_call import join_arguments, serving_dialed_call
 from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import fixture_page_build
-from tests.support.people_export import ask, erase, export_path, read_archive, withheld_counts
-from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
+from tests.support.people_export import ask, bearer, erase, people_token, read_archive, withheld_counts
+from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signed_in import handshake_headers, new_id_token, seed_member
 from tests.support.stores import single_process_stores
 
 pytestmark = pytest.mark.integration
-
-WITHHELD_KINDS = ["session_id", "refresh_token", "id_token", "resume_token", "call_replay_frame"]
-ZERO_WITHHELD = [
-    {"kind": kind, "count": 0, "reason": reason}
-    for kind, reason in zip(WITHHELD_KINDS, ["secret", "secret", "secret", "secret", "others"], strict=True)
-]
 
 
 @pytest.fixture
@@ -72,20 +62,47 @@ def wall_clock():
 
 
 @pytest.fixture
-def app(sign_in_settings, stores, wall_clock):
-    return create_app(
-        sign_in_settings().settings,
-        TEST_REALM,
-        page_build=fixture_page_build(),
-        shared_stores=in_thread_stores(),
-        identity=stores,
-        wall_clock=wall_clock,
-    )
+def redis_server():
+    return FakeServer()
+
+
+@pytest.fixture
+def issuer(sign_in_settings):
+    return FakeIssuer(sign_in_settings())
+
+
+@pytest.fixture
+def app_with(sign_in_settings, issuer, stores, wall_clock, redis_server):
+    """Builds the app over the test's issuer and stores, with the game as the call's one feature unless told else."""
+
+    def build(realm=TEST_PEOPLE_REALM, call_features=None):
+        features = (GameFeature(FakeAgentBackend(), VoiceStore()),) if call_features is None else call_features
+        return create_app(
+            sign_in_settings().settings,
+            realm,
+            page_build=fixture_page_build(),
+            shared_stores=in_thread_stores(redis_server=redis_server),
+            issuer_transports=issuer.transports,
+            identity=stores,
+            wall_clock=wall_clock,
+            call_features=features,
+        )
+
+    return build
+
+
+def served(app):
+    return TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False, raise_server_exceptions=False)
+
+
+@pytest.fixture
+def app(app_with):
+    return app_with()
 
 
 @pytest.fixture
 def client(app):
-    with TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False) as shared_portal_client:
+    with served(app) as shared_portal_client:
         yield shared_portal_client
 
 
@@ -108,31 +125,9 @@ def person(stores, config):
 
 
 @pytest.fixture
-def admin(person):
-    return person("olga", role=AppRole.ADMIN)
-
-
-def stored_state_of_anna(stores, scene):
-    """Everything stored about anna: her account, her collection and each complete session, secrets revealed."""
-    sessions = []
-    for session_id in scene.session_ids:
-        stored = stores.sessions.load(session_id)
-        refresh_token = None if stored.refresh_token is None else stored.refresh_token.get_secret_value()
-        sessions.append((stored.id, stored.user, stored.created_at, stored.expires_at, refresh_token))
-    return stores.accounts.get("anna"), stores.sessions.summaries_for_user("anna"), sessions
-
-
-@dataclass
-class Scene:
-    """Anna hosts a call with ben in it and has two sessions, one of them with a refresh token."""
-
-    room_id: str
-    refresh_token: str
-    session_ids: list[str]
-    session_times: list[tuple[datetime, datetime]]
-    ben_subject: str
-    anna_frames_held: int
-    sensitive: list[str] = field(repr=False)
+def token(issuer):
+    """The access token of the people client from an admin: what platform's people command carries."""
+    return people_token(issuer)
 
 
 def an_older_session(stores, anna, refresh_token, id_token):
@@ -144,270 +139,8 @@ def an_older_session(stores, anna, refresh_token, id_token):
         expires_at=anna.session.expires_at - timedelta(hours=2),
         refresh_token=SecretStr(refresh_token),
         id_token=id_token,
-        account_language=None,
+        account_language="de",
     )
-
-
-@pytest.fixture
-def scene(client, stores, person):
-    anna = person("anna")
-    ben_subject = f"ben-{secrets.token_hex(4)}"
-    ben = person(ben_subject)
-    refresh_token = secrets.token_urlsafe()
-    older_id_token = new_id_token()
-    older = an_older_session(stores, anna, refresh_token, older_id_token)
-    with ExitStack() as open_sockets:
-        anna_socket = open_sockets.enter_context(
-            client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(anna))
-        )
-        anna_socket.send_json({"type": SignalType.JOIN.value})
-        created = anna_socket.receive_json()
-        ben_socket = open_sockets.enter_context(
-            client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(ben))
-        )
-        ben_socket.send_json({"type": SignalType.JOIN.value, "room_id": created["room_id"]})
-        ben_seat = ben_socket.receive_json()
-        frames_to_anna = [created, anna_socket.receive_json()]
-        anna_socket.send_json({"type": SignalType.MEDIA_STATE.value, "audio": True, "video": False, "seq": 1})
-        ben_socket.receive_json()
-        ben_socket.send_json({"type": SignalType.MEDIA_STATE.value, "audio": False, "video": True, "seq": 1})
-        frames_to_anna.append(anna_socket.receive_json())
-        yield Scene(
-            room_id=created["room_id"],
-            refresh_token=refresh_token,
-            session_ids=[anna.session.id, older.id],
-            session_times=[
-                (older.created_at, anna.session.expires_at - timedelta(hours=2)),
-                (anna.session.created_at, anna.session.expires_at),
-            ],
-            ben_subject=ben_subject,
-            anna_frames_held=len(frames_to_anna),
-            sensitive=[
-                anna.session.id,
-                older.id,
-                refresh_token,
-                anna.session.id_token.get_secret_value(),
-                older_id_token.get_secret_value(),
-                created["resume_token"],
-                created["participant_id"],
-                ben_seat["resume_token"],
-                ben_seat["participant_id"],
-                ben_subject,
-            ],
-        )
-
-
-class TestExportOfAPerson:
-    def test_answers_a_zip_of_export_json_listing_the_account_sessions_and_seats(self, client, admin, scene):
-        answer = ask(client, "anna", admin)
-
-        names, export = read_archive(answer.content)
-        assert answer.status_code == 200
-        assert answer.headers["content-type"] == "application/zip"
-        assert answer.headers["content-disposition"] == 'attachment; filename="hopin-person-export.zip"'
-        assert names == ["export.json"]
-        assert list(export) == ["people_export", "app", "subject", "exported_at", "data", "files", "withheld"]
-        assert (export["people_export"], export["app"], export["subject"], export["files"]) == (1, "hopin", "anna", [])
-        assert export["data"]["account"] == {"name": "anna", "role": AppRole.USER}
-        assert export["data"]["sessions"] == [
-            {
-                "started_at": started.isoformat().replace("+00:00", "Z"),
-                "expires_at": expires.isoformat().replace("+00:00", "Z"),
-            }
-            for started, expires in scene.session_times
-        ]
-        assert export["data"]["seats"] == [{"call_id": scene.room_id, "host": True}]
-        assert export["withheld"] == [
-            {"kind": "session_id", "count": 2, "reason": "secret"},
-            {"kind": "refresh_token", "count": 1, "reason": "secret"},
-            {"kind": "id_token", "count": 2, "reason": "secret"},
-            {"kind": "resume_token", "count": 1, "reason": "secret"},
-            {"kind": "call_replay_frame", "count": scene.anna_frames_held, "reason": "others"},
-        ]
-
-    def test_counts_only_the_sessions_that_hold_an_id_token(self, client, stores, admin, person):
-        anna = person("anna")
-        stores.sessions.create(
-            "anna",
-            session_id=new_session_id(),
-            now=anna.session.created_at,
-            expires_at=anna.session.expires_at,
-            refresh_token=None,
-            id_token=None,
-            account_language=None,
-        )
-
-        _, export = read_archive(ask(client, "anna", admin).content)
-
-        withheld = {entry["kind"]: entry["count"] for entry in export["withheld"]}
-        assert (withheld["session_id"], withheld["id_token"]) == (2, 1)
-
-    def test_lists_the_sessions_oldest_first(self, client, admin, scene):
-        _, export = read_archive(ask(client, "anna", admin).content)
-
-        started = [entry["started_at"] for entry in export["data"]["sessions"]]
-        assert len(set(started)) == 2
-        assert started == sorted(started)
-
-    def test_stamps_the_export_with_the_configured_clock_in_whole_seconds(self, client, admin, config, wall_clock):
-        export_time = int(config.wall_clock()) + 90
-        wall_clock.seconds = export_time + 0.75
-
-        _, export = read_archive(ask(client, "anna", admin).content)
-
-        assert export["exported_at"] == datetime.fromtimestamp(export_time, UTC).isoformat().replace("+00:00", "Z")
-
-    def test_holds_neither_a_secret_nor_another_persons_data(self, client, admin, scene):
-        answer = ask(client, "anna", admin)
-
-        with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
-            text = archive.read("export.json").decode()
-        leaked = [value for value in scene.sensitive if value in text or value.encode() in answer.content]
-        assert leaked == []
-
-    def test_holds_only_the_rows_and_seats_of_the_subject_asked_for(self, client, admin, scene):
-        _, ben_export = read_archive(ask(client, scene.ben_subject, admin).content)
-        _, other_case = read_archive(ask(client, "Anna", admin).content)
-
-        assert ben_export["data"]["account"]["name"] == scene.ben_subject
-        assert len(ben_export["data"]["sessions"]) == 1
-        assert ben_export["data"]["seats"] == [{"call_id": scene.room_id, "host": False}]
-        assert withheld_counts(ben_export)["session_id"] == 1
-        assert other_case["subject"] == "Anna"
-        assert other_case["data"] == {"account": None, "sessions": [], "seats": []}
-
-    def test_lists_one_seat_for_each_socket_with_the_host_flag_of_its_room(self, client, admin, person):
-        anna, ben = person("anna"), person("ben")
-        with ExitStack() as open_sockets:
-            sockets = [
-                open_sockets.enter_context(client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(member)))
-                for member in (anna, anna, anna, ben)
-            ]
-            sockets[0].send_json({"type": SignalType.JOIN.value})
-            sockets[0].receive_json()
-            sockets[3].send_json({"type": SignalType.JOIN.value})
-            guest_room = sockets[3].receive_json()["room_id"]
-            sockets[1].send_json({"type": SignalType.JOIN.value, "room_id": guest_room})
-            sockets[1].receive_json()
-
-            _, export = read_archive(ask(client, "anna", admin).content)
-
-        seats = export["data"]["seats"]
-        hosted = [seat for seat in seats if seat["host"]]
-        assert len(seats) == 3
-        assert len(hosted) == 1
-        assert hosted[0]["call_id"] not in {None, guest_room}
-        assert {"call_id": guest_room, "host": False} in seats
-        assert {"call_id": None, "host": False} in seats
-        assert withheld_counts(export)["resume_token"] == 3
-
-    def test_lists_the_account_of_a_person_with_no_session(self, client, admin, stores):
-        stores.accounts.create_for_subject("anna", "anna", AppRole.USER, kind=AccountKind.PERSON)
-
-        _, export = read_archive(ask(client, "anna", admin).content)
-
-        assert export["data"] == {"account": {"name": "anna", "role": AppRole.USER}, "sessions": [], "seats": []}
-        assert export["withheld"] == ZERO_WITHHELD
-
-    def test_answers_an_empty_export_for_an_unknown_subject_and_creates_nothing(self, client, admin, stores):
-        with structlog.testing.capture_logs() as logs:
-            answer = ask(client, "ghost", admin)
-
-        _, export = read_archive(answer.content)
-        assert answer.status_code == 200
-        assert export["subject"] == "ghost"
-        assert export["data"] == {"account": None, "sessions": [], "seats": []}
-        assert export["withheld"] == []
-        assert export["files"] == []
-        assert stores.accounts.get("ghost") is None
-        assert "ghost" not in json.dumps(logs)
-
-    def test_answers_the_head_of_the_export_without_a_body(self, client, admin, scene):
-        got, head = ask(client, "anna", admin), ask(client, "anna", admin, method="HEAD")
-
-        assert head.status_code == 200
-        assert head.headers["content-type"] == got.headers["content-type"]
-        assert head.headers["content-disposition"] == got.headers["content-disposition"]
-        assert head.content == b""
-
-
-class TestWhoMayExport:
-    def test_refuses_a_member_who_is_not_an_admin_without_naming_the_person(self, client, person, scene):
-        member = person("mallory")
-
-        answer = ask(client, "anna", member)
-
-        assert answer.status_code == 403
-        assert "anna" not in answer.text
-        assert ask(client, "anna", member, method="HEAD").status_code == 403
-
-    def test_refuses_an_admin_who_became_a_member_at_her_next_sign_in(self, client, admin, stores):
-        assert ask(client, "anna", admin).status_code == 200
-        stores.accounts.set_role("olga", AppRole.USER)
-
-        assert ask(client, "anna", admin).status_code == 403
-
-    @pytest.mark.parametrize(
-        ("accept", "status"), [("text/html", 302), ("application/json", 401)], ids=["navigation", "api call"]
-    )
-    def test_refuses_a_request_without_a_session_before_the_route(self, client, scene, accept, status):
-        answer = ask(client, "anna", headers={"accept": accept})
-
-        assert answer.status_code == status
-        assert "anna" not in answer.text
-        if status == 302:
-            location = urlsplit(answer.headers["location"])
-            assert location.path == AUTH_START_PATH
-            assert parse_qs(location.query)[RETURN_TO_QUERY_PARAMETER] == [export_path("anna")]
-
-    @pytest.mark.parametrize(
-        ("method", "subject_path"),
-        [("POST", export_path("anna")), ("DELETE", export_path("anna")), ("POST", "/api/admin/people/anna")],
-        ids=["POST on the export", "DELETE on the export", "POST on the person"],
-    )
-    def test_offers_no_way_to_change_a_person_but_by_erasing_one(
-        self, client, admin, scene, stores, method, subject_path
-    ):
-        before = stored_state_of_anna(stores, scene)
-
-        answer = client.request(
-            method,
-            subject_path,
-            headers={**handshake_headers(admin, origin=TEST_PUBLIC_ORIGIN)},
-        )
-
-        assert answer.status_code in {404, 405}
-        assert stored_state_of_anna(stores, scene) == before
-        assert len(before[2]) == 2
-
-
-def erasure_body(subject, *, dry_run=False, account=0, sessions=0, seats=0, calls=0):
-    return {
-        "people_erasure": 1,
-        "app": "hopin",
-        "subject": subject,
-        "dry_run": dry_run,
-        "kinds": [
-            {"kind": "account", "count": account},
-            {"kind": "session", "count": sessions},
-            {"kind": "seat", "count": seats},
-        ],
-        "affects_others": [{"kind": "call", "count": calls, "action": "end"}],
-    }
-
-
-def api_call_status(client, member):
-    return client.get(
-        ACCOUNT_PATH, headers={**handshake_headers(member, origin=None), "accept": "application/json"}
-    ).status_code
-
-
-@pytest.fixture
-def two_sessions(stores, person):
-    """Anna with an account and two sessions, and no seat."""
-    anna = person("anna")
-    an_older_session(stores, anna, secrets.token_urlsafe(), new_id_token())
-    return anna
 
 
 @pytest.fixture
@@ -437,70 +170,271 @@ def call_of(client, open_sockets):
     return seat
 
 
+@pytest.fixture
+def two_sessions(stores, person):
+    """Anna with an account and two sessions, one with a refresh token, and no seat."""
+    anna = person("anna")
+    an_older_session(stores, anna, secrets.token_urlsafe(), new_id_token())
+    return anna
+
+
+def api_call_status(client, member):
+    return client.get(
+        ACCOUNT_PATH, headers={**handshake_headers(member, origin=None), "accept": "application/json"}
+    ).status_code
+
+
+def erasure_body(subject, *, dry_run=False, account=0, sessions=0, seats=0, calls=0):
+    return {
+        "people_erasure": 1,
+        "app": "test",
+        "subject": subject,
+        "dry_run": dry_run,
+        "kinds": [
+            {"kind": "session", "count": sessions},
+            {"kind": "account", "count": account},
+            {"kind": "seat", "count": seats},
+            {"kind": "quiz_part", "count": 0},
+        ],
+        "affects_others": [
+            {"kind": "call", "count": calls, "action": "end"},
+            {"kind": "quiz", "count": 0, "action": "end"},
+        ],
+    }
+
+
+class TestWhoMayCall:
+    def test_without_the_people_client_neither_route_exists_for_an_admin_browser_or_a_token(
+        self, app_with, stores, issuer, person
+    ):
+        stores.accounts.create_for_subject("anna", "anna", AppRole.USER, kind=AccountKind.PERSON)
+        admin = person("olga", role=AppRole.ADMIN)
+        with served(app_with(realm=TEST_REALM)) as client:
+            browser = {**handshake_headers(admin, origin=None), "accept": "application/json"}
+            calls = [
+                ask(client, "anna", headers=browser),
+                erase(client, "anna", headers=browser),
+                ask(client, "anna", people_token(issuer)),
+                erase(client, "anna", people_token(issuer)),
+            ]
+
+        assert {call.status_code for call in calls} <= {401, 403, 404}
+        assert stores.account_of("anna") is not None
+
+    def test_the_token_of_the_people_client_from_an_admin_exports_and_erases(self, client, stores, token, person):
+        person("anna")
+
+        exported = ask(client, "anna", token)
+        erased = erase(client, "anna", token)
+
+        assert (exported.status_code, erased.status_code) == (200, 200)
+        assert stores.account_of("anna") is None
+
+    def test_an_admins_signed_in_cookie_alone_gets_401_and_changes_nothing(self, client, stores, person):
+        person("anna")
+        admin = person("olga", role=AppRole.ADMIN)
+        browser = {**handshake_headers(admin, origin=None), "accept": "application/json"}
+
+        answers = [ask(client, "anna", headers=browser), erase(client, "anna", headers=browser)]
+
+        assert [answer.status_code for answer in answers] == [401, 401]
+        assert stores.account_of("anna") is not None
+
+    def test_the_routes_answer_without_any_call_feature_serving_a_resource(self, app_with, stores, issuer, person):
+        person("anna")
+        with served(app_with(call_features=())) as client:
+            answer = erase(client, "anna", people_token(issuer))
+
+        assert (answer.status_code, stores.account_of("anna")) == (200, None)
+
+    @pytest.mark.parametrize(
+        ("minted", "status"),
+        [
+            pytest.param({"authorized_party": "another-client"}, 401, id="a token of another client"),
+            pytest.param({"groups": (str(TEST_REALM.login_group),)}, 403, id="a member who is not an admin"),
+        ],
+    )
+    def test_the_configured_client_and_group_decide_and_a_refusal_is_no_store(
+        self, client, stores, issuer, person, minted, status
+    ):
+        person("anna")
+        refused_token = people_token(issuer, **minted)
+
+        answers = [ask(client, "anna", refused_token), erase(client, "anna", refused_token)]
+
+        assert [answer.status_code for answer in answers] == [status, status]
+        assert [answer.headers["cache-control"] for answer in answers] == ["no-store", "no-store"]
+        assert stores.account_of("anna") is not None
+
+
+@pytest.fixture
+def scene(client, stores, person):
+    """Anna hosts a call with ben in it and has two sessions, one of them with a refresh token."""
+    anna = person("anna")
+    ben = person("ben")
+    older = an_older_session(stores, anna, secrets.token_urlsafe(), new_id_token())
+    with ExitStack() as open_sockets:
+        anna_socket = open_sockets.enter_context(
+            client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(anna))
+        )
+        anna_socket.send_json({"type": SignalType.JOIN.value})
+        created = anna_socket.receive_json()
+        ben_socket = open_sockets.enter_context(
+            client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(ben))
+        )
+        ben_socket.send_json({"type": SignalType.JOIN.value, "room_id": created["room_id"]})
+        ben_seat = ben_socket.receive_json()
+        anna_frames = [created, anna_socket.receive_json()]
+        yield {
+            "room_id": created["room_id"],
+            "sessions": [(older.created_at, older.expires_at), (anna.session.created_at, anna.session.expires_at)],
+            "anna_frames": len(anna_frames),
+            "sensitive": [
+                anna.session.id,
+                older.id,
+                anna.session.id_token.get_secret_value(),
+                created["resume_token"],
+                created["participant_id"],
+                ben_seat["resume_token"],
+                ben_seat["participant_id"],
+            ],
+        }
+
+
+def rfc3339(instant):
+    return instant.isoformat().replace("+00:00", "Z")
+
+
+class TestExportOfAPerson:
+    def test_answers_a_zip_of_export_json_listing_the_account_sessions_and_seats(self, client, token, scene):
+        answer = ask(client, "anna", token)
+
+        names, export = read_archive(answer.content)
+        assert (answer.status_code, answer.headers["content-type"], names) == (200, "application/zip", ["export.json"])
+        assert (export["people_export"], export["app"], export["subject"], export["files"]) == (1, "test", "anna", [])
+        assert export["data"]["account"] == {"name": "anna", "role": AppRole.USER}
+        assert export["data"]["seats"] == [{"call_id": scene["room_id"], "host": True}]
+        assert [
+            (entry["started_at"], entry["expires_at"], entry["account_language"])
+            for entry in export["data"]["sessions"]
+        ] == [
+            (rfc3339(started), rfc3339(expires), language)
+            for (started, expires), language in zip(scene["sessions"], ["de", None], strict=True)
+        ]
+        assert export["withheld"] == [
+            {"kind": "resume_token", "count": 1, "reason": "secret"},
+            {"kind": "call_replay_frame", "count": scene["anna_frames"], "reason": "others"},
+            {"kind": "session_id", "count": 2, "reason": "secret"},
+            {"kind": "refresh_token", "count": 1, "reason": "secret"},
+            {"kind": "id_token", "count": 2, "reason": "secret"},
+        ]
+
+    def test_holds_no_secret_and_withholds_a_kind_only_above_zero(self, client, stores, token, scene):
+        answer = ask(client, "anna", token)
+
+        with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
+            text = archive.read("export.json").decode()
+        assert [value for value in scene["sensitive"] if value in text or value.encode() in answer.content] == []
+        stores.accounts.create_for_subject("carl", "carl", AppRole.USER, kind=AccountKind.PERSON)
+        _, bare = read_archive(ask(client, "carl", token).content)
+        assert (bare["data"], bare["withheld"]) == ({"account": {"name": "carl", "role": AppRole.USER}}, [])
+
+    def test_stamps_the_export_with_the_configured_clock_in_whole_seconds(self, client, token, config, wall_clock):
+        export_time = int(config.wall_clock()) + 90
+        wall_clock.seconds = export_time + 0.75
+
+        _, export = read_archive(ask(client, "anna", token).content)
+
+        assert export["exported_at"] == rfc3339(datetime.fromtimestamp(export_time, UTC))
+
+    def test_lists_one_seat_for_each_socket_with_the_host_flag_of_its_room(self, client, token, person, open_sockets):
+        anna, ben = person("anna"), person("ben")
+        sockets = [
+            open_sockets.enter_context(client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(member)))
+            for member in (anna, anna, ben)
+        ]
+        sockets[0].send_json({"type": SignalType.JOIN.value})
+        sockets[0].receive_json()
+        sockets[2].send_json({"type": SignalType.JOIN.value})
+        guest_room = sockets[2].receive_json()["room_id"]
+        sockets[1].send_json({"type": SignalType.JOIN.value, "room_id": guest_room})
+        sockets[1].receive_json()
+
+        _, export = read_archive(ask(client, "anna", token).content)
+
+        assert len(export["data"]["seats"]) == 2
+        assert {"call_id": guest_room, "host": False} in export["data"]["seats"]
+        assert withheld_counts(export)["resume_token"] == 2
+
+    def test_an_unknown_subject_exports_nothing_and_creates_no_account(self, client, stores, token):
+        answer = ask(client, "ghost", token)
+
+        _, export = read_archive(answer.content)
+        assert (answer.status_code, export["data"], export["withheld"], export["files"]) == (200, {}, [], [])
+        assert stores.account_of("ghost") is None
+
+    def test_answers_the_head_of_the_export_with_405_and_no_body(self, client, token, scene):
+        head = ask(client, "anna", token, method="HEAD")
+
+        assert (head.status_code, head.content) == (405, b"")
+
+
 class TestErasureOfAPerson:
     def test_a_real_run_answers_what_it_removed_and_the_cookie_is_refused_after(
-        self, client, admin, stores, two_sessions
+        self, client, stores, token, two_sessions
     ):
         assert api_call_status(client, two_sessions) == 200
 
-        answer = erase(client, "anna", admin)
+        answer = erase(client, "anna", token)
 
-        assert answer.status_code == 200
-        assert answer.headers["cache-control"] == "no-store"
+        assert (answer.status_code, answer.headers["cache-control"]) == (200, "no-store")
         assert answer.json() == erasure_body("anna", account=1, sessions=2)
-        assert (stores.accounts.get("anna"), stores.sessions.summaries_for_user("anna")) == (None, ())
+        assert (stores.account_of("anna"), stores.sessions.summaries_for_user("anna")) == (None, ())
         assert api_call_status(client, two_sessions) == 401
 
-    def test_a_dry_run_answers_the_same_counts_and_changes_nothing(self, client, admin, stores, two_sessions):
-        answer = erase(client, "anna", admin, dry_run=True)
+    def test_a_dry_run_counts_what_a_real_run_would_changes_nothing_and_a_second_answers_the_same(
+        self, client, stores, token, person, call_of, two_sessions
+    ):
+        host_socket, _ = call_of(person("ben"), two_sessions)
 
-        assert answer.status_code == 200
-        assert answer.headers["cache-control"] == "no-store"
-        assert answer.json() == erasure_body("anna", dry_run=True, account=1, sessions=2)
-        assert stores.accounts.get("anna") is not None
-        assert len(stores.sessions.summaries_for_user("anna")) == 2
+        counts = [erase(client, "anna", token, dry_run=True) for _ in range(2)]
+
+        assert [answer.json() for answer in counts] == [
+            erasure_body("anna", dry_run=True, account=1, sessions=2, seats=1)
+        ] * 2
+        assert stores.account_of("anna") is not None
         assert api_call_status(client, two_sessions) == 200
+        host_socket.send_json({"type": SignalType.MEDIA_STATE.value, "audio": True, "video": False, "seq": 1})
 
-    def test_an_unknown_subject_answers_zeros_and_creates_nothing(self, client, admin, stores):
-        with structlog.testing.capture_logs() as logs:
-            answer = erase(client, "ghost", admin)
+    def test_a_real_run_answers_the_counts_of_the_dry_run_and_leaves_an_empty_export_and_zeros(
+        self, client, token, person, call_of, two_sessions
+    ):
+        call_of(two_sessions, person("ben"))
+        counted = erase(client, "anna", token, dry_run=True).json()
+
+        erased = erase(client, "anna", token)
+
+        assert erased.json() == {**counted, "dry_run": False}
+        assert read_archive(ask(client, "anna", token).content)[1]["data"] == {}
+        assert erase(client, "anna", token, dry_run=True).json() == erasure_body("anna", dry_run=True)
+
+    def test_an_unknown_subject_answers_zeros_and_creates_nothing(self, client, stores, token):
+        answer = erase(client, "ghost", token)
 
         assert (answer.status_code, answer.json()) == (200, erasure_body("ghost"))
-        assert stores.accounts.get("ghost") is None
-        assert "ghost" not in json.dumps(logs)
+        assert stores.account_of("ghost") is None
 
-    def test_a_second_run_answers_zeros(self, client, admin, two_sessions):
-        erase(client, "anna", admin)
-
-        assert erase(client, "anna", admin).json() == erasure_body("anna")
-
-    def test_leaves_another_persons_rows_alone(self, client, admin, stores, two_sessions, person):
+    def test_leaves_another_persons_rows_alone(self, client, stores, token, two_sessions, person):
         person("ben")
 
-        erase(client, "anna", admin)
+        erase(client, "anna", token)
 
-        assert stores.accounts.get("ben") is not None
-        assert len(stores.sessions.summaries_for_user("ben")) == 1
+        assert (stores.account_of("ben") is not None, len(stores.sessions.summaries_for_user("ben"))) == (True, 1)
 
-    def test_the_export_after_a_real_run_is_empty(self, client, admin, two_sessions):
-        erase(client, "anna", admin)
-
-        _, export = read_archive(ask(client, "anna", admin).content)
-
-        assert export["data"] == {"account": None, "sessions": [], "seats": []}
-
-    def test_logs_one_line_with_the_counts_and_never_the_subject(self, client, admin, two_sessions):
-        with structlog.testing.capture_logs() as logs:
-            erase(client, "anna", admin)
-
-        [erased] = [line for line in logs if line["event"] == "person.erased"]
-        assert (erased["dry_run"], erased["accounts"], erased["sessions"]) == (False, 1, 2)
-        assert "anna" not in json.dumps(logs)
-
-    def test_a_guest_seat_is_closed_as_a_session_end_and_the_call_hears_it_left(self, client, admin, person, call_of):
+    def test_a_guest_seat_is_closed_as_a_session_end_and_the_call_hears_it_left(self, client, token, person, call_of):
         host_socket, guest_socket = call_of(person("ben"), person("anna"))
 
-        answer = erase(client, "anna", admin)
+        answer = erase(client, "anna", token)
 
         assert answer.json() == erasure_body("anna", account=1, sessions=1, seats=1)
         assert host_socket.receive_json()["type"] == SignalType.PARTICIPANT_LEFT.value
@@ -508,10 +442,10 @@ class TestErasureOfAPerson:
             guest_socket.receive_json()
         assert closed.value.code == SESSION_ENDED_CLOSE_CODE
 
-    def test_a_hosted_call_ends_at_once_for_everyone_without_the_hosts_name(self, client, admin, person, call_of):
+    def test_a_hosted_call_ends_at_once_for_everyone_without_the_hosts_name(self, client, token, person, call_of):
         _, guest_socket = call_of(person("anna"), person("ben"))
 
-        answer = erase(client, "anna", admin)
+        answer = erase(client, "anna", token)
 
         assert answer.json() == erasure_body("anna", account=1, sessions=1, seats=1, calls=1)
         closed = guest_socket.receive_json()
@@ -521,123 +455,82 @@ class TestErasureOfAPerson:
             "",
         )
 
-    def test_a_dry_run_counts_the_seat_and_the_call_and_leaves_both_running(self, client, admin, person, call_of):
-        host_socket, guest_socket = call_of(person("anna"), person("ben"))
+    def test_the_erasure_never_answers_409_and_stop_work_yields_nothing(self, client, token, two_sessions):
+        with HopinHoldings(None, None).stop_work("anna") as busy:
+            assert busy == ()
 
-        answer = erase(client, "anna", admin, dry_run=True)
-        host_socket.send_json({"type": SignalType.MEDIA_STATE.value, "audio": True, "video": False, "seq": 1})
+        assert erase(client, "anna", token).status_code == 200
 
-        assert answer.json() == erasure_body("anna", dry_run=True, account=1, sessions=1, seats=1, calls=1)
-        assert guest_socket.receive_json()["type"] == SignalType.MEDIA_STATE.value
+    def test_the_own_mcp_token_of_an_erased_person_is_refused(self, sign_in_settings):
+        sign_in = sign_in_settings()
+        with serving_dialed_call(sign_in, FakeIssuer(sign_in), realm=TEST_PEOPLE_REALM) as dialed_call:
+            account, _, seat = dialed_call.seated()
+            token = dialed_call.token(account)
+            assert dialed_call.call(token, JOIN_CALL, join_arguments(seat)).status == 200
 
-    def test_the_own_mcp_token_of_an_erased_person_is_refused(self, dialed_call):
-        account, _, seat = dialed_call.seated()
-        _, olga = dialed_call.member(role=AppRole.ADMIN)
-        token = dialed_call.token(account)
-        assert dialed_call.call(token, JOIN_CALL, join_arguments(seat)).status == 200
+            erased = erase(dialed_call.client, account.id, people_token(dialed_call.issuer))
 
-        erased = erase(dialed_call.client, account.id, olga)
-
-        assert erased.status_code == 200
-        assert dialed_call.call(token, JOIN_CALL, join_arguments(seat)).status == 403
+            assert erased.status_code == 200
+            assert dialed_call.call(token, JOIN_CALL, join_arguments(seat)).status == 403
 
 
-class TestWhoMayErase:
+class TestACallStoreThatIsLost:
+    def test_an_export_and_a_dry_run_answer_503_with_a_retry_hint_and_change_nothing(
+        self, client, stores, redis_server, token, two_sessions
+    ):
+        redis_server.connected = False
+
+        answers = [ask(client, "anna", token), erase(client, "anna", token, dry_run=True)]
+
+        assert [answer.status_code for answer in answers] == [503, 503]
+        assert all("retry-after" in answer.headers for answer in answers)
+        assert stores.account_of("anna") is not None
+
+    def test_a_loss_after_the_account_went_answers_500_and_a_repeat_finishes_the_erasure(
+        self, client, stores, redis_server, token, person, call_of, monkeypatch
+    ):
+        call_of(person("ben"), person("anna"))
+        delete_account = stores.delete_account
+
+        def delete_and_lose_the_store(subject):
+            deleted = delete_account(subject)
+            redis_server.connected = False
+            return deleted
+
+        monkeypatch.setattr(stores, "delete_account", delete_and_lose_the_store)
+
+        lost = erase(client, "anna", token)
+        monkeypatch.undo()
+        redis_server.connected = True
+        repeated = erase(client, "anna", token)
+
+        assert lost.status_code == 500
+        assert stores.account_of("anna") is None
+        assert (repeated.status_code, repeated.json()) == (200, erasure_body("anna", seats=1))
+
+
+class TestWhatTheCallsWrite:
     @pytest.mark.parametrize(
-        ("caller", "status"),
+        ("event", "call"),
         [
-            pytest.param(lambda client, person, scene: erase(client, "anna", person("mallory")), 403, id="a member"),
+            pytest.param("people_export.ended", lambda client, token: ask(client, "anna", token), id="an export"),
+            pytest.param("people_erasure.ended", lambda client, token: erase(client, "anna", token), id="an erasure"),
             pytest.param(
-                lambda client, person, scene: erase(client, "anna", headers={"accept": "application/json"}),
-                401,
-                id="no session for an api call",
-            ),
-            pytest.param(
-                lambda client, person, scene: erase(client, "anna", headers={"accept": "text/html"}),
-                302,
-                id="no session for a navigation",
-            ),
-            pytest.param(
-                lambda client, person, scene: erase(
-                    client, "anna", person("olga", role=AppRole.ADMIN), origin="https://page.test.invalid"
-                ),
-                403,
-                id="a page of another site",
+                "people_erasure.ended",
+                lambda client, token: erase(client, "anna", token, dry_run=True),
+                id="a dry run",
             ),
         ],
     )
-    def test_a_refused_caller_changes_nothing_and_is_told_nothing(self, client, person, scene, stores, caller, status):
-        before = stored_state_of_anna(stores, scene)
+    def test_each_call_writes_webauths_one_line_and_no_line_carries_the_subject(
+        self, client, token, two_sessions, caplog, event, call
+    ):
+        with caplog.at_level(logging.DEBUG):
+            call(client, token)
 
-        answer = caller(client, person, scene)
-
-        assert answer.status_code == status
-        assert "anna" not in answer.text
-        assert "people_erasure" not in answer.text
-        assert stored_state_of_anna(stores, scene) == before
-        assert answer.headers["cache-control"] == "no-store"
-
-
-class TestCaching:
-    @pytest.mark.parametrize(
-        "request_of",
-        [
-            lambda client, admin, member: ask(client, "anna", admin),
-            lambda client, admin, member: ask(client, "anna", member),
-            lambda client, admin, member: ask(client, "anna", headers={"accept": "application/json"}),
-            lambda client, admin, member: ask(client, "anna", headers={"accept": "text/html"}),
-        ],
-        ids=["200", "403", "401", "302"],
-    )
-    def test_every_answer_of_the_path_is_no_store(self, client, admin, person, request_of):
-        assert request_of(client, admin, person("mallory")).headers["cache-control"] == "no-store"
-
-    def test_other_pages_keep_their_cache_rules(self, client, admin):
-        home = client.get(HOME_PATH, headers=handshake_headers(admin, origin=None))
-        health = client.get(HEALTH_PATH)
-
-        assert home.headers["cache-control"] == "no-cache"
-        assert "no-store" not in health.headers.get("cache-control", "")
-
-
-@pytest.fixture
-def issuer_browser(sign_in_settings, stores):
-    sign_in = sign_in_settings()
-    issuer = FakeIssuer(sign_in)
-    app = create_app(
-        sign_in.settings,
-        TEST_REALM,
-        page_build=fixture_page_build(),
-        shared_stores=in_thread_stores(),
-        issuer_transports=issuer.transports,
-        identity=stores,
-    )
-
-    def sign_in_with(groups):
-        browser = TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False)
-        start = browser.get(AUTH_START_PATH)
-        query = issuer.authorize(
-            start.headers["location"], subject=secrets.token_hex(8), groups=groups, username="olga"
-        )
-        return browser, browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
-
-    return sign_in_with
-
-
-class TestAdminGroup:
-    @pytest.mark.parametrize("group", [str(TEST_REALM.admin_group), f"{TEST_REALM.admin_group}/team"])
-    def test_an_admin_group_member_exports_after_signing_in(self, issuer_browser, group):
-        browser, _ = issuer_browser([group])
-
-        assert browser.get(export_path("anna")).status_code == 200
-
-    @pytest.mark.parametrize("group", [str(TEST_REALM.login_group), f"{TEST_REALM.login_group}/administrators"])
-    def test_a_member_outside_the_admin_group_is_refused(self, issuer_browser, group):
-        browser, _ = issuer_browser([group])
-
-        assert browser.get(export_path("anna")).status_code == 403
-
-    def test_a_group_that_only_shares_the_login_groups_text_is_not_let_in(self, issuer_browser):
-        _, callback = issuer_browser([f"{TEST_REALM.login_group}x/admin"])
-
-        assert callback.headers["location"] == NO_ACCESS_PATH
+        written = [record for record in caplog.records if not record.name.startswith("httpx")]
+        text = " ".join(record.getMessage() + str(record.__dict__) for record in written)
+        assert [record for record in written if event in record.getMessage()] != []
+        assert "person.erased" not in text
+        assert "anna" not in text
+        assert bearer(token)["authorization"] not in text

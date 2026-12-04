@@ -15,6 +15,7 @@ from logline import REQUEST_EVENT, WEBSOCKET_EVENT
 from logline.testing import configured
 from starlette.requests import Request
 from starlette.websockets import WebSocketDisconnect
+from webauth.admission import GroupPath
 from webauth.config import WebAuthConfig, installed_web_auth_config
 from webauth.dependencies import session_id_from_request
 from webauth.ports import AccountKind, StoreUnavailableError
@@ -42,7 +43,7 @@ from tests.support.forwarded_clients import (
 )
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import FIXTURE_SCRIPT_HASH, SIGN_IN_ICON, SIGN_IN_STYLESHEET, fixture_page_build
-from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
+from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import RecordingFeature, WitnessFeatureBuilder
 from tests.support.signed_in import cookie_header, handshake_headers, new_id_token, seed_member
 from tests.support.stores import InThreadIdentity, single_process_stores
@@ -115,6 +116,38 @@ class TestCreateApp:
                 shared_stores=shared_stores,
                 identity=single_process_stores(),
             )
+
+    @pytest.mark.parametrize(
+        ("realm", "refused"),
+        [
+            pytest.param(TEST_PEOPLE_REALM, True, id="with the people client"),
+            pytest.param(TEST_REALM, False, id="without the people client"),
+        ],
+    )
+    def test_a_login_group_that_is_no_app_group_ends_the_start_in_one_line_only_while_the_people_client_is_set(
+        self, sign_in_settings, realm, refused
+    ):
+        realm = realm.model_copy(
+            update={"login_group": GroupPath("/teams/test"), "admin_group": GroupPath("/teams/test/admin")}
+        )
+
+        def start():
+            return create_app(
+                sign_in_settings().settings,
+                realm,
+                page_build=fixture_page_build(),
+                shared_stores=in_thread_stores(),
+                identity=single_process_stores(),
+            )
+
+        if refused:
+            with pytest.raises(StartRefusedError) as refusal:
+                start()
+            assert str(refusal.value) == (
+                "REALM_LOGIN_GROUP must be a group path /apps/<name> while REALM_PEOPLE_CLIENT_ID is set"
+            )
+        else:
+            assert isinstance(start(), FastAPI)
 
     def test_does_not_start_with_two_call_features_serving_a_bearer_resource(self, sign_in_settings):
         class BearerFeature:

@@ -23,6 +23,7 @@ from tests.stores.support.served_pods import (  # noqa: E402, F401
     migrated_database,
     page_on,
     pages,
+    people_app,
     pod,
     pod_environment,
     pods,

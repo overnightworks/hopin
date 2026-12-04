@@ -426,6 +426,10 @@ class Calls:
                     broken_writes.append(error)
         return broken_writes
 
+    def rooms_with_sections(self) -> tuple[str, ...]:
+        """The rooms whose sections this process holds, those a person has left included."""
+        return tuple(self._sections)
+
     def end(self, room_id: str) -> None:
         """Drop the sections of a room that has ended."""
         self._sections.pop(room_id, None)

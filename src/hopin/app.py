@@ -7,7 +7,9 @@ from typing import TYPE_CHECKING, Protocol
 
 import structlog
 from fastapi import APIRouter, FastAPI
+from webauth.config import WebAuthSettingError
 from webauth.page_shell import PageShell, SignInPageAddresses
+from webauth.people import install_people_routes
 from webauth.policies import (
     CacheControlRule,
     CspDirective,
@@ -38,9 +40,8 @@ from hopin.config.constants import (
 from hopin.config.secret_files import StartRefusedError
 from hopin.config.web_policy import (
     NO_CACHE_PATH_RULES,
-    PEOPLE_PATH_RULES,
 )
-from hopin.people import create_people_router
+from hopin.people import HopinHoldings
 from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import CallStore, ProcessLease, call_leases
 from hopin.signaling.handler import SignalingHandler
@@ -193,10 +194,7 @@ def _security_headers(shell: PageShell, call_features: Sequence[CallFeatureBuild
             },
         ),
         permissions_policy=PERMISSIONS_POLICY,
-        cache_control_rules=(
-            CacheControlRule(paths=PEOPLE_PATH_RULES, value="no-store"),
-            CacheControlRule(paths=NO_CACHE_PATH_RULES, value="no-cache"),
-        ),
+        cache_control_rules=(CacheControlRule(paths=NO_CACHE_PATH_RULES, value="no-cache"),),
     )
 
 
@@ -224,7 +222,6 @@ def _include_routes(
     settings: ServerSettings,
     built_features: list[BuiltCallFeature],
     signaling_handler: SignalingHandler,
-    identity: IdentityStores,
     shell: PageShell,
     sign_in_pages: BuiltSignInPages,
     shared_stores: SharedStores,
@@ -241,14 +238,28 @@ def _include_routes(
         app.include_router(router)
     app.include_router(create_pages_router(sign_in_pages))
     app.include_router(create_account_router(settings.oidc_issuer))
-    app.include_router(create_people_router(identity, signaling_handler))
 
 
-def _bearer_of(built_features: list[BuiltCallFeature]) -> BearerGate | None:
+# The parameter path webauth's refusal names for a login group that is no `/apps/<name>`.
+LOGIN_GROUP_FIELD = "oidc.groups.login_group"
+
+
+def _bearer_of(built_features: list[BuiltCallFeature], people_client_id: str | None) -> BearerGate | None:
     resources = [built.bearer_resource for built in built_features if built.bearer_resource is not None]
     if len(resources) > 1:
         raise StartRefusedError("Only one call feature may serve a bearer-token resource")
-    return bearer_gate(resources[0]) if resources else None
+    return bearer_gate(resources[0] if resources else None, people_client_id)
+
+
+def _install_people_routes(app: FastAPI, identity: IdentityStores, signaling_handler: SignalingHandler) -> None:
+    try:
+        install_people_routes(app, holdings=HopinHoldings(identity, signaling_handler))
+    except WebAuthSettingError as refusal:
+        if refusal.field != LOGIN_GROUP_FIELD:
+            raise
+        raise StartRefusedError(
+            "REALM_LOGIN_GROUP must be a group path /apps/<name> while REALM_PEOPLE_CLIENT_ID is set"
+        ) from refusal
 
 
 def _new_app(
@@ -328,6 +339,7 @@ def _assemble_app(
     deadlines: Deadlines,
     turn_relay: TurnRelay | None,
     call_features: Sequence[CallFeatureBuilder],
+    people_client_id: str | None,
 ) -> FastAPI:
     session_transaction = identity.session_transaction
     request_language = RequestLanguage(languages, session_transaction, sign_in_configs.web_auth)
@@ -353,7 +365,7 @@ def _assemble_app(
         shell,
         turn_relay,
     )
-    bearer = _bearer_of(built_features)
+    bearer = _bearer_of(built_features, people_client_id)
     app, signaling_handler, lease = _new_app(
         settings, identity, sign_in_configs.web_auth, timers, deadlines, built_features, shared_stores
     )
@@ -362,7 +374,6 @@ def _assemble_app(
         settings,
         built_features,
         signaling_handler,
-        identity,
         shell,
         sign_in_pages,
         shared_stores,
@@ -372,6 +383,8 @@ def _assemble_app(
     app.routes.append(shell.asset_mount)
     app.state.settings = settings
     auth.install(app, bearer=bearer)
+    if people_client_id is not None:
+        _install_people_routes(app, identity, signaling_handler)
     return app
 
 
@@ -414,4 +427,5 @@ def create_app(
         deadlines=deadlines,
         turn_relay=turn_relay,
         call_features=call_features,
+        people_client_id=realm.people_client_id,
     )

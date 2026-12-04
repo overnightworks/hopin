@@ -1,19 +1,26 @@
 import itertools
 from contextlib import ExitStack
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
+from fastapi.testclient import TestClient
 from redis import Redis
 
+from hopin.app import create_app
 from hopin.auth.sign_in import build_sign_in_configs
 from hopin.config.constants import HEALTH_PATH
 from hopin.config.settings import ServerSettings
 from hopin.main import main
+from hopin.stores.redis import connect_shared_stores
 from tests.stores.support.call_client import Browser
 from tests.stores.support.pod_pair import serving_pod_pair, starting_pod
 from tests.stores.support.service_gate import ServiceGate
+from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.sign_in_settings import TEST_REALM
+from tests.support.page_build import fixture_page_build
+from tests.support.people_export import ask, erase, people_token, read_archive
+from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -22,9 +29,51 @@ if TYPE_CHECKING:
     from webauth.config import WebAuthConfig
 
     from tests.stores.support.pod_pair import Pod
+    from tests.stores.support.postgres_identity import PostgresStores
     from tests.stores.support.scratch_database import ScratchDatabase
     from tests.support.sign_in_settings import SignInSettings
     from tests.support.signed_in import SeededMember
+
+
+@dataclass(frozen=True)
+class PeopleApp:
+    """The people routes in front of the stores the pods share: an app in this process over the same Redis and
+    Postgres, which admits the people token the test's issuer signs, because the pods trust an issuer at a `.invalid`
+    address and verify no token of it. Every call carries an admin's token of the people client."""
+
+    client: TestClient
+    issuer: FakeIssuer
+
+    def export(self, subject: str) -> dict:
+        answer = ask(self.client, subject, people_token(self.issuer))
+        assert answer.status_code == 200
+        return read_archive(answer.content)[1]
+
+    def erase(self, subject: str, *, dry_run: bool = False) -> dict:
+        answer = erase(self.client, subject, people_token(self.issuer), dry_run=dry_run)
+        assert answer.status_code == 200
+        return answer.json()
+
+
+@pytest.fixture
+def people_app(
+    sign_in_settings: Callable[..., SignInSettings],
+    migrated_database: ScratchDatabase,
+    redis_url: str,
+    postgres_stores: PostgresStores,
+) -> Iterator[PeopleApp]:
+    sign_in = sign_in_settings(redis_url=redis_url, **migrated_database.settings)
+    issuer = FakeIssuer(sign_in)
+    app = create_app(
+        sign_in.settings,
+        TEST_PEOPLE_REALM,
+        page_build=fixture_page_build(),
+        shared_stores=connect_shared_stores(redis_url),
+        issuer_transports=issuer.transports,
+        identity=postgres_stores,
+    )
+    with TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False) as client:
+        yield PeopleApp(client, issuer)
 
 
 @pytest.fixture
