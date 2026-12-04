@@ -102,6 +102,7 @@ class AgentHeldFrame(WireFrame):
     agent_id: str
     hold_id: str
     plays_out: bool
+    word_ends_ms: list[int]
     voice_id: str | None = None
 
 
