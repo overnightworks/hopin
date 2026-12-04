@@ -76,17 +76,16 @@ def issuer_calls(issuer: FakeIssuer, *, monotonic_clock: Callable[[], float] = t
 
 @dataclass(frozen=True)
 class GrantHold:
-    """Parks every grant of one type, of one scope when it names one: `parked` is set when one waits and `release`
-    lets them all go on."""
+    """Parks every grant `hold_grants` selects by type and scope: `parked` is set when one waits and `release` lets
+    them all go on."""
 
-    scope: str | None = None
     parked: threading.Event = field(default_factory=threading.Event)
     release: threading.Event = field(default_factory=threading.Event)
 
 
 def hold_grants(issuer: FakeIssuer, grant_type: str, *, scope: str | None = None) -> GrantHold:
     """Park every later grant of this type, and of this scope when one is named, until the hold is released."""
-    hold = GrantHold(scope)
+    hold = GrantHold()
     earlier: Callable[[TokenRequest], object] = issuer.before_exchange
 
     def park(request: TokenRequest) -> None:
