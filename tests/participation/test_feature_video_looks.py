@@ -32,8 +32,8 @@ from hopin.rooms.reference import room_reference
 from tests.participation.support.figure_scene import FILE, JOINED, accept_with, figure_look, read_figure
 from tests.participation.support.figures import SOURCE_PREFIX, digest_of, figure_url, ok
 from tests.participation.support.scene_ends import lease_ends, leaves, shuts_down
+from tests.participation.support.speaking_scene import grants
 from tests.support.agent_speak import SENTENCE_SECONDS, speak
-from tests.support.fake_issuer import TOKEN_EXCHANGE_GRANT
 from tests.support.fake_turn import (
     PROVIDER_CREDENTIAL,
     PROVIDER_USERNAME,
@@ -42,6 +42,7 @@ from tests.support.fake_turn import (
     provider_answer,
 )
 from tests.support.fake_video import PICTURE, WAIT_SECONDS, FakeVideo, Refusal, refused_with
+from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.log_lines import captured_lines
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
@@ -118,30 +119,35 @@ def open_deadline_seconds(monkeypatch):
     monkeypatch.setattr(video_session, "VIDEO_SESSION_OPEN_SECONDS", 0.3)
 
 
+@pytest.fixture
+def speech_token(adding_call):
+    """The access token the agent's exchange for the speech audience is answered with while the scene is built."""
+    return next_token(adding_call.issuer.exchange_answer_members)
+
+
+@pytest.fixture
+def scene(speech_token, scene):
+    return scene
+
+
 def accepted(scene, looks):
-    """The member adds the agent and it accepts with the looks; the open starts when the app's scheduler runs."""
+    """The member adds the agent and it accepts with the looks; the open starts when the app's scheduler runs. The
+    access token the exchange for the video audience is answered with."""
     assert not accept_with(scene, None, looks=looks).is_error
     scene.joined = scene.owner.frame_of_type(JOINED)
+    video_token = next_token(scene.call.issuer.exchange_answer_members)
     scene.call.pass_time(0)
+    return video_token
 
 
 def ended_lines(lines):
     return [line for line in lines if line["event"] == ENDED_EVENT]
 
 
-def tokens_exchanged_for(call, scope):
-    """The access tokens the issuer exchanged for the scope, in order."""
-    return [
-        json.loads(answer.body)["access_token"]
-        for request, answer in call.issuer.exchanges
-        if request.form["grant_type"] == TOKEN_EXCHANGE_GRANT and request.form["scope"] == scope and answer is not None
-    ]
-
-
 def exchanges_for(call, scope):
     return [
         request
-        for request, _ in call.issuer.exchanges
+        for request in call.issuer.requests
         if request.form["grant_type"] == TOKEN_EXCHANGE_GRANT and request.form["scope"] == scope
     ]
 
@@ -177,12 +183,11 @@ class TestAVideoSessionOpens:
         self, scene, fake_video, with_a_figure_after
     ):
         """CALL-81."""
-        accepted(scene, with_a_figure_after)
+        video_token = accepted(scene, with_a_figure_after)
 
         session = fake_video.next_session()
 
         [request] = exchanges_for(scene.call, VIDEO_SCOPE)
-        [video_token] = tokens_exchanged_for(scene.call, VIDEO_SCOPE)
         assert (request.form["subject_token"], session.header(AUTHORIZATION_HEADER)) == (
             scene.token,
             f"Bearer {video_token}",
@@ -192,11 +197,11 @@ class TestAVideoSessionOpens:
         self, scene, fake_video, with_a_figure_after
     ):
         """CALL-81."""
+        workload = next_token(scene.call.issuer.workload_answer_members)
         accepted(scene, with_a_figure_after)
 
         session = fake_video.next_session()
 
-        [workload] = scene.call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT)
         assert session.header(WORKLOAD_TOKEN_HEADER) == workload
 
     def test_call_83_the_session_update_names_the_relay_servers_alone_under_the_relay_policy(
@@ -220,7 +225,7 @@ class TestAVideoSessionOpens:
 
         exchanged = [
             request.form["scope"]
-            for request, _ in scene.call.issuer.exchanges
+            for request in scene.call.issuer.requests
             if request.form["grant_type"] == TOKEN_EXCHANGE_GRANT
         ]
         assert (exchanged.count(VIDEO_SCOPE), all(" " not in scope for scope in exchanged)) == (1, True)
@@ -350,7 +355,7 @@ class TestVideoOff:
             fake_video.upgrades,
             ended_lines(lines),
             exchanges_for(scene.call, VIDEO_SCOPE),
-            scene.call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT),
+            grants(scene, CLIENT_CREDENTIALS_GRANT),
         ) == (0, 0, [], [], [])
 
 
@@ -361,12 +366,12 @@ FAILURES = [
         id="the-health-cannot-be-read",
     ),
     pytest.param(
-        lambda fake_video, issuer, turn: setattr(issuer, "refuses_token_exchange_grants", True),
+        lambda fake_video, issuer, turn: setattr(issuer, "standard_token_exchange_enabled", False),
         VideoFailure.TOKEN_EXCHANGE_REFUSED,
         id="the-token-exchange-is-refused",
     ),
     pytest.param(
-        lambda fake_video, issuer, turn: setattr(issuer, "refuses_client_credentials_grants", True),
+        lambda fake_video, issuer, turn: setattr(issuer, "service_accounts_enabled", False),
         VideoFailure.WORKLOAD_TOKEN_REFUSED,
         id="the-workload-grant-is-refused",
     ),
@@ -679,10 +684,10 @@ def held_back(gate, call, fake_video, turn_gate):
             fake_video.health_open.clear()
             return fake_video.health_open.set, fake_video.health_asked
         case "exchange":
-            hold = call.issuer.hold(TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
+            hold = hold_grants(call.issuer, TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
             return hold.release.set, hold.parked
         case "grant":
-            hold = call.issuer.hold(CLIENT_CREDENTIALS_GRANT, scope=VIDEO_SCOPE)
+            hold = hold_grants(call.issuer, CLIENT_CREDENTIALS_GRANT, scope=VIDEO_SCOPE)
             return hold.release.set, hold.parked
         case "turn":
             turn_gate.issuing.clear()
@@ -697,15 +702,14 @@ class TestNoCredentialLeaksToALog:
         self, scene, fake_video, with_a_figure_after, lines
     ):
         """CALL-81."""
-        accepted(scene, with_a_figure_after)
+        workload = next_token(scene.call.issuer.workload_answer_members)
+        video_token = accepted(scene, with_a_figure_after)
         session = fake_video.next_session()
         session.wait_for_update()
         leaves(scene)
         session.wait_until_closed()
         assert lines.wait_for_event(ENDED_EVENT, 10)
 
-        [video_token] = tokens_exchanged_for(scene.call, VIDEO_SCOPE)
-        [workload] = scene.call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT)
         logged = json.dumps(list(lines), default=str)
         assert [
             secret
@@ -716,15 +720,13 @@ class TestNoCredentialLeaksToALog:
 
 class TestEachAudienceHasItsOwnToken:
     def test_a_speech_token_never_reaches_the_video_service_and_a_video_token_never_reaches_the_speech_service(
-        self, scene, fake_video, speech_origin, with_a_figure_after
+        self, scene, fake_video, speech_origin, with_a_figure_after, speech_token
     ):
         """CALL-81."""
-        accepted(scene, with_a_figure_after)
+        video_token = accepted(scene, with_a_figure_after)
         session = fake_video.next_session()
         speak(scene)
 
-        [speech_token] = tokens_exchanged_for(scene.call, SPEECH_SCOPE)
-        [video_token] = tokens_exchanged_for(scene.call, VIDEO_SCOPE)
         spoken_with = [header_of(request, AUTHORIZATION_HEADER) for request in speech_requests(speech_origin)]
         assert (session.header(AUTHORIZATION_HEADER), spoken_with) == (
             f"Bearer {video_token}",

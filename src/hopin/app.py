@@ -18,13 +18,11 @@ from webauth.policies import (
 )
 from webauth.ports import StoreUnavailableError
 from webauth.postgres import SessionStoreError
-from webauth.web_auth import WebAuthStores
+from webauth.web_auth import IssuerCalls, WebAuthStores
 
 from hopin.auth.account import create_account_router
 from hopin.auth.gate import bearer_gate, session_gate
 from hopin.auth.sign_in import (
-    ISSUER_OVER_HTTPS,
-    IssuerTransports,
     SignInConfigs,
     build_sign_in_configs,
     build_web_auth,
@@ -333,8 +331,7 @@ def _assemble_app(
     shared_stores: SharedStores,
     sign_in_configs: SignInConfigs,
     identity: IdentityStores,
-    issuer_transports: IssuerTransports,
-    monotonic_clock: Callable[[], float],
+    issuer_calls: IssuerCalls | None,
     timers: Scheduler,
     deadlines: Deadlines,
     turn_relay: TurnRelay | None,
@@ -350,8 +347,7 @@ def _assemble_app(
         sign_in_pages,
         request_language,
         _security_headers(shell, call_features),
-        issuer_transports,
-        monotonic_clock,
+        issuer_calls,
         gate=session_gate(sign_in_pages.public_rule),
     )
     built_features = _build_features(
@@ -388,11 +384,10 @@ def create_app(
     languages: AppLanguages = APP_LANGUAGES,
     shared_stores: SharedStores,
     identity: IdentityStores,
-    issuer_transports: IssuerTransports = ISSUER_OVER_HTTPS,
+    issuer_calls: IssuerCalls | None = None,
     scheduler: Scheduler | None = None,
     turn_transport: TurnCredentialsPost = TURN_OVER_HTTPS,
     call_features: Sequence[CallFeatureBuilder] = (),
-    monotonic_clock: Callable[[], float] = time.monotonic,
     wall_clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     sign_in_configs = build_sign_in_configs(
@@ -413,8 +408,7 @@ def create_app(
         shared_stores=shared_stores,
         sign_in_configs=sign_in_configs,
         identity=identity,
-        issuer_transports=issuer_transports,
-        monotonic_clock=monotonic_clock,
+        issuer_calls=issuer_calls,
         timers=timers,
         deadlines=deadlines,
         turn_relay=turn_relay,

@@ -33,7 +33,7 @@ def header_of(session, name):
 
 def lose_the_held_token(scene):
     """The agent keeps calling within its lease, the issuer refuses each new exchange, and the token it held lapses."""
-    scene.call.issuer.refuses_token_exchange_grants = True
+    scene.call.issuer.standard_token_exchange_enabled = False
     for _ in range(3):
         scene.call.pass_time(LEASE_SECONDS - 1)
         scene.standings()

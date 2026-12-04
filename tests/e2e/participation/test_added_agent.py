@@ -18,6 +18,7 @@ from tests.e2e.support.dialed_agent import (
 )
 from tests.e2e.support.participation_scene import INVITATION_WAKE_SECONDS
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
+from tests.support.issuer import grant_groups
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -201,7 +202,7 @@ def test_a_refusal_after_the_adders_right_was_revoked_shows_alone_and_leaves_whe
     open_more(scene.member)
     # The offer shows once the read of the member's groups answered; a revocation before that read leaves no offer.
     expect(scene.offer_of_agent(scene.member)).to_have_count(1)
-    e2e_server.issuer.grant_groups(member_of(scene.member).account.id, ())
+    grant_groups(e2e_server.issuer, member_of(scene.member).account.id, ())
 
     scene.offer_of_agent(scene.member).get_by_role("button").click()
 
@@ -223,12 +224,13 @@ def test_a_refusal_leaves_when_the_offers_change_after_it(
     scene.agent_listens()
     open_more(scene.member)
     expect(scene.offer_of_agent(scene.member)).to_have_count(1)
-    e2e_server.issuer.refuses_refresh_grants = True
+    held_refresh_tokens = dict(e2e_server.issuer.refresh_tokens)
+    e2e_server.issuer.end_sso_session()
     try:
         scene.offer_of_agent(scene.member).get_by_role("button").click()
         expect(scene.member.get_by_role("alert")).to_be_visible()
     finally:
-        e2e_server.issuer.refuses_refresh_grants = False
+        e2e_server.issuer.refresh_tokens.update(held_refresh_tokens)
     second = OwnAccountAgent(e2e_server, OWNER_SUBJECT, f"{AGENT_NAME}-{secrets.token_hex(3)}")
     try:
         second.listen()
@@ -277,7 +279,7 @@ def test_a_member_whose_group_was_revoked_is_refused_above_the_rows_and_the_row_
     open_more(scene.member)
     send_away = send_away_button(scene.member, scene.agent.name)
     expect(send_away).to_have_count(1)
-    e2e_server.issuer.grant_groups(member_of(scene.member).account.id, ())
+    grant_groups(e2e_server.issuer, member_of(scene.member).account.id, ())
 
     send_away.click()
 

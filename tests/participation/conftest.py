@@ -30,10 +30,10 @@ from tests.participation.support.speaking_scene import SOUND
 from tests.signaling.support.browsers import Link, host_and_guest
 from tests.support.agent_speak import speak
 from tests.support.dialed_call import accept_arguments, serving_dialed_call
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.fake_speech import FakeSpeech
 from tests.support.fake_turn import turn_on
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer
 from tests.support.loopback_origin import Origin
 from tests.support.signaling_fakes import RecordingFeature, SocketAccountResolver, WitnessFeatureBuilder
 from tests.support.speech_origin import chunked_wav, offering, speaking
@@ -311,7 +311,7 @@ def adding_call(
     sign_in = sign_in_settings(**({} if turn_provider is None else turn_on(tmp_path)))
     with serving_dialed_call(
         sign_in,
-        FakeIssuer(sign_in),
+        build_issuer(sign_in),
         more_call_features=(WitnessFeatureBuilder(SeatChangeWitness(announced=seat_changes)),),
         figure_sources=figure_sources,
         figure_transport=figure_transport,

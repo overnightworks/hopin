@@ -15,6 +15,7 @@ from hopin.participation.feature import Participation
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
 from tests.support.dialed_call import accept_arguments
+from tests.support.issuer import grant_groups
 from tests.support.log_lines import captured_lines
 
 pytestmark = pytest.mark.integration
@@ -50,7 +51,7 @@ class TestAddingTheAgent:
 
     def test_an_add_of_a_member_the_issuer_no_longer_holds_in_the_group_is_not_adder(self, scene):
         key = scene.key_of_offer()
-        scene.call.issuer.grant_groups(scene.member_account.id, ())
+        grant_groups(scene.call.issuer, scene.member_account.id, ())
 
         scene.add(key)
 
@@ -59,22 +60,21 @@ class TestAddingTheAgent:
 
     def test_an_add_while_the_issuer_refuses_the_groups_is_unavailable(self, scene):
         key = scene.key_of_offer()
-        scene.call.issuer.refuses_refresh_grants = True
+        scene.call.issuer.end_sso_session()
 
         scene.add(key)
 
         assert scene.member.frame_of_type(REFUSED)["reason"] == AgentRefusal.UNAVAILABLE.value
 
-    def test_a_group_read_the_issuer_refuses_logs_the_issuers_error_code(self, scene):
+    def test_a_group_read_the_issuer_refuses_logs_the_closed_reason_of_its_refusal(self, scene):
         key = scene.key_of_offer()
-        scene.call.issuer.refuses_refresh_grants = True
-        scene.call.issuer.refresh_refusal_error = "unauthorized_client"
+        scene.call.issuer.end_sso_session()
 
         with captured_lines() as logs:
             scene.add(key)
             scene.member.frame_of_type(REFUSED)
 
-        assert {line["reason"] for line in logs if line["event"] == "group_read.ended"} == {"unauthorized_client"}
+        assert {line["reason"] for line in logs if line["event"] == "group_read.ended"} == {"sign-in-again"}
 
     def test_a_seat_outside_the_group_is_offered_nothing_and_its_forged_add_is_refused(self, scene_of):
         scene = scene_of(member_groups=("/apps/hopin",))

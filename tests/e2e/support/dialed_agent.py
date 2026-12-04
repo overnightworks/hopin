@@ -34,6 +34,7 @@ from pydantic import SecretStr
 from hopin.agent.tools import CALL_KIND, JOIN_CALL, LOOK, SAY
 from tests.e2e.support.calls import INVITE_LINK_PATTERN
 from tests.e2e.support.people import PHONE
+from tests.support.issuer import agent_access_token
 from tests.support.sign_in_settings import TEST_REALM
 
 if TYPE_CHECKING:
@@ -273,7 +274,8 @@ class OwnAccountAgent(DialedMember):
 
     def __init__(self, server: RunningServer, owner_subject: str, name: str):
         self.name = name
-        token = server.issuer.access_token(
+        token = agent_access_token(
+            server.issuer,
             f"agent-of-{owner_subject}-{secrets.token_hex(4)}",
             audience=f"{server.base_url}{MCP_ENDPOINT_PATH}",
             authorized_party="some-agent-client",
@@ -359,7 +361,8 @@ class OwnAgent(PortalAgent[Client]):
     standing only to an agent with an account of its own."""
 
     def __init__(self, server: RunningServer, account_id: str):
-        token = server.issuer.access_token(
+        token = agent_access_token(
+            server.issuer,
             account_id,
             audience=f"{server.base_url}{MCP_ENDPOINT_PATH}",
             authorized_party=TEST_REALM.mcp_client_id,

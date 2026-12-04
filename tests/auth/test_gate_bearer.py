@@ -9,13 +9,13 @@ from hopin.agent.tools import JOIN_CALL, LEAVE_CALL
 from hopin.config.constants import CALL_FEATURES_PATH, POLICY_VIOLATION_CLOSE_CODE, WEBSOCKET_PATH
 from hopin.participation.vocabulary import AgentRefusal
 from tests.support.dialed_call import METADATA_PATH, admin_groups, join_arguments, serving_dialed_call
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.forwarded_clients import (
     FORWARDED_CLIENT_CASES,
     TRUSTED_PROXY,
     forwarding_headers,
     lines_of_event,
 )
+from tests.support.issuer import agent_access_token, build_issuer
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signed_in import handshake_headers
 
@@ -27,7 +27,7 @@ NAME = "Claude"
 @pytest.fixture
 def proxied_call(sign_in_settings):
     sign_in = sign_in_settings(trusted_proxies=TRUSTED_PROXY)
-    with serving_dialed_call(sign_in, FakeIssuer(sign_in)) as call:
+    with serving_dialed_call(sign_in, build_issuer(sign_in)) as call:
         yield call
 
 
@@ -88,12 +88,13 @@ class TestWhoIsLetIn:
         self, dialed_call, audiences, status
     ):
         account, _, seat = dialed_call.seated()
-        token = dialed_call.token(account, audience=audiences(dialed_call.audience, dialed_call.issuer.client_id))
+        token = dialed_call.token(account, audience=audiences(dialed_call.audience, TEST_REALM.client_id))
 
         assert dialed_call.call(token, JOIN_CALL, join_arguments(seat)).status == status
 
     def test_a_person_with_no_account_is_refused(self, dialed_call):
-        stranger = dialed_call.issuer.access_token(
+        stranger = agent_access_token(
+            dialed_call.issuer,
             "nobody-signed-in",
             audience=dialed_call.audience,
             authorized_party=TEST_REALM.mcp_client_id,

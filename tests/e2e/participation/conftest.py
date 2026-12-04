@@ -21,6 +21,7 @@ from tests.e2e.support.server import UNREACHABLE_HEARING, RunningServer, loopbac
 from tests.e2e.support.speaker import Speaker, speaking_hopin
 from tests.participation.support.figures import SOURCE_PREFIX, FigureOrigin
 from tests.support.fake_speech import FakeSpeech
+from tests.support.issuer import grant_groups
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import AUDIENCE_SCOPE, offering
 
@@ -104,7 +105,7 @@ def grant_adders(e2e_server: RunningServer) -> Callable[[str], None]:
     """Make the issuer hold the adders group for the subject."""
 
     def grant(subject: str) -> None:
-        e2e_server.issuer.grant_groups(subject, (AGENT_ADDERS_GROUP,))
+        grant_groups(e2e_server.issuer, subject, (AGENT_ADDERS_GROUP,))
 
     return grant
 

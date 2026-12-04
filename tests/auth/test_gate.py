@@ -37,8 +37,8 @@ from hopin.config.constants import (
     SignalType,
 )
 from hopin.web.request_language import APP_LANGUAGES
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import (
     FIXTURE_ANNOUNCER_HASH,
     FIXTURE_DIRECTORY,
@@ -117,7 +117,7 @@ class Application:
 
     def __init__(self, sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES, **options) -> None:
         self.stores = single_process_stores()
-        self.issuer = FakeIssuer(sign_in)
+        self.issuer = build_issuer(sign_in)
         self.app = create_app(
             sign_in.settings,
             TEST_REALM,
@@ -125,7 +125,7 @@ class Application:
             languages=languages,
             shared_stores=in_thread_stores(),
             identity=self.stores,
-            issuer_transports=self.issuer.transports,
+            issuer_calls=issuer_calls(self.issuer),
             **options,
         )
         self.config = installed_web_auth_config(self.app)
@@ -554,7 +554,9 @@ class TestRevalidation:
     def test_the_admitted_callback_that_sets_the_session_cookie_is_never_stored(self, application):
         start = application.get(AUTH_START_PATH, **BROWSER_ACCEPT)
         query = application.issuer.authorize(
-            start.headers["location"], subject="anna", groups=[str(TEST_REALM.login_group)], username="anna"
+            start.headers["location"],
+            subject="anna",
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username="anna"),
         )
 
         callback = application.get(f"{AUTH_CALLBACK_PATH}?{query}", **BROWSER_ACCEPT)
@@ -646,7 +648,7 @@ def install_gate(app: FastAPI, sign_in: SignInSettings, configs: SignInConfigs, 
         SecurityHeadersPolicy(
             content_security_policy=default_content_security_policy(), permissions_policy=PERMISSIONS_POLICY
         ),
-        FakeIssuer(sign_in).transports,
+        issuer_calls(build_issuer(sign_in)),
         gate=session_gate(sign_in_pages.public_rule),
     )
     web_auth.install(app, bearer=None)

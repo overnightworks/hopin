@@ -21,8 +21,8 @@ from hopin.auth.sign_in import build_sign_in_configs, build_web_auth
 from hopin.game.quiz import QUIZ_TOPICS, Speaker, Turn, question_request
 from hopin.web.request_language import APP_LANGUAGES, RequestLanguage
 from tests.game.support.fake_agent_backend import FakeAgentBackend
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls, refresh_token_for
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signed_in import cookie_header, seed_member
@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from webauth.single_process_stores import SingleProcessSessionStore
+    from webauth_testing import FakeIssuer
 
     from tests.support.sign_in_settings import SignInSettings
 
@@ -89,14 +90,14 @@ class World:
         account = self.stores.accounts.create_for_subject(
             f"subject-{name}", name, role=role or AppRole.USER, kind=AccountKind.PERSON
         )
-        refresh_token = self.issuer.refresh_token_for(account.id) if with_refresh_token else None
+        refresh_token = refresh_token_for(self.issuer, account.id) if with_refresh_token else None
         member = seed_member(
             self.stores, self.web_auth, account=account, refresh_token=refresh_token, account_language=account_language
         )
         return connection_with(cookie_header(member.set_cookie_headers)), member
 
     def grant_types(self):
-        return [request.form["grant_type"] for request, _ in self.issuer.exchanges]
+        return [request.form["grant_type"] for request in self.issuer.requests]
 
 
 def connection_with(cookie):
@@ -105,7 +106,7 @@ def connection_with(cookie):
 
 
 def build_world(sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES) -> World:
-    issuer = FakeIssuer(sign_in)
+    issuer = build_issuer(sign_in)
     configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits)
     stores = single_process_stores()
     sessions = StoreSpy(stores.sessions)
@@ -116,7 +117,7 @@ def build_world(sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES
         sign_in_pages,
         lambda _request: languages.default,
         SecurityHeadersPolicy(content_security_policy=default_content_security_policy()),
-        issuer.transports,
+        issuer_calls(issuer),
     )
     return World(issuer, FakeAgentBackend(), stores, sessions, auth.relying_party, configs.web_auth, languages)
 

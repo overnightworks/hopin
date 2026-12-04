@@ -26,8 +26,8 @@ from hopin.config.constants import (
     RoomClosedReason,
     SignalType,
 )
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
@@ -53,7 +53,7 @@ def scheduler():
 
 @pytest.fixture
 def issuer(sign_in_settings):
-    return FakeIssuer(sign_in_settings())
+    return build_issuer(sign_in_settings())
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ def app(sign_in_settings, issuer, stores, scheduler):
         TEST_PEOPLE_REALM,
         page_build=fixture_page_build(),
         shared_stores=in_thread_stores(),
-        issuer_transports=issuer.transports,
+        issuer_calls=issuer_calls(issuer),
         identity=stores,
         scheduler=scheduler,
     )
