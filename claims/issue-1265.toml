@@ -1,0 +1,8 @@
+claim_id = "290a1023b7ff46598418f7069f148693"
+agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
+role = "builder"
+base = "960b776248591c3112cddfbe550b334b8b098844"
+branch = "claude/issue-1265-hold-states-how-far-every-seat-heard"
+scope = ["docs/ARCHITECTURE.md", "docs/call.md", "frontend/src/lib/features/participation", "src/hopin/agent/speaking.py", "src/hopin/participation/agent_speech.py", "src/hopin/participation/hold_reports.py", "src/hopin/participation/sentence_sound.py", "src/hopin/participation/speaking.py", "src/hopin/participation/speech_in_windows.py", "src/hopin/participation/vocabulary.py", "tests/agent/test_speech_renderer.py", "tests/e2e/participation/test_agent_figure.py", "tests/e2e/participation/test_agent_held.py", "tests/e2e/support/speaker.py", "tests/participation", "tests/support/speech_origin.py"]
+opened_commit = "9ec42cbb1fabad7cf901bbe7152a9228ed0539d3"
+whole_reason = "heard_to, the line it cuts and the answers and replay it decides are one rule of the floor's place: stating heard_to without cutting the line by it, or cutting without stating it, would leave the agent's record and its window disagreeing."
