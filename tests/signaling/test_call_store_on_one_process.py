@@ -57,7 +57,7 @@ def host_and_guest(page_of, member, other_member) -> tuple[Browser, Browser]:
     host, guest = page_of(member), page_of(other_member)
     host.join()
     guest.join(host.room_id)
-    host.live_socket.frame_of_type(SignalType.PARTICIPANT_JOINED.value)
+    host.socket.frame_of_type(SignalType.PARTICIPANT_JOINED.value)
     return host, guest
 
 
@@ -82,7 +82,7 @@ class TestWhatTheStoreKeeps:
     ):
         host, guest = host_and_guest
         tokens = {host.resume_token, guest.resume_token}
-        guest.live_socket.drop()
+        guest.socket.drop()
         guest.resume()
         tokens.add(guest.resumed()["resume_token"])
         assert len(tokens) == 3
@@ -92,8 +92,8 @@ class TestWhatTheStoreKeeps:
 
         thief = page_of(member)
         thief.open()
-        thief.live_socket.send(guest.resume_frame())
-        assert thief.live_socket.frame_of_type(SignalType.ERROR.value)["reason"] == ErrorReason.RESUME_REFUSED.value
+        thief.socket.send(guest.resume_frame())
+        assert thief.socket.frame_of_type(SignalType.ERROR.value)["reason"] == ErrorReason.RESUME_REFUSED.value
 
 
 class TestTheCallThroughOneProcess:
@@ -107,11 +107,11 @@ class TestTheCallThroughOneProcess:
         for index in range(3):
             guest.say(candidate_to(host, f"to-host-{index}"))
 
-        assert guest.live_socket.frame_of_type(SignalType.OFFER.value)["sdp"] == "offer"
+        assert guest.socket.frame_of_type(SignalType.OFFER.value)["sdp"] == "offer"
         assert [frame["candidate"] for frame in heard(guest, SignalType.ICE_CANDIDATE, 3)] == [
             f"to-guest-{index}" for index in range(3)
         ]
-        assert host.live_socket.frame_of_type(SignalType.ANSWER.value)["sdp"] == "answer"
+        assert host.socket.frame_of_type(SignalType.ANSWER.value)["sdp"] == "answer"
         assert [frame["candidate"] for frame in heard(host, SignalType.ICE_CANDIDATE, 3)] == [
             f"to-host-{index}" for index in range(3)
         ]
@@ -120,42 +120,42 @@ class TestTheCallThroughOneProcess:
         self, host_and_guest
     ):
         host, guest = host_and_guest
-        guest.live_socket.drop()
+        guest.socket.drop()
         host.say(candidate_to(guest, "while-away-1"))
         host.say(candidate_to(guest, "while-away-2"))
         lock_round_trip(host)
 
         guest.resume()
         guest.resumed()
-        guest.live_socket.frame_of_type(SignalType.ROOM_LOCKED.value)
+        guest.socket.frame_of_type(SignalType.ROOM_LOCKED.value)
 
         assert received(guest, SignalType.ICE_CANDIDATE, "candidate") == ["while-away-1", "while-away-2"]
         assert received(host, SignalType.PARTICIPANT_LEFT, "participant_id") == []
 
     def test_a_description_that_a_newer_one_superseded_is_not_replayed(self, host_and_guest):
         host, guest = host_and_guest
-        guest.live_socket.drop()
+        guest.socket.drop()
         for sdp in ("first", "second"):
             host.say({"type": SignalType.OFFER.value, "target": guest.peer_id, "sdp": sdp})
         lock_round_trip(host)
 
         guest.resume()
         guest.resumed()
-        guest.live_socket.frame_of_type(SignalType.ROOM_LOCKED.value)
+        guest.socket.frame_of_type(SignalType.ROOM_LOCKED.value)
 
         assert received(guest, SignalType.OFFER, "sdp") == ["second"]
 
     def test_a_resume_that_asks_for_frames_before_the_log_floor_is_refused_and_the_seat_leaves(self, host_and_guest):
         host, guest = host_and_guest
-        guest.live_socket.drop()
+        guest.socket.drop()
         for index in range(REPLAY_LOG_LIMIT + 5):
             host.say(candidate_to(guest, f"candidate-{index}"))
         lock_round_trip(host, BURST_COMMIT_SECONDS)
 
         guest.resume(last_seq=0)
 
-        assert guest.live_socket.frame_of_type(SignalType.ERROR.value)["reason"] == ErrorReason.RESUME_REFUSED.value
-        assert host.live_socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value)["participant_id"] == guest.peer_id
+        assert guest.socket.frame_of_type(SignalType.ERROR.value)["reason"] == ErrorReason.RESUME_REFUSED.value
+        assert host.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value)["participant_id"] == guest.peer_id
 
     def test_call_13_the_same_account_in_the_call_twice_stays_host_while_one_connection_is_left(
         self, host_and_guest, page_of, member
@@ -163,14 +163,14 @@ class TestTheCallThroughOneProcess:
         host, guest = host_and_guest
         second = page_of(member)
         second.join(host.room_id)
-        guest.live_socket.frame_of_type(SignalType.PARTICIPANT_JOINED.value)
+        guest.socket.frame_of_type(SignalType.PARTICIPANT_JOINED.value)
 
-        host.live_socket.close()
-        guest.live_socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value)
+        host.socket.close()
+        guest.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value)
         second.say({"type": SignalType.LOCK_ROOM.value})
 
-        assert guest.live_socket.frame_of_type(SignalType.ROOM_LOCKED.value)
-        assert SignalType.HOST_AWAY.value not in [frame["type"] for frame in guest.live_socket.frames]
+        assert guest.socket.frame_of_type(SignalType.ROOM_LOCKED.value)
+        assert SignalType.HOST_AWAY.value not in [frame["type"] for frame in guest.socket.frames]
 
     def test_a_call_locks_loses_a_guest_sees_its_host_away_and_back_and_is_ended_by_it(
         self, host_and_guest, page_of, other_member, redis
@@ -178,19 +178,19 @@ class TestTheCallThroughOneProcess:
         host, guest = host_and_guest
         witness = page_of(other_member)
         witness.join(host.room_id)
-        host.live_socket.frame_of_type(SignalType.PARTICIPANT_JOINED.value)
+        host.socket.frame_of_type(SignalType.PARTICIPANT_JOINED.value)
 
         host.say({"type": SignalType.LOCK_ROOM.value})
-        witness.live_socket.frame_of_type(SignalType.ROOM_LOCKED.value)
-        guest.live_socket.close()
-        host.live_socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value)
-        host.live_socket.close()
-        witness.live_socket.frame_of_type(SignalType.HOST_AWAY.value)
+        witness.socket.frame_of_type(SignalType.ROOM_LOCKED.value)
+        guest.socket.close()
+        host.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value)
+        host.socket.close()
+        witness.socket.frame_of_type(SignalType.HOST_AWAY.value)
         host.join(host.room_id)
-        witness.live_socket.frame_of_type(SignalType.HOST_BACK.value)
+        witness.socket.frame_of_type(SignalType.HOST_BACK.value)
         host.say({"type": SignalType.END_ROOM.value})
 
-        witness.live_socket.frame_of_type(SignalType.ROOM_CLOSED.value)
+        witness.socket.frame_of_type(SignalType.ROOM_CLOSED.value)
         wait_for(lambda: call_keys(redis) == set())
 
 
@@ -207,7 +207,7 @@ class TestARedisThatDoesNotAnswer:
 
         host.say({"type": SignalType.LOCK_ROOM.value})
 
-        assert host.live_socket.close_code(REDIS_REFUSAL_SECONDS) == SERVER_ERROR_CLOSE_CODE
+        assert host.socket.close_code(REDIS_REFUSAL_SECONDS) == SERVER_ERROR_CLOSE_CODE
 
     def test_the_process_answers_not_ready(self, pod, refusing_redis):
         wait_for(lambda: pod.status(HEALTH_PATH) == HTTPStatus.SERVICE_UNAVAILABLE)
@@ -228,7 +228,7 @@ class TestARedisThatLostItsData:
 
         redis.flushdb()
 
-        assert [page.live_socket.close_code(WATCH_SECONDS) for page in (host, guest)] == [SERVER_ERROR_CLOSE_CODE] * 2
+        assert [page.socket.close_code(WATCH_SECONDS) for page in (host, guest)] == [SERVER_ERROR_CLOSE_CODE] * 2
         assert page_of(member).join()["type"] == SignalType.ROOM_CREATED.value
 
 
@@ -242,5 +242,5 @@ class TestAProcessThatStalled:
         time.sleep(STALL_SECONDS)  # the lease's time is real: it lapses `lasts` after its last renewal
         pod.signal_server("CONT")
 
-        assert [page.live_socket.close_code(WATCH_SECONDS) for page in (host, guest)] == [SERVER_ERROR_CLOSE_CODE] * 2
+        assert [page.socket.close_code(WATCH_SECONDS) for page in (host, guest)] == [SERVER_ERROR_CLOSE_CODE] * 2
         assert page_of(member).join()["type"] == SignalType.ROOM_CREATED.value

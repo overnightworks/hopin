@@ -106,9 +106,9 @@ def a_call(page_on) -> Callable[[Pod, SeededMember, Pod, SeededMember], tuple[Br
     def start(host_pod: Pod, host_member: SeededMember, guest_pod: Pod, guest_member: SeededMember):
         host, guest = page_on(host_pod, host_member), page_on(guest_pod, guest_member)
         host.join()
-        host.live_socket.until_quiet()
+        host.socket.until_quiet()
         guest.join(host.room_id)
-        guest.live_socket.until_quiet()
+        guest.socket.until_quiet()
         return host, guest
 
     return start
@@ -134,7 +134,7 @@ def parked_seat_on(page_on, redis) -> Callable[[Pod, SeededMember], Browser]:
     def park(pod: Pod, member: SeededMember) -> Browser:
         page = page_on(pod, member)
         page.join()
-        page.live_socket.drop()
+        page.socket.drop()
         wait_for(lambda: (record := seat_record(redis, page.peer_id)) is not None and record.park is not None)
         return page
 
@@ -215,7 +215,7 @@ class TestAProcessThatIsKilled:
         _, lapse_witness = a_call(first, other_member, second, other_member)
 
         first.kill()
-        lapse_witness.live_socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
+        lapse_witness.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
 
         reopened = [quietly_opened_seat(seat_on, second, member) for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT)]
         assert all(seat.stays_quiet() for seat in reopened)
@@ -233,7 +233,7 @@ class TestAProcessThatIsKilled:
 
         first.kill()
 
-        left = guest.live_socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
+        left = guest.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
         assert left["type"] == "participant_left"
         assert second.status(HEALTH_PATH) == HTTPStatus.OK
         assert keys_naming(redis, generation) == set()
@@ -259,9 +259,9 @@ class TestAProcessThatIsKilled:
         _, guest = a_call(first, member, second, other_member)
 
         first.kill()
-        guest.live_socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
+        guest.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
         told_at = time.monotonic()
-        closed = guest.live_socket.frame_of_type(SignalType.ROOM_CLOSED.value, GRACE_WAIT_SECONDS + HOST_GRACE_SECONDS)
+        closed = guest.socket.frame_of_type(SignalType.ROOM_CLOSED.value, GRACE_WAIT_SECONDS + HOST_GRACE_SECONDS)
 
         assert [frame["type"] for frame in guest.frames if frame["type"] in {"host_away", "participant_left"}] == [
             SignalType.HOST_AWAY.value,
@@ -328,12 +328,12 @@ class TestAProcessThatStalled:
         host, guest = a_call(first, member, second, other_member)
 
         first.signal_server("STOP")
-        guest.live_socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
+        guest.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value, LAPSE_WAIT_SECONDS)
         kept = call_state(redis)
         host.say({"type": SignalType.LOCK_ROOM.value})  # it waits in the stopped process's socket until it wakes
         first.signal_server("CONT")
 
-        assert host.live_socket.close_code(WATCH_SECONDS) == SERVER_ERROR_CLOSE_CODE
+        assert host.socket.close_code(WATCH_SECONDS) == SERVER_ERROR_CLOSE_CODE
         assert call_state(redis) == kept
 
 
@@ -362,11 +362,11 @@ class TestASeatOfAnotherProcess:
         guest.reconnect()  # the frames of another process reach a seat at its next wake
         assert received(guest, SignalType.ICE_CANDIDATE, "candidate") == ["across"]
 
-        guest.live_socket.close()
+        guest.socket.close()
         wait_for(lambda: seat_record(redis, guest.peer_id) is None)
         host.say(candidate_to(guest, "nowhere"))
         host.say({"type": SignalType.UNLOCK_ROOM.value})
-        host.live_socket.frame_of_type(SignalType.ROOM_UNLOCKED.value)
+        host.socket.frame_of_type(SignalType.ROOM_UNLOCKED.value)
         assert seat_record(redis, guest.peer_id) is None
         assert keys_naming(redis, guest.peer_id) == set()
 
@@ -390,15 +390,15 @@ class TestAJoinAcrossProcesses:
         host, guest = a_call(first, member, second, other_member)
 
         left = time.monotonic()
-        host.live_socket.close()
+        host.socket.close()
         wait_for(lambda: (room := room_record(redis, host.room_id)) is not None and room.grace and not room.departures)
         host.move_to(second)
         host.join(host.room_id)
-        guest.live_socket.frame_of_type(SignalType.HOST_BACK.value)
+        guest.socket.frame_of_type(SignalType.HOST_BACK.value)
         time.sleep(max(0.0, left + GRACE_WAIT_SECONDS - time.monotonic()))  # the grace's time is real
 
         lock_round_trip(host)
-        guest.live_socket.until_quiet()
+        guest.socket.until_quiet()
         assert (room := room_record(redis, host.room_id)) is not None
         assert room.grace is None
         assert SignalType.ROOM_CLOSED.value not in [frame["type"] for frame in guest.frames]
@@ -445,7 +445,7 @@ class TestWhatALostProcessLeaves:
         ghost.peer_id, ghost.resume_token = leaver, "a-token"
         assert ghost.resume().frame_of_type(SignalType.ERROR.value)["reason"] == ErrorReason.RESUME_REFUSED.value
         assert [ResumeRefusalCause.UNKNOWN_SEAT.value in line for line in refusals_of_resume(first)] == [True]
-        ghost.live_socket.close()
+        ghost.socket.close()
         wait_for(lambda: seats_held(redis, third_member.account.id) == 0)  # the refused socket held a seat meanwhile
         assert all(seat_on(second, third_member).stays_quiet() for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT))
 
