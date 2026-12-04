@@ -22,8 +22,8 @@ from tests.participation.support.speaking import (
     StreamedSentence,
     hold_lines,
     hold_report,
-    rendering,
     speak,
+    still_rendering,
     talks_over,
     voice_ids,
 )
@@ -237,15 +237,10 @@ class TestTheServerChecksTheReport:
         """CALL-69."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
-        rendered = asyncio.Event()
-
-        async def still_rendering(text, voice):
-            await rendered.wait()
-            return await rendering()(text, voice)
-
-        pending = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering))
+        rendered, entered = asyncio.Event(), asyncio.Event()
+        pending = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered)))
         try:
-            await asyncio.sleep(0)
+            await entered.wait()
             with configured("hopin"):
                 await talks_over(participation, room_id, guest.peer_id)
 

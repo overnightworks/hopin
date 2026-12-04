@@ -24,6 +24,7 @@ from tests.signaling.support.browsers import (
     note_for,
     resume_holding_the_first_replayed_frame,
 )
+from tests.support.call_state import call_store_over
 from tests.support.signaling_fakes import (
     RecordingFeature,
     SocketAccountResolver,
@@ -56,23 +57,54 @@ def refusal_of_unknown(signal_type):
     }
 
 
-def handler_with(room_manager, scheduler, *features):
-    return SignalingHandler(room_manager, SocketAccountResolver(), scheduler, InMemoryDeadlines(scheduler), features)
+def handler_with(call_store, scheduler, *features):
+    return SignalingHandler(call_store, SocketAccountResolver(), scheduler, InMemoryDeadlines(scheduler), features)
 
 
 @pytest_asyncio.fixture
-async def link_with(room_manager, scheduler):
+async def link_with(call_store, scheduler):
     """Links to handlers that carry a recording feature built with the given options, or none."""
     links = []
 
     def make(*feature_options):
         factories = [RecordingFeature(**options) for options in feature_options]
-        links.append(Link(handler_with(room_manager, scheduler, *factories)))
+        links.append(Link(handler_with(call_store, scheduler, *factories)))
         return links[-1]
 
     yield make
     for link in links:
         await link.close_all()
+
+
+@pytest_asyncio.fixture
+async def other_link(redis_server, scheduler):
+    """A link to a handler of another process over the same stores."""
+    link = Link(handler_with(call_store_over(redis_server), scheduler, WorkingFeature()))
+    yield link
+    await link.close_all()
+    await link.handler.shut_down()
+
+
+@pytest.fixture
+def working_feature():
+    return WorkingFeature()
+
+
+@pytest_asyncio.fixture
+async def working_link(call_store, scheduler, working_feature):
+    """A link to a handler that carries the working feature, closed and shut down after the test."""
+    link = Link(handler_with(call_store, scheduler, working_feature))
+    yield link
+    await link.close_all()
+    await link.handler.shut_down()
+
+
+@pytest_asyncio.fixture
+async def staging_link(call_store, scheduler):
+    """A link to a handler that carries the staging feature, closed after the test."""
+    link = Link(handler_with(call_store, scheduler, StagingFeature()))
+    yield link
+    await link.close_all()
 
 
 async def say_twice(browser, data):
@@ -334,11 +366,11 @@ class TestClashAtStart:
             pytest.param({"QUIZ_START": SignalType.MEDIA_STATE.value}, id="a core value"),
         ],
     )
-    def test_a_feature_signal_type_that_reuses_a_core_one_is_refused(self, room_manager, scheduler, signal_types):
+    def test_a_feature_signal_type_that_reuses_a_core_one_is_refused(self, call_store, scheduler, signal_types):
         clashing = RecordingFeature(signal_types=signal_types)
 
         with pytest.raises(FeatureClashError):
-            handler_with(room_manager, scheduler, clashing)
+            handler_with(call_store, scheduler, clashing)
 
     @pytest.mark.parametrize(
         ("first", "second"),
@@ -348,11 +380,11 @@ class TestClashAtStart:
             pytest.param({"signal_types": {"ONE": "same"}}, {"signal_types": {"TWO": "same"}}, id="a wire value"),
         ],
     )
-    def test_two_features_that_share_a_name_are_refused(self, room_manager, scheduler, first, second):
+    def test_two_features_that_share_a_name_are_refused(self, call_store, scheduler, first, second):
         features = [RecordingFeature(**first), RecordingFeature(**second)]
 
         with pytest.raises(FeatureClashError):
-            handler_with(room_manager, scheduler, *features)
+            handler_with(call_store, scheduler, *features)
 
 
 FIRST = {"name": "first", "signal_types": {"FIRST": "first_frame"}, "handles": frozenset({"first_frame"})}
@@ -389,9 +421,8 @@ def staged_lines(browser):
 
 @pytest.mark.asyncio
 class TestTransitions:
-    async def test_a_refused_hook_commits_neither_its_state_nor_its_frames(self, room_manager, scheduler):
-        link = Link(handler_with(room_manager, scheduler, StagingFeature()))
-        host, guest = await host_and_guest(link)
+    async def test_a_refused_hook_commits_neither_its_state_nor_its_frames(self, staging_link):
+        host, guest = await host_and_guest(staging_link)
         await host.say({"type": "stage", "line": "kept"})
 
         await host.say({"type": "stage", "line": "refused"})
@@ -399,25 +430,18 @@ class TestTransitions:
 
         assert (staged_lines(host), staged_lines(guest)) == (["kept"], ["kept", "kept"])
         assert host.frames(SignalType.ERROR)
-        await link.close_all()
 
-    async def test_a_hook_a_leave_follows_with_reads_the_leaves_state_and_its_frames_reach_the_room(
-        self, room_manager, scheduler
-    ):
-        link = Link(handler_with(room_manager, scheduler, StagingFeature()))
-        host, guest = await host_and_guest(link)
+    async def test_a_hook_a_leave_follows_with_reads_the_leaves_state_and_its_frames_reach_the_room(self, staging_link):
+        host, guest = await host_and_guest(staging_link)
 
         await guest.drop(1000)
 
         assert staged_lines(host) == ["guest left"]
-        await link.close_all()
 
     async def test_a_work_that_raised_is_logged_by_its_type_and_has_ended_for_a_later_stop(
-        self, room_manager, scheduler
+        self, working_link, working_feature
     ):
-        feature = WorkingFeature()
-        link = Link(handler_with(room_manager, scheduler, feature))
-        host, _guest = await host_and_guest(link)
+        host, _guest = await host_and_guest(working_link)
 
         with structlog.testing.capture_logs() as logs:
             await host.say({"type": "work", "key": "failing"})
@@ -426,33 +450,54 @@ class TestTransitions:
         assert [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"] == [
             ("feature_work.failed", "RuntimeError")
         ]
-        assert feature.stop_asked == []
-        await link.close_all()
-        await link.handler.shut_down()
+        assert working_feature.stop_asked == []
 
-    async def test_a_rooms_end_stops_only_the_work_dispatched_in_that_room(self, room_manager, scheduler):
-        feature = WorkingFeature()
-        link = Link(handler_with(room_manager, scheduler, feature))
-        ending, _ = await host_and_guest(link)
-        staying, _ = await host_and_guest(link)
+    async def test_a_work_whose_frame_is_over_the_stored_cap_commits_nothing_and_fails_loud_with_no_socket_closed(
+        self, working_link
+    ):
+        """A work has no acting socket to close, so the refused transition is the work's own failure."""
+        host, guest = await host_and_guest(working_link)
+        heard_before = (len(host.socket.sent), len(guest.socket.sent))
+
+        with structlog.testing.capture_logs() as logs:
+            await host.say({"type": "work", "key": "oversized"})
+            await host.say({"type": "stop", "key": "oversized"})
+
+        assert [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"] == [
+            ("feature_work.failed", "CommitRefusedError")
+        ]
+        assert heard_before == (len(host.socket.sent), len(guest.socket.sent))
+        assert (host.socket.closed_with, guest.socket.closed_with) == (None, None)
+
+    async def test_a_work_for_a_seat_another_process_holds_is_left_to_that_process(
+        self, working_link, working_feature, other_link
+    ):
+        host = await working_link.join("host")
+        guest = await other_link.join("guest", host.room_id)
+
+        await host.say({"type": "work", "key": "own"})
+        await host.say({"type": "work", "key": "guests", "seat": guest.peer_id})
+        await host.say({"type": "stop", "key": "own"})
+        await host.say({"type": "stop", "key": "guests"})
+
+        assert working_feature.stop_asked == ["own"]
+
+    async def test_a_rooms_end_stops_only_the_work_dispatched_in_that_room(self, working_link, working_feature):
+        ending, _ = await host_and_guest(working_link)
+        staying, _ = await host_and_guest(working_link)
         await ending.say({"type": "work", "key": "ending"})
         await staying.say({"type": "work", "key": "staying"})
 
         await ending.say({"type": SignalType.END_ROOM.value})
-        stopped_by_the_end = list(feature.stop_asked)
-        await link.close_all()
-        await link.handler.shut_down()
 
-        assert stopped_by_the_end == ["ending"]
+        assert working_feature.stop_asked == ["ending"]
 
-    async def test_a_shutdown_cancels_a_step_that_still_runs_in_its_own_turn(self, room_manager, scheduler):
-        feature = WorkingFeature()
-        link = Link(handler_with(room_manager, scheduler, feature))
-        host, _guest = await host_and_guest(link)
+    async def test_a_shutdown_cancels_a_step_that_still_runs_in_its_own_turn(self, working_link, working_feature):
+        host, _guest = await host_and_guest(working_link)
         await host.say({"type": "step", "key": "waiting"})
 
-        await link.close_all()
+        await working_link.close_all()
         async with asyncio.timeout(SETTLE_TIMEOUT_SECONDS):
-            await link.handler.shut_down()
+            await working_link.handler.shut_down()
 
-        assert feature.steps_cancelled == ["waiting"]
+        assert working_feature.steps_cancelled == ["waiting"]
