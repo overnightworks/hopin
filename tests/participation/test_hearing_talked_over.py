@@ -315,6 +315,7 @@ class TestTheAgentIsToldHowFarEverySeatHeard:
         return talked_over
 
     def test_call_176_234_the_window_states_the_end_of_the_last_word_the_seats_heard(self, talked_over_after):
+        """CALL-176, CALL-234."""
         scene = talked_over_after(HEARD_FIRST_WORD_SECONDS)
 
         assert scene.window()["interrupted"]["place"] == {**IN_THE_SENTENCE, "heard_to": 3}
@@ -322,6 +323,7 @@ class TestTheAgentIsToldHowFarEverySeatHeard:
     def test_call_194_239_a_sentence_no_seat_heard_a_word_of_states_0_and_a_stop_answers_dropped(
         self, talked_over_after
     ):
+        """CALL-194, CALL-239."""
         scene = talked_over_after(0.1)
 
         stopped = call_in(scene, tool=STOP_SPEAKING_TOOL, interrupted="1")
@@ -329,6 +331,7 @@ class TestTheAgentIsToldHowFarEverySeatHeard:
         assert (scene.window()["entries"], (stopped.is_error, stopped.outcome)) == ([], (False, {"dropped": True}))
 
     def test_call_194_a_stop_over_a_heard_part_answers_it_and_enters_it_cut(self, talked_over_after):
+        """CALL-194."""
         scene = talked_over_after(HEARD_FIRST_WORD_SECONDS)
 
         stopped = call_in(scene, tool=STOP_SPEAKING_TOOL, interrupted="1")

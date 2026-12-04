@@ -74,4 +74,5 @@ def marked(*voice_sentences):
 def test_call_234_call_236_call_237_heard_to_reads_the_marks_at_the_played_time(
     text, voice_sentences, played_ms, finished, expected
 ):
+    """CALL-234, CALL-236, CALL-237."""
     assert marked(*voice_sentences).heard_to(text, played_ms, finished=finished) == expected

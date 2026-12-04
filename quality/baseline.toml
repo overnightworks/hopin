@@ -76,7 +76,6 @@ uncited = [
 "tests/participation/test_feature_figure.py" = { helpers = 1 }
 "tests/participation/test_feature_frames.py" = { helpers = 2 }
 "tests/participation/test_feature_hearing.py" = { helpers = 1 }
-"tests/participation/test_feature_hold_report.py" = { twins = 1 }
 "tests/participation/test_feature_invitation.py" = { helpers = 1 }
 "tests/participation/test_feature_lease_timer.py" = { helpers = 2 }
 "tests/participation/test_feature_lines_for_agents.py" = { helpers = 1 }

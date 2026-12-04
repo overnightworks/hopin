@@ -74,6 +74,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
     async def test_call_176_234_235_the_place_states_the_end_of_the_last_word_by_the_smallest_counted_time(
         self, participation, call, scheduler, reports, heard_to
     ):
+        """CALL-176, CALL-234, CALL-235."""
         room_id = await held_over(participation, call, scheduler, reports)
 
         place = place_of(participation, room_id)
@@ -91,6 +92,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
     async def test_call_235_when_every_seat_played_none_of_the_sentence_heard_to_is_0_whatever_the_marks(
         self, participation, call, scheduler, render
     ):
+        """CALL-235."""
         room_id = await held_over(participation, call, scheduler, [OVERTAKEN, OVERTAKEN], render)
 
         assert place_of(participation, room_id).heard_to == 0
@@ -108,6 +110,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
     async def test_call_236_heard_to_is_absent_without_marks_that_read_and_the_hold_is_placed_all_the_same(
         self, participation, call, scheduler, render
     ):
+        """CALL-236."""
         room_id = await held_over(participation, call, scheduler, [HELD_AT, HELD_AT], render)
 
         place = place_of(participation, room_id)
@@ -121,6 +124,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
     async def test_call_236_heard_to_is_absent_when_the_marks_stop_before_the_played_time(
         self, participation, call, scheduler
     ):
+        """CALL-236."""
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
@@ -137,6 +141,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
     async def test_call_236_heard_to_is_absent_when_a_seat_reports_the_sound_of_another_voice(
         self, participation, call, scheduler
     ):
+        """CALL-236."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, TEXT, room_id=room_id, render=marked(WORDS))
@@ -168,6 +173,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
     async def test_call_236_the_report_bound_places_the_hold_with_no_heard_to(
         self, participation, call, scheduler, reports
     ):
+        """CALL-236."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, TEXT, room_id=room_id, render=marked(WORDS))
@@ -181,6 +187,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
         assert (place_of(participation, room_id).heard_to, window_texts(participation, GUEST, room_id)) == (None, [])
 
     async def test_call_236_a_report_after_the_placement_leaves_the_place(self, participation, call, scheduler):
+        """CALL-236."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, TEXT, room_id=room_id, render=marked(WORDS))
@@ -218,6 +225,7 @@ class TestEveryEndOfAHeldSentenceEntersTheHeardPart:
     async def test_call_108_194_198_239_a_stop_enters_the_heard_part_and_answers_it_or_that_it_dropped(
         self, participation, call, scheduler, heard_word, answer, line, interrupted
     ):
+        """CALL-108, CALL-194, CALL-198, CALL-239."""
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word)
 
         answered = await participation.stop_speaking(GUEST, room_id, interrupted)
@@ -228,6 +236,7 @@ class TestEveryEndOfAHeldSentenceEntersTheHeardPart:
     async def test_call_197_198_239_a_speak_with_the_id_enters_its_line_after_the_heard_part_when_one_entered(
         self, participation, call, scheduler, heard_word, line
     ):
+        """CALL-197, CALL-198, CALL-239."""
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word)
 
         await speak(participation, "Zwei", room_id=room_id, interrupted="1")
@@ -239,6 +248,7 @@ class TestEveryEndOfAHeldSentenceEntersTheHeardPart:
     async def test_call_199_239_a_voice_failure_while_held_enters_the_heard_part_and_the_hold_stands(
         self, participation, call, scheduler, heard_word, line
     ):
+        """CALL-199, CALL-239."""
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
@@ -260,6 +270,7 @@ class TestEveryEndOfAHeldSentenceEntersTheHeardPart:
     async def test_call_151_239_a_pause_enters_the_heard_part_and_ends_the_hold(
         self, participation, call, scheduler, heard_word, line
     ):
+        """CALL-151, CALL-239."""
         _, guest, *_ = call
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word)
 
@@ -275,6 +286,7 @@ class TestAContinueOverAHeldSentence:
     async def test_call_214_217_218_a_continue_over_a_heard_part_goes_on_and_ends_when_its_rest_has_run_out(
         self, participation, call, scheduler
     ):
+        """CALL-214, CALL-217, CALL-218."""
         host, *_ = call
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word=True)
 
@@ -292,6 +304,7 @@ class TestAContinueOverAHeldSentence:
     async def test_call_214_217_218_238_a_continue_over_a_sentence_no_seat_heard_a_word_of_plays_it_again(
         self, participation, call, scheduler
     ):
+        """CALL-214, CALL-217, CALL-218, CALL-238."""
         host, *_ = call
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word=False)
 
