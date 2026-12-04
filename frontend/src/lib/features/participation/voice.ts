@@ -179,6 +179,12 @@ function nextWordEnd(playedSeconds: number, wordEndsMs: readonly number[]): numb
     return end === undefined ? 0 : end / MILLISECONDS_PER_SECOND;
 }
 
+// Where the sound is held, in seconds: after its end when it plays out, at its next word end once it has started here, at once otherwise.
+function holdPosition(playsOut: boolean, started: boolean, playback: Playback, wordEndsMs: readonly number[]): number {
+    if (playsOut) return Infinity;
+    return started ? nextWordEnd(playback.playedSeconds(), wordEndsMs) : 0;
+}
+
 // The player holds the sound of the hold's voice at its next word end, after its end when it plays out, or at once when it has not started here. An agent held at once counts as paused from the call, not from its settling, so a sound that starts inside the ramp is not shown; a resume, a stop or a mute that overtakes the hold ends the pause.
 function holdPlayer(
     report: SentenceReport,
@@ -189,7 +195,7 @@ function holdPlayer(
     const handed = voiceId === undefined ? undefined : held.playbacks.get(voiceId);
     if (handed === undefined) return holdWithoutSound(report, agentId, held, voiceId);
     const { started, playback } = handed;
-    const position = playsOut ? Infinity : started ? nextWordEnd(playback.playedSeconds(), wordEndsMs) : 0;
+    const position = holdPosition(playsOut, started, playback, wordEndsMs);
     if (position === 0) {
         held.paused = true;
         show(report, agentId, held);
