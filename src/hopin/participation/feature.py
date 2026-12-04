@@ -60,7 +60,8 @@ if TYPE_CHECKING:
     from hopin.participation.live_agents import LiveAgent
     from hopin.participation.looking import Picture
     from hopin.participation.places import Place
-    from hopin.participation.speaking import Renderer, SpeakResult, StopResult, VoicesOffered
+    from hopin.participation.speaking import Renderer, StopResult, VoicesOffered
+    from hopin.participation.speaking_queue import SpeakResult
     from hopin.participation.voice import VoiceStore
     from hopin.signaling.features import PersonPart
     from hopin.signaling.frames import ForeignFrame

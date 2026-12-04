@@ -18,7 +18,7 @@ from hopin.participation.frames import (
 )
 from hopin.participation.hold_reports import HoldReports
 from hopin.participation.sentence_sound import milliseconds
-from hopin.participation.speaking import Speaking, SpeakResult, StopResult
+from hopin.participation.speaking import Speaking, StopResult
 from hopin.participation.telling import send_in_room, voices_of
 from hopin.participation.text import clean_line, one_line
 from hopin.participation.vocabulary import SpeakFailure
@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     from hopin.participation.participants import DialedAgent
     from hopin.participation.places import Places
     from hopin.participation.shown_figures import ShownFigures
-    from hopin.participation.speaking import AgentHold, EndedHold, QueuedSentence, Renderer, Turn, VoicesOffered
+    from hopin.participation.speaking import AgentHold, EndedHold, Renderer, Turn, VoicesOffered
+    from hopin.participation.speaking_queue import QueuedSentence, SpeakResult
     from hopin.participation.speech_in_windows import SpeechInWindows
     from hopin.participation.vocabulary import FigureMood
     from hopin.participation.voice import VoiceStore
