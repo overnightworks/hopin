@@ -24,11 +24,8 @@
 [function_lines."frontend/src/lib/features/participation/page.fixture.ts"]
 "installedParticipation" = 154
 
-[function_lines."frontend/src/lib/features/stage/index.test.ts"]
-"installedStage" = 75
-
 [function_lines."frontend/src/lib/features/stage/index.ts"]
-"install" = 75
+"install" = 63
 
 [function_lines."frontend/src/lib/ui/pip.ts"]
 "pictureInPicture" = 68

@@ -14,6 +14,7 @@ class StageSignal(StrEnum):
     STAGE_ATTACH = "stage_attach"
     STAGE_DETACH = "stage_detach"
     STAGE_TABLE = "stage_table"
+    STAGE_KEYS = "stage_keys"
     STAGE_REFUSED = "stage_refused"
 
 

@@ -1,6 +1,7 @@
 // The whole stage port: the own picture of the call tile and the pre-join preview and the remote tiles, which
 // `Tiles.svelte` renders. The tiles' streams stay in plain maps outside the reactive state.
 
+import type { Attachment } from "svelte/attachments";
 import { SvelteMap } from "svelte/reactivity";
 import { untrack } from "svelte";
 import {
@@ -12,10 +13,13 @@ import {
     type AgentGestureClips,
     type AgentSentence,
     type AgentTile,
+    type TilePlacement,
 } from "#lib/call/feature-port.ts";
 import type { ConnectionQuality, RemoteMediaState } from "#lib/call/stage-port.ts";
 import { state } from "#lib/call/state.ts";
 import type { FeatureView } from "#lib/ui/chat.svelte.ts";
+import { chairStyle } from "#lib/ui/chairs.ts";
+import "./chairs.css";
 
 // The starting values are what the layout's markup shows before the first call.
 export const ownPicture = $state<{
@@ -234,8 +238,75 @@ export function agentFigure(host: HTMLElement, spot: AgentFigureSpot) {
 // The one view a feature shows on the stage; while it is there the layout puts every tile into a strip.
 export const stageSurface = $state<{ view: FeatureView | null }>({ view: null });
 
+/** The id of the element the stage's view lies in, which the tiles at chairs are measured from. */
+export const STAGE_VIEW_ID = "stageView";
+
+// The style of each tile that sits at a chair, by tile id; a tile in it has left the strip, in the parent it stays in.
+export const chairStyles = new SvelteMap<string, string>();
+
+interface ChairRequest {
+    placement: TilePlacement;
+    changed: (placed: (string | null)[]) => void;
+}
+
+let chairRequest: ChairRequest | null = null;
+
+/** The rectangle of an element a placement stands on: the stage view and the tile grid are there while one stands. */
+const rectOf = (selector: string) => (document.querySelector(selector) as Element).getBoundingClientRect();
+
+/** Where the tiles' own origin lies from the stage view's top-left: the tiles are positioned in their grid's. */
+function tilesShift() {
+    const view = rectOf(`#${STAGE_VIEW_ID}`);
+    const tiles = rectOf("#videoGrid .tiles");
+    return { x: view.left - tiles.left, y: view.top - tiles.top };
+}
+
+function hasTile(participantId: string | null) {
+    return participantId === null || findTile(participantId) !== undefined;
+}
+
+/** Put the requested tiles at their spots; those it has are placed, in the order of the spots. */
+function placeRequested({ placement: { frame, spots } }: ChairRequest): (string | null)[] {
+    chairStyles.clear();
+    const shift = tilesShift();
+    const placed = spots.filter((spot) => hasTile(spot.participantId));
+    for (const spot of placed) {
+        const tileId = spot.participantId === null ? OWN_TILE_ID : tileIdOf(spot.participantId);
+        chairStyles.set(tileId, chairStyle(spot, frame, shift));
+    }
+    return placed.map((spot) => spot.participantId);
+}
+
+/** An attachment that gives the tile its chair's style while it sits at one and clears its inline style afterwards: no other inline style is live while a view is on the stage. */
+export function atChair(tileId: string): Attachment<HTMLElement> {
+    return (tile) => {
+        const style = chairStyles.get(tileId);
+        if (style === undefined) return;
+        tile.style.cssText = style;
+        return () => {
+            tile.style.cssText = "";
+        };
+    };
+}
+
+export function placeTiles(placement: TilePlacement, changed: ChairRequest["changed"]) {
+    chairRequest = { placement, changed };
+    return placeRequested(chairRequest);
+}
+
+/** A tile came or went, one at a time: tell the request that placed tiles if the count of placed tiles changed. */
+function tilesChanged() {
+    const request = chairRequest;
+    if (request === null) return;
+    const before = chairStyles.size;
+    const placed = placeRequested(request);
+    if (before !== chairStyles.size) request.changed(placed);
+}
+
 export function showStage(view: FeatureView | null) {
     stageSurface.view = view;
+    chairRequest = null;
+    chairStyles.clear();
 }
 
 /** The tiles the stage lays out: the own one, the people's and the agents'. */
@@ -323,6 +394,7 @@ export function registerRemoteVideo(participantId: string, video: HTMLVideoEleme
 
 export function addRemoteTile(participantId: string) {
     remoteTiles.push(createTile(participantId));
+    tilesChanged();
 }
 
 export function removeRemoteTile(participantId: string) {
@@ -335,6 +407,7 @@ export function removeRemoteTile(participantId: string) {
     if (index === -1) return false;
     remoteTiles.splice(index, 1);
     refreshListening();
+    tilesChanged();
     return true;
 }
 

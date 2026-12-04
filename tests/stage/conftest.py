@@ -4,13 +4,13 @@ import pytest_asyncio
 from hopin.signaling.handler import SignalingHandler
 from hopin.stage.feature import StageTransitions
 from tests.signaling.support.browsers import Link
-from tests.stage.support.tables import SKAT
+from tests.stage.support.tables import ISSUER, SKAT
 from tests.support.signaling_fakes import SocketAccountResolver
 
 
 @pytest.fixture
 def stage():
-    return StageTransitions([SKAT])
+    return StageTransitions([SKAT], ISSUER)
 
 
 @pytest.fixture

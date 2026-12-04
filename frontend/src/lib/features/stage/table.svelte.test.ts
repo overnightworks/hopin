@@ -204,3 +204,63 @@ describe("removing the table", () => {
         expect(sent).toEqual([]);
     });
 });
+
+function keysOf(attachment: number, ...participantIds: string[]): StageFrameByType[STAGE_SIGNAL.STAGE_KEYS] {
+    return {
+        type: STAGE_SIGNAL.STAGE_KEYS,
+        attachment,
+        seats: participantIds.map((participantId) => ({
+            participant_id: participantId,
+            key: `key-of-${participantId}`,
+        })),
+    };
+}
+
+describe("ST-19: the keys of the seats", () => {
+    it("holds the keys of the attachment's latest keys frame, in the order given", () => {
+        const { table } = seatedTable();
+        table.receive(stateOf(1, 3));
+
+        table.receiveKeys(keysOf(3, ME, SOMEONE));
+        table.receiveKeys(keysOf(3, SOMEONE, ME, "late"));
+
+        expect(table.keys.map((seat) => seat.participant_id)).toEqual([SOMEONE, ME, "late"]);
+    });
+
+    it.each([
+        ["an older attachment", 2],
+        ["a newer attachment", 4],
+    ])("ignores a keys frame of %s", (_name, attachment) => {
+        const { table } = seatedTable();
+        table.receive(stateOf(1, 3));
+        table.receiveKeys(keysOf(3, ME));
+
+        table.receiveKeys(keysOf(attachment, SOMEONE));
+
+        expect(table.keys.map((seat) => seat.participant_id)).toEqual([ME]);
+    });
+
+    it("ignores keys while no table is attached", () => {
+        const { table } = seatedTable();
+
+        table.receiveKeys(keysOf(1, ME));
+
+        expect(table.keys).toEqual([]);
+    });
+
+    it("drops the keys at a detach, for a new attachment and when the call ends", () => {
+        const { table } = seatedTable();
+        table.receive(stateOf(1, 1));
+        table.receiveKeys(keysOf(1, ME));
+        table.receive(stateOf(2, null));
+        const afterDetach = table.keys;
+        table.receive(stateOf(3, 3));
+        table.receiveKeys(keysOf(3, ME));
+        table.receive(stateOf(4, 4));
+        const afterNewAttachment = table.keys;
+        table.receiveKeys(keysOf(4, ME));
+        table.reset();
+
+        expect([afterDetach, afterNewAttachment, table.keys]).toEqual([[], [], []]);
+    });
+});

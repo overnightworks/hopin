@@ -65,6 +65,33 @@ function refusedText(reason: STAGE_REFUSAL, linkTitle: string, shownTitle: strin
     }
 }
 
+/** The room's table, which shows its frame on the stage in place of the More entries and takes it away again. */
+function stageTable(
+    core: FeatureCore<StageFrameByType>,
+    items: HTMLElement,
+    closeForms: () => void,
+    titleOf: (name: string | null) => string,
+): Table {
+    const place: FeatureCore["placeTiles"] = (placement, changed) => core.placeTiles(placement, changed);
+    return new Table(
+        {
+            show: (src, shown) => {
+                items.hidden = true;
+                closeForms();
+                const props = { src, table: shown, title: titleOf(shown.app), place };
+                core.showStage(featureView(StageTable, props));
+            },
+            hide: () => {
+                items.hidden = false;
+                core.showStage(null);
+            },
+        },
+        (frame) => {
+            core.send(frame);
+        },
+    );
+}
+
 export function install(core: FeatureCore<StageFrameByType>): Promise<void> {
     const items = document.createElement("div");
     items.id = "stageItem";
@@ -79,22 +106,7 @@ export function install(core: FeatureCore<StageFrameByType>): Promise<void> {
 
     const titleOf = (name: string | null) => (name === null ? "" : (titles.get(name) ?? name));
 
-    const table = new Table(
-        {
-            show: (src, shown) => {
-                items.hidden = true;
-                closeForms();
-                core.showStage(featureView(StageTable, { src, table: shown, title: titleOf(shown.app) }));
-            },
-            hide: () => {
-                items.hidden = false;
-                core.showStage(null);
-            },
-        },
-        (frame) => {
-            core.send(frame);
-        },
-    );
+    const table = stageTable(core, items, closeForms, titleOf);
 
     core.addMoreItems(items);
 
@@ -128,6 +140,9 @@ export function install(core: FeatureCore<StageFrameByType>): Promise<void> {
     });
     core.on(STAGE_SIGNAL.STAGE_TABLE, (frame) => {
         table.receive(frame);
+    });
+    core.on(STAGE_SIGNAL.STAGE_KEYS, (frame) => {
+        table.receiveKeys(frame);
     });
     core.on(STAGE_SIGNAL.STAGE_REFUSED, (frame) => {
         const text = refusedText(frame.reason, linkTitle, titleOf(table.app));
