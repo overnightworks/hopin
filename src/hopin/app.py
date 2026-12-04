@@ -370,15 +370,7 @@ def _assemble_app(
         settings, identity, sign_in_configs.web_auth, timers, deadlines, built_features, shared_stores
     )
     _include_routes(
-        app,
-        settings,
-        built_features,
-        signaling_handler,
-        shell,
-        sign_in_pages,
-        shared_stores,
-        turn_relay,
-        lease,
+        app, settings, built_features, signaling_handler, shell, sign_in_pages, shared_stores, turn_relay, lease
     )
     app.routes.append(shell.asset_mount)
     app.state.settings = settings
