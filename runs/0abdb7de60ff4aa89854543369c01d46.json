@@ -43,6 +43,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "fixvol-2",
+      "start_tip": "c2c1f9446724d68e05895a6e5479eebadb4e44e7",
+      "follows": true
     }
   ]
 }
