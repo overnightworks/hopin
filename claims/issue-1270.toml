@@ -1,8 +1,0 @@
-claim_id = "6beac5c0407547eb87a644d6a3a48e67"
-agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
-role = "builder"
-base = "e570f2557110ec19aeea6281871e3be22e1b3917"
-branch = "claude/issue-1270-held-agent-stops-at-next-word-end"
-scope = ["docs/call.md", "frontend/src/lib/features/participation", "scripts/generate_wire.py", "src/hopin/participation/agent_speech.py", "src/hopin/participation/frames.py", "src/hopin/participation/sentence_sound.py", "src/hopin/participation/speaking.py", "tests/e2e/participation/test_agent_held.py", "tests/participation", "tests/scripts/test_generate_wire.py"]
-opened_commit = "d0b5742b00378188c72fd6d98de34177edbb94ee"
-whole_reason = "Where the server stops its clock, the word ends it tells the seats and where each seat holds are one stop: a server stop without the seats' word-end hold, or the reverse, would bound the reports at one place while the sound stops at another."
