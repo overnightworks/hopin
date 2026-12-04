@@ -507,7 +507,9 @@ class Participation(TransitionFeature):
         return person_lines.person_part(self._places, view, account, call_ends=call_ends)
 
     def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - the windows are not a section, so the transition carries nothing
-        return person_lines.take_out(self._places, view, account, self._on_window_changed, call_ends=call_ends)
+        return person_lines.take_out(
+            self._places, view, account, self._on_window_changed, self._agent_speech.end, call_ends=call_ends
+        )
 
     def room_ended(self, room_id: str) -> None:
         """Drop the room's places and seats; the room's seats hear the end itself."""

@@ -19,7 +19,7 @@ from tests.participation.support.own_accounts import (
     offers_sent_to,
 )
 from tests.participation.support.people import person_named, room_of
-from tests.participation.support.speaking import SENTENCE_MS, speak
+from tests.participation.support.speaking import LONG, SENTENCE_MS, speak
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.fake_issuer import FakeIssuer
@@ -176,6 +176,21 @@ class TestTheAgentsOfThePerson:
         ]
         assert texts(participation, host) == ["host line"]
         assert participation.read_window(person_named("guest"), room_of(guest)) is None
+
+    async def test_call_244_a_sentence_the_persons_own_agent_is_speaking_leaves_no_line_in_any_window(
+        self, link, handler, participation
+    ):
+        """CALL-244: The agent's playing sentence, cut by the erasure, enters no window of another person's agent and
+        leaves nothing for a second dry run to count."""
+        host, guest = await host_and_guest(link)
+        await dial(participation, guest, "Mozart")
+        await dial(participation, host, "Salieri")
+        await speak(participation, "agent speaks", render=LONG, who=person_named("guest"), room_id=room_of(guest))
+
+        await handler.erase("guest")
+        after = await handler.holdings_of("guest")
+
+        assert (texts(participation, host), counted(after)) == ([], the_persons_lines(0))
 
     async def test_call_244_the_export_withholds_the_other_accounts_lines_of_the_persons_own_agents_window(
         self, link, handler, participation

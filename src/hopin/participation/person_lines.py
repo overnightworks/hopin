@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from webauth.ports import ExportValue
 
     from hopin.participation.chat_window import Saying
-    from hopin.participation.participants import Person
+    from hopin.participation.participants import DialedAgent, Person
     from hopin.participation.places import Places
     from hopin.signaling.transition import RoomView
 
@@ -50,12 +50,22 @@ def person_part(places: Places, view: RoomView, account: str, *, call_ends: bool
 
 
 def take_out(
-    places: Places, view: RoomView, account: str, on_window_changed: Callable[[Person, str], None], *, call_ends: bool
+    places: Places,
+    view: RoomView,
+    account: str,
+    on_window_changed: Callable[[Person, str], None],
+    end_speaking: Callable[[DialedAgent], None],
+    *,
+    call_ends: bool,
 ) -> PersonPart:
     """Take every line said under the account out of the room's windows, tell the agent of each window that lost one,
-    and answer what `person_part` read before."""
+    and answer what `person_part` read before. The agents held under the account stop speaking first, so the sentence
+    they cut enters the windows before the lines leave them."""
     part = person_part(places, view, account, call_ends=call_ends)
     if view.room_id is not None:
+        for agent in places.joined_in(view.room_id):
+            if agent.person.subject == account:
+                end_speaking(agent)
         for person, window in places.windows_in(view.room_id).items():
             if window.remove_lines_of(account):
                 on_window_changed(person, view.room_id)
