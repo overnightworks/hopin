@@ -179,10 +179,8 @@ export interface FeatureCore<Frames extends object = object> {
     thinkAgentFigure(key: string, thinking: boolean): void;
     /** Show a view on the stage; the tiles move into a strip at the top, right-aligned, and picture-in-picture is off, until another view, or null, takes its place; the call's end clears it. */
     showStage(view: FeatureView | null): void;
-    /** Place tiles at the spots of the placement, each clipped to its frame and shaped as its spot says, until another call, `releaseTiles` or the view on the stage going takes them back into the strip; a tile keeps its video, as it stays in its own parent. Answers the participants (null for the own tile) whose tile it placed, which are those it has. A spot whose tile arrives later is placed then, and `changed` is told the participants placed from then on, again whenever a placed tile goes or a tile of a spot arrives; the call's own answer is the first. */
+    /** Place tiles at the spots of the placement, each clipped to its frame and shaped as its spot says, until another call or the view on the stage going takes them back into the strip; a tile keeps its video, as it stays in its own parent. Answers the participants (null for the own tile) whose tile it placed, which are those it has. A spot whose tile arrives later is placed then, and `changed` is told the participants placed from then on, again whenever a placed tile goes or a tile of a spot arrives; the call's own answer is the first. */
     placeTiles(placement: TilePlacement, changed: (placed: (string | null)[]) => void): (string | null)[];
-    /** Take every placed tile back into the strip. */
-    releaseTiles(): void;
     /** Register a handler for the person's microphone; it is told the current state at once and then on every change: a stream that holds only the local microphone track while the person is in a call and the microphone is on, and null otherwise (the pre-join included). The stream is never a screen share's audio, a peer's or an agent's. */
     onMicrophone(handler: (stream: MediaStream | null) => void): void;
     /** One still picture of the person's own camera as JPEG base64 within the bounds, or null when no camera is on: the camera is off, a screen share replaces it, or the person is not in a call. Never a screen share's, a peer's or an agent's picture. */

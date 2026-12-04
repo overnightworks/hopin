@@ -7,7 +7,6 @@ import type { SeatKey } from "./wire.ts";
 
 export interface ChairsPort {
     place: FeatureCore["placeTiles"];
-    release: FeatureCore["releaseTiles"];
     /** Tells the frame which person keys have their video placed. */
     post(keys: readonly string[]): void;
     /** The id of this page's own seat, whose tile the call knows apart. */
@@ -54,7 +53,8 @@ export class Chairs {
     /** A new greeting: the table's page has forgotten its seats, so every tile goes back to the strip until it sends them again. */
     hello() {
         this.#chairs = null;
-        this.#port.release();
+        // Nothing is placed while the frame is unmeasured.
+        if (this.#frame !== null) this.#port.place({ frame: this.#frame, spots: [] }, () => undefined);
     }
 
     /** The chairs whose key a seat holds, with the spot of that seat's tile. */

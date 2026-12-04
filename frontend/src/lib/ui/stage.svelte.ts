@@ -294,11 +294,6 @@ export function placeTiles(placement: TilePlacement, changed: ChairRequest["chan
     return placeRequested(chairRequest);
 }
 
-export function releaseTiles() {
-    chairRequest = null;
-    chairStyles.clear();
-}
-
 /** A tile came or went, one at a time: tell the request that placed tiles if the count of placed tiles changed. */
 function tilesChanged() {
     const request = chairRequest;
@@ -310,7 +305,8 @@ function tilesChanged() {
 
 export function showStage(view: FeatureView | null) {
     stageSurface.view = view;
-    releaseTiles();
+    chairRequest = null;
+    chairStyles.clear();
 }
 
 /** The tiles the stage lays out: the own one, the people's and the agents'. */

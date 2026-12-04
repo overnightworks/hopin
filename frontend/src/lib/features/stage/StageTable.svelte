@@ -11,13 +11,11 @@
         table,
         title,
         place,
-        release,
     }: {
         src: string;
         table: Table;
         title: string;
         place: FeatureCore["placeTiles"];
-        release: FeatureCore["releaseTiles"];
     } = $props();
 
     let frame = $state<HTMLIFrameElement>();
@@ -28,9 +26,6 @@
 
     const chairs = new Chairs({
         place: (placement, changed) => place(placement, changed),
-        release: () => {
-            release();
-        },
         ownSeatId: () => table.seatId,
         post: (keys) => {
             const current = table.current;

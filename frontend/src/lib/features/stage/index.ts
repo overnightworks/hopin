@@ -73,15 +73,12 @@ function stageTable(
     titleOf: (name: string | null) => string,
 ): Table {
     const place: FeatureCore["placeTiles"] = (placement, changed) => core.placeTiles(placement, changed);
-    const release: FeatureCore["releaseTiles"] = () => {
-        core.releaseTiles();
-    };
     return new Table(
         {
             show: (src, shown) => {
                 items.hidden = true;
                 closeForms();
-                const props = { src, table: shown, title: titleOf(shown.app), place, release };
+                const props = { src, table: shown, title: titleOf(shown.app), place };
                 core.showStage(featureView(StageTable, props));
             },
             hide: () => {

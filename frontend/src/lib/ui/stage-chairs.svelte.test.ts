@@ -44,17 +44,17 @@ describe("tiles at a chair", () => {
         expect(chairStyles.get(tileIdOf("p1"))).toContain("left:30px;top:50px");
     });
 
-    it("ST-24: gives every tile back to the strip on release and for the next view on the stage", async () => {
-        const { addRemoteTile, chairStyles, placeTiles, releaseTiles, showStage } = await freshStage();
+    it("ST-24: gives every tile back to the strip for a placement without spots and for the next view on the stage", async () => {
+        const { addRemoteTile, chairStyles, placeTiles, showStage } = await freshStage();
         addRemoteTile("p1");
         placeTiles({ frame: FRAME, spots: [spotOf("p1")] }, vi.fn());
-        releaseTiles();
-        const afterNull = chairStyles.size;
+        placeTiles({ frame: FRAME, spots: [] }, vi.fn());
+        const afterNoSpots = chairStyles.size;
         placeTiles({ frame: FRAME, spots: [spotOf("p1")] }, vi.fn());
 
         showStage(null);
 
-        expect([afterNull, chairStyles.size]).toEqual([0, 0]);
+        expect([afterNoSpots, chairStyles.size]).toEqual([0, 0]);
     });
 
     it("ST-24: replaces the earlier placement with the next", async () => {
@@ -92,11 +92,11 @@ describe("tiles at a chair", () => {
     });
 
     it("ST-27: says nothing for a tile no spot names, nor once the placement is gone", async () => {
-        const { addRemoteTile, placeTiles, releaseTiles, removeRemoteTile } = await freshStage();
+        const { addRemoteTile, placeTiles, removeRemoteTile, showStage } = await freshStage();
         const changed = vi.fn();
         placeTiles({ frame: FRAME, spots: [spotOf("p1")] }, changed);
         addRemoteTile("other");
-        releaseTiles();
+        showStage(null);
 
         addRemoteTile("p1");
         removeRemoteTile("p1");

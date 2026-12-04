@@ -30,7 +30,7 @@ interface Recorded {
     closed: boolean[];
     moreItems: Element[];
     callEndedHooks: (() => void)[];
-    placements: (TilePlacement | null)[];
+    placements: TilePlacement[];
 }
 
 function recordingCore(recorded: Recorded, startLink: StartLink | null): FeatureCore {
@@ -46,7 +46,6 @@ function recordingCore(recorded: Recorded, startLink: StartLink | null): Feature
             recorded.placements.push(placement);
             return placement.spots.map((spot) => spot.participantId);
         },
-        releaseTiles: () => void recorded.placements.push(null),
         drawAgentFigures: () => undefined,
         onAgentFigureEnded: () => undefined,
         gestureAgentFigure: () => undefined,
@@ -373,7 +372,7 @@ describe("the chairs of a table on the stage", () => {
 
         send(page);
 
-        expect(page.placements.filter((placement) => placement !== null && placement.spots.length > 0)).toEqual([]);
+        expect(page.placements.filter((placement) => placement.spots.length > 0)).toEqual([]);
     });
 
     it("ST-20: ignores seats sent before any hello", async () => {
@@ -392,7 +391,7 @@ describe("the chairs of a table on the stage", () => {
         page.greet();
         page.keys(2, ["me", KEY_ME]);
 
-        expect(page.placements.at(-1)).toBeNull();
+        expect(page.placements.at(-1)?.spots).toEqual([]);
     });
 
     it("ST-19: ignores the keys of another attachment", async () => {

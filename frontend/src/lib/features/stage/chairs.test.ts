@@ -18,7 +18,7 @@ const seat = (participantId: string, letter: string) => ({ participant_id: parti
 
 // A core whose tiles are `present`; each of its answers is recorded.
 function chairsWith(...present: (string | null)[]) {
-    const placements: (TilePlacement | null)[] = [];
+    const placements: TilePlacement[] = [];
     const posted: string[][] = [];
     let changed: (placed: (string | null)[]) => void = () => undefined;
     const tiles = new Set(present);
@@ -28,7 +28,6 @@ function chairsWith(...present: (string | null)[]) {
             changed = onChanged;
             return placement.spots.map((spot) => spot.participantId).filter((id) => tiles.has(id));
         },
-        release: () => void placements.push(null),
         post: (keys) => void posted.push([...keys]),
         ownSeatId: () => ME,
     });
@@ -106,7 +105,7 @@ describe("ST-24: the chairs placed", () => {
         chairs.keys([seat("p1", "a")]);
         chairs.frame({ ...FRAME, x: 5 });
 
-        expect(placements.every((placement) => placement === null || placement.spots.length === 0)).toBe(true);
+        expect(placements.every((placement) => placement.spots.length === 0)).toBe(true);
     });
 
     it("ST-23: takes every tile back to the strip at a hello and places none until seats come again", () => {
@@ -117,7 +116,7 @@ describe("ST-24: the chairs placed", () => {
         chairs.hello();
         chairs.keys([seat("p1", "a"), seat("p2", "b")]);
 
-        expect(placements.at(-1)).toBeNull();
+        expect(placements.at(-1)?.spots).toEqual([]);
     });
 });
 
