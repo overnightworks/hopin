@@ -14,9 +14,15 @@ from hopin.participation.participants import Person
 from tests.participation.support.own_accounts import OWNER
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, hold_grants, next_token
 from tests.support.log_lines import captured_lines
-from tests.support.sign_in_settings import TEST_ISSUER
+from tests.support.people_export import erase, people_token
+from tests.support.sign_in_settings import TEST_ISSUER, TEST_PEOPLE_REALM
 
 pytestmark = pytest.mark.integration
+
+
+def timers_pending(call):
+    """The delays of the timers the app's scheduler still holds: the lease and the expiry of a held token among them."""
+    return sorted(timer.delay for timer in call.scheduler.pending_timers())
 
 
 class Agent:
@@ -255,6 +261,71 @@ class TestAShortLivedToken:
         [ended] = [entry for entry in logs if entry["event"] == "token_exchange.ended"]
         # The issuer's whole second may turn between the holder's read of the wall clock and the exchange's own.
         assert ended["expires_in"] in {lifetime_seconds, lifetime_seconds + 1}
+
+
+class TestAnErasureOfTheAgentAccount:
+    @pytest.fixture
+    def realm(self):
+        return TEST_PEOPLE_REALM
+
+    def test_call_252_the_held_token_goes_with_the_erasure_and_the_next_call_exchanges_a_new_one(
+        self, adding_call, agent
+    ):
+        """CALL-252: The token outlives neither the account nor the erasure; the re-created account discovers and
+        listens, and holds a token of its next call."""
+        idle = timers_pending(adding_call)
+        token = agent.token()
+        agent.calls(token)
+        erased = erase(adding_call.client, agent.subject, people_token(adding_call.issuer))
+        after_the_erasure = (agent.held(), timers_pending(adding_call))
+        renewed = next_token(adding_call.issuer.exchange_answer_members)
+
+        response = agent.calls(token)
+
+        assert (erased.status_code, after_the_erasure, response.status_code, len(exchanges(adding_call))) == (
+            200,
+            (None, idle),
+            200,
+            2,
+        )
+        assert agent.held() == renewed
+
+    def test_call_252_the_erasure_counts_the_held_token(self, adding_call, agent):
+        """CALL-252: A dry run counts the token the account holds as `hearing_token`."""
+        agent.calls(agent.token())
+
+        dry = erase(adding_call.client, agent.subject, people_token(adding_call.issuer), dry_run=True)
+
+        assert {kind["kind"]: kind["count"] for kind in dry.json()["kinds"]}["hearing_token"] == 1
+
+    def test_call_252_an_exchange_in_flight_at_the_erasure_holds_no_token_once_it_returns(self, adding_call, agent):
+        """CALL-252: A token exchanged for the account after its erasure began is dropped."""
+        token = agent.token()
+        hold = hold_grants(adding_call.issuer, TOKEN_EXCHANGE_GRANT)
+        calling = threading.Thread(target=agent.calls, args=(token,))
+        calling.start()
+        try:
+            assert hold.parked.wait(timeout=10)
+            erased = erase(adding_call.client, agent.subject, people_token(adding_call.issuer))
+        finally:
+            hold.release.set()
+            calling.join(timeout=10)
+
+        assert (erased.status_code, agent.held()) == (200, None)
+
+    def test_call_252_a_renewal_waiting_on_the_scheduler_at_the_erasure_exchanges_nothing(
+        self, adding_call, agent, margin_seconds
+    ):
+        """CALL-252: A renewal that was due when the erasure began is not run for the erased account."""
+        token = agent.token()
+        agent.calls(token)
+        adding_call.pass_time(TOKEN_LIFETIME_SECONDS - LEASE_SECONDS + margin_seconds)
+        agent.calls(token)
+        erased = erase(adding_call.client, agent.subject, people_token(adding_call.issuer))
+
+        adding_call.pass_time(0)
+
+        assert (erased.status_code, agent.held(), len(exchanges(adding_call))) == (200, None, 1)
 
 
 class TestNoHearing:

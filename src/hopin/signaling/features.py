@@ -4,7 +4,8 @@ Every feature runs on transitions (`TransitionFeature`; `transition.py` runs it)
 tuple and offers each the frames of the types it declares (`ForeignFrame`); a clash between features, or with the
 core's types, is refused at start (`FeatureClashError`). The hooks tell a feature what happens to its seats and rooms,
 and what a person holds in it (`person_part`) and loses at an erasure (`take_out`), which run over every room whose
-sections the process holds and every room a feature keeps state for beside them (`rooms_kept`); each states its own
+sections the process holds and every room a feature keeps state for beside them (`rooms_kept`); `forget` takes what
+the feature holds of the person beside any room once the erasure has ended the person's seats; each states its own
 contract.
 
 `create_app` takes the features as `call_features`: builders it calls on the app's own sign-in, scheduler, deadlines
@@ -75,10 +76,10 @@ class PersonPart:
 
 
 class TransitionFeature(ABC):
-    """An optional feature of the call, offered each frame whose type it declares. Its hooks are transitions: each
-    reads the room's view and changes the feature's sections and sends frames only through its transition, which
-    commits them together. A hook does store work only, never a call to another service or a socket: such a call is
-    work, which the transition dispatches."""
+    """An optional feature of the call, offered each frame whose type it declares. Its hooks, but `forget`, are
+    transitions: each reads the room's view and changes the feature's sections and sends frames only through its
+    transition, which commits them together. A hook does store work only, never a call to another service or a socket:
+    such a call is work, which the transition dispatches."""
 
     @property
     @abstractmethod
@@ -97,7 +98,7 @@ class TransitionFeature(ABC):
         """The frame types it adds, by name; none may be a core type. Its browser module reads them from its own
         generated wire."""
 
-    def attach(self, transitions: FeatureTransitions) -> None:  # noqa: B027 - optional and a no-op for a feature without one
+    def attach(self, transitions: FeatureTransitions) -> None:
         """Take the transitions the call core runs the feature on, for the changes the feature starts itself; called
         once, before any hook."""
 
@@ -116,40 +117,47 @@ class TransitionFeature(ABC):
         released; the view is of the room the seat left, and the transition commits with the departure that tells the
         room. A parked or resumed seat has not left, and a room's end drops the feature's sections in it instead."""
 
-    def seat_changed(self, view: RoomView, peer_id: PeerId, change: Change) -> None:  # noqa: B027 - optional and a no-op for a feature without one
+    def seat_changed(self, view: RoomView, peer_id: PeerId, change: Change) -> None:
         """A seat parked, a resume took it over, or it left its room; the view is of the seat's room now, none for a
         seat that left, and the change commits at once, before the call core awaits anything. It sends nothing: a
         leave is told to the room by `seat_left`."""
 
     def person_part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - optional and an empty part for a feature without one
-        """What the feature holds of the account in the room, a read that changes nothing; none for the view of no
-        room, which still lists the feature's kinds at zero. `call_ends` is true when an erasure of the account ends
-        the room's call, so an activity that ends with the call counts nothing for others of its own."""
+        """What the feature holds of the account in the room, a read that changes nothing. The view of no room is asked
+        once per run and carries what the feature holds beside any room, and it lists the feature's kinds at zero.
+        `call_ends` is true when an erasure of the account ends the room's call, so an activity that ends with the
+        call counts nothing for others of its own."""
         return PersonPart()
 
     def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - optional and an empty part for a feature without one
         """Take what the feature holds of the account out of the room as the account's erasure begins, in the
-        transition, and answer what `person_part` read before it."""
+        transition, and answer what `person_part` read before it. It is asked for a room that stands, never for the
+        view of no room."""
         return PersonPart()
+
+    async def forget(self, account: str) -> None:
+        """Take what the feature holds of the account beside any room, and what a room's take-out left behind, as the
+        account's erasure ends its last seat. It is no transition: the feature applies its own, and it is called once
+        per erasure, after the seats have gone, never by a dry run."""
 
     def rooms_kept(self) -> tuple[str, ...]:
         """The rooms the feature keeps state for beside its sections, which its `room_ended` releases, so the person
         hooks reach them too; a room the person has left is included while the state stays."""
         return ()
 
-    def room_ended(self, room_id: str) -> None:  # noqa: B027 - optional and a no-op for a feature without one
+    def room_ended(self, room_id: str) -> None:
         """Release what the feature keeps for the room beside its sections; its sections are dropped and its work
         stopped already."""
 
-    async def run_work(self, work: Work, live_seats: LiveSeats, room: WorkRoom) -> None:  # noqa: B027 - optional and a no-op for a feature without one
+    async def run_work(self, work: Work, live_seats: LiveSeats, room: WorkRoom) -> None:
         """Run a work the feature dispatched, on the process holding its seat's socket: the only place a connection
         is reached, through `live_seats`. Its results re-enter the room through `room`, each as a transition."""
 
-    def stop_work(self, key: str) -> None:  # noqa: B027 - optional and a no-op for a feature without one
+    def stop_work(self, key: str) -> None:
         """Make the running work of that key end soon, its room's end, a transition or the shutdown asks it to; called
         only while the work runs."""
 
-    async def shut_down(self) -> None:  # noqa: B027 - optional and a no-op for a feature without one
+    async def shut_down(self) -> None:
         """Release what the feature holds, once its work and its steps have ended."""
 
 
@@ -205,27 +213,40 @@ class TransitionHost:
 
     async def person_part(self, account: str, ending_calls: frozenset[str]) -> PersonPart:
         """What the feature holds of the account in every room this process holds state for, merged."""
+        no_room = self._in_no_room(account)
         views = [await self._transitions.view(room_id) for room_id in self._rooms()]
         return PersonPart.merged(
             [
-                self._in_no_room(account),
-                *(self._feature.person_part(view, account, call_ends=view.room_id in ending_calls) for view in views),
+                no_room,
+                *(
+                    self._feature.person_part(view, account, call_ends=view.room_id in ending_calls)
+                    for view in views
+                    if view.room_id is not None
+                ),
             ]
         )
 
     async def take_out(self, account: str, ending_calls: frozenset[str]) -> PersonPart:
         """Take the account out of every room this process holds state for, one committed transition per room,
         and answer what each held, merged."""
+        no_room = self._in_no_room(account)
         parts = await self._transitions.apply_each(
             list(self._rooms()),
-            lambda view, transition: self._feature.take_out(
-                view, account, transition, call_ends=view.room_id in ending_calls
+            lambda view, transition: (
+                PersonPart()
+                if view.room_id is None
+                else self._feature.take_out(view, account, transition, call_ends=view.room_id in ending_calls)
             ),
         )
-        return PersonPart.merged([self._in_no_room(account), *parts])
+        return PersonPart.merged([no_room, *parts])
+
+    async def forget(self, account: str) -> None:
+        """Take the rest of what the feature holds of the account, once its seats have gone."""
+        await self._feature.forget(account)
 
     def _rooms(self) -> tuple[str, ...]:
-        """The rooms with sections and the rooms the feature keeps state for, each once, in that order."""
+        """The rooms with sections and the rooms the feature keeps state for, each once, in that order; a room that
+        has ended since is the view of no room, which the run reads once and no more."""
         return tuple(dict.fromkeys((*self._calls.rooms_with_sections(), *self._feature.rooms_kept())))
 
     def _in_no_room(self, account: str) -> PersonPart:

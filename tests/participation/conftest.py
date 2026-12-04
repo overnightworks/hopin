@@ -35,7 +35,13 @@ from tests.support.fake_turn import turn_on
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, next_token
 from tests.support.loopback_origin import Origin
-from tests.support.signaling_fakes import RecordingFeature, SocketAccountResolver, WitnessFeatureBuilder
+from tests.support.sign_in_settings import TEST_REALM
+from tests.support.signaling_fakes import (
+    HeldHearingFake,
+    RecordingFeature,
+    SocketAccountResolver,
+    WitnessFeatureBuilder,
+)
 from tests.support.speech_origin import event_stream, offering, speaking
 
 HOST = person_named("host")
@@ -157,6 +163,12 @@ def hearing(member_hearing, hears):
 
 
 @pytest.fixture
+def held_hearing():
+    """The hearing tokens held for accounts; a test holds one by adding its subject to `accounts`."""
+    return HeldHearingFake()
+
+
+@pytest.fixture
 def voices():
     """The store of the sounds agents' sentences wait and play as."""
     return VoiceStore()
@@ -181,6 +193,7 @@ def handler(
     listeners,
     hearing,
     voices,
+    held_hearing,
 ):
     async def groups_of(connection):
         group_reads.append(connection.account.name)
@@ -207,6 +220,7 @@ def handler(
                 listens_to_standing=lambda person: person in listeners,
                 hearing=hearing,
                 voices=voices,
+                held_hearing=held_hearing,
             )
         ],
     )
@@ -306,6 +320,12 @@ def shared_stores():
 
 
 @pytest.fixture
+def realm():
+    """The realm the call is created with; a module that calls the people routes names one with the people client."""
+    return TEST_REALM
+
+
+@pytest.fixture
 def person_token(adding_call):
     """The access token the agent's exchange is answered with while the scene is built."""
     return next_token(adding_call.issuer.exchange_answer_members)
@@ -323,6 +343,7 @@ def adding_call(
     speaking_service,
     video_service,
     turn_provider,
+    realm,
     tmp_path,
 ):
     """HopIn with participation wired into its calls."""
@@ -339,6 +360,7 @@ def adding_call(
         turn_transport=turn_provider,
         monotonic_clock=issuer_clock,
         shared_stores=shared_stores,
+        realm=realm,
     ) as call:
         yield call
 

@@ -1,20 +1,28 @@
 """What an erasure of an account does with the lines said under it in the joined agents' chat windows: it counts them,
 lists them in the export and takes them out, at participation's real feature and the real handler."""
 
+import asyncio
 from collections import Counter
+from typing import NamedTuple
 
 import pytest
 import pytest_asyncio
+from agents.member import LEASE_SECONDS, DeclineInvitationRefusal
 
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
-from hopin.participation.vocabulary import ParticipationSignal, SpeakStarted
+from hopin.participation.participants import DialedAgent
+from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
+from hopin.signaling.scheduler import DeadlineKind
 from tests.participation.support.hearing_scene import heard
 from tests.participation.support.own_accounts import (
     AGENT,
     NAME,
+    HeldRead,
     acceptance_of,
     agent_calls_and_listens,
+    busy_decline_of,
     let_reads_finish,
+    let_reads_start,
     offers_sent_to,
 )
 from tests.participation.support.people import person_named, room_of
@@ -25,7 +33,7 @@ from tests.support.dialed_call import serving_dialed_call
 from tests.support.issuer import build_issuer
 from tests.support.people_export import ask, counted, erase, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
-from tests.support.signaling_fakes import StagingFeature, WitnessFeatureBuilder
+from tests.support.signaling_fakes import RecordingDeadlines, RoomGate, StagingFeature, WitnessFeatureBuilder
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears]
 
@@ -46,8 +54,22 @@ def withheld_of(holdings):
     return {(entry.kind, entry.reason.value): entry.count for entry in holdings.features.withheld}
 
 
-def the_persons_lines(count, windows=0):
-    return {"chat_line": count}, {("chat_window", "redact"): windows}
+def the_persons_lines(count, windows=0, *, places=0, registrations=0, tokens=0, owned=0):
+    """What an erasure counts of an account: its lines and the windows that keep them, and the agent places, the
+    registrations, the held hearing tokens and the owned registrations the participation holds."""
+    return (
+        {"chat_line": count, "agent_place": places, "agent_registration": registrations, "hearing_token": tokens},
+        {("chat_window", "redact"): windows, ("agent_owner", "redact"): owned},
+    )
+
+
+@pytest.fixture
+def deadlines(scheduler):
+    return RecordingDeadlines(scheduler)
+
+
+def deadlines_naming_the_agent(deadlines):
+    return {kind for kind, key in deadlines.pending_keys if AGENT.subject in key}
 
 
 @pytest.fixture(autouse=True)
@@ -155,7 +177,7 @@ class TestTheAgentsOfThePerson:
         await handler.erase("guest")
 
         assert written_by_the_person.own is False
-        assert counted(holdings) == the_persons_lines(4, windows=1)
+        assert counted(holdings) == the_persons_lines(4, windows=1, places=1)
         assert lines_listed(holdings) == [
             ("written", "person", False),
             ("agent writes", "agent", False),
@@ -232,20 +254,37 @@ class TestTheAgentsOfThePerson:
         )
 
 
+async def invite(participation, owner):
+    """The owner adds the agent from its seat; the invitation that stands in the owner's call once the read is done."""
+    [offer] = offers_sent_to(owner)
+    await owner.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
+    await let_reads_finish()
+    [standing] = [item for item in await participation.standings_of(AGENT) if item.room_id == room_of(owner)]
+    return standing.invitation
+
+
+async def accept(participation, owner, invitation):
+    return await participation.accept(
+        AGENT, acceptance_of(room_of(owner), invitation.invitation_id, invitation.epoch), None
+    )
+
+
 @pytest_asyncio.fixture
-async def owned_agent(link, participation, listeners):
-    """A call of a host and the owner, in which the owner added their agent that has an account of its own; the agent is
-    joined, bound to the owner's seat."""
+async def listening_agent(link, participation, listeners):
+    """A call of a host and the owner, in which the owner's agent that has an account of its own is registered and
+    listens on its standing, so the owner is offered it."""
     host = await link.join("host")
     owner = await link.join(OWNER, room_of(host))
     await agent_calls_and_listens(participation, listeners, owner=OWNER)
     await let_reads_finish()
-    [offer] = offers_sent_to(owner)
-    await owner.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
-    await let_reads_finish()
-    [standing] = await participation.standings_of(AGENT)
-    invitation = standing.invitation
-    await participation.accept(AGENT, acceptance_of(room_of(host), invitation.invitation_id, invitation.epoch), None)
+    return host, owner
+
+
+@pytest_asyncio.fixture
+async def owned_agent(participation, listening_agent):
+    """The listening agent, added by the owner and joined, bound to the owner's seat."""
+    host, owner = listening_agent
+    await accept(participation, owner, await invite(participation, owner))
     return host, owner
 
 
@@ -262,7 +301,7 @@ class TestAnAgentWithAnAccountOfItsOwn:
         holdings = await handler.holdings_of(OWNER)
         await handler.erase(OWNER)
 
-        assert counted(holdings) == the_persons_lines(1)
+        assert counted(holdings) == the_persons_lines(1, owned=1)
         assert participation.read_window(AGENT, room_of(host)) is None
 
     async def test_call_244_the_agents_own_lines_stay_under_its_name_when_its_owner_is_erased(
@@ -278,15 +317,15 @@ class TestAnAgentWithAnAccountOfItsOwn:
         holdings = await handler.holdings_of(OWNER)
         await handler.erase(OWNER)
 
-        assert counted(holdings) == the_persons_lines(1, windows=1)
+        assert counted(holdings) == the_persons_lines(1, windows=1, places=1, owned=1)
         [kept] = window_of(participation, host).lines
         assert (kept.text, kept.name) == ("owned agent line", NAME)
 
     async def test_call_244_the_erasure_of_the_agents_own_account_takes_its_lines_out_of_every_window(
         self, handler, participation, owned_agent
     ):
-        """CALL-244: An agent with an account of its own is a target; its lines leave every window, its own included,
-        and only other people's windows count as kept; its place stays."""
+        """CALL-244: An agent with an account of its own is a target; its lines leave every window, and only other
+        people's windows count as kept."""
         host, owner = owned_agent
         await dial(participation, host, "Salieri")
         await owner.say(chat("olga line"))
@@ -295,23 +334,255 @@ class TestAnAgentWithAnAccountOfItsOwn:
         holdings = await handler.holdings_of(AGENT.subject)
         await handler.erase(AGENT.subject)
 
-        assert counted(holdings) == the_persons_lines(1, windows=1)
+        assert counted(holdings) == the_persons_lines(1, windows=1, places=1, registrations=1)
         assert texts(participation, host) == ["olga line"]
-        assert [line.text for line in participation.read_window(AGENT, room_of(host)).lines] == ["olga line"]
 
-    async def test_call_244_the_erased_agents_waiting_sentence_starts_while_its_place_stays(
-        self, handler, participation, owned_agent, scheduler
+
+class TheAgentInTwoCalls(NamedTuple):
+    host: object
+    owner_where_joined: object
+    owner_where_invited: object
+
+
+@pytest_asyncio.fixture
+async def agent_in_two_calls(link, participation, listeners):
+    """The owner's agent that has an account of its own, joined in one call and invited to another."""
+    host = await link.join("host-a")
+    owner_where_joined = await link.join(OWNER, room_of(host))
+    owner_where_invited = await link.join(OWNER, room_of(await link.join("host-b")))
+    await agent_calls_and_listens(participation, listeners, owner=OWNER)
+    await let_reads_finish()
+    await accept(participation, owner_where_joined, await invite(participation, owner_where_joined))
+    await invite(participation, owner_where_invited)
+    return TheAgentInTwoCalls(host, owner_where_joined, owner_where_invited)
+
+
+@pytest.mark.asyncio
+class TestTheAgentStateAnErasureTakesOut:
+    async def test_call_250_its_invitation_in_one_call_and_its_tile_in_another_end_with_its_speech_and_window(
+        self, handler, participation, deadlines, agent_in_two_calls
     ):
-        """CALL-244: An agent with an account of its own that stays joined keeps speaking: its sentence waiting behind
-        the playing one starts once the playing one ends."""
-        host, _ = owned_agent
-        await speak(participation, "playing", who=AGENT, room_id=room_of(host))
-        waiting = await waiting_to_speak(participation, "waiting", who=AGENT, room_id=room_of(host))
+        """CALL-250, CALL-251: An erasure ends every place held under the account as a lease end does, in every call,
+        and stops its speech before the lines leave; a dry run counts one place per call, then none."""
+        host, _, owner_where_invited = agent_in_two_calls
+        room_id = room_of(host)
+        await dial(participation, host, "Salieri")
+        await speak(participation, "playing", render=LONG, who=AGENT, room_id=room_id)
+        waiting = await waiting_to_speak(participation, "waiting", who=AGENT, room_id=room_id)
+
+        dry = await handler.holdings_of(AGENT.subject)
+        await handler.erase(AGENT.subject)
+        after = await handler.holdings_of(AGENT.subject)
+
+        assert counted(dry) == the_persons_lines(0, places=2, registrations=1)
+        assert await waiting is AgentRefusal.GONE
+        assert (await participation.standings_of(AGENT), participation.read_window(AGENT, room_id)) == ((), None)
+        assert (texts(participation, host), len(host.frames(ParticipationSignal.AGENT_LEFT))) == ([], 1)
+        assert (counted(after), offers_sent_to(owner_where_invited)) == (the_persons_lines(0), [])
+        assert deadlines_naming_the_agent(deadlines) == set()
+
+    async def test_call_251_a_call_that_holds_only_an_epoch_of_the_account_is_counted_and_the_epoch_dropped(
+        self, link, handler, participation
+    ):
+        """CALL-251: A place that ended leaves its epoch, which a dry run counts in its call and an erasure drops."""
+        _, guest = await host_and_guest(link)
+        await dial(participation, guest)
+        await participation.leave(person_named("guest"), room_of(guest))
+        await guest.drop(code=1000)
+
+        dry = await handler.holdings_of("guest")
+        await handler.erase("guest")
+
+        assert (counted(dry), counted(await handler.holdings_of("guest"))) == (
+            the_persons_lines(0, places=1),
+            the_persons_lines(0),
+        )
+
+    async def test_call_250_the_persons_own_agent_leaves_before_its_seat_does_and_the_room_is_told_once(
+        self, link, handler, participation
+    ):
+        """CALL-250: The person's own agent is held under the account, so it ends in the room pass; its tile leaves
+        once for the others."""
+        host, guest = await host_and_guest(link)
+        mozart = await dial(participation, guest, "Mozart")
+
+        dry = await handler.holdings_of("guest")
+        await handler.erase("guest")
+
+        assert counted(dry) == the_persons_lines(0, places=1)
+        assert [frame["agent_id"] for frame in host.frames(ParticipationSignal.AGENT_LEFT)] == [mozart.agent_id]
+        assert counted(await handler.holdings_of("guest")) == the_persons_lines(0)
+
+    async def test_call_250_an_old_accept_and_an_old_decline_are_stale_after_the_drop_and_a_new_invitation_is_accepted(
+        self, handler, participation, listeners, listening_agent
+    ):
+        """CALL-250: Invitation ids are fresh, so dropping the epoch lets no older accept or decline through."""
+        _, owner = listening_agent
+        old = await invite(participation, owner)
+        room_id = room_of(owner)
 
         await handler.erase(AGENT.subject)
-        await scheduler.advance(SENTENCE_MS / 1000)
+        await agent_calls_and_listens(participation, listeners, owner=OWNER)
+        await let_reads_finish()
+        new = await invite(participation, owner)
+        declined = await participation.decline(AGENT, busy_decline_of(room_id, old.invitation_id, old.epoch))
+        accepted_old = await accept(participation, owner, old)
+        accepted_new = await accept(participation, owner, new)
 
-        assert await waiting is SpeakStarted.SPOKEN
+        assert (declined, accepted_old, isinstance(accepted_new, DialedAgent)) == (
+            DeclineInvitationRefusal.STALE_INVITATION,
+            AgentRefusal.STALE_INVITATION,
+            True,
+        )
+
+    async def test_call_252_a_registration_in_no_call_is_counted_and_ends_with_its_deadlines_and_its_offer(
+        self, handler, deadlines, listening_agent
+    ):
+        """CALL-252: The erasure ends the account's registration and its lease; the call's next offers no longer list
+        it."""
+        _, owner = listening_agent
+        before = (len(offers_sent_to(owner)), deadlines_naming_the_agent(deadlines))
+
+        dry = await handler.holdings_of(AGENT.subject)
+        await handler.erase(AGENT.subject)
+
+        assert (before, counted(dry)) == ((1, {DeadlineKind.LEASE}), the_persons_lines(0, registrations=1))
+        assert (counted(await handler.holdings_of(AGENT.subject)), offers_sent_to(owner)) == (
+            the_persons_lines(0),
+            [],
+        )
+        assert deadlines_naming_the_agent(deadlines) == set()
+
+    async def test_call_252_a_token_held_after_the_lease_lapsed_is_counted_and_dropped(self, handler, held_hearing):
+        """CALL-252: A hearing token outlives its agent's registration; the erasure counts and drops it."""
+        held_hearing.accounts.add(AGENT.subject)
+
+        dry = await handler.holdings_of(AGENT.subject)
+        await handler.erase(AGENT.subject)
+
+        assert (counted(dry), counted(await handler.holdings_of(AGENT.subject)), held_hearing.accounts) == (
+            the_persons_lines(0, tokens=1),
+            the_persons_lines(0),
+            set(),
+        )
+
+    async def test_call_252_the_erasure_of_an_owner_ends_the_registration_it_owns_and_its_tile_leaves_with_the_seat(
+        self, handler, participation, owned_agent
+    ):
+        """CALL-252: A registration that names the account as owner is counted as redact and ends."""
+        host, _ = owned_agent
+
+        dry = await handler.holdings_of(OWNER)
+        await handler.erase(OWNER)
+
+        assert counted(dry) == the_persons_lines(0, owned=1)
+        assert (counted(await handler.holdings_of(OWNER)), participation.is_live_agent(AGENT)) == (
+            the_persons_lines(0),
+            False,
+        )
+        assert len(host.frames(ParticipationSignal.AGENT_LEFT)) == 1
+
+    async def test_call_250_an_add_whose_read_lands_between_the_room_pass_and_forget_ends_in_forget(
+        self, handler, participation, deadlines, listening_agent, groups_of_seat, group_reads
+    ):
+        """CALL-250: What lands after the room pass, an invitation its deadline and its epoch included, ends when
+        the process pass runs."""
+        _, owner = listening_agent
+        [offer] = offers_sent_to(owner)
+        read = groups_of_seat[OWNER] = HeldRead()
+        reads = len(group_reads)
+        await owner.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
+        await let_reads_start(group_reads, reads + 1)
+        [host] = handler.features
+        await host.take_out(AGENT.subject, frozenset())
+        read.set()
+        await let_reads_finish()
+        invited = await participation.standings_of(AGENT)
+
+        await host.forget(AGENT.subject)
+
+        assert len(invited) == 1
+        assert (
+            await participation.standings_of(AGENT),
+            counted(await handler.holdings_of(AGENT.subject)),
+            deadlines_naming_the_agent(deadlines),
+        ) == ((), the_persons_lines(0), set())
+
+
+@pytest.mark.asyncio
+class TestAnEndThatOverlapsAnother:
+    async def test_call_250_a_lease_end_that_commits_after_the_room_pass_finds_no_place_and_changes_nothing(
+        self, handler, scheduler, call_store, monkeypatch, owned_agent
+    ):
+        """CALL-250: A lease end whose room list was read before the room pass commits after it: the room is told
+        once that the tile left, and no epoch row comes back."""
+        host, _ = owned_agent
+        gate = RoomGate(call_store, monkeypatch, room_of(host), parks=2)
+        erasing = asyncio.create_task(handler.erase(AGENT.subject))
+        await gate.until_held(1)
+        leasing = asyncio.create_task(scheduler.advance(LEASE_SECONDS))
+        await gate.until_held(2)
+
+        gate.open()
+        await asyncio.gather(erasing, leasing)
+
+        assert len(host.frames(ParticipationSignal.AGENT_LEFT)) == 1
+        assert counted(await handler.holdings_of(AGENT.subject)) == the_persons_lines(0)
+
+    async def test_call_52_a_lease_end_whose_call_ended_after_its_room_list_leaves_no_place_or_epoch(
+        self, handler, participation, scheduler, call_store, monkeypatch, owned_agent
+    ):
+        """CALL-52: A call that ends between a lease end's room list and its transition raises nothing."""
+        host, _ = owned_agent
+        gate = RoomGate(call_store, monkeypatch, room_of(host), parks=1)
+        leasing = asyncio.create_task(scheduler.advance(LEASE_SECONDS))
+        await gate.until_held(1)
+        await handler.routing.end_room_unnamed(room_of(host))
+
+        gate.open()
+        await leasing
+
+        assert (await participation.standings_of(AGENT), counted(await handler.holdings_of(AGENT.subject))) == (
+            (),
+            the_persons_lines(0),
+        )
+
+    async def test_call_52_an_owner_whose_seat_leaves_in_the_window_of_a_lease_end_leaves_no_invitation(
+        self, handler, participation, scheduler, call_store, monkeypatch, listening_agent
+    ):
+        """CALL-52: The registration is gone while its lease end commits; the owner's departure ends the invitation
+        and tells nobody."""
+        host, owner = listening_agent
+        inviter_frames = len(owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED))
+        await invite(participation, owner)
+        gate = RoomGate(call_store, monkeypatch, room_of(host), parks=1)
+        leasing = asyncio.create_task(scheduler.advance(LEASE_SECONDS))
+        await gate.until_held(1)
+
+        await owner.drop(code=1000)
+        gate.open()
+        await leasing
+
+        assert await participation.standings_of(AGENT) == ()
+        assert len(owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED)) == inviter_frames
+
+    async def test_call_52_an_invitation_that_lapses_in_the_window_of_a_lease_end_ends_with_no_tell(
+        self, handler, participation, scheduler, call_store, monkeypatch, listening_agent
+    ):
+        """CALL-52: The invitation's inviter hears nothing of an invitation whose agent has no registration."""
+        host, owner = listening_agent
+        await scheduler.advance(10)
+        await invite(participation, owner)
+        gate = RoomGate(call_store, monkeypatch, room_of(host), parks=1)
+        leasing = asyncio.create_task(scheduler.advance(LEASE_SECONDS - 10))
+        await gate.until_held(1)
+
+        await scheduler.advance(10)
+        gate.open()
+        await leasing
+
+        assert await participation.standings_of(AGENT) == ()
+        assert owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED) == []
 
 
 @pytest.fixture

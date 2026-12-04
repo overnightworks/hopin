@@ -25,6 +25,12 @@ class LiveAgent:
     deadline: float
     generation: int
 
+    def is_held_under(self, account: str) -> bool:
+        return self.person.is_held_under(account)
+
+    def is_owned_by(self, account: str) -> bool:
+        return self.owner_subject == account
+
 
 @dataclass(frozen=True)
 class Admission:
@@ -45,6 +51,14 @@ class TimerCheck:
     agents: LiveAgents
     ended: LiveAgent | None = None
     rearm_after: float = 0.0
+
+
+@dataclass(frozen=True)
+class Forgotten:
+    """What taking an account out of the registry did: the registry after it and the registrations it took."""
+
+    agents: LiveAgents
+    gone: tuple[LiveAgent, ...]
 
 
 @dataclass(frozen=True)
@@ -74,6 +88,22 @@ class LiveAgents:
         registered = LiveAgent(person, owner_subject, name, new_key(), deadline, self.registrations + 1)
         agents = LiveAgents({**self.by_person, person: registered}, self.registrations + 1)
         return Admission(agents, registered, ended=current, registered=True)
+
+    def registered_as(self, account: str) -> int:
+        """How many registrations the account has: its own, which is 0 or 1."""
+        return sum(agent.is_held_under(account) for agent in self.by_person.values())
+
+    def owned_by(self, account: str) -> int:
+        """How many registrations name the account as their owner."""
+        return sum(agent.is_owned_by(account) for agent in self.by_person.values())
+
+    def forgetting(self, account: str) -> Forgotten:
+        """The registry without the account's own registration and the registrations that name it as owner."""
+        gone = tuple(
+            agent for agent in self.by_person.values() if agent.is_held_under(account) or agent.is_owned_by(account)
+        )
+        remaining = {person: agent for person, agent in self.by_person.items() if agent not in gone}
+        return Forgotten(LiveAgents(remaining, self.registrations), gone)
 
     def by_key(self, key: str) -> LiveAgent | None:
         return next((agent for agent in self.by_person.values() if agent.key == key), None)

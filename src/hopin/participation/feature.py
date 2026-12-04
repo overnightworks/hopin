@@ -7,16 +7,16 @@ import structlog
 from agents.calling import AcceptRefused, Ended, OpenInvitation, after_send_away, check_accept, check_decline, expired
 from agents.member import ContinueSpeakingRefusal, DeclineInvitationRefusal
 
-from hopin.participation import person_lines
 from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
 from hopin.participation.figures import Figure, FigureSource, judge_figure
 from hopin.participation.frames import AgentInvitationEndedFrame, AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
-from hopin.participation.live_agents import LiveAgents
+from hopin.participation.leases import Leases
 from hopin.participation.memberships import Membership, SeatViews
 from hopin.participation.offers import Offers
 from hopin.participation.participants import DialedAgent, DialOutcome, OwnAccount, Person
+from hopin.participation.person_holdings import PersonHoldings
 from hopin.participation.places import (
     AbandonedInvitation,
     InvitationStanding,
@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from hopin.participation.figures import FigureVerdict
     from hopin.participation.group_reads import GroupsOf, GroupsRead
     from hopin.participation.hearing import Hearing, HearingHandle
+    from hopin.participation.held_hearing import HeldHearing
     from hopin.participation.live_agents import LiveAgent
     from hopin.participation.looking import Picture
     from hopin.participation.places import Place
@@ -99,18 +100,18 @@ class Participation(TransitionFeature):
         figure_sources: Collection[FigureSource],
         hearing: Hearing,
         voices: VoiceStore,
+        held_hearing: HeldHearing,
     ) -> None:
         self._transitions: FeatureTransitions
         self._deadlines = deadlines
         deadlines.register(DeadlineKind.INVITATION, self._invitation_timer)
-        deadlines.register(DeadlineKind.LEASE, self._lease_timer)
-        self._lease_seconds = lease_seconds
         self._on_changed = on_changed
         self._on_window_changed = on_window_changed
         self._wall_clock = wall_clock
         self._groups_of = groups_of
         self._figure_sources = figure_sources
         self._hearing = hearing
+        self._held_hearing = held_hearing
         self._places = Places()
         self._seat_views = SeatViews()
         self._offers = Offers(self._places, listens_to_standing, self._is_working, self._seat_views)
@@ -124,7 +125,10 @@ class Participation(TransitionFeature):
         self._seeing = Seeing(hearing, self._places, deadlines, self._tell, self._recipients)
         self.video_looks = VideoLooks(self._places)
         self._switches = Switches(self._places, hearing, self.speech, self._seeing)
-        self._live = LiveAgents()
+        self._leases = Leases(
+            deadlines, lease_seconds, self._places, on_changed, self._agent_ended, self._update_every_room_offers
+        )
+        self._holdings = PersonHoldings(self._places, self._leases, held_hearing, on_window_changed, on_changed)
         self._departed: dict[PeerId, list[DialedAgent]] = {}
         self._abandoned: dict[PeerId, list[AbandonedInvitation]] = {}
 
@@ -135,6 +139,7 @@ class Participation(TransitionFeature):
     def attach(self, transitions: FeatureTransitions) -> None:
         self._transitions = transitions
         self._agent_speech.attach(transitions)
+        self._leases.attach(transitions)
 
     @property
     def browser_modules(self) -> tuple[str, ...]:
@@ -307,7 +312,7 @@ class Participation(TransitionFeature):
 
     def is_live_agent(self, person: Person) -> bool:
         """Whether the person is an agent with an account of its own whose lease is registered."""
-        return person in self._live.by_person
+        return person in self._leases.agents.by_person
 
     async def accept(
         self,
@@ -339,7 +344,7 @@ class Participation(TransitionFeature):
         view: RoomView,
         transition: Transition,
     ) -> DialOutcome:
-        live = self._live.by_person.get(person)
+        live = self._leases.agents.by_person.get(person)
         room_id = view.room_id
         entry = None if room_id is None else self._places.entry(person, room_id)
         invitation = None if entry is None else entry.invitation
@@ -382,21 +387,7 @@ class Participation(TransitionFeature):
     async def agent_called(self, person: Person, own_account: OwnAccount) -> None:
         """An admitted call of an agent with an account of its own: renew its lease, or register it. A lease that ran
         out or another owner ends the old registration first."""
-        admission = self._live.admit(
-            person,
-            own_account.owner_subject,
-            own_account.name,
-            now=self._deadlines.now(),
-            lease_seconds=self._lease_seconds,
-            new_key=partial(secrets.token_hex, AGENT_ID_BYTES),
-        )
-        self._live = admission.agents
-        if admission.registered:
-            self._arm(person, self._lease_seconds)
-        if admission.ended is not None:
-            await self._end_lease(admission.ended)
-        elif admission.registered:
-            await self._update_every_room_offers()
+        await self._leases.admit(person, own_account)
 
     async def listening_changed(self) -> None:
         """Some agent's listen on its standing started or ended: the offers of every room follow it, as a lease's start
@@ -409,7 +400,7 @@ class Participation(TransitionFeature):
                 if agent := self._offers.on_send_away(peer_id, frame, view, transition):
                     self._send_away(view, agent, transition)
             case ParticipationSignal.AGENT_ADD:
-                self._offers.on_add(self._live, peer_id, frame, view, transition)
+                self._offers.on_add(self._leases.agents, peer_id, frame, view, transition)
             case ParticipationSignal.LINE_FOR_AGENTS:
                 self.speech.person_line(peer_id, frame, view)
             case ParticipationSignal.AGENT_HEARING if self._hearing.enabled:
@@ -469,10 +460,10 @@ class Participation(TransitionFeature):
         for person, room_id, place in bound:
             if isinstance(place, OpenInvitation):
                 ended = self._places.end_for_departed_owner(person, room_id, now)
-                called = self._live.by_person[person]
-                invitations.append(
-                    AbandonedInvitation(room_id, called.key, called.name, PeerId(ended.inviter), ended.outcome)
-                )
+                if (called := self._leases.agents.by_person.get(person)) is not None:
+                    invitations.append(
+                        AbandonedInvitation(room_id, called.key, called.name, PeerId(ended.inviter), ended.outcome)
+                    )
                 self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
             else:
                 self._places.take_out(person, room_id)
@@ -502,15 +493,29 @@ class Participation(TransitionFeature):
             )
 
     def rooms_kept(self) -> tuple[str, ...]:
-        return self._places.rooms_with_windows()
+        return self._places.rooms_held()
 
     def person_part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
-        return person_lines.person_part(self._places, view, account, call_ends=call_ends)
+        return self._holdings.part(view, account, call_ends=call_ends)
 
-    def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - the windows are no section and the transition carries nothing
-        return person_lines.take_out(
-            self._places, view, account, self._on_window_changed, self._agent_speech.end, call_ends=call_ends
+    def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:
+        return self._holdings.take_out(view, account, transition, call_ends=call_ends)
+
+    async def forget(self, account: str) -> None:
+        """What the room take-outs left of the account on this process: the registrations of its own and of the agents
+        it owns with their leases, every place still held under the account or by those agents, the epochs, the
+        hearing token held for it; then the offers of every room, which no longer name the agents. It runs after the
+        account's seats have gone, because an owner's seat that leaves reads the registration of its agent."""
+        gone = self._leases.release(account)
+        persons = dict.fromkeys(
+            [*(agent.person for agent in gone), *(person for person, _ in self._places.places_under(account))]
         )
+        for person in persons:
+            await self._leases.end_places(person)
+        for person, room_id in self._places.drop_epochs_of(account):
+            self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+        self._held_hearing.forget(account)
+        await self._update_every_room_offers()
 
     def room_ended(self, room_id: str) -> None:
         """Drop the room's places and seats; the room's seats hear the end itself."""
@@ -542,7 +547,7 @@ class Participation(TransitionFeature):
         self._departed.clear()
         self._abandoned.clear()
         self._seat_views.clear()
-        self._live = LiveAgents()
+        self._leases.clear()
 
     async def run_work(self, work: Work, live_seats: LiveSeats, room: WorkRoom) -> None:
         """Read the groups of the seat's session and apply what the read found to the room. The read starts before
@@ -623,7 +628,7 @@ class Participation(TransitionFeature):
             view,
             inviter,
             live,
-            self._live,
+            self._leases.agents,
             inviter_is_member=inviter_is_member,
             invitation_id=secrets.token_hex(AGENT_ID_BYTES),
             now=now,
@@ -659,7 +664,7 @@ class Participation(TransitionFeature):
         if ended is not None:
             self._end_invitation(view, person, ended, transition)
             return True
-        if entry.invitation is not None:
+        if entry.invitation is not None:  # an end that took the room first found this timer already started
             self._arm_invitation(person, view.room_id, entry.invitation.expires_at, now)
         return False
 
@@ -674,42 +679,14 @@ class Participation(TransitionFeature):
         self._on_changed(person)
 
     def _tell_outcome(self, view: RoomView, person: Person, ended: Ended, transition: Transition) -> None:
-        """Tell the inviter the outcome; callers send it after the final offers, so no later offers frame clears it."""
-        agent = self._live.by_person[person]
+        """Tell the inviter the outcome, unless the agent's registration has ended meanwhile; callers send it after the
+        final offers, so no later offers frame clears it."""
+        agent = self._leases.agents.by_person.get(person)
+        if agent is None:
+            return
         send_in_room(
             view, transition, [PeerId(ended.inviter)], AgentInvitationEndedFrame(agent.key, agent.name, ended.outcome)
         )
-
-    def _arm(self, person: Person, seconds: float) -> None:
-        self._deadlines.set(DeadlineKind.LEASE, person.key, seconds)
-
-    async def _lease_timer(self, key: str) -> None:
-        person = Person.from_key(key)
-        current = self._live.by_person.get(person)
-        if current is None:
-            return
-        check = self._live.checked(person, now=self._deadlines.now())
-        self._live = check.agents
-        if check.ended is None:
-            self._arm(person, check.rearm_after)
-        else:
-            await self._end_lease(check.ended)
-
-    async def _end_lease(self, ended: LiveAgent) -> None:
-        """End every place of the agent, committing every room's transition before any seat hears of it; then signal
-        the standing and tell the rooms what they may add."""
-        rooms = [room_id for room_id, _ in self._places.of_person(ended.person)]
-        await self._transitions.apply_each(rooms, partial(self._lease_ended_in, ended.person))
-        self._on_changed(ended.person)
-        await self._update_every_room_offers()
-
-    def _lease_ended_in(self, person: Person, view: RoomView, transition: Transition) -> None:
-        room_id = cast("str", view.room_id)  # the person's place is in it, and the room's end drops its places
-        place = self._places.get(person, room_id)
-        self._places.take_out(person, room_id)
-        if isinstance(place, DialedAgent):
-            self._agent_ended(place, transition)
-            tell_left(place, view.members, transition)
 
     async def _standing_in(self, person: Person, room_id: str, place: Place) -> PlaceStanding:
         if isinstance(place, OpenInvitation):
@@ -793,4 +770,4 @@ class Participation(TransitionFeature):
         await self._transitions.apply(room_id, partial(self._offer, read=read))
 
     def _offer(self, view: RoomView, transition: Transition, *, read: bool = True) -> None:
-        self._offers.send(view, transition, self._live, read=read)
+        self._offers.send(view, transition, self._leases.agents, read=read)

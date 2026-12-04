@@ -418,6 +418,25 @@ class TestAnInvitation:
 
         assert [entry["event"] for entry in logs if entry["event"] == INVITATION_CLOSED_EVENT] == []
 
+    async def test_its_timer_waiting_for_the_room_while_an_accept_ends_it_ends_nothing_and_raises_nothing(
+        self, invited, scheduler, call_store, wall_clock, participation, listeners
+    ):
+        """CALL-52: A timer that fell due before its invitation ended finds none when it gets the room."""
+        wall_clock.step(-1)  # the accept finds the invitation open as the timer comes due
+        await scheduler.advance(INVITATION_SECONDS - 1)
+        await agent_calls_and_listens(participation, listeners)  # the agent keeps calling, so its lease holds
+        with structlog.testing.capture_logs() as logs:
+            async with call_store.action(invited.owner.room_id):
+                due = asyncio.create_task(scheduler.advance(1))
+                await asyncio.sleep(0)  # the timer is due and waits for the room this task holds
+                accepted = await invited.accept()
+            await due
+
+        assert (
+            isinstance(accepted, DialedAgent),
+            [entry["reason"] for entry in logs if entry["event"] == INVITATION_CLOSED_EVENT],
+        ) == (True, ["accepted"])
+
     async def test_an_invitation_added_after_a_decline_has_the_epoch_of_the_declined_one(self, invited):
         old = invited.invitation
         [offer] = offers_sent_to(invited.member)

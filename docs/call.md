@@ -73,6 +73,9 @@ Ruled by the operator:
   - CALL-89: An empty or non-UTF-8 line or name, or a line beyond CALL-71's limits, takes no `seq`.
   - CALL-90: The window is kept in memory only and goes with the agent's place.
   - CALL-244: An erasure of an account takes every line said on its token, the lines of the person's own agent included, out of each joined agent's window on its process; every other line keeps its `seq`.
+  - CALL-250: An erasure ends, on its process, every agent place held under the account (its own agent's, or its own as an agent) as a lease end does, stopping that agent's speech before the lines leave, and drops the place's epoch.
+  - CALL-251: A dry run counts as `agent_place`, once per room, each agent held under the account that has a place or an epoch there; a dry run after the erasure reads 0.
+  - CALL-252: Once the account's seats have gone, the erasure ends its agent registration with its lease and held hearing token, and every registration naming it as owner; a dry run counts them as `agent_registration`, `hearing_token` and `agent_owner` `redact`.
   - CALL-91: The window is read only through the agent's own principal (a person's own agent through its person, an agent with an account of its own through that account), and holds no line of the game.
   - CALL-92: A person's own agent and an agent with an account of its own are read the same way.
   - CALL-93: While people talk over a sentence of the agent the window also holds `talked_over`, from the moment the voice of a person the agent hears (CALL-57) has lasted the speech service's bound, about 0.4 s.

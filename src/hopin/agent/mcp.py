@@ -103,6 +103,7 @@ if TYPE_CHECKING:
     from hopin.agent.video_settings import VideoService
     from hopin.config.settings import RealmSettings
     from hopin.participation.chat_window import WindowRead, WindowTalkedOver
+    from hopin.participation.held_hearing import HeldHearing
     from hopin.participation.places import PlaceStanding
     from hopin.signaling.features import TransitionFeature
     from hopin.signaling.scheduler import Deadlines, Scheduler
@@ -138,6 +139,7 @@ class _BuiltParticipation:
     hears: bool
     voices: VoiceStore
     places: PlaceStore
+    hearing_tokens: HeldHearing
     changes: ResourceChanges = field(init=False)
     participation: Participation = field(init=False)
     # Who listens to the standing, as the place store last said; empty while it cannot say, so no agent is offered.
@@ -160,6 +162,7 @@ class _BuiltParticipation:
             self.figure_sources,
             Hearing(MemberHearingRecord(MemberHearing(now=self.deadlines.now)), enabled=self.hears),
             self.voices,
+            self.hearing_tokens,
         )
 
     async def _groups_of(self, connection: HTTPConnection) -> frozenset[str] | None:
@@ -286,6 +289,20 @@ def _own_account_of(scope: Scope) -> OwnAccount | None:
 
 def _caller_of(request: PersonRequest) -> Caller:
     return Caller(Person(request.principal.iss, request.principal.sub), _own_account_of(request.scope))
+
+
+@dataclass(frozen=True)
+class _HeldHearingOf:
+    """The hearing tokens of one issuer's accounts, as participation reads and drops them by subject."""
+
+    issuer: str
+    tokens: HearingTokens
+
+    def holds(self, account: str) -> bool:
+        return self.tokens.held(Person(self.issuer, account)) is not None
+
+    def forget(self, account: str) -> None:
+        self.tokens.forget(Person(self.issuer, account))
 
 
 @dataclass(frozen=True)
@@ -481,6 +498,7 @@ class ParticipationFeature:
         turn_relay: TurnRelay | None,
     ) -> BuiltParticipationFeature:
         del request_language, page_shell
+        hearing_tokens = self._hearing_tokens(deadlines, scheduler, auth_config)
         built = _BuiltParticipation(
             deadlines,
             auth_config.wall_clock,
@@ -489,8 +507,8 @@ class ParticipationFeature:
             hears=self.hearing is not None,
             voices=self.voices,
             places=RedisPlaceStore(self.redis, key_prefix=REDIS_FAMILY_PREFIX),
+            hearing_tokens=_HeldHearingOf(relying_party.issuer, hearing_tokens),
         )
-        hearing_tokens = self._hearing_tokens(deadlines, scheduler, auth_config)
         voice = self._voice(relying_party, hearing_tokens)
         stores = {kind: self._store_of(kind) for kind in SERVED_FILE_KINDS}
         opening = self._opening(relying_party, turn_relay, built, scheduler, auth_config)

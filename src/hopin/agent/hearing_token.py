@@ -77,7 +77,7 @@ class HearingTokens:
         self._wall_clock = wall_clock
         self._holdings: dict[Person, _Holding] = {}
         self._refused_until: dict[Person, float] = {}
-        self._in_flight: set[Person] = set()
+        self._in_flight: dict[Person, object] = {}
 
     def held(self, person: Person) -> SecretStr | None:
         """The token exchanged for the agent, or none when it holds nothing or the token has expired."""
@@ -94,17 +94,31 @@ class HearingTokens:
         self._forget_lapsed_refusals()
         if not self._is_due(person):
             return
-        self._in_flight.add(person)
+        ticket = object()
+        self._in_flight[person] = ticket
         if self.held(person) is None:
-            await self._exchange(person, connection)
+            await self._exchange(person, ticket, connection)
         else:
-            self._scheduler.call_later(0, partial(self._exchange, person, connection))
+            self._scheduler.call_later(0, partial(self._exchange, person, ticket, connection))
 
-    async def _exchange(self, person: Person, connection: HTTPConnection) -> None:
+    def forget(self, person: Person) -> None:
+        """Drop everything held for the agent; an exchange in flight finds its ticket gone and keeps nothing."""
+        self._holdings.pop(person, None)
+        self._refused_until.pop(person, None)
+        self._in_flight.pop(person, None)
+        self._deadlines.cancel(DeadlineKind.HEARING_LEASE, person.key)
+
+    async def _exchange(self, person: Person, ticket: object, connection: HTTPConnection) -> None:
+        if self._in_flight.get(person) is not ticket:
+            return
         try:
             exchanged = await exchange_step(connection, self._scopes, self._wall_clock)
         finally:
-            self._in_flight.discard(person)
+            wanted = self._in_flight.get(person) is ticket
+            if wanted:
+                del self._in_flight[person]
+        if not wanted:
+            return
         if isinstance(exchanged, OidcRefusal):
             self._refused_until[person] = self._deadlines.now() + self._lease_seconds
             return

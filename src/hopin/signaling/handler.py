@@ -132,7 +132,8 @@ class SignalingHandler:
         """Takes the account out of the call side and answers what was there when it began: first out of the features'
         rooms, then the calls it hosts end at once for everyone, unnamed, then every seat it still holds closes as a
         session end does, a parked one included. A seat whose socket another process holds is gone from the store,
-        and that process closes its socket at its next commit or minute check."""
+        and that process closes its socket at its next commit or minute check. Last, each feature forgets what it holds
+        of the account beside any room."""
         holdings = await self._holdings(account_id, TransitionHost.take_out)
         # Each pass reads again, because a call or a seat can end on its own while an earlier one is being closed.
         while hosted := await self._store.hosted_by(account_id):
@@ -141,6 +142,8 @@ class SignalingHandler:
             peer_id, _ = held[0]
             socket = self._seats.find(peer_id)
             await self._end_seat(peer_id, None if socket is None else socket.websocket, SESSION_ENDED_CLOSE_CODE)
+        for feature in self._features:
+            await feature.forget(account_id)
         return holdings
 
     async def _holdings(

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import threading
 from dataclasses import dataclass, field
@@ -12,7 +13,8 @@ from starlette.websockets import WebSocketState
 from hopin.config.constants import STORED_FRAME_MAX_BYTES, WEBSOCKET_DISCONNECT_EVENT
 from hopin.errors import InvalidMessageError
 from hopin.rooms.models import Account
-from hopin.signaling.features import TransitionFeature
+from hopin.signaling.features import PersonPart, TransitionFeature
+from hopin.signaling.scheduler import InMemoryDeadlines
 from hopin.signaling.transition import Section, Work
 
 if TYPE_CHECKING:
@@ -94,6 +96,75 @@ class ManualTimer:
     def cancel(self):
         self.pending = False
         self.cancelled = True
+
+
+class HeldHearingFake:
+    """The hearing tokens held for accounts, by subject, as the agent layer holds them; a test holds one by name."""
+
+    def __init__(self):
+        self.accounts = set()
+
+    def holds(self, account):
+        return account in self.accounts
+
+    def forget(self, account):
+        self.accounts.discard(account)
+
+
+class RecordingDeadlines(InMemoryDeadlines):
+    """In-memory deadlines that say which (kind, key) are pending: set and not yet cancelled or fired."""
+
+    def __init__(self, scheduler):
+        super().__init__(scheduler)
+        self.pending_keys = set()
+
+    def register(self, kind, handler):
+        async def fired(key):
+            self.pending_keys.discard((kind, key))
+            await handler(key)
+
+        super().register(kind, fired)
+
+    def set(self, kind, key, due_in):
+        super().set(kind, key, due_in)
+        self.pending_keys.add((kind, key))
+
+    def cancel(self, kind, key):
+        super().cancel(kind, key)
+        self.pending_keys.discard((kind, key))
+
+
+class RoomGate:
+    """Holds the next `parks` actions of one room as they arrive, until the test opens the gate; the held actions then
+    take the room's lock in the order they arrived. `until_held` waits for that many to be held."""
+
+    def __init__(self, call_store, monkeypatch, room_id, parks):
+        self._room_id = room_id
+        self._parks = parks
+        self._held = 0
+        self._arrival = asyncio.Event()
+        self._opened = asyncio.Event()
+        original = call_store.action
+
+        @contextlib.asynccontextmanager
+        async def gated(room_id):
+            if room_id == self._room_id and self._held < self._parks:
+                self._held += 1
+                self._arrival.set()
+                await self._opened.wait()
+            async with original(room_id) as scope:
+                yield scope
+
+        monkeypatch.setattr(call_store, "action", gated)
+
+    async def until_held(self, count):
+        async with asyncio.timeout(ARRIVAL_CAP_SECONDS):
+            while self._held < count:
+                self._arrival.clear()
+                await self._arrival.wait()
+
+    def open(self):
+        self._opened.set()
 
 
 def make_ws_mock():
@@ -198,6 +269,32 @@ class RecordingFeature(TransitionFeature):
         """Records the seat's standing as it is the moment the call core announces the change."""
         in_room = view.room_of(peer_id) is not None
         self.changed.append((peer_id, in_room, in_room and view.is_parked(peer_id)))
+
+
+class ReachedFeature(RecordingFeature):
+    """A call feature that records how the call core reaches it for a person: the rooms it is asked for, as
+    (hook, room id) with none for the view of no room, and the accounts it is asked to forget with the seats that had
+    left by then. It keeps the state of the rooms in `rooms`."""
+
+    def __init__(self):
+        super().__init__()
+        self.rooms = ()
+        self.reached = []
+        self.forgotten = []
+
+    def person_part(self, view, account, *, call_ends):
+        self.reached.append(("person_part", view.room_id))
+        return PersonPart()
+
+    def take_out(self, view, account, transition, *, call_ends):
+        self.reached.append(("take_out", view.room_id))
+        return PersonPart()
+
+    def rooms_kept(self):
+        return self.rooms
+
+    async def forget(self, account):
+        self.forgotten.append((account, len(self.left)))
 
 
 STAGED_LINE = Section[str]("staged_line")
