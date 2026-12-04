@@ -14,7 +14,7 @@ from hopin.participation.vocabulary import ParticipationSignal
 from hopin.stores.redis import connect_shared_stores
 from tests.stores.support.service_gate import ServiceGate
 from tests.support.dialed_call import DialedCall, Seat, serving_dialed_call
-from tests.support.fake_issuer import FakeIssuer
+from tests.support.issuer import build_issuer
 from tests.support.log_lines import captured_lines
 
 pytestmark = pytest.mark.shared_stores
@@ -54,7 +54,7 @@ def processes(sign_in_settings, redis_url, agent_subject):
             call = stack.enter_context(
                 serving_dialed_call(
                     sign_in,
-                    FakeIssuer(sign_in),
+                    build_issuer(sign_in),
                     shared_stores=connect_shared_stores(redis_url),
                     participation_stores=connect_shared_stores(gate.url),
                 )

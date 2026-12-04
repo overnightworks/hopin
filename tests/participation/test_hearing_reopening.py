@@ -11,9 +11,9 @@ from tests.participation.support.hearing_scene import (
     lose_the_held_token,
 )
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
-from tests.support.fake_issuer import TOKEN_LIFETIME_SECONDS
 from tests.support.fake_speech import a_sentence, refused_with
 from tests.support.hearing_socket import SOUND, closed_with, hop
+from tests.support.issuer import TOKEN_LIFETIME_SECONDS, next_token
 from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
@@ -28,7 +28,7 @@ def token_lost(request, issuer_clock):
 
     def refuse_the_workload_grant(scene):
         issuer_clock.advance(TOKEN_LIFETIME_SECONDS)
-        scene.call.issuer.refuses_client_credentials_grants = True
+        scene.call.issuer.service_accounts_enabled = False
 
     return refuse_the_workload_grant
 
@@ -62,18 +62,22 @@ class TestAReopenedSession:
         self, sponsored, fake_speech, issuer_clock
     ):
         """CALL-58."""
+        workload = sponsored.call.issuer.workload_answer_members
+        first_workload = next_token(workload)
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             fake_speech.next_session(1).wait_for_audio(1)
             issuer_clock.advance(TOKEN_LIFETIME_SECONDS)
+            second_workload = next_token(workload)
             fake_speech.next_session(1).drop()
             second = fake_speech.next_session(2)
             second.hang_up()
             closed_with(socket)
 
-        assert {header_of(session, WORKLOAD_TOKEN_HEADER) for session in fake_speech.sessions} == set(
-            sponsored.call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT)
-        )
+        assert [header_of(session, WORKLOAD_TOKEN_HEADER) for session in fake_speech.sessions] == [
+            first_workload,
+            second_workload,
+        ]
         assert len(grants(sponsored, CLIENT_CREDENTIALS_GRANT)) == 2
 
     def test_call_58_a_reopening_without_a_token_ends_the_hearing_in_order_with_no_token_logged(

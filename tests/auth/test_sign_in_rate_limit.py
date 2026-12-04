@@ -17,8 +17,8 @@ from hopin.config.constants import (
     LOGOUT_PATH,
     NO_ACCESS_PATH,
 )
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.stores import single_process_stores
@@ -27,6 +27,8 @@ pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from webauth_testing import FakeIssuer
 
     from tests.support.sign_in_settings import SignInSettings
 
@@ -77,7 +79,9 @@ class Deployment:
         start = self.client("192.0.2.200").get(AUTH_START_PATH)
         return [
             self.issuer.authorize(
-                start.headers["location"], subject="anna", groups=[str(TEST_REALM.login_group)], username="anna"
+                start.headers["location"],
+                subject="anna",
+                claims=person_claims(groups=[str(TEST_REALM.login_group)], username="anna"),
             )
             for _ in range(count)
         ]
@@ -87,7 +91,9 @@ class Deployment:
         start = browser.get(AUTH_START_PATH)
         assert start.status_code == HTTPStatus.SEE_OTHER
         query = self.issuer.authorize(
-            start.headers["location"], subject="anna", groups=[str(TEST_REALM.login_group)], username="anna"
+            start.headers["location"],
+            subject="anna",
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username="anna"),
         )
         callback = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
         assert callback.headers["location"] != NO_ACCESS_PATH
@@ -105,14 +111,14 @@ def make_deployment(sign_in_settings: Callable[..., SignInSettings]) -> Callable
 
     def make(**overrides: str) -> Deployment:
         sign_in = sign_in_settings(**overrides)
-        issuer = FakeIssuer(sign_in)
+        issuer = build_issuer(sign_in)
         return Deployment(
             create_app(
                 sign_in.settings,
                 TEST_REALM,
                 page_build=fixture_page_build(),
                 shared_stores=in_thread_stores(clock.monotonic),
-                issuer_transports=issuer.transports,
+                issuer_calls=issuer_calls(issuer),
                 identity=single_process_stores(),
             ),
             issuer,

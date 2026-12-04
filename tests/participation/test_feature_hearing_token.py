@@ -8,13 +8,13 @@ import pytest
 from agents.member import LEASE_SECONDS
 from logline import Outcome
 from speech_client.wire import VoiceId
-from webauth.oidc import IdpErrorCode
 
 from hopin.agent.speech_settings import SpeechService
 from hopin.participation.participants import Person
 from tests.participation.support.own_accounts import OWNER
-from tests.support.fake_issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS
+from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, hold_grants, next_token
 from tests.support.log_lines import captured_lines
+from tests.support.sign_in_settings import TEST_ISSUER
 
 pytestmark = pytest.mark.integration
 
@@ -40,7 +40,7 @@ class Agent:
         return response
 
     def held(self):
-        token = self._call.hearing_tokens().held(Person(self._call.issuer.issuer, self.subject))
+        token = self._call.hearing_tokens().held(Person(TEST_ISSUER, self.subject))
         return None if token is None else token.get_secret_value()
 
 
@@ -70,12 +70,8 @@ def margin_seconds():
 
 
 def exchanges(call):
-    """The exchange grants the issuer received, with the issuer's answer."""
-    return [
-        (request, answer)
-        for request, answer in call.issuer.exchanges
-        if request.form["grant_type"] == TOKEN_EXCHANGE_GRANT
-    ]
+    """The exchange grants the issuer received."""
+    return [request for request in call.issuer.requests if request.form["grant_type"] == TOKEN_EXCHANGE_GRANT]
 
 
 class TestExchangingForAnAgent:
@@ -83,16 +79,17 @@ class TestExchangingForAnAgent:
         self, adding_call, agent
     ):
         token = agent.token()
+        exchanged = next_token(adding_call.issuer.exchange_answer_members)
 
         response = agent.calls(token)
 
-        [(request, _)] = exchanges(adding_call)
+        [request] = exchanges(adding_call)
         assert (response.status_code, request.form["scope"], request.form["subject_token"]) == (
             200,
             AUDIENCE_SCOPE,
             token,
         )
-        assert agent.held() == adding_call.issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT)[0]
+        assert (agent.held(), adding_call.issuer.issued_access_tokens.count(exchanged)) == (exchanged, 1)
 
     def test_a_later_call_within_the_token_life_exchanges_nothing_more(self, adding_call, agent, margin_seconds):
         token = agent.token()
@@ -108,35 +105,38 @@ class TestExchangingForAnAgent:
     ):
         agent.calls(agent.token())
         newest = agent.token(username="agent-two")
+        renewed = next_token(adding_call.issuer.exchange_answer_members)
 
         adding_call.pass_time(TOKEN_LIFETIME_SECONDS - LEASE_SECONDS + margin_seconds)
         agent.calls_and_renews(newest)
 
-        [_, (request, _)] = exchanges(adding_call)
+        [_, request] = exchanges(adding_call)
         assert request.form["subject_token"] == newest
-        assert agent.held() == adding_call.issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT)[1]
+        assert agent.held() == renewed
 
     def test_the_replaced_holding_outlives_the_expiry_of_the_token_it_replaced(
         self, adding_call, agent, margin_seconds
     ):
         agent.calls(agent.token())
         adding_call.pass_time(TOKEN_LIFETIME_SECONDS - LEASE_SECONDS + margin_seconds)
+        renewed = next_token(adding_call.issuer.exchange_answer_members)
         agent.calls(agent.token(username="agent-two"))
 
         adding_call.pass_time(LEASE_SECONDS)
 
-        assert agent.held() == adding_call.issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT)[1]
+        assert agent.held() == renewed
 
     def test_a_release_that_started_before_its_holding_was_replaced_leaves_the_replacement(
         self, adding_call, agent, margin_seconds
     ):
         agent.calls(agent.token())
         adding_call.pass_time(TOKEN_LIFETIME_SECONDS - LEASE_SECONDS + margin_seconds)
+        renewed = next_token(adding_call.issuer.exchange_answer_members)
         agent.calls_and_renews(agent.token(username="agent-two"))
 
         adding_call.client.portal.call(adding_call.scheduler.run_cancelled)
 
-        assert agent.held() == adding_call.issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT)[1]
+        assert agent.held() == renewed
 
     def test_a_person_without_an_account_of_their_own_leads_to_no_exchange(self, adding_call):
         account, _ = adding_call.member()
@@ -170,17 +170,21 @@ class TestExchangingForAnAgent:
         first, second = agent_named("agent-first"), agent_named("agent-second")
         first_token, second_token = first.token(), second.token()
 
+        first_exchanged = next_token(adding_call.issuer.exchange_answer_members)
         first.calls(first_token)
+        second_exchanged = next_token(adding_call.issuer.exchange_answer_members)
         second.calls(second_token)
 
-        presented = [request.form["subject_token"] for request, _ in exchanges(adding_call)]
-        issued = adding_call.issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT)
-        assert (presented, first.held(), second.held()) == ([first_token, second_token], issued[0], issued[1])
-        assert first.held() != second.held()
+        presented = [request.form["subject_token"] for request in exchanges(adding_call)]
+        assert (presented, first.held(), second.held()) == (
+            [first_token, second_token],
+            first_exchanged,
+            second_exchanged,
+        )
 
     def test_a_second_call_while_an_exchange_is_in_flight_is_served_and_exchanges_nothing(self, adding_call, agent):
         token = agent.token()
-        hold = adding_call.issuer.hold(TOKEN_EXCHANGE_GRANT)
+        hold = hold_grants(adding_call.issuer, TOKEN_EXCHANGE_GRANT)
         first = threading.Thread(target=agent.calls, args=(token,))
         first.start()
         try:
@@ -195,7 +199,7 @@ class TestExchangingForAnAgent:
     def test_no_exchange_touches_a_session(self, adding_call, agent):
         agent.calls(agent.token())
 
-        assert {request.form["grant_type"] for request, _ in adding_call.issuer.exchanges} == {TOKEN_EXCHANGE_GRANT}
+        assert {request.form["grant_type"] for request in adding_call.issuer.requests} == {TOKEN_EXCHANGE_GRANT}
 
 
 class TestRenewingOffTheRequestPath:
@@ -208,10 +212,11 @@ class TestRenewingOffTheRequestPath:
 
         response = agent.calls(agent.token(username="agent-two"))
         served_with = (agent.held(), len(exchanges(adding_call)))
+        renewed = next_token(adding_call.issuer.exchange_answer_members)
         adding_call.pass_time(0)
 
         assert (response.status_code, served_with) == (200, (kept, 1))
-        assert agent.held() == adding_call.issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT)[1]
+        assert agent.held() == renewed
 
 
 class TestAShortLivedToken:
@@ -221,7 +226,7 @@ class TestAShortLivedToken:
     @pytest.fixture
     def lifetime_seconds(self, adding_call):
         lifetime = LEASE_SECONDS // 2
-        adding_call.issuer.token_exchange_lifetime_seconds = lifetime
+        adding_call.issuer.exchange_answer_members["expires_in"] = lifetime
         return lifetime
 
     def test_calls_early_in_its_life_exchange_only_once(self, adding_call, agent, lifetime_seconds):
@@ -260,7 +265,7 @@ class TestNoHearing:
     def test_the_call_is_served_and_no_exchange_is_posted(self, adding_call, agent):
         response = agent.calls(agent.token())
 
-        assert (response.status_code, adding_call.issuer.exchanges, agent.held()) == (200, [], None)
+        assert (response.status_code, adding_call.issuer.requests, agent.held()) == (200, [], None)
 
 
 def refusals(logs):
@@ -268,24 +273,17 @@ def refusals(logs):
 
 
 class TestRefusedExchange:
-    @pytest.mark.parametrize(
-        ("issuer_error", "logged"),
-        [("invalid_scope", "invalid_scope"), ("access_denied", "access_denied"), ("made_up_code", IdpErrorCode.OTHER)],
-    )
-    def test_a_refusal_serves_the_call_logs_one_closed_code_and_holds_nothing(
-        self, adding_call, agent, issuer_error, logged
-    ):
-        adding_call.issuer.refuses_token_exchange_grants = True
-        adding_call.issuer.token_exchange_refusal_error = issuer_error
+    def test_a_refusal_serves_the_call_logs_one_closed_code_and_holds_nothing(self, adding_call, agent):
+        adding_call.issuer.standard_token_exchange_enabled = False
 
         with captured_lines() as logs:
             response = agent.calls(agent.token())
 
         [refusal] = refusals(logs)
-        assert (response.status_code, agent.held(), refusal["reason"]) == (200, None, logged)
+        assert (response.status_code, agent.held(), refusal["reason"]) == (200, None, "invalid_request")
 
     def test_an_outage_serves_the_call_and_logs_the_endpoint_failure(self, adding_call, agent):
-        adding_call.issuer.token_endpoint_is_down = True
+        adding_call.issuer.token_endpoint_down = True
 
         with captured_lines() as logs:
             response = agent.calls(agent.token())
@@ -294,7 +292,7 @@ class TestRefusedExchange:
         assert (response.status_code, agent.held(), refusal["reason"]) == (200, None, "token-endpoint-failed")
 
     def test_a_refusal_is_not_retried_within_a_lease_and_is_after_it(self, adding_call, agent):
-        adding_call.issuer.refuses_token_exchange_grants = True
+        adding_call.issuer.standard_token_exchange_enabled = False
         token = agent.token()
         agent.calls(token)
         agent.calls(token)
@@ -308,7 +306,7 @@ class TestRefusedExchange:
     def test_a_refusal_of_a_renewal_keeps_the_holding_until_it_expires(self, adding_call, agent):
         token = agent.token()
         agent.calls(token)
-        adding_call.issuer.refuses_token_exchange_grants = True
+        adding_call.issuer.standard_token_exchange_enabled = False
         kept = agent.held()
 
         adding_call.pass_time(TOKEN_LIFETIME_SECONDS - LEASE_SECONDS)
@@ -320,12 +318,12 @@ class TestRefusedExchange:
 class TestNoTokenInALog:
     @pytest.mark.parametrize("refused", [False, True], ids=["exchanged", "refused"])
     def test_a_debug_log_of_an_exchange_carries_no_token(self, adding_call, agent, caplog, refused):
-        adding_call.issuer.refuses_token_exchange_grants = refused
+        adding_call.issuer.standard_token_exchange_enabled = not refused
         presented = agent.token()
 
         with caplog.at_level(logging.DEBUG), captured_lines() as logs:
             agent.calls(presented)
 
-        secrets = [presented, *adding_call.issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT)]
-        assert [secret for secret in secrets if secret in caplog.text or secret in repr(logs)] == []
+        tokens = [presented, *adding_call.issuer.issued_access_tokens]
+        assert [token for token in tokens if token in caplog.text or token in repr(logs)] == []
         assert len(exchanges(adding_call)) == 1

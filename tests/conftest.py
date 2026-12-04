@@ -35,9 +35,9 @@ from tests.stores.support.served_pods import (  # noqa: E402, F401
 )
 from tests.support.call_state import call_store_over  # noqa: E402
 from tests.support.dialed_call import serving_dialed_call  # noqa: E402
-from tests.support.fake_issuer import FakeIssuer  # noqa: E402
 from tests.support.game_environment import set_game_environment  # noqa: E402  # game
 from tests.support.in_thread_stores import in_thread_stores  # noqa: E402
+from tests.support.issuer import build_issuer  # noqa: E402
 from tests.support.page_build import fixture_page_build  # noqa: E402
 from tests.support.sign_in_settings import SignInSettings, build_sign_in_settings  # noqa: E402
 from tests.support.signaling_fakes import ManualScheduler, SocketAccountResolver  # noqa: E402
@@ -152,7 +152,7 @@ def handler(call_store, scheduler, deadlines):
 def dialed_call(sign_in_settings: Callable[..., SignInSettings]):
     """HopIn with participation and a fake issuer, and the means to seat people and call its MCP endpoint."""
     sign_in = sign_in_settings()
-    with serving_dialed_call(sign_in, FakeIssuer(sign_in)) as call:
+    with serving_dialed_call(sign_in, build_issuer(sign_in)) as call:
         yield call
 
 

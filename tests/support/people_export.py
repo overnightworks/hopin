@@ -6,6 +6,7 @@ import json
 import time
 import zipfile
 
+from tests.support.issuer import agent_access_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_REALM
 
 ADMIN_GROUPS = (str(TEST_REALM.admin_group),)
@@ -21,7 +22,8 @@ def people_token(
 ):
     """An access token of `authorized_party` for the person `subject`, minted by the app's issuer; by default the
     people client's, from a member of the admin group."""
-    return issuer.access_token(
+    return agent_access_token(
+        issuer,
         subject,
         audience=audience,
         authorized_party=authorized_party,

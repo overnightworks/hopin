@@ -11,6 +11,7 @@ from hopin.config.constants import (
     LOGOUT_PATH,
 )
 from hopin.config.web_policy import RETURN_TO_QUERY_PARAMETER
+from tests.support.issuer import person_claims
 from tests.support.page_build import SOURCE_LANGUAGE_DIRECTORY
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM, SignInSettings
 
@@ -19,8 +20,7 @@ if TYPE_CHECKING:
     from httpx2 import Response
     from webauth.config import WebAuthConfig
     from webauth.ports import SessionRecordStore, SubjectUserStore
-
-    from tests.support.fake_issuer import FakeIssuer
+    from webauth_testing import FakeIssuer
 
 SESSION_COOKIE = "__Host-session_id"
 PENDING_COOKIE_PREFIX = "__Host-oidc_pending_"
@@ -63,7 +63,9 @@ class SignInHarness:
         next_path: str | None = None,
     ) -> Response:
         start = self.start(browser, next_path)
-        query = self.issuer.authorize(start.headers["location"], subject=subject, groups=groups, username=username)
+        query = self.issuer.authorize(
+            start.headers["location"], subject=subject, claims=person_claims(groups=groups, username=username)
+        )
         return browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
 
     def post_logout_token(self, token: str, *, content_type: str = "application/x-www-form-urlencoded") -> Response:

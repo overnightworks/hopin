@@ -10,15 +10,14 @@ from webauth.web_auth import WebAuthStores
 
 from hopin.app import load_pages
 from hopin.auth.sign_in import (
-    IssuerTransports,
     build_sign_in_configs,
     build_web_auth,
     create_pages_router,
     words_logout_button_label,
 )
 from hopin.web.request_language import APP_LANGUAGES, RequestLanguage
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_harness import WHO_AM_I_PATH, SignInHarness
 from tests.support.sign_in_settings import TEST_REALM
@@ -29,6 +28,7 @@ if TYPE_CHECKING:
 
     from webauth.languages import AppLanguages
     from webauth.ports import AuditSink
+    from webauth_testing import FakeIssuer
 
     from hopin.stores.identity import IdentityStores
 
@@ -52,10 +52,10 @@ def make_harness(sign_in_settings) -> Callable[..., SignInHarness]:
             sign_in.client_secret + ("\r\n" if windows_line_ending else "\n")
         )
         configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits)
-        issuer = FakeIssuer(sign_in)
-        transports = issuer.transports
+        issuer = build_issuer(sign_in)
+        calls = issuer_calls(issuer)
         if key_set_of is not None:
-            transports = IssuerTransports(transports.post_token_request, key_set_of.fetch_key_set)
+            calls = replace(calls, fetch_key_set=key_set_of.fetch_key_set)
         stores = stores_of(audit)
         accounts, sessions = stores.accounts, stores.sessions
         app = FastAPI()
@@ -68,7 +68,7 @@ def make_harness(sign_in_settings) -> Callable[..., SignInHarness]:
             sign_in_pages,
             request_language,
             SecurityHeadersPolicy(content_security_policy=default_content_security_policy()),
-            transports,
+            calls,
             logout_button_label=logout_button_label,
         )
         app.include_router(create_pages_router(sign_in_pages))

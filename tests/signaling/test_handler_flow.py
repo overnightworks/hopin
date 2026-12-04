@@ -18,8 +18,8 @@ from hopin.config.constants import (
     SignalType,
 )
 from tests.signaling.support.flow import POLICY_VIOLATION_CODE, events_named, expires_at, lines_of_the_handler
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signed_in import cookie_header
@@ -92,19 +92,21 @@ class TestSessionRecheck:
 class TestProductionWiring:
     def test_member_signed_in_through_the_issuer_opens_the_socket_of_an_app_with_default_stores(self, sign_in_settings):
         sign_in = sign_in_settings()
-        issuer = FakeIssuer(sign_in)
+        issuer = build_issuer(sign_in)
         app = create_app(
             sign_in.settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
-            issuer_transports=issuer.transports,
+            issuer_calls=issuer_calls(issuer),
             identity=single_process_stores(),
         )
         with TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False) as browser:
             start = browser.get(AUTH_START_PATH)
             query = issuer.authorize(
-                start.headers["location"], subject="subject", groups=[str(TEST_REALM.login_group)], username="alice"
+                start.headers["location"],
+                subject="subject",
+                claims=person_claims(groups=[str(TEST_REALM.login_group)], username="alice"),
             )
             callback = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
             headers = {"origin": TEST_PUBLIC_ORIGIN, "cookie": cookie_header(callback.headers.get_list("set-cookie"))}

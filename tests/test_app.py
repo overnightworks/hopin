@@ -34,7 +34,6 @@ from hopin.config.constants import (
     SignalType,
 )
 from hopin.config.secret_files import StartRefusedError
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.forwarded_clients import (
     FORWARDED_CLIENT_CASES,
     TRUSTED_PROXY,
@@ -42,6 +41,7 @@ from tests.support.forwarded_clients import (
     lines_of_event,
 )
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import FIXTURE_SCRIPT_HASH, SIGN_IN_ICON, SIGN_IN_STYLESHEET, fixture_page_build
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import RecordingFeature, WitnessFeatureBuilder
@@ -192,19 +192,21 @@ class TestCreateApp:
 
     def test_signs_a_member_in_through_the_issuer_it_is_given(self, sign_in_settings):
         sign_in = sign_in_settings()
-        issuer = FakeIssuer(sign_in)
+        issuer = build_issuer(sign_in)
         app = create_app(
             sign_in.settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
-            issuer_transports=issuer.transports,
+            issuer_calls=issuer_calls(issuer),
             identity=single_process_stores(),
         )
         browser = TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False)
         start = browser.get(AUTH_START_PATH)
         query = issuer.authorize(
-            start.headers["location"], subject="subject", groups=[str(TEST_REALM.login_group)], username="alice"
+            start.headers["location"],
+            subject="subject",
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username="alice"),
         )
         callback = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
         assert start.headers["location"].startswith(sign_in.settings.oidc_issuer)
@@ -213,19 +215,21 @@ class TestCreateApp:
 
     def test_account_route_reads_the_sessions_the_sign_in_wrote(self, sign_in_settings):
         sign_in = sign_in_settings()
-        issuer = FakeIssuer(sign_in)
+        issuer = build_issuer(sign_in)
         app = create_app(
             sign_in.settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
-            issuer_transports=issuer.transports,
+            issuer_calls=issuer_calls(issuer),
             identity=single_process_stores(),
         )
         browser = TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False)
         start = browser.get(AUTH_START_PATH)
         query = issuer.authorize(
-            start.headers["location"], subject="subject", groups=[str(TEST_REALM.login_group)], username="alice"
+            start.headers["location"],
+            subject="subject",
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username="alice"),
         )
         browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
 
@@ -235,20 +239,22 @@ class TestCreateApp:
 
     def test_signs_members_in_to_the_stores_it_is_given(self, sign_in_settings):
         sign_in = sign_in_settings()
-        issuer = FakeIssuer(sign_in)
+        issuer = build_issuer(sign_in)
         stores = single_process_stores()
         app = create_app(
             sign_in.settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
-            issuer_transports=issuer.transports,
+            issuer_calls=issuer_calls(issuer),
             identity=stores,
         )
         browser = TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False)
         start = browser.get(AUTH_START_PATH)
         query = issuer.authorize(
-            start.headers["location"], subject="subject", groups=[str(TEST_REALM.login_group)], username="alice"
+            start.headers["location"],
+            subject="subject",
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username="alice"),
         )
         browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
         cookie = f"{SESSION_COOKIE}={browser.cookies[SESSION_COOKIE]}"
@@ -263,19 +269,21 @@ class TestCreateApp:
 
     def test_admits_the_member_the_sign_in_router_signed_in_to_its_pages(self, sign_in_settings):
         sign_in = sign_in_settings()
-        issuer = FakeIssuer(sign_in)
+        issuer = build_issuer(sign_in)
         app = create_app(
             sign_in.settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
-            issuer_transports=issuer.transports,
+            issuer_calls=issuer_calls(issuer),
             identity=single_process_stores(),
         )
         browser = TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False)
         start = browser.get(AUTH_START_PATH)
         query = issuer.authorize(
-            start.headers["location"], subject="subject", groups=[str(TEST_REALM.login_group)], username="alice"
+            start.headers["location"],
+            subject="subject",
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username="alice"),
         )
         callback = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
         handshake = {"origin": TEST_PUBLIC_ORIGIN, "cookie": cookie_header(callback.headers.get_list("set-cookie"))}

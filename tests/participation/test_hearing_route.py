@@ -28,9 +28,9 @@ from tests.participation.support.hearing_scene import (
 from tests.participation.support.scene_ends import lease_ends, leaves, shuts_down
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
 from tests.support.dialed_call import join_arguments
-from tests.support.fake_issuer import TOKEN_EXCHANGE_GRANT
 from tests.support.fake_speech import Refusal, a_sentence, completed, failing, refused_with
 from tests.support.hearing_socket import SOUND, closed_with, hop
+from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 
@@ -38,13 +38,18 @@ pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 OFFERS = ParticipationSignal.AGENT_OFFERS.value
 
 
+@pytest.fixture
+def sponsored(person_token, sponsored):
+    return sponsored
+
+
 class TestTheWorkloadToken:
     def test_call_58_a_refusal_is_not_reused_for_the_next_hop(self, sponsored, fake_speech):
         """CALL-58."""
-        sponsored.call.issuer.refuses_client_credentials_grants = True
+        sponsored.call.issuer.service_accounts_enabled = False
         with hop(sponsored) as socket:
             refused = closed_with(socket)
-        sponsored.call.issuer.refuses_client_credentials_grants = False
+        sponsored.call.issuer.service_accounts_enabled = True
 
         heard = hear_one_sentence(sponsored, fake_speech)
 
@@ -116,20 +121,21 @@ class TestAFinishedSentence:
         update = SessionUpdate.model_validate_json(session.client_messages[0])
         assert update.session.audio.input.sustained_speech == SustainedSpeech()
 
-    def test_call_58_the_service_gets_both_tokens_and_the_browser_only_a_close_code(self, sponsored, fake_speech):
+    def test_call_58_the_service_gets_both_tokens_and_the_browser_only_a_close_code(
+        self, sponsored, person_token, fake_speech
+    ):
         """CALL-58."""
+        workload = next_token(sponsored.call.issuer.workload_answer_members)
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.next_session()
             session.hang_up()
             closed = closed_with(socket)
 
-        [workload] = sponsored.call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT)
-        [person] = sponsored.call.issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT)
         assert (closed, header_of(session, WORKLOAD_TOKEN_HEADER), header_of(session, AUTHORIZATION_HEADER)) == (
             HearingClose.NORMAL,
             workload,
-            f"Bearer {person}",
+            f"Bearer {person_token}",
         )
 
     @pytest.mark.parametrize(
@@ -218,7 +224,13 @@ def add_second_agent(scene):
 
 
 @pytest.fixture
-def two_agents(sponsored):
+def second_agents_token(sponsored):
+    """The access token the second agent's exchange is answered with."""
+    return next_token(sponsored.call.issuer.exchange_answer_members)
+
+
+@pytest.fixture
+def two_agents(sponsored, second_agents_token):
     return add_second_agent(sponsored)
 
 
@@ -232,7 +244,7 @@ class TestTwoAgentsOfOneSponsor:
     ):
         """CALL-58: An agent whose exchange was refused serves no hop while another agent that hears holds a token."""
         lose_the_held_token(sponsored)
-        sponsored.call.issuer.refuses_token_exchange_grants = False
+        sponsored.call.issuer.standard_token_exchange_enabled = True
         add_second_agent(sponsored)
 
         closed = hear_one_sentence(sponsored, fake_speech)
@@ -240,7 +252,7 @@ class TestTwoAgentsOfOneSponsor:
         assert (closed, len(second_entries(sponsored))) == (HearingClose.NORMAL, 1)
 
     def test_call_58_the_agent_serving_the_hop_switched_off_ends_it_and_the_next_hop_is_served_by_the_other(
-        self, two_agents, fake_speech
+        self, two_agents, second_agents_token, fake_speech
     ):
         """CALL-58: The hop ends with the agent whose token it uses; the other agent keeps hearing on a new hop."""
         with hop(two_agents) as socket:
@@ -251,14 +263,13 @@ class TestTwoAgentsOfOneSponsor:
 
         reopened = hear_one_sentence(two_agents, fake_speech, session_number=2)
 
-        [served_by] = two_agents.call.issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT)[-1:]
         assert (ended, reopened, entries_of(two_agents), len(second_entries(two_agents))) == (
             HearingClose.NORMAL,
             HearingClose.NORMAL,
             [],
             1,
         )
-        assert header_of(fake_speech.sessions[-1], AUTHORIZATION_HEADER) == f"Bearer {served_by}"
+        assert header_of(fake_speech.sessions[-1], AUTHORIZATION_HEADER) == f"Bearer {second_agents_token}"
 
     def test_call_58_both_switches_off_end_the_hop_and_nobody_hears_the_next(self, two_agents, fake_speech):
         """CALL-58."""
@@ -280,12 +291,12 @@ class TestARefusedHop:
         self, sponsored, fake_speech
     ):
         """CALL-58: The member's seat has no agent that hears it."""
-        exchanges_before = len(sponsored.call.issuer.exchanges)
+        exchanges_before = len(sponsored.call.issuer.requests)
 
         with hop(sponsored, seat=sponsored.member, login=sponsored.member_login) as socket:
             closed = closed_with(socket)
 
-        assert (closed, fake_speech.sessions, len(sponsored.call.issuer.exchanges)) == (
+        assert (closed, fake_speech.sessions, len(sponsored.call.issuer.requests)) == (
             HearingClose.NOBODY_HEARS,
             [],
             exchanges_before,
@@ -329,7 +340,7 @@ class TestARefusedHop:
         self, sponsored, fake_speech
     ):
         """CALL-58."""
-        sponsored.call.issuer.refuses_client_credentials_grants = True
+        sponsored.call.issuer.service_accounts_enabled = False
 
         with hop(sponsored) as socket:
             closed = closed_with(socket)
@@ -507,7 +518,7 @@ class TestEveryEndStopsTheHopAtOnce:
         self, sponsored, fake_speech, end
     ):
         """CALL-58: The hop ends at once also while the issuer is still answering for HopIn's own token."""
-        hold = sponsored.call.issuer.hold(CLIENT_CREDENTIALS_GRANT)
+        hold = hold_grants(sponsored.call.issuer, CLIENT_CREDENTIALS_GRANT)
         try:
             with hop(sponsored) as socket:
                 assert hold.parked.wait(timeout=10)

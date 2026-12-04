@@ -18,7 +18,7 @@ from hopin.game.quiz import QUIZ_TOPICS, question_request
 from hopin.game.vocabulary import GamePhase, GameRefusal
 from tests.game.support.call_world import IDLE, asked, phase, refused, serving_call
 from tests.game.support.world import API_GROUP, agent_settings
-from tests.support.fake_issuer import FakeIssuer
+from tests.support.issuer import build_issuer
 from tests.support.log_lines import captured_lines
 
 pytestmark = pytest.mark.integration
@@ -54,7 +54,7 @@ def quiz_on_gateway(sign_in_settings, key_file):
         def open_quiz(*replies):
             gateway = FakeGateway(*(replies or (completion(SCENARIO.question),)))
             backend = GatewayBackend(agent_settings(key_file).agent, tools=[VERDICT_TOOL], transport=gateway)
-            return serving.enter_context(serving_call(sign_in, FakeIssuer(sign_in), backend)), gateway
+            return serving.enter_context(serving_call(sign_in, build_issuer(sign_in), backend)), gateway
 
         yield open_quiz
 

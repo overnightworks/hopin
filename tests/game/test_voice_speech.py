@@ -85,6 +85,9 @@ class TestSpeaking:
     ):
         """GM-21: A line goes to the service on the starter's token and the workload token and comes back whole."""
         speaking(origin, chunked_wav(SPOKEN_WAV))
+        person, workload = secrets.token_urlsafe(), secrets.token_urlsafe()
+        world.issuer.refresh_answer_members["access_token"] = person
+        world.issuer.workload_answer_members["access_token"] = workload
         starter, _ = world.starter()
 
         wav = await voice_of(world, origin).speak(starter, TEXT)
@@ -93,11 +96,9 @@ class TestSpeaking:
         assert wav == SPOKEN_WAV
         assert (request[0], request[1]) == ("POST", SPEECH_PATH)
         assert (spoken_request(request).input, spoken_request(request).voice) == (TEXT, VOICE_NAME)
-        assert (
-            header_of(request, AUTHORIZATION_HEADER)
-            == f"Bearer {world.issuer.access_tokens_issued('refresh_token')[0]}"
-        )
-        assert header_of(request, WORKLOAD_TOKEN_HEADER) == world.issuer.access_tokens_issued("client_credentials")[0]
+        assert header_of(request, AUTHORIZATION_HEADER) == f"Bearer {person}"
+        assert header_of(request, WORKLOAD_TOKEN_HEADER) == workload
+        assert [world.issuer.issued_access_tokens.count(token) for token in (person, workload)] == [1, 1]
 
     async def test_it_asks_the_issuer_for_one_refresh_grant_and_one_workload_grant_for_the_audience_scope(
         self, world, origin
@@ -109,7 +110,7 @@ class TestSpeaking:
         await voice_of(world, origin).speak(starter, TEXT)
 
         assert world.grant_types() == ["refresh_token", "client_credentials"]
-        workload_grant = world.issuer.exchanges[1][0]
+        workload_grant = world.issuer.requests[1]
         assert workload_grant.form["scope"] == AUDIENCE_SCOPE
 
     async def test_a_line_spoken_inside_a_trace_reaches_the_service_in_that_trace(self, world, origin):
@@ -260,7 +261,7 @@ class TestWithoutAVoice:
     async def test_a_refused_workload_token_is_nothing_and_logs_the_issuers_closed_error(self, world, origin):
         """GM-34: A refused workload token is nothing and logs the issuer's closed error."""
         speaking(origin, chunked_wav(SPOKEN_WAV))
-        world.issuer.refuses_client_credentials_grants = True
+        world.issuer.service_accounts_enabled = False
         starter, _ = world.starter()
 
         with captured_lines() as logs:
@@ -296,8 +297,7 @@ class TestWithoutAVoice:
         secrets_seen = [
             TEXT,
             repr(SPOKEN_WAV),
-            *world.issuer.access_tokens_issued("refresh_token"),
-            *world.issuer.access_tokens_issued("client_credentials"),
+            *world.issuer.issued_access_tokens,
         ]
         rendered = repr(logs)
         assert [secret for secret in secrets_seen if secret in rendered] == []

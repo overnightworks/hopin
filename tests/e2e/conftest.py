@@ -23,6 +23,7 @@ from tests.e2e.support.mesh_pair import ConnectedPair, pair_connector
 from tests.e2e.support.people import DESKTOP, PERSON_ADDRESS_BASE, person_address_offsets, playwright_cookie
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.e2e.support.shards import select_shard
+from tests.support.issuer import refresh_token_for
 from tests.support.signed_in import SeededMember, new_account, seed_member
 
 if TYPE_CHECKING:
@@ -148,7 +149,7 @@ def open_person(
                 )
             if account is None:
                 account = new_account(e2e_server.stores, e2e_server.config)
-            refresh_token = e2e_server.issuer.refresh_token_for(account.id) if with_refresh_token else None
+            refresh_token = refresh_token_for(e2e_server.issuer, account.id) if with_refresh_token else None
             member = seed_member(e2e_server.stores, e2e_server.config, account=account, refresh_token=refresh_token)
             context.add_cookies(
                 [
