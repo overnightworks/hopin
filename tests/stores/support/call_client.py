@@ -10,6 +10,7 @@ from websockets.sync.client import ClientConnection, connect
 
 from hopin.config.constants import WEBSOCKET_PATH, SignalType
 from tests.stores.support.pod_pair import LOCALHOST
+from tests.support.browser_sockets import Sockets
 from tests.support.signed_in import handshake_headers
 
 if TYPE_CHECKING:
@@ -87,7 +88,7 @@ class SeatSocket:
             self._connection.close()
 
 
-class Browser:
+class Browser(Sockets[SeatSocket]):
     """A member's page: its frames numbered as the page numbers them, and its seat, which it resumes over a new socket
     after a drop."""
 
@@ -101,10 +102,6 @@ class Browser:
         self._sent_count = 0
 
     @property
-    def live_socket(self) -> SeatSocket:
-        return self.sockets[-1]
-
-    @property
     def received_seq(self) -> int:
         return max((frame["seq"] for each in self.sockets for frame in each.frames if "seq" in frame), default=0)
 
@@ -114,7 +111,7 @@ class Browser:
 
     def open(self) -> SeatSocket:
         self.sockets.append(SeatSocket(self._pod, self._member))
-        return self.live_socket
+        return self.socket
 
     def join(self, room_id: str | None = None) -> dict:
         reply = self.open().join(room_id)
@@ -128,7 +125,7 @@ class Browser:
 
     def say(self, frame: dict) -> None:
         self._sent_count += 1
-        self.live_socket.send({**frame, "seq": self._sent_count})
+        self.socket.send({**frame, "seq": self._sent_count})
 
     def resume_frame(self, **overrides: object) -> dict:
         return {
@@ -143,21 +140,21 @@ class Browser:
     def resume(self, **overrides: object) -> SeatSocket:
         """A new socket that claims the seat; the page keeps the token the server answers with."""
         self.open().send(self.resume_frame(**overrides))
-        return self.live_socket
+        return self.socket
 
     def resumed(self) -> dict:
         """The server's answer to the resume, whose token the page keeps from now on."""
-        frame = self.live_socket.frame_of_type(SignalType.RESUMED.value)
+        frame = self.socket.frame_of_type(SignalType.RESUMED.value)
         self.resume_token = frame["resume_token"]
         return frame
 
     def reconnect(self) -> None:
         """The socket breaks and the page resumes its seat, so the server replays what it logged for the seat meanwhile;
         the replay has arrived when this returns."""
-        self.live_socket.drop()
+        self.socket.drop()
         self.resume()
         self.resumed()
-        self.live_socket.until_quiet()
+        self.socket.until_quiet()
 
 
 def candidate_to(target: Browser, text: str) -> dict:
@@ -167,7 +164,7 @@ def candidate_to(target: Browser, text: str) -> dict:
 def lock_round_trip(page: Browser, timeout: float = FRAME_WAIT_SECONDS) -> None:
     """The page's frames before this one are committed by the time the lock comes back to it, within the timeout."""
     page.say({"type": SignalType.LOCK_ROOM.value})
-    page.live_socket.frame_of_type(SignalType.ROOM_LOCKED.value, timeout)
+    page.socket.frame_of_type(SignalType.ROOM_LOCKED.value, timeout)
 
 
 def received(page: Browser, signal_type: SignalType, key: str) -> list[str]:
@@ -176,4 +173,4 @@ def received(page: Browser, signal_type: SignalType, key: str) -> list[str]:
 
 
 def heard(page: Browser, signal_type: SignalType, count: int) -> list[dict]:
-    return [page.live_socket.frame_of_type(signal_type.value) for _ in range(count)]
+    return [page.socket.frame_of_type(signal_type.value) for _ in range(count)]

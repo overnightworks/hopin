@@ -2,6 +2,7 @@ import asyncio
 from dataclasses import dataclass
 
 from hopin.config.constants import ErrorReason, SignalType
+from tests.support.browser_sockets import Sockets
 from tests.support.signaling_fakes import FakeSocket, account_named, disconnect_frame, text_frame
 
 SETTLE_TIMEOUT_SECONDS = 5
@@ -9,7 +10,7 @@ SETTLE_TIMEOUT_SECONDS = 5
 MISSING = object()
 
 
-class Browser:
+class Browser(Sockets):
     """One tab in a call: its sockets, the seat credentials it was handed and the frames it numbers."""
 
     def __init__(self, link, name):
@@ -20,10 +21,6 @@ class Browser:
         self.room_id = None
         self.token = None
         self.sent_count = 0
-
-    @property
-    def socket(self):
-        return self.sockets[-1]
 
     @property
     def received_seq(self):
