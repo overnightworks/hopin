@@ -19,6 +19,7 @@ from tests.participation.support.speaking import (
     SENTENCE_MS,
     VOICE,
     StreamedSentence,
+    announced_since,
     continues,
     hold_of_a_playing_sentence,
     hold_with_a_sentence_waiting,
@@ -124,17 +125,21 @@ class TestContinuingSpeaking:
         """CALL-70."""
         host, guest, *_ = call
         room_id = room_of(host)
-        rendered = asyncio.Event()
-        rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
-        await asyncio.sleep(0)
+        rendered, entered = asyncio.Event(), asyncio.Event()
+        rendering_sentence = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+        )
+        await entered.wait()
+        known = asyncio.all_tasks()
         await talks_over(participation, room_id, guest.peer_id)
         rendered.set()
-        for _ in range(20):
-            await asyncio.sleep(0)
+        await announced_since(known)
 
         continued = await participation.continue_speaking(GUEST, room_id, "1")
+        answered = await rendering_sentence
+        await announced_since(known)
 
-        assert (continued, await rendering_sentence, len(voice_ids(host)), standing(participation, room_id)) == (
+        assert (continued, answered, len(voice_ids(host)), standing(participation, room_id)) == (
             None,
             SpeakStarted.SPOKEN,
             1,
@@ -147,9 +152,11 @@ class TestContinuingSpeaking:
         """CALL-70."""
         host, guest, *_ = call
         room_id = room_of(host)
-        rendered = asyncio.Event()
-        rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
-        await asyncio.sleep(0)
+        rendered, entered = asyncio.Event(), asyncio.Event()
+        rendering_sentence = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+        )
+        await entered.wait()
         await talks_over(participation, room_id, guest.peer_id)
 
         continued = await participation.continue_speaking(GUEST, room_id, "1")
@@ -197,11 +204,11 @@ class TestContinuingSpeaking:
         """CALL-70."""
         host, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
-        rendered = asyncio.Event()
+        rendered, entered = asyncio.Event(), asyncio.Event()
         speaking_over = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Zwei", still_rendering(rendered), interrupted="1")
+            participation.speak(GUEST, room_id, "Zwei", still_rendering(rendered, entered), interrupted="1")
         )
-        await asyncio.sleep(0)
+        await entered.wait()
         await participation.continue_speaking(GUEST, room_id, "1")
 
         rendered.set()
