@@ -335,6 +335,25 @@ class TestAWordlessHoldGoesOn:
 
         assert (await waiting, len(voice_ids(host))) == (SpeakStarted.SPOKEN, 2)
 
+    async def test_call_247_a_person_who_begins_before_the_scheduled_go_on_runs_keeps_the_hold(
+        self, participation, call, member_hearing
+    ):
+        """CALL-247."""
+        host, guest, *_ = call
+        room_id = await hold_of_a_playing_sentence(participation, call)
+        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        participation.speech.turn_ended(room_id, guest.peer_id)
+
+        participation.person_started(room_id, host.peer_id)
+        await participation.voice_lasted(room_id, host.peer_id)
+        await settled()
+
+        assert (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id), continues(host)) == (
+            "1",
+            None,
+            [],
+        )
+
     async def test_call_211_212_the_hold_ends_as_went_on_and_the_line_carries_its_id(self, participation, call, capsys):
         """CALL-211, CALL-212."""
         _, guest, *_ = call
@@ -464,24 +483,5 @@ class TestAHoldThatEndsAnotherWay:
         window = window_of(participation, room_id)
         assert (None if window is None else (window.interrupted, window.went_on), continues(host)) == (
             window_after,
-            [],
-        )
-
-    async def test_call_247_a_person_who_begins_before_the_scheduled_go_on_runs_keeps_the_hold(
-        self, participation, call, member_hearing
-    ):
-        """CALL-247."""
-        host, guest, *_ = call
-        room_id = await hold_of_a_playing_sentence(participation, call)
-        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
-        participation.speech.turn_ended(room_id, guest.peer_id)
-
-        participation.person_started(room_id, host.peer_id)
-        await participation.voice_lasted(room_id, host.peer_id)
-        await settled()
-
-        assert (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id), continues(host)) == (
-            "1",
-            None,
             [],
         )
