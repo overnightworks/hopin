@@ -157,9 +157,11 @@ class LoopbackSignIn:
         return port_of(self.listener)
 
 
-def loopback_sign_in(directory: Path, public_host: str = LOOPBACK_HOST) -> LoopbackSignIn:
+def loopback_sign_in(
+    directory: Path, public_host: str = LOOPBACK_HOST, *, oidc_issuer: str | None = None
+) -> LoopbackSignIn:
     """The sign-in of a HopIn that listens on a free loopback port and is reached as `public_host`, which must
-    resolve to the loopback address."""
+    resolve to the loopback address; `oidc_issuer` names the issuer other apps know the same people by."""
     listener = bound_loopback_socket()
     port = port_of(listener)
     sign_in = build_sign_in_settings(
@@ -168,6 +170,7 @@ def loopback_sign_in(directory: Path, public_host: str = LOOPBACK_HOST) -> Loopb
         port=port,
         public_origin=f"https://{public_host}:{port}",
         trusted_proxies=LOOPBACK_HOST,
+        **({} if oidc_issuer is None else {"oidc_issuer": oidc_issuer}),
     )
     return LoopbackSignIn(
         listener, public_host, sign_in, single_process_stores(), FakeIssuer(sign_in), in_thread_stores()

@@ -1,9 +1,8 @@
 """The identity provider of the joint drive: an HTTPS issuer that exists only in the drive, signing with a key it
 generated at run time, for Skat's client alone. `/auth` shows a page and redirects only after a click, so a person can
-close the sign-in window before it finishes; it offers two members of `/apps/skat` and a person who holds no group.
+close the sign-in window before it finishes; it offers three members of `/apps/skat` and a person who holds no group.
 
-    python -m tests.e2e.support.drive_issuer --port N --certificate F --key F --issuer URL --client-id ID \
-        --client-secret-file F
+    python -m tests.e2e.support.drive_issuer --port N --certificate F --key F --issuer URL --client-secret-file F
 """
 
 import argparse
@@ -21,13 +20,16 @@ from starlette.routing import Route
 from webauth.oidc import TokenRequest
 
 from tests.support.fake_issuer import FakeIssuer
+from tests.support.sign_in_settings import TEST_REALM
 
 if TYPE_CHECKING:
     from starlette.requests import Request
 
+LOGIN_GROUP = "/apps/skat"
 ACCOUNTS = {
-    "member": ("drive-member", ["/apps/skat"], "Ada Member"),
-    "second-member": ("drive-second-member", ["/apps/skat"], "Ben Member"),
+    "member": ("drive-member", [LOGIN_GROUP], "Ada Member"),
+    "second-member": ("drive-second-member", [LOGIN_GROUP], "Ben Member"),
+    "third-member": ("drive-third-member", [LOGIN_GROUP], "Cleo Member"),
     "outsider": ("drive-outsider", [], "Otto Outsider"),
 }
 APPROVE_PATH = "/auth/approve"
@@ -43,6 +45,19 @@ __FORMS__
 </body></html>"""
 
 
+def skat_realm_environment() -> dict[str, str]:
+    """The REALM_* settings of a Skat that signs people in at this issuer: the client id the issuer's tokens name, the
+    group its members hold, and names for the agent path the drive does not use."""
+    return {
+        "REALM_CLIENT_ID": TEST_REALM.client_id,
+        "REALM_LOGIN_GROUP": LOGIN_GROUP,
+        "REALM_MCP_GROUP": f"{LOGIN_GROUP}/mcp",
+        "REALM_MCP_SCOPE": "mcp-skat",
+        "REALM_AGENT_GROUP": "/agents",
+        "REALM_MCP_CLIENT_ID": "skat-agents",
+    }
+
+
 def _approval_form(approve_url: str, parameters: list[tuple[str, str]], account: str, label: str) -> str:
     hidden = "".join(
         f'<input type="hidden" name="{html.escape(name)}" value="{html.escape(value)}">' for name, value in parameters
@@ -54,10 +69,10 @@ def _approval_form(approve_url: str, parameters: list[tuple[str, str]], account:
     )
 
 
-def drive_issuer_app(issuer_url: str, client_id: str, client_secret: str) -> Starlette:
+def drive_issuer_app(issuer_url: str, client_secret: str) -> Starlette:
     issuer = FakeIssuer(
         SimpleNamespace(  # type: ignore[arg-type]
-            settings=SimpleNamespace(oidc_issuer=issuer_url, realm=SimpleNamespace(client_id=client_id)),
+            settings=SimpleNamespace(oidc_issuer=issuer_url),
             client_secret=client_secret,
         )
     )
@@ -117,12 +132,11 @@ def main(arguments: list[str]) -> None:
     parser.add_argument("--certificate", required=True)
     parser.add_argument("--key", required=True)
     parser.add_argument("--issuer", required=True)
-    parser.add_argument("--client-id", required=True)
     parser.add_argument("--client-secret-file", required=True)
     options = parser.parse_args(arguments)
     secret = Path(options.client_secret_file).read_text().strip()
     uvicorn.run(
-        drive_issuer_app(options.issuer, options.client_id, secret),
+        drive_issuer_app(options.issuer, secret),
         host="127.0.0.1",
         port=options.port,
         ssl_certfile=options.certificate,
