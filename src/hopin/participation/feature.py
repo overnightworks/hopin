@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from hopin.participation.figures import FigureVerdict
     from hopin.participation.group_reads import GroupsOf, GroupsRead
     from hopin.participation.hearing import Hearing, HearingHandle
+    from hopin.participation.held_hearing import HeldHearing
     from hopin.participation.live_agents import LiveAgent
     from hopin.participation.looking import Picture
     from hopin.participation.places import Place
@@ -98,6 +99,7 @@ class Participation(TransitionFeature):
         figure_sources: Collection[FigureSource],
         hearing: Hearing,
         voices: VoiceStore,
+        held_hearing: HeldHearing,
     ) -> None:
         self._transitions: FeatureTransitions
         self._deadlines = deadlines
@@ -108,6 +110,7 @@ class Participation(TransitionFeature):
         self._groups_of = groups_of
         self._figure_sources = figure_sources
         self._hearing = hearing
+        self._held_hearing = held_hearing
         self._places = Places()
         self._seat_views = SeatViews()
         self._offers = Offers(self._places, listens_to_standing, self._is_working, self._seat_views)

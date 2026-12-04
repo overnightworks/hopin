@@ -8,6 +8,7 @@ from hopin.participation.participants import OwnAccount, Person
 from hopin.participation.voice import VoiceStore
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import InMemoryDeadlines
+from tests.participation.support.own_accounts import HeldHearingFake
 from tests.support.signaling_fakes import ManualScheduler, SocketAccountResolver
 
 
@@ -64,6 +65,7 @@ def _participation(deadlines, changed):
         figure_sources=(),
         hearing=Hearing(MemberHearingRecord(MemberHearing()), enabled=False),
         voices=VoiceStore(),
+        held_hearing=HeldHearingFake(),
     )
 
 

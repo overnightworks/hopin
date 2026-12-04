@@ -38,6 +38,19 @@ class WallClock:
         self._stepped_seconds += seconds
 
 
+class HeldHearingFake:
+    """The hearing tokens held for accounts, by subject, as the agent layer holds them; a test holds one by name."""
+
+    def __init__(self):
+        self.accounts = set()
+
+    def holds(self, account):
+        return account in self.accounts
+
+    def forget(self, account):
+        self.accounts.discard(account)
+
+
 async def agent_calls(participation, *, owner=OWNER, name=NAME):
     await participation.agent_called(AGENT, OwnAccount(owner, name))
 

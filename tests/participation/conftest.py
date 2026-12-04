@@ -24,7 +24,7 @@ from hopin.signaling.handler import SignalingHandler
 from tests.participation.support.figure_scene import FILE, JOINED, joined_with
 from tests.participation.support.figures import FigureOrigin, figure_url, ok
 from tests.participation.support.hearing_scene import AUDIENCE_SCOPE
-from tests.participation.support.own_accounts import GroupReadLog, HeldRead, WallClock
+from tests.participation.support.own_accounts import GroupReadLog, HeldHearingFake, HeldRead, WallClock
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking_scene import SOUND
 from tests.signaling.support.browsers import Link, host_and_guest
@@ -145,6 +145,12 @@ def hearing(member_hearing, hears):
 
 
 @pytest.fixture
+def held_hearing():
+    """The hearing tokens held for accounts; a test holds one by adding its subject to `accounts`."""
+    return HeldHearingFake()
+
+
+@pytest.fixture
 def voices():
     """The store of the sounds agents' sentences wait and play as."""
     return VoiceStore()
@@ -169,6 +175,7 @@ def handler(
     listeners,
     hearing,
     voices,
+    held_hearing,
 ):
     async def groups_of(connection):
         group_reads.append(connection.account.name)
@@ -195,6 +202,7 @@ def handler(
                 listens_to_standing=lambda person: person in listeners,
                 hearing=hearing,
                 voices=voices,
+                held_hearing=held_hearing,
             )
         ],
     )
