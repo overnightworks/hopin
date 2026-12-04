@@ -2,18 +2,20 @@
 
 import pytest
 
-from hopin.game.table import TABLE
+from hopin.game.table import TABLE, Line
 from hopin.game.voice import GAME_SPEAKER
 from tests.game.support.table_world import (
     ENDED,
     IDLE,
     answer,
     answer_count,
+    answering,
     asked,
     call_of,
     game_frames,
     let_every_task_run,
     open_a_question,
+    script_two_questions,
     sent,
     sent_to_all,
     start_and_hold,
@@ -32,8 +34,25 @@ def counted(holdings):
     )
 
 
+def withheld_of(holdings):
+    """The quiz transcripts the export withholds, by count."""
+    return {entry.kind: entry.count for entry in holdings.features.withheld}
+
+
 async def game_of(handler, browser):
     return (await handler.calls.load(browser.room_id)).section(TABLE)
+
+
+async def in_round_two_with_a_point(link, game_master, *names):
+    """A call of `names` whose first named starts a quiz and in which every seat answered the first question and
+    scored a point, so the quiz waits for answers to the second."""
+    call = await call_of(link, *names)
+    script_two_questions(game_master)
+    await open_a_question(call, call[0])
+    for browser in call:
+        await browser.say(answer(f"Antwort von {browser.name}"))
+    await sent_to_all(call, answering(call[0], 2))
+    return call
 
 
 class TestAnErasureEndsTheQuizThatNamesThePerson:
@@ -126,3 +145,63 @@ class TestWhatTheRoomKeepsAfterTheTakeOut:
         held.cleanup_release.set()
         await let_every_task_run()
         assert game_frames(host) == [thinking(guest), ENDED, IDLE]
+
+
+class TestWhatTheCensusAndTheExportHoldOfAQuiz:
+    async def test_the_export_lists_the_answer_to_the_open_round_and_the_points_of_each_person_and_withholds_the_transcript(
+        self, link, handler, game_master
+    ):
+        """The export lists the quiz of each person that names them with their own answer and points."""
+        host, guest = await in_round_two_with_a_point(link, game_master, "host", "guest")
+        await guest.say(answer("Faro"))
+        await sent(host, answer_count(1, 2))
+
+        guests = await handler.holdings_of("guest")
+        hosts = await handler.holdings_of("host")
+
+        assert dict(guests.features.data) == {"quizzes": [{"call_id": host.room_id, "answer": "Faro", "correct": 1}]}
+        assert dict(hosts.features.data) == {"quizzes": [{"call_id": host.room_id, "answer": None, "correct": 1}]}
+        assert withheld_of(guests) == {"quiz_transcript": 1}
+
+    async def test_the_export_lists_a_quiz_of_each_call_a_person_sits_in(self, link, handler, game_master):
+        """The export drops no quiz of a person who sits in two calls."""
+        first_host, first_guest = await call_of(link, "host", "guest")
+        second_host, second_guest = await call_of(link, "other", "guest")
+        game_master.answer_next(Line("Erste?"), Line("Zweite?"))
+        await open_a_question([first_host, first_guest], first_host)
+        await open_a_question([second_host, second_guest], second_host)
+        await first_guest.say(answer("Porto"))
+        await second_guest.say(answer("Faro"))
+        await sent(first_host, answer_count(1, 2))
+        await sent(second_host, answer_count(1, 2))
+
+        holdings = await handler.holdings_of("guest")
+
+        assert sorted(entry["call_id"] for entry in holdings.features.data["quizzes"]) == sorted(
+            [first_host.room_id, second_host.room_id]
+        )
+        assert withheld_of(holdings) == {"quiz_transcript": 2}
+        assert counted(holdings)[0] == {"quiz_part": 2}
+
+    @pytest.mark.parametrize(
+        ("erased", "ends_for_others", "hosted_calls"),
+        [
+            pytest.param("host", 0, 1, id="a call the person hosts with a guest ends with its quiz"),
+            pytest.param("guest", 1, 0, id="another starter's quiz the person answered in ends alone"),
+        ],
+    )
+    async def test_a_census_counts_what_the_erasure_after_it_counts_and_changes_nothing(
+        self, link, handler, game_master, erased, ends_for_others, hosted_calls
+    ):
+        """A dry run answers the quiz kinds the real run answers, and the quiz goes on after it."""
+        host, guest = await call_of(link, "host", "guest")
+        await open_a_question([host, guest], host)
+        await guest.say(answer("Porto"))
+        await sent(host, answer_count(1, 2))
+
+        census = await handler.holdings_of(erased)
+
+        assert (await game_of(handler, host)).quiz is not None
+        erased_holdings = await handler.erase(erased)
+        assert counted(census) == counted(erased_holdings) == ({"quiz_part": 1}, {("quiz", "end"): ends_for_others})
+        assert census.calls == erased_holdings.calls == hosted_calls
