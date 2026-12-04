@@ -1,0 +1,101 @@
+"""The leases of the agents with an account of their own: a call of such an agent registers it or renews its lease, a
+lease that runs out or a change of owner ends the agent's places in every room, and the rooms are told what the call
+may add."""
+
+import secrets
+from functools import partial
+from typing import TYPE_CHECKING, cast
+
+from hopin.participation.live_agents import LiveAgents
+from hopin.participation.participants import DialedAgent, Person
+from hopin.participation.telling import tell_left
+from hopin.participation.vocabulary import AGENT_ID_BYTES
+from hopin.signaling.scheduler import DeadlineKind
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
+    from hopin.participation.live_agents import LiveAgent
+    from hopin.participation.participants import OwnAccount
+    from hopin.participation.places import Places
+    from hopin.signaling.scheduler import Deadlines
+    from hopin.signaling.transition import Change, FeatureTransitions, RoomView, Transition
+
+
+class Leases:
+    """The registry of the live agents and the timers of their leases."""
+
+    def __init__(
+        self,
+        deadlines: Deadlines,
+        lease_seconds: float,
+        places: Places,
+        on_changed: Callable[[Person], None],
+        agent_ended: Callable[[DialedAgent, Change], None],
+        update_every_room_offers: Callable[[], Awaitable[None]],
+    ) -> None:
+        self._transitions: FeatureTransitions
+        self._deadlines = deadlines
+        deadlines.register(DeadlineKind.LEASE, self._timer)
+        self._lease_seconds = lease_seconds
+        self._places = places
+        self._on_changed = on_changed
+        self._agent_ended = agent_ended
+        self._update_every_room_offers = update_every_room_offers
+        self.agents = LiveAgents()
+
+    def attach(self, transitions: FeatureTransitions) -> None:
+        self._transitions = transitions
+
+    def clear(self) -> None:
+        self.agents = LiveAgents()
+
+    async def admit(self, person: Person, own_account: OwnAccount) -> None:
+        """An admitted call of an agent with an account of its own: renew its lease, or register it. A lease that ran
+        out or another owner ends the old registration first."""
+        admission = self.agents.admit(
+            person,
+            own_account.owner_subject,
+            own_account.name,
+            now=self._deadlines.now(),
+            lease_seconds=self._lease_seconds,
+            new_key=partial(secrets.token_hex, AGENT_ID_BYTES),
+        )
+        self.agents = admission.agents
+        if admission.registered:
+            self._arm(person, self._lease_seconds)
+        if admission.ended is not None:
+            await self._end(admission.ended)
+        elif admission.registered:
+            await self._update_every_room_offers()
+
+    def _arm(self, person: Person, seconds: float) -> None:
+        self._deadlines.set(DeadlineKind.LEASE, person.key, seconds)
+
+    async def _timer(self, key: str) -> None:
+        person = Person.from_key(key)
+        current = self.agents.by_person.get(person)
+        if current is None:
+            return
+        check = self.agents.checked(person, now=self._deadlines.now())
+        self.agents = check.agents
+        if check.ended is None:
+            self._arm(person, check.rearm_after)
+        else:
+            await self._end(check.ended)
+
+    async def _end(self, ended: LiveAgent) -> None:
+        """End every place of the agent, committing every room's transition before any seat hears of it; then signal
+        the standing and tell the rooms what they may add."""
+        rooms = [room_id for room_id, _ in self._places.of_person(ended.person)]
+        await self._transitions.apply_each(rooms, partial(self._ended_in, ended.person))
+        self._on_changed(ended.person)
+        await self._update_every_room_offers()
+
+    def _ended_in(self, person: Person, view: RoomView, transition: Transition) -> None:
+        room_id = cast("str", view.room_id)  # the person's place is in it, and the room's end drops its places
+        place = self._places.get(person, room_id)
+        self._places.take_out(person, room_id)
+        if isinstance(place, DialedAgent):
+            self._agent_ended(place, transition)
+            tell_left(place, view.members, transition)
