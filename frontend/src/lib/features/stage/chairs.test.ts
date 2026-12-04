@@ -118,6 +118,16 @@ describe("ST-24: the chairs placed", () => {
 
         expect(placements.at(-1)?.spots).toEqual([]);
     });
+
+    it("ST-23: releases the placed tiles at the hello itself and says no key is placed any more", () => {
+        const { chairs, placements, posted } = chairsWith("p1");
+        chairs.keys([seat("p1", "a")]);
+        chairs.seats([round("a")]);
+
+        chairs.hello();
+
+        expect([placements.at(-1)?.spots, posted.at(-1)]).toEqual([[], []]);
+    });
 });
 
 describe("ST-27: the placed keys", () => {

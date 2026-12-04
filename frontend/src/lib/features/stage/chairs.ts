@@ -52,9 +52,8 @@ export class Chairs {
 
     /** A new greeting: the table's page has forgotten its seats, so every tile goes back to the strip until it sends them again. */
     hello() {
-        this.#chairs = null;
-        // Nothing is placed while the frame is unmeasured.
-        if (this.#frame !== null) this.#port.place({ frame: this.#frame, spots: [] }, () => undefined);
+        this.#chairs = [];
+        this.#place(false);
     }
 
     /** The chairs whose key a seat holds, with the spot of that seat's tile. */
