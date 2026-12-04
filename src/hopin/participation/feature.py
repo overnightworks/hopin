@@ -663,8 +663,8 @@ class Participation(TransitionFeature):
         if ended is not None:
             self._end_invitation(view, person, ended, transition)
             return True
-        invitation = cast("OpenInvitation", entry.invitation)  # every end of an invitation cancels its timer
-        self._arm_invitation(person, view.room_id, invitation.expires_at, now)
+        if entry.invitation is not None:  # an end that took the room first found this timer already started
+            self._arm_invitation(person, view.room_id, entry.invitation.expires_at, now)
         return False
 
     def _end_invitation(self, view: RoomView, person: Person, ended: Ended, transition: Transition) -> None:
