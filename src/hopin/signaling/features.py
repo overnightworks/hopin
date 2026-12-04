@@ -131,7 +131,8 @@ class TransitionFeature(ABC):
 
     def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - optional and an empty part for a feature without one
         """Take what the feature holds of the account out of the room as the account's erasure begins, in the
-        transition, and answer what `person_part` read before it."""
+        transition, and answer what `person_part` read before it. It is asked for a room that stands, never for the
+        view of no room."""
         return PersonPart()
 
     async def forget(self, account: str) -> None:
