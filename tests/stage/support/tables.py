@@ -1,7 +1,9 @@
 from hopin.stage.settings import StageApp
 
 ORIGIN = "https://skat.example"
+ISSUER = "https://issuer.example/realms/hallucinai"
 SKAT = StageApp(name="skat", title="Skat", origin=ORIGIN, frame_path="/t/{context}")
+CHESS = StageApp(name="chess", title="Chess", origin="https://chess.example", frame_path="/t/{context}")
 TABLE_ID = "0123456789abcdef0123456789abcdef"
 TABLE_LINK = f"{ORIGIN}/t/{TABLE_ID}"
 OTHER_TABLE_ID = TABLE_ID[::-1]

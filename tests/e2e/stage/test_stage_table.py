@@ -13,7 +13,10 @@ from tests.e2e.stage.stage_page import (
     SHOW_ITEM,
     STRIP_TILES,
     SURFACE,
+    TAG_VIDEOS,
     TOASTS,
+    VIDEO_PLAYING,
+    VIDEOS_ARE_THE_TAGGED_ONES,
     answer_every_ready_with_a_barrier,
     expect_no_table,
     expect_table_on_stage,
@@ -56,12 +59,6 @@ pytestmark = pytest.mark.e2e
 STRIP_BOTTOM_LIMIT_PIXELS = 170
 DRAGGING = re.compile(r"\bdragging\b")
 OWN_TILE_IS_STILL = "() => document.getElementById('localContainer').getAnimations().length === 0"
-VIDEO_PLAYING = "(video) => video.videoWidth > 0 && !video.paused"
-TAG_VIDEOS = "() => { window.taggedVideos = [...document.querySelectorAll('#videoGrid video')]; }"
-VIDEOS_ARE_THE_TAGGED_ONES = """() => {
-    const now = [...document.querySelectorAll('#videoGrid video')];
-    return now.length === window.taggedVideos.length && now.every((video) => window.taggedVideos.includes(video));
-}"""
 FIRST_REMOTE_TIME = "() => document.querySelector('#videoGrid .tile:not(.self) video').currentTime"
 PLACEHOLDER_FITS = """async (field) => {
     await document.fonts.ready;
@@ -477,7 +474,7 @@ def test_a_table_and_a_screen_share_split_the_stage_height_and_neither_is_clippe
     page_errors: list[str],
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-24: A table on the stage and a shared screen split the stage's height, each whole in view."""
+    """CALL-226: A table on the stage and a shared screen split the stage's height, each whole in view."""
     sharer = record_page_errors(open_person(**DESKTOP), page_errors)
     add_init_scripts(sharer, [RECORD_MEDIA_TRACKS, RECORD_PEER_CONNECTIONS])
     invite_link = start_call(sharer, e2e_server.base_url)

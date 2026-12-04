@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { mount, unmount } from "svelte";
-import { describe, expect, it, vi } from "vitest";
-import type { FeatureCore } from "#lib/call/feature-port.ts";
+import { flushSync, mount, unmount } from "svelte";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import type { FeatureCore, TilePlacement } from "#lib/call/feature-port.ts";
 import type { FeatureView } from "#lib/ui/chat.svelte.ts";
 import type { StartLink } from "#lib/ui/navigation.ts";
 import { words } from "#lib/words.ts";
@@ -22,39 +22,63 @@ const APPS = {
     ],
 };
 
-async function installedStage(startLink: StartLink | null = null) {
-    const handlers = new Map<string, (frame: never) => void>();
-    const sent: unknown[] = [];
-    const toasts: string[] = [];
-    const stage: (FeatureView | null)[] = [];
-    const closed: boolean[] = [];
-    const moreItems: Element[] = [];
-    const callEndedHooks: (() => void)[] = [];
-    const core: FeatureCore = {
-        on: (type, handler) => void handlers.set(type, handler),
-        send: (frame) => void sent.push(frame),
+interface Recorded {
+    handlers: Map<string, (frame: never) => void>;
+    sent: unknown[];
+    toasts: string[];
+    stage: (FeatureView | null)[];
+    closed: boolean[];
+    moreItems: Element[];
+    callEndedHooks: (() => void)[];
+    placements: (TilePlacement | null)[];
+}
+
+function recordingCore(recorded: Recorded, startLink: StartLink | null): FeatureCore {
+    return {
+        on: (type, handler) => void recorded.handlers.set(type, handler),
+        send: (frame) => void recorded.sent.push(frame),
         isConnected: () => true,
-        showToast: (text) => void toasts.push(text),
+        showToast: (text) => void recorded.toasts.push(text),
         toastKind: TOAST_KIND,
         showAgentTile: () => undefined,
-        showStage: (view) => void stage.push(view),
+        showStage: (view) => void recorded.stage.push(view),
+        placeTiles: (placement) => {
+            recorded.placements.push(placement);
+            return placement.spots.map((spot) => spot.participantId);
+        },
+        releaseTiles: () => void recorded.placements.push(null),
         drawAgentFigures: () => undefined,
         onAgentFigureEnded: () => undefined,
         gestureAgentFigure: () => undefined,
         frameAgentFigure: () => undefined,
         speakAgentFigure: () => undefined,
         thinkAgentFigure: () => undefined,
-        closeMore: () => void closed.push(true),
-        addMoreItems: (...items) => void moreItems.push(...items),
+        closeMore: () => void recorded.closed.push(true),
+        addMoreItems: (...items) => void recorded.moreItems.push(...items),
         receiveChatLine: () => undefined,
         pinLastChatLine: () => undefined,
         showChatCard: () => undefined,
         setLineReaders: () => undefined,
-        onCallEnded: (hook) => void callEndedHooks.push(hook),
+        onCallEnded: (hook) => void recorded.callEndedHooks.push(hook),
         startLink,
         onMicrophone: () => undefined,
         takePicture: () => Promise.resolve(null),
     };
+}
+
+async function installedStage(startLink: StartLink | null = null) {
+    const recorded: Recorded = {
+        handlers: new Map(),
+        sent: [],
+        toasts: [],
+        stage: [],
+        closed: [],
+        moreItems: [],
+        callEndedHooks: [],
+        placements: [],
+    };
+    const { handlers, sent, toasts, stage, closed, moreItems, callEndedHooks, placements } = recorded;
+    const core = recordingCore(recorded, startLink);
     await install(core);
     const [item] = moreItems as [HTMLElement];
     const emit = (type: string, frame: object) => {
@@ -77,6 +101,7 @@ async function installedStage(startLink: StartLink | null = null) {
         sent,
         toasts,
         stage,
+        placements,
         closed,
         emit,
         button,
@@ -251,6 +276,147 @@ describe("the stage", () => {
 
         expect(page.stage.map((view) => view !== null)).toEqual([true, false]);
         expect(page.item.hidden).toBe(false);
+    });
+});
+
+describe("the chairs of a table on the stage", () => {
+    const FRAME_ORIGIN = "https://skat.example";
+    const TABLE = SHOWN.table;
+    const KEY_ME = "a".repeat(64);
+    const KEY_OTHER = "b".repeat(64);
+    const CHAIR = { x: 5, y: 6, w: 70, h: 80 };
+    const SEATS = {
+        v: 1,
+        type: "seats",
+        table: TABLE,
+        seats: [
+            { key: KEY_ME, box: CHAIR, shape: "round" },
+            { key: KEY_OTHER, box: CHAIR, shape: "rect", radius: { tl: 1, tr: 1, br: 1, bl: 1 } },
+        ],
+    };
+
+    // The table framed on a page seated as "me", with the keys of "me" and "other"; messages come from the frame.
+    async function framedTable() {
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            },
+        );
+        const page = await installedStage();
+        page.emit(SIGNAL_TYPE.ROOM_CREATED, { participant_id: "me", is_host: false });
+        page.emit(STAGE_SIGNAL.STAGE_TABLE, SHOWN);
+        const keys = (attachment: number, ...seats: [string, string][]) => {
+            page.emit(STAGE_SIGNAL.STAGE_KEYS, {
+                attachment,
+                seats: seats.map(([participant_id, key]) => ({ participant_id, key })),
+            });
+            flushSync();
+        };
+        keys(2, ["me", KEY_ME], ["other", KEY_OTHER]);
+        const target = document.createElement("div");
+        document.body.append(target);
+        const mounted = mount(page.stage[0] as FeatureView, { target });
+        const frameWindow = (target.querySelector("iframe") as HTMLIFrameElement).contentWindow as Window;
+        const posted = vi.spyOn(frameWindow, "postMessage");
+        const fromFrame = (data: unknown, origin = FRAME_ORIGIN) =>
+            window.dispatchEvent(new MessageEvent("message", { origin, source: frameWindow, data }));
+        const greet = () => fromFrame({ v: 1, type: "ready", table: TABLE });
+        onTestFinished(() => {
+            void unmount(mounted);
+            target.remove();
+            vi.unstubAllGlobals();
+        });
+        return { ...page, keys, posted, fromFrame, greet };
+    }
+
+    const placed = (page: { posted: { mock: { calls: unknown[][] } } }) =>
+        page.posted.mock.calls.filter(([message]) => (message as { type: string }).type === "placed");
+
+    it("ST-24: places each seat's tile at its chair once the frame has said hello and sent seats, the own seat as null", async () => {
+        const page = await framedTable();
+        page.greet();
+
+        page.fromFrame(SEATS);
+
+        expect(page.placements.at(-1)?.spots.map((spot) => [spot.participantId, spot.radius])).toEqual([
+            [null, null],
+            ["other", { tl: 1, tr: 1, br: 1, bl: 1 }],
+        ]);
+    });
+
+    it("ST-27: answers the seats with the placed keys, aimed at the frame's exact origin", async () => {
+        const page = await framedTable();
+        page.greet();
+
+        page.fromFrame(SEATS);
+
+        expect(placed(page)).toEqual([
+            [{ v: 1, type: "placed", table: TABLE, keys: [KEY_ME, KEY_OTHER] }, FRAME_ORIGIN],
+        ]);
+    });
+
+    it.each([
+        [
+            "from another origin",
+            (page: Awaited<ReturnType<typeof framedTable>>) => page.fromFrame(SEATS, "https://other.example"),
+        ],
+        [
+            "for another table",
+            (page: Awaited<ReturnType<typeof framedTable>>) => page.fromFrame({ ...SEATS, table: "f".repeat(32) }),
+        ],
+    ])("ST-20: ignores seats %s", async (_name, send) => {
+        const page = await framedTable();
+        page.greet();
+
+        send(page);
+
+        expect(page.placements.filter((placement) => placement !== null && placement.spots.length > 0)).toEqual([]);
+    });
+
+    it("ST-20: ignores seats sent before any hello", async () => {
+        const page = await framedTable();
+
+        page.fromFrame(SEATS);
+
+        expect([page.placements.length, placed(page)]).toEqual([0, []]);
+    });
+
+    it("ST-23: takes every tile back to the strip when the frame greets again, and places none until it sends seats", async () => {
+        const page = await framedTable();
+        page.greet();
+        page.fromFrame(SEATS);
+
+        page.greet();
+        page.keys(2, ["me", KEY_ME]);
+
+        expect(page.placements.at(-1)).toBeNull();
+    });
+
+    it("ST-19: ignores the keys of another attachment", async () => {
+        const page = await framedTable();
+        page.keys(1, ["other", KEY_OTHER]);
+        page.greet();
+
+        page.fromFrame(SEATS);
+
+        expect(page.placements.at(-1)?.spots.map((spot) => spot.participantId)).toEqual([null, "other"]);
+    });
+
+    it("ST-19: places a seat that joins after the seats were sent and tells so", async () => {
+        const page = await framedTable();
+        page.keys(2, ["me", KEY_ME]);
+        page.greet();
+        page.fromFrame(SEATS);
+
+        page.keys(2, ["me", KEY_ME], ["other", KEY_OTHER]);
+
+        expect(placed(page).map(([message]) => (message as { keys: string[] }).keys)).toEqual([
+            [KEY_ME],
+            [KEY_ME, KEY_OTHER],
+        ]);
     });
 });
 

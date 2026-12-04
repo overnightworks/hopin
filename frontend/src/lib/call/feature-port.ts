@@ -3,7 +3,7 @@
 // feature imports only the generated wires (the core's `lib/wire.ts` and its own `wire.ts`) and the core's types.
 // The slots are the call core's few: a frame handler, sending a frame and asking whether the socket is connected,
 // a toast, an item in More, a chat line no person wrote or a line pinned last, a card between the chat's header
-// and its lines, the agents that read the chat's lines, a view on the stage, an agent's tile and the drawer of its
+// and its lines, the agents that read the chat's lines, a view on the stage and the places of the tiles in it, an agent's tile and the drawer of its
 // figure, the person's microphone, a hook for the call's end and the start link the page was opened at. The three chat slots take a feature view, a component bound to its props that a feature
 // builds with core chat's `featureView`; the core renders it and never names what it shows or any agent kind.
 
@@ -111,6 +111,36 @@ export interface PictureBounds {
     maxMilliseconds: number;
 }
 
+/** A rectangle in CSS px; `x` and `y` are its top-left corner. */
+export interface Rect {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+}
+
+/** The four corner radii of a tile in CSS px. */
+export interface Corners {
+    tl: number;
+    tr: number;
+    br: number;
+    bl: number;
+}
+
+/** Where one person's tile goes: the participant (null is the person's own tile), the rectangle it fills and the radii
+ * of its corners, null for the ellipse inscribed in the rectangle. Every coordinate is from the stage view's top-left. */
+export interface TileSpot {
+    participantId: string | null;
+    rect: Rect;
+    radius: Corners | null;
+}
+
+/** The rectangle the tiles are clipped to, beside the spots they fill. */
+export interface TilePlacement {
+    frame: Rect;
+    spots: readonly TileSpot[];
+}
+
 /** `Frames` is the feature's own `<Feature>FrameByType`; a handler takes the frame of the signal it registers for, from the feature's frames or the core's. */
 export interface FeatureCore<Frames extends object = object> {
     on<Type extends (keyof Frames | keyof ServerFrameByType) & string>(
@@ -149,6 +179,10 @@ export interface FeatureCore<Frames extends object = object> {
     thinkAgentFigure(key: string, thinking: boolean): void;
     /** Show a view on the stage; the tiles move into a strip at the top, right-aligned, and picture-in-picture is off, until another view, or null, takes its place; the call's end clears it. */
     showStage(view: FeatureView | null): void;
+    /** Place tiles at the spots of the placement, each clipped to its frame and shaped as its spot says, until another call, `releaseTiles` or the view on the stage going takes them back into the strip; a tile keeps its video, as it stays in its own parent. Answers the participants (null for the own tile) whose tile it placed, which are those it has. A spot whose tile arrives later is placed then, and `changed` is told the participants placed from then on, again whenever a placed tile goes or a tile of a spot arrives; the call's own answer is the first. */
+    placeTiles(placement: TilePlacement, changed: (placed: (string | null)[]) => void): (string | null)[];
+    /** Take every placed tile back into the strip. */
+    releaseTiles(): void;
     /** Register a handler for the person's microphone; it is told the current state at once and then on every change: a stream that holds only the local microphone track while the person is in a call and the microphone is on, and null otherwise (the pre-join included). The stream is never a screen share's audio, a peer's or an agent's. */
     onMicrophone(handler: (stream: MediaStream | null) => void): void;
     /** One still picture of the person's own camera as JPEG base64 within the bounds, or null when no camera is on: the camera is off, a screen share replaces it, or the person is not in a call. Never a screen share's, a peer's or an agent's picture. */

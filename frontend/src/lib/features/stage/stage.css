@@ -11,7 +11,9 @@
     width: 100%;
     border: 0;
     border-radius: 16px;
-    background: var(--stage-2);
+    /* The frame has no background: the people's video lies under it and shows through the chairs' cut-outs. The scheme
+       is the framed page's own, whose mismatch would make the browser paint an opaque canvas behind them. */
+    color-scheme: dark;
 }
 .stage-remove {
     flex: none;

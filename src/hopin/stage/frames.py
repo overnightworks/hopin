@@ -47,13 +47,32 @@ class EmptyTableFrame(WireFrame):
 
 
 @dataclass(frozen=True)
+class SeatKey(WireRecord):
+    """The person key of one seat, which the page matches to the seats a framed app names."""
+
+    participant_id: str
+    key: str
+
+
+@dataclass(frozen=True)
+class KeysFrame(WireFrame):
+    """The person key of every seat in the room for the attached table, in join order; `attachment` is the number the
+    table frame names, never the room's revision."""
+
+    TYPE: ClassVar[StageSignal] = StageSignal.STAGE_KEYS
+
+    attachment: int
+    seats: list[SeatKey]
+
+
+@dataclass(frozen=True)
 class RefusedFrame(WireFrame):
     TYPE: ClassVar[StageSignal] = StageSignal.STAGE_REFUSED
 
     reason: StageRefusal
 
 
-type StageFrame = AppsFrame | AttachedTableFrame | EmptyTableFrame | RefusedFrame
+type StageFrame = AppsFrame | AttachedTableFrame | EmptyTableFrame | KeysFrame | RefusedFrame
 
 # The frames the generator renders into the stage's own browser wire, in the order they appear there.
 BROWSER_FRAMES = get_args(StageFrame.__value__)
