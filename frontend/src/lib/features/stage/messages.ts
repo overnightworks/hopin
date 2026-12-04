@@ -124,7 +124,7 @@ export function seatsFor(
     current: CurrentTable | null,
     greeted: number | null,
 ): Chair[] | null {
-    if (current === null || greeted !== current.attachment || !isFromFrame(received, frameOrigin)) return null;
+    if (current?.attachment !== greeted || !isFromFrame(received, frameOrigin)) return null;
     return isSeatsFor(received.data, current.table) ? received.data.seats : null;
 }
 
