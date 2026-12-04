@@ -89,7 +89,7 @@ def seated_call(
     def seat(form_factor: dict[str, Any]) -> tuple[Page, Page, str, list[str]]:
         host, guest, invite_link = open_call(open_person, e2e_server.base_url, page_errors, form_factor)
         accounts = [member_of(person).account.id for person in (host, guest)]
-        keys = stub_skat.seat_keys(TABLE_ID, e2e_server.issuer.issuer, *accounts)
+        keys = stub_skat.seat_keys(TABLE_ID, e2e_server.issuer_url, *accounts)
         show_table(host, table_link(stub_skat))
         for person in (host, guest):
             expect_table_on_stage(person, stub_skat)
@@ -169,7 +169,7 @@ def test_a_key_the_next_seats_drops_a_new_hello_and_a_detach_put_the_tile_back_w
     host, guest, _invite_link, keys = seated_call(DESKTOP)
     expect_placed(host.locator(PLACED_OTHER))
     host.evaluate(TAG_VIDEOS)
-    issuer = e2e_server.issuer.issuer
+    issuer = e2e_server.issuer_url
     accounts = [member_of(person).account.id for person in (host, guest)]
     post_seats = host.frame_locator(FRAME).locator("#post-seats")
     greet_again = host.frame_locator(FRAME).locator("#again")
@@ -212,7 +212,7 @@ def test_placed_names_the_keys_after_a_seat_with_a_listed_key_joins_and_after_a_
     expect_last_placed(host, keys)
     late = open_person(**DESKTOP, username="late")
     accounts = [member_of(person).account.id for person in (host, guest)]
-    everyone = stub_skat.seat_keys(TABLE_ID, e2e_server.issuer.issuer, *accounts, member_of(late).account.id)
+    everyone = stub_skat.seat_keys(TABLE_ID, e2e_server.issuer_url, *accounts, member_of(late).account.id)
 
     join_by_link(late, invite_link)
     wait_until_in_the_call(late)

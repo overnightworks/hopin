@@ -140,6 +140,7 @@ class RunningServer:
     config: WebAuthConfig
     stores: InThreadIdentity
     issuer: FakeIssuer
+    issuer_url: str
 
 
 @dataclass(frozen=True)
@@ -257,5 +258,9 @@ def running_hopin(
         loopback.listener,
     ):
         yield RunningServer(
-            f"https://{loopback.host}:{loopback.port}", installed_web_auth_config(app), loopback.stores, loopback.issuer
+            f"https://{loopback.host}:{loopback.port}",
+            installed_web_auth_config(app),
+            loopback.stores,
+            loopback.issuer,
+            loopback.sign_in.settings.oidc_issuer,
         )
