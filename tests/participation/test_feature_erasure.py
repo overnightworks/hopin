@@ -8,7 +8,7 @@ import pytest_asyncio
 
 from hopin.config.constants import SignalType
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
-from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
+from hopin.participation.vocabulary import ParticipationSignal, SpeakStarted
 from tests.participation.support.hearing_scene import heard
 from tests.participation.support.own_accounts import (
     AGENT,
@@ -315,7 +315,7 @@ class TestAnAgentWithAnAccountOfItsOwn:
         self, handler, participation, owned_agent, scheduler
     ):
         """CALL-244: An agent with an account of its own that stays joined keeps speaking: its sentence waiting behind
-        the playing one is not answered as gone and starts once the playing one ends."""
+        the playing one starts once the playing one ends."""
         host, _ = owned_agent
         await speak(participation, "playing", who=AGENT, room_id=room_of(host))
         waiting = await waiting_to_speak(participation, "waiting", who=AGENT, room_id=room_of(host))
@@ -323,7 +323,7 @@ class TestAnAgentWithAnAccountOfItsOwn:
         await handler.erase(AGENT.subject)
         await scheduler.advance(SENTENCE_MS / 1000)
 
-        assert await waiting is not AgentRefusal.GONE
+        assert await waiting is SpeakStarted.SPOKEN
 
 
 @pytest.fixture
