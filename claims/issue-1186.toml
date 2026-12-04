@@ -1,8 +1,0 @@
-claim_id = "06a23605f1ec4cef8fca041d19f77dff"
-agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
-role = "builder"
-base = "6caf3541440cb24ff37233a99ae5e215ae8dc5cf"
-branch = "claude/issue-1186-wordless-hold-goes-on-by-itself"
-scope = ["docs/call.md", "src/hopin/agent/mcp.py", "src/hopin/participation/agent_speech.py", "src/hopin/participation/chat_window.py", "src/hopin/participation/feature.py", "src/hopin/participation/speaking.py", "src/hopin/participation/speaking_queue.py", "src/hopin/participation/speech_in_windows.py", "src/hopin/participation/vocabulary.py", "tests/e2e/participation/test_agent_held.py", "tests/participation"]
-opened_commit = "72737479f8c2f9dd6b9ab43738d46e18b8b4f202"
-whole_reason = "tests/participation is whole because the default hold fixture is wordless, so every test that ends a talk-over turn during a hold changes with this rule."
