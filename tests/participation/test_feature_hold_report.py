@@ -34,10 +34,10 @@ GUEST = person_named("guest")
 PLAYED_BEFORE_THE_HOLD_SECONDS = 0.5
 
 
-def report(agent, voice_id, played_seconds, hold_id="1"):
-    """The report of a seat whose player held the sound of `voice_id` at `played_seconds`."""
+def report(agent, voice_id, played_seconds, hold_id="1", outcome=HoldOutcome.HELD):
+    """The report of a seat whose player held the sound of `voice_id` at `played_seconds`, or whose sound ended."""
     held = {"agent_id": agent.agent_id, "hold_id": hold_id}
-    return hold_report(held, HoldOutcome.HELD, voice_id=voice_id, played_seconds=played_seconds)
+    return hold_report(held, outcome, voice_id=voice_id, played_seconds=played_seconds)
 
 
 async def held_after_playing(participation, call, scheduler):
@@ -121,15 +121,16 @@ class TestTheServerChecksTheReport:
 
         assert (sent_after, line["seat_report_count"]) == (sent_before, 1)
 
+    @pytest.mark.parametrize("outcome", [HoldOutcome.HELD, HoldOutcome.HELD_AFTER_END])
     async def test_call_69_a_report_above_the_servers_clock_for_the_sentence_is_cut_down_to_it_and_counted_as_cut(
-        self, participation, call, scheduler, capsys
+        self, participation, call, scheduler, capsys, outcome
     ):
-        """CALL-69, CALL-208."""
+        """CALL-69, CALL-203, CALL-208."""
         host, _, mozart, _ = call
         with configured("hopin"):
             room_id, voice_id = await held_after_playing(participation, call, scheduler)
 
-            await host.say(report(mozart, voice_id, 9))
+            await host.say(report(mozart, voice_id, 9, outcome=outcome))
             line = await line_of_the_hold_continued(participation, room_id, capsys)
 
         assert (line["seat_played_min_ms"], line["seat_report_cut_count"]) == (500, 1)

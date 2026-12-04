@@ -32,7 +32,7 @@ import {
     type TURN_OUTCOME,
 } from "./wire.ts";
 
-/** Holds the player of the agent a hold of the server stops, then tells the server how the hold went here, once for the hold, whatever the outcome: a hold at a place also says where the sound of the hold's voice stood. */
+/** Holds the player of the agent a hold of the server stops, then tells the server how the hold went here, once for the hold, whatever the outcome: a sound of the hold's voice that had started also says how many seconds of it had played. */
 async function holdAndReport(
     core: FeatureCore,
     voices: AgentVoices,
@@ -44,7 +44,7 @@ async function holdAndReport(
         agent_id: frame.agent_id,
         hold_id: frame.hold_id,
         outcome: outcome.kind,
-        ...(outcome.kind === "held" && { voice_id: frame.voice_id, played_seconds: outcome.playedSeconds }),
+        ...(outcome.kind !== "overtaken" && { voice_id: frame.voice_id, played_seconds: outcome.playedSeconds }),
     });
 }
 

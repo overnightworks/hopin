@@ -30,19 +30,36 @@ from speech_client.speak import (
     speak,
 )
 from speech_client.voice_preference import VoiceChosen, speak_stream_with_preference
-from speech_client.wire import VOICES, Health, Language, RefusalCode, ResponseFormat, VoiceId
+from speech_client.wire import (
+    VOICES,
+    Health,
+    Language,
+    RefusalCode,
+    ResponseFormat,
+    SentenceMarks,
+    StreamFormat,
+    VoiceId,
+)
 from webauth.oidc import OidcRefusal
 
 from hopin.agent.speech_settings import PAGE_LANGUAGE, SpeechService
 from hopin.agent.workload_token import workload_token
-from hopin.participation.speaking import RenderedSentence, SoundLength, SoundPiece
+from hopin.participation.sentence_sound import (
+    MILLISECONDS_PER_SECOND,
+    RenderedSentence,
+    SoundLength,
+    SoundPiece,
+    WordEnd,
+    WordMarks,
+    milliseconds,
+)
 from hopin.participation.vocabulary import VoiceFailure, VoiceRefusedError
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Sequence
 
     from speech_client.speak import StreamFailure
-    from speech_client.voice_preference import PreferenceStreamItem
+    from speech_client.voice_preference import MarkedPreferenceStreamItem
     from webauth.oidc import OidcRelyingParty
 
     from hopin.agent.hearing_token import HearingTokens
@@ -54,10 +71,8 @@ SPEAK_DEADLINE_SECONDS: Final = 20
 SPEAK_MAX_BYTES: Final = 4 * 1024 * 1024
 HEALTH_DEADLINE_SECONDS: Final = 5
 HEALTH_MAX_BYTES: Final = 64 * 1024
-MILLISECONDS_PER_SECOND: Final = 1000
 
-
-type StreamSpeaker = Callable[..., Generator[PreferenceStreamItem]]
+type StreamSpeaker = Callable[..., Generator[MarkedPreferenceStreamItem]]
 """Opens the speech service's stream of a sentence, as the speech client's `speak_stream_with_preference` does."""
 
 SPEECH_STREAM: Final[StreamSpeaker] = speak_stream_with_preference
@@ -137,6 +152,7 @@ class SpeechRenderer:
                 voices,
                 language=language,
                 instructions=style,
+                stream_format=StreamFormat.SSE,
                 workload_token=workload,
                 person_token=person_token,
                 deadline_seconds=self.deadline_seconds,
@@ -157,10 +173,10 @@ class SpeechRenderer:
             return VoiceFailure.WORKLOAD_TOKEN_REFUSED
         return workload.get_secret_value()
 
-    async def _pieces(self, items: Generator[PreferenceStreamItem]) -> AsyncGenerator[SoundPiece]:
-        """The stream's chunks, read in one worker thread as they arrive, and its end: the sound's length, or the
-        failure that broke it off."""
-        arrived: asyncio.Queue[PreferenceStreamItem | Exception] = asyncio.Queue()
+    async def _pieces(self, items: Generator[MarkedPreferenceStreamItem]) -> AsyncGenerator[SoundPiece]:
+        """The stream's chunks and the word marks that follow them, read in one worker thread as they arrive, and its
+        end: the sound's length, or the failure that broke it off."""
+        arrived: asyncio.Queue[MarkedPreferenceStreamItem | Exception] = asyncio.Queue()
         stopped = threading.Event()
         loop = asyncio.get_running_loop()
         loop.run_in_executor(
@@ -177,6 +193,8 @@ class SpeechRenderer:
                     raise item
                 if isinstance(item, bytes):
                     yield item
+                elif isinstance(item, SentenceMarks):
+                    yield _word_marks(item)
                 elif not isinstance(item, VoiceChosen):
                     yield self._end_of(item)
                     return
@@ -195,6 +213,13 @@ class SpeechRenderer:
             # A refusal comes before any sound, so only a sentence's first piece raises.
             raise StyleUnavailableError
         return _failure_of(ending)
+
+
+def _word_marks(marks: SentenceMarks) -> WordMarks:
+    """The ends of the words speech proved for a voice sentence, none where it proved none."""
+    if marks.words is None:
+        return WordMarks(None)
+    return WordMarks(tuple(WordEnd(word.end_char, milliseconds(word.end)) for word in marks.words))
 
 
 def _failure_of(outcome: StreamFailure) -> VoiceFailure:
@@ -236,8 +261,8 @@ def _health_refusal(outcome: HealthRefusal) -> str:
 
 
 def read_until_stopped(
-    items: Generator[PreferenceStreamItem],
-    deliver: Callable[[PreferenceStreamItem | Exception], object],
+    items: Generator[MarkedPreferenceStreamItem],
+    deliver: Callable[[MarkedPreferenceStreamItem | Exception], object],
     stopped: threading.Event,
 ) -> None:
     """Hand each item of the blocking stream over as it arrives, in a worker thread, until the stream ends or `stopped`
