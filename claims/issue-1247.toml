@@ -1,5 +1,5 @@
 claim_id = "279aabf6dfc24983aad84a609402b2ac"
-agent = "Claude e545699d-3992-41a3-822c-926cda536960"
+agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
 role = "builder"
 base = "1c86032c34a7ba417dbb29a1534e3ab8dd253ca9"
 branch = "claude/issue-1247-people-routes-through-webauth-people"
