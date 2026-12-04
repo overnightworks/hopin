@@ -43,4 +43,4 @@ def sound_at(scene, seat, login=None):
 
 def grants(scene, grant_type):
     """The requests the issuer was asked to grant of this type, refused ones too."""
-    return [request for request, _ in scene.call.issuer.exchanges if request.form["grant_type"] == grant_type]
+    return [request for request in scene.call.issuer.requests if request.form["grant_type"] == grant_type]

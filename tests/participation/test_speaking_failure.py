@@ -23,13 +23,13 @@ from tests.participation.support.speaking_scene import (
     VOICE,
     drained,
     frames_of,
+    grants,
     refusal_of,
     sound_at,
     still_waiting,
 )
 from tests.support.agent_speak import TEXT, speak
 from tests.support.dialed_call import join_arguments
-from tests.support.fake_issuer import TOKEN_EXCHANGE_GRANT
 from tests.support.log_lines import captured_lines
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import (
@@ -95,11 +95,11 @@ class TestWhenTheSentenceCannotBeSpoken:
         self, adding_call, joined_agent, speech_origin
     ):
         """CALL-61."""
-        adding_call.issuer.refuses_token_exchange_grants = True
+        adding_call.issuer.standard_token_exchange_enabled = False
         for _ in range(3):
             joined_agent.call.pass_time(LEASE_SECONDS - 1)
             joined_agent.standings()
-        grants_before = len(adding_call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT))
+        grants_before = len(grants(joined_agent, CLIENT_CREDENTIALS_GRANT))
 
         with captured_lines() as logs:
             dialed = speak(joined_agent)
@@ -109,7 +109,7 @@ class TestWhenTheSentenceCannotBeSpoken:
             refusal_of(dialed),
             failures_of(logs),
             voices_lost(logs),
-            len(adding_call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT)) - grants_before,
+            len(grants(joined_agent, CLIENT_CREDENTIALS_GRANT)) - grants_before,
             speech_requests(speech_origin),
             joined_agent.entries(),
             "voice_state" in joined_agent.window(),
@@ -166,7 +166,7 @@ class TestWhenTheVoiceFails:
         self, adding_call, joined_agent, speech_origin
     ):
         """CALL-61."""
-        adding_call.issuer.refuses_client_credentials_grants = True
+        adding_call.issuer.service_accounts_enabled = False
 
         with captured_lines() as logs:
             written = speak(joined_agent)
@@ -274,11 +274,7 @@ class TestNothingLeaks:
         drained(joined_agent)
 
         issuer = joined_agent.call.issuer
-        tokens = [
-            *issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT),
-            *issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT),
-            joined_agent.token,
-        ]
+        tokens = [*issuer.issued_access_tokens, joined_agent.token]
         seen = repr([seat.received for seat in (joined_agent.owner, joined_agent.member)]) + repr(answers)
         assert [token for token in tokens if token in seen] == []
 
@@ -288,10 +284,7 @@ class TestNothingLeaks:
             speak(joined_agent)
             sound_at(joined_agent, joined_agent.member)
         issuer = joined_agent.call.issuer
-        tokens = [
-            *issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT),
-            *issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT),
-        ]
+        tokens = issuer.issued_access_tokens
 
         leaked = [needle for needle in (TEXT, SOUND.hex(), *tokens) if needle in caplog.text or needle in repr(logs)]
         assert leaked == []

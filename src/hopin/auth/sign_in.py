@@ -7,9 +7,7 @@ import structlog
 from fastapi import APIRouter, Request
 from webauth.admission import AdmissionConfig
 from webauth.config import SessionLifetime, WebAuthConfig
-from webauth.https_client import fetch_key_set_over_https
-from webauth.oidc import OidcClientConfig, TokenRequestPost
-from webauth.oidc_transport import post_token_request_over_https
+from webauth.oidc import OidcClientConfig
 from webauth.policies import CsrfPolicy, RateLimitPolicy
 from webauth.proxies import TrustedProxies
 from webauth.sign_in_routes import LogoutPageText
@@ -32,7 +30,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from pydantic import SecretStr
-    from webauth.jwt_verification import KeySetFetch
     from webauth.middleware import SessionGate
     from webauth.page_shell import BuiltSignInPages
     from webauth.policies import SecurityHeadersPolicy
@@ -63,19 +60,6 @@ class SignInConfigs:
     web_auth: WebAuthConfig
     trusted_proxies: TrustedProxies
     groups: AdmissionConfig
-
-
-@dataclass(frozen=True)
-class IssuerTransports:
-    """The two network calls to the issuer, the only seam a test replaces."""
-
-    post_token_request: TokenRequestPost
-    fetch_key_set: KeySetFetch
-
-
-ISSUER_OVER_HTTPS = IssuerTransports(
-    post_token_request=post_token_request_over_https, fetch_key_set=fetch_key_set_over_https
-)
 
 
 def build_sign_in_configs(
@@ -158,8 +142,7 @@ def build_web_auth(
     sign_in_pages: BuiltSignInPages,
     request_language: Callable[[Request], str],
     security_headers: SecurityHeadersPolicy,
-    issuer_transports: IssuerTransports,
-    monotonic_clock: Callable[[], float] = time.monotonic,
+    issuer_calls: IssuerCalls | None = None,
     gate: SessionGate | None = None,
     logout_button_label: Callable[[str], str] = words_logout_button_label,
 ) -> WebAuth:
@@ -183,11 +166,7 @@ def build_web_auth(
                 logout_page_text=lambda request: _logout_page_text(request_language(request), logout_button_label),
                 ui_language=request_language,
             ),
-            issuer_calls=IssuerCalls(
-                post_token_request=issuer_transports.post_token_request,
-                fetch_key_set=issuer_transports.fetch_key_set,
-                monotonic_clock=monotonic_clock,
-            ),
+            issuer_calls=issuer_calls,
         ),
         stores=stores,
         front=sign_in_configs.trusted_proxies,

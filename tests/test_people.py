@@ -27,8 +27,8 @@ from hopin.config.constants import (
 )
 from hopin.people import HopinHoldings
 from tests.support.dialed_call import join_arguments, serving_dialed_call
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, bearer, erase, people_token, read_archive, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
@@ -65,7 +65,7 @@ def redis_server():
 
 @pytest.fixture
 def issuer(sign_in_settings):
-    return FakeIssuer(sign_in_settings())
+    return build_issuer(sign_in_settings())
 
 
 @pytest.fixture
@@ -78,7 +78,7 @@ def app_with(sign_in_settings, issuer, stores, wall_clock, redis_server):
             realm,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(redis_server=redis_server),
-            issuer_transports=issuer.transports,
+            issuer_calls=issuer_calls(issuer),
             identity=stores,
             wall_clock=wall_clock,
         )
@@ -450,7 +450,7 @@ class TestErasureOfAPerson:
 
     def test_the_own_mcp_token_of_an_erased_person_is_refused(self, sign_in_settings):
         sign_in = sign_in_settings()
-        with serving_dialed_call(sign_in, FakeIssuer(sign_in), realm=TEST_PEOPLE_REALM) as dialed_call:
+        with serving_dialed_call(sign_in, build_issuer(sign_in), realm=TEST_PEOPLE_REALM) as dialed_call:
             account, _, seat = dialed_call.seated()
             token = dialed_call.token(account)
             assert dialed_call.call(token, JOIN_CALL, join_arguments(seat)).status == 200

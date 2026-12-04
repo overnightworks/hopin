@@ -15,7 +15,7 @@ from hopin.stores.redis import connect_shared_stores
 from tests.stores.support.pod_pair import LOCALHOST, starting_pod
 from tests.stores.support.service_gate import ServiceGate
 from tests.support.dialed_call import RESOURCE_UPDATED, accept_arguments, serving_dialed_call
-from tests.support.fake_issuer import FakeIssuer
+from tests.support.issuer import build_issuer
 from tests.support.log_lines import captured_lines
 
 pytestmark = pytest.mark.shared_stores
@@ -44,7 +44,7 @@ def agent_call(sign_in_settings, redis_url, redis_gate, agent_subject):
     sign_in = sign_in_settings()
     with serving_dialed_call(
         sign_in,
-        FakeIssuer(sign_in),
+        build_issuer(sign_in),
         shared_stores=connect_shared_stores(redis_url),
         participation_stores=connect_shared_stores(redis_gate.url),
     ) as call:

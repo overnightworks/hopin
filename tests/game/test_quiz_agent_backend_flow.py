@@ -20,9 +20,9 @@ from hopin.participation.voice import VoiceStore
 from tests.game.support.call_world import IDLE, asked, phase, question, refused, serving_call
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Holds, Rejects, Succeeds, correct
 from tests.game.support.table_world import answers_in_reveal
-from tests.game.support.world import wait_in_a_worker
-from tests.support.fake_issuer import FakeIssuer
+from tests.game.support.world import StoreSpy, wait_in_a_worker
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, hold_grants, issuer_calls, refresh_token_for
 from tests.support.log_lines import captured_lines, runs_logged
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
@@ -36,7 +36,7 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def call(sign_in_settings):
     sign_in = sign_in_settings()
-    with serving_call(sign_in, FakeIssuer(sign_in), FakeAgentBackend()) as serving:
+    with serving_call(sign_in, build_issuer(sign_in), FakeAgentBackend()) as serving:
         yield serving
 
 
@@ -284,16 +284,18 @@ class OneLoopServer:
 
     def __init__(self, sign_in_settings):
         sign_in = sign_in_settings()
-        self.issuer = FakeIssuer(sign_in)
+        self.issuer = build_issuer(sign_in)
         self.backend = FakeAgentBackend()
         self.scheduler = ManualScheduler()
         self._stores = single_process_stores()
+        self.sessions = StoreSpy(self._stores.sessions)
+        self._stores.sessions = self.sessions
         self.app = create_app(
             sign_in.settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
-            issuer_transports=self.issuer.transports,
+            issuer_calls=issuer_calls(self.issuer),
             identity=self._stores,
             scheduler=self.scheduler,
             call_features=(GameFeature(self.backend, VoiceStore()),),
@@ -307,7 +309,7 @@ class OneLoopServer:
             "subject-anna", "anna", role=AppRole.USER, kind=AccountKind.PERSON
         )
         return seed_member(
-            self._stores, config, account=account, refresh_token=self.issuer.refresh_token_for(account.id)
+            self._stores, config, account=account, refresh_token=refresh_token_for(self.issuer, account.id)
         )
 
     async def start_a_quiz(self):
@@ -347,7 +349,7 @@ async def test_shutting_down_mid_run_cancels_the_run_and_waits_for_it(sign_in_se
 @pytest.mark.asyncio
 async def test_the_run_deadline_during_a_held_refresh_grant_ends_the_run_unavailable_with_no_turn(sign_in_settings):
     server = OneLoopServer(sign_in_settings)
-    hold = server.issuer.hold("refresh_token")
+    hold = hold_grants(server.issuer, "refresh_token")
 
     with captured_lines() as logs:
         async with server.app.router.lifespan_context(server.app):
@@ -355,7 +357,7 @@ async def test_the_run_deadline_during_a_held_refresh_grant_ends_the_run_unavail
             await wait_in_a_worker(hold.parked)
             await server.scheduler.advance(GAME_RUN_DEADLINE_SECONDS)
             hold.release.set()
-            await wait_in_a_worker(hold.answered)
+            await wait_in_a_worker(server.sessions.stored_refresh_token)
             await server.leave()
         runs = runs_logged(logs)
 
@@ -366,6 +368,6 @@ async def test_the_run_deadline_during_a_held_refresh_grant_ends_the_run_unavail
 def test_stopping_the_app_closes_the_game_masters_backend_once(sign_in_settings):
     sign_in = sign_in_settings()
     backend = FakeAgentBackend()
-    with serving_call(sign_in, FakeIssuer(sign_in), backend):
+    with serving_call(sign_in, build_issuer(sign_in), backend):
         assert backend.closes == 0
     assert backend.closes == 1

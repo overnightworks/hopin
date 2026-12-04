@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.support.dialed_call import serving_dialed_call
-from tests.support.fake_issuer import FakeIssuer
+from tests.support.issuer import build_issuer
 from tests.support.signaling_fakes import RecordingFeature, WitnessFeatureBuilder
 
 if TYPE_CHECKING:
@@ -37,7 +37,7 @@ def test_the_front_no_longer_serves_an_agent_when_participation_shuts_down(sign_
 
     with serving_dialed_call(
         sign_in,
-        FakeIssuer(sign_in),
+        build_issuer(sign_in),
         more_call_features=(WitnessFeatureBuilder(ShutdownWitness(observe=observe)),),
     ) as call:
         caller["call"], caller["token"] = call, call.agent_token(owner="owner-subject")

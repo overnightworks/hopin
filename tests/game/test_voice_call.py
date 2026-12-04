@@ -9,7 +9,7 @@ from hopin.game.vocabulary import GameRefusal, GameSignal
 from hopin.participation.vocabulary import VOICE_PATH
 from tests.game.support.call_world import asked, serving_call
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Succeeds
-from tests.support.fake_issuer import FakeIssuer
+from tests.support.issuer import build_issuer
 from tests.support.loopback_origin import ARRIVAL_CAP_SECONDS, Origin
 from tests.support.speech_origin import AUDIENCE_SCOPE, SPOKEN_WAV, chunked_wav, refusal_answer, speaking
 
@@ -44,7 +44,7 @@ def backend():
 @pytest.fixture
 def call(sign_in_settings, backend, speech):
     sign_in = sign_in_settings()
-    with serving_call(sign_in, FakeIssuer(sign_in), backend, speech) as serving:
+    with serving_call(sign_in, build_issuer(sign_in), backend, speech) as serving:
         yield serving
 
 
@@ -135,7 +135,7 @@ class TestWithoutTheVoice:
     ):
         """GM-34: Without speech configured a line is text only and no workload token is asked for."""
         sign_in = sign_in_settings()
-        issuer = FakeIssuer(sign_in)
+        issuer = build_issuer(sign_in)
         with serving_call(sign_in, issuer, backend) as call:
             _, guest, _ = call.host_and_guest()
 
@@ -171,7 +171,7 @@ class TestSigningInForTheVoice:
         sign_in = sign_in_settings()
         scopes = []
         for configured in (speech, None):
-            with serving_call(sign_in, FakeIssuer(sign_in), backend, configured) as call:
+            with serving_call(sign_in, build_issuer(sign_in), backend, configured) as call:
                 location = call.client.get(AUTH_START_PATH).headers["location"]
                 scopes.append(AUDIENCE_SCOPE in location)
 

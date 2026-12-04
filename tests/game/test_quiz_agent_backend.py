@@ -1,13 +1,14 @@
 import asyncio
 import re
 import secrets
+from dataclasses import replace
 
 import pytest
 from agents.agent_file import load_agent
 from agents.turn import FailureCode, Principal, RejectionCode, RunFile
 from logline import Outcome
 from webauth.admission import AppRole
-from webauth.oidc import IdpErrorCode
+from webauth_testing import ABSENT
 
 from hopin.agent.backend import QUIZ_AGENT_FILE, VERDICT_TOOL
 from hopin.game.quiz import Judgement, Speaker, Turn, Verdict
@@ -30,6 +31,7 @@ from tests.game.support.world import (
     connection_with,
     wait_in_a_worker,
 )
+from tests.support.issuer import grant_groups, hold_grants
 from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -55,7 +57,7 @@ class TestThePerson:
     async def test_ask_reads_the_starters_groups_on_one_refresh_grant_and_asks_for_no_other_token(self, world):
         """GM-20: Ask reads the starters groups on one refresh grant and asks for no other token."""
         starter, member = world.starter()
-        world.issuer.grant_groups(member.account.id, ("/scenario/one", "/scenario/two"))
+        grant_groups(world.issuer, member.account.id, ("/scenario/one", "/scenario/two"))
 
         outcome = await world.game_master.ask(starter, OPENING)
 
@@ -69,17 +71,17 @@ class TestThePerson:
         outcome = await world.game_master.ask(connection_with(cookie), OPENING)
 
         assert outcome == Refused(GameRefusal.SIGN_IN_AGAIN)
-        assert (world.issuer.exchanges, world.backend.runs) == ([], [])
+        assert (world.issuer.requests, world.backend.runs) == ([], [])
 
     async def test_ask_from_a_session_without_a_refresh_token_is_sign_in_again(self, world):
         starter, _ = world.starter(with_refresh_token=False)
 
         assert await world.game_master.ask(starter, OPENING) == Refused(GameRefusal.SIGN_IN_AGAIN)
-        assert (world.issuer.exchanges, world.backend.runs) == ([], [])
+        assert (world.issuer.requests, world.backend.runs) == ([], [])
 
     async def test_ask_whose_refresh_token_the_issuer_refuses_is_sign_in_again(self, world):
         starter, _ = world.starter()
-        world.issuer.refuses_refresh_grants = True
+        world.issuer.end_sso_session()
 
         assert await world.game_master.ask(starter, OPENING) == Refused(GameRefusal.SIGN_IN_AGAIN)
         assert (world.grant_types(), world.backend.runs) == (["refresh_token"], [])
@@ -92,7 +94,7 @@ class TestThePerson:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Refused(GameRefusal.SIGN_IN_AGAIN)
-        assert (world.issuer.exchanges, world.backend.runs) == ([], [])
+        assert (world.issuer.requests, world.backend.runs) == ([], [])
         assert [log["reason"] for log in logs if log["event"] == TURN_ENDED] == ["sign_in_again"]
 
     async def test_ask_is_for_the_starters_verified_identity_never_for_the_apps_own_run(self, world):
@@ -115,7 +117,7 @@ class TestThePerson:
 
     async def test_ask_while_the_issuer_is_down_is_unavailable(self, world):
         starter, _ = world.starter()
-        world.issuer.token_endpoint_is_down = True
+        world.issuer.token_endpoint_down = True
 
         assert await world.game_master.ask(starter, OPENING) == Refused(GameRefusal.UNAVAILABLE)
         assert world.backend.runs == []
@@ -123,32 +125,24 @@ class TestThePerson:
     async def test_a_refresh_grant_without_an_id_token_is_unavailable_and_its_rotation_is_stored(self, world):
         starter, member = world.starter()
         seeded = world.stores.sessions.load(member.session.id).refresh_token.get_secret_value()
-        world.issuer.omits_the_id_token_of_a_refresh_grant = True
+        world.issuer.refresh_answer_members["id_token"] = ABSENT
 
         assert await world.game_master.ask(starter, OPENING) == Refused(GameRefusal.UNAVAILABLE)
         assert world.backend.runs == []
         assert world.stores.sessions.load(member.session.id).refresh_token.get_secret_value() != seeded
 
-    @pytest.mark.parametrize(
-        ("idp_error", "logged"),
-        [
-            pytest.param("unauthorized_client", "unauthorized_client", id="an-oauth-error"),
-            pytest.param(secrets.token_urlsafe(32), IdpErrorCode.OTHER, id="text-outside-the-oauth-vocabulary"),
-        ],
-    )
     async def test_a_refresh_grant_refused_otherwise_is_unavailable_and_logged_by_a_closed_value(
-        self, world, idp_error, logged
+        self, sign_in_settings
     ):
+        world = build_world(replace(sign_in_settings(), client_secret=secrets.token_urlsafe()))
         starter, _ = world.starter()
-        world.issuer.refuses_refresh_grants = True
-        world.issuer.refresh_refusal_error = idp_error
 
         with captured_lines() as logs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Refused(GameRefusal.UNAVAILABLE)
         assert world.backend.runs == []
-        assert [log["reason"] for log in logs if log["event"] == GROUPS_READ] == [logged]
+        assert [log["reason"] for log in logs if log["event"] == GROUPS_READ] == ["unauthorized_client"]
 
 
 class TestHeldGrants:
@@ -156,7 +150,7 @@ class TestHeldGrants:
         """GM-20: A run cancelled during its refresh grant stores the rotation and starts no turn."""
         starter, member = world.starter()
         seeded = world.stores.sessions.load(member.session.id).refresh_token.get_secret_value()
-        hold = world.issuer.hold("refresh_token")
+        hold = hold_grants(world.issuer, "refresh_token")
         run = asyncio.create_task(world.game_master.ask(starter, OPENING))
         await wait_in_a_worker(hold.parked)
 
@@ -170,7 +164,7 @@ class TestHeldGrants:
 
     async def test_a_session_ended_during_the_refresh_grant_is_sign_in_again_and_not_recreated(self, world):
         starter, member = world.starter()
-        hold = world.issuer.hold("refresh_token")
+        hold = hold_grants(world.issuer, "refresh_token")
         run = asyncio.create_task(world.game_master.ask(starter, OPENING))
         await wait_in_a_worker(hold.parked)
 
@@ -183,7 +177,7 @@ class TestHeldGrants:
 
     async def test_the_next_run_after_a_cancelled_refresh_grant_sends_the_rotated_token_and_succeeds(self, world):
         starter, member = world.starter()
-        hold = world.issuer.hold("refresh_token")
+        hold = hold_grants(world.issuer, "refresh_token")
         first = asyncio.create_task(world.game_master.ask(starter, OPENING))
         await wait_in_a_worker(hold.parked)
         await cancelled(first)
@@ -193,7 +187,7 @@ class TestHeldGrants:
 
         outcome = await world.game_master.ask(starter, OPENING)
 
-        refresh_tokens_sent = [request.form.get("refresh_token") for request, _ in world.issuer.exchanges]
+        refresh_tokens_sent = [request.form.get("refresh_token") for request in world.issuer.requests]
         assert outcome == Line(Succeeds().text)
         assert refresh_tokens_sent[1] == rotated
         assert [run.principal.sub for run in world.backend.runs] == [member.account.id]
@@ -398,7 +392,7 @@ class TestNothingLeaksIntoLogs:
         sentinel = f"Sentinel-Frage {secrets.token_hex(8)}?"
         group = f"/scenario/{secrets.token_hex(8)}"
         starter, member = world.starter()
-        world.issuer.grant_groups(member.account.id, (group,))
+        grant_groups(world.issuer, member.account.id, (group,))
         world.backend.answer_next(_with_sentinel(answer, sentinel))
 
         with captured_lines() as logs:

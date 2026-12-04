@@ -25,8 +25,8 @@ from hopin.participation.figure_transport import get_figure_over_https
 from hopin.participation.voice import VoiceStore
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import AsyncioScheduler
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.sign_in_settings import TEST_ISSUER, TEST_REALM, build_sign_in_settings
 from tests.support.stores import InThreadIdentity, single_process_stores
 
@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 
     from fastapi import FastAPI
     from webauth.config import WebAuthConfig
+    from webauth_testing import FakeIssuer
 
     from hopin.app import CallFeatureBuilder
     from hopin.config.settings import ServerSettings
@@ -173,7 +174,7 @@ def loopback_sign_in(
         oidc_issuer=oidc_issuer,
     )
     return LoopbackSignIn(
-        listener, public_host, sign_in, single_process_stores(), FakeIssuer(sign_in), in_thread_stores()
+        listener, public_host, sign_in, single_process_stores(), build_issuer(sign_in), in_thread_stores()
     )
 
 
@@ -240,7 +241,7 @@ def running_hopin(
         shared_stores=loopback.shared_stores,
         scheduler=QuickRecheckScheduler(),
         identity=loopback.stores,
-        issuer_transports=loopback.issuer.transports,
+        issuer_calls=issuer_calls(loopback.issuer),
         call_features=(
             *(() if call_feature is None else (call_feature,)),
             *more_call_features,

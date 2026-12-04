@@ -29,7 +29,7 @@ from hopin.config.constants import (
     SESSION_LIFETIME_SECONDS,
 )
 from hopin.words import text
-from tests.support.fake_issuer import FakeIssuer
+from tests.support.issuer import build_issuer, person_claims
 from tests.support.sign_in_harness import (
     PENDING_COOKIE_PREFIX,
     SESSION_COOKIE,
@@ -45,6 +45,11 @@ from tests.support.sign_in_settings import TEST_ISSUER, TEST_PUBLIC_ORIGIN, TEST
 from tests.support.signed_in import cookie_header, new_id_token, seed_member
 
 pytestmark = pytest.mark.integration
+
+
+def stale_logout_claims():
+    issued_at = int(time.time()) - 300
+    return {"iat": issued_at, "exp": issued_at + 60}
 
 
 class TestStart:
@@ -109,7 +114,7 @@ class TestMemberSignIn:
     def test_the_id_token_lives_in_the_session_row_and_in_no_cookie(self, harness):
         browser = harness.browser()
         response = harness.sign_in_through(browser)
-        issued = json.loads(harness.issuer.exchanges[-1][1].body)["id_token"]
+        [issued] = harness.issuer.issued_id_tokens
         session = harness.sessions.load(harness.who(browser)["session_id"])
         cookies_set = response.headers.get_list("set-cookie")
         assert session.id_token.get_secret_value() == issued
@@ -137,11 +142,13 @@ class TestMemberSignIn:
         assert harness.accounts.get(SUBJECT).role == AppRole.USER
 
     def test_the_issued_refresh_token_is_held_in_the_session_row_as_a_secret(self, harness):
+        refresh_token = secrets.token_urlsafe()
+        harness.issuer.code_answer_members["refresh_token"] = refresh_token
         browser = harness.browser()
         harness.sign_in_through(browser)
         session = harness.sessions.load(harness.who(browser)["session_id"])
         assert isinstance(session.refresh_token, SecretStr)
-        assert session.refresh_token.get_secret_value() == harness.issuer.refresh_token
+        assert session.refresh_token.get_secret_value() == refresh_token
 
     @pytest.mark.parametrize(
         ("requested", "landing"),
@@ -359,9 +366,9 @@ class TestBackchannelLogout:
     @pytest.mark.parametrize(
         "forge",
         [
-            lambda harness: FakeIssuer(harness.sign_in).logout_token("anna"),
-            lambda harness: harness.issuer.logout_token("anna", audience="another-client"),
-            lambda harness: harness.issuer.logout_token("anna", issued_at=int(time.time()) - 300),
+            lambda harness: build_issuer(harness.sign_in).logout_token("anna"),
+            lambda harness: harness.issuer.logout_token("anna", claims={"aud": "another-client"}),
+            lambda harness: harness.issuer.logout_token("anna", claims=stale_logout_claims()),
         ],
         ids=["foreign-key", "other-audience", "too-old"],
     )
@@ -395,7 +402,7 @@ class TestBackchannelLogout:
             id_token=new_id_token(),
             account_language=None,
         )
-        harness.issuer.key_set_is_down = True
+        harness.issuer.key_set_down = True
 
         response = harness.post_logout_token(harness.issuer.logout_token("anna"))
 
@@ -434,21 +441,25 @@ class TestRefusedLogin:
         browser = harness.browser()
         start = harness.start(browser)
         query = harness.issuer.authorize(
-            start.headers["location"], subject=SUBJECT, groups=[str(TEST_REALM.login_group)], username=USERNAME
+            start.headers["location"],
+            subject=SUBJECT,
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username=USERNAME),
         )
         response = browser.get(f"{AUTH_CALLBACK_PATH}?{query.replace('state=', 'state=x')}")
         # webauth clears the cookie named for the state it was handed, which is not the one the start set
         assert_refused(harness, response, cleared_under_start_name=False)
-        assert harness.issuer.exchanges == []
+        assert harness.issuer.requests == []
 
     def test_another_browsers_callback_is_refused_and_spends_nothing_of_the_first(self, harness):
         owner, intruder = harness.browser(), harness.browser()
         start = harness.start(owner)
         query = harness.issuer.authorize(
-            start.headers["location"], subject=SUBJECT, groups=[str(TEST_REALM.login_group)], username=USERNAME
+            start.headers["location"],
+            subject=SUBJECT,
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username=USERNAME),
         )
         refused = intruder.get(f"{AUTH_CALLBACK_PATH}?{query}")
-        assert harness.issuer.exchanges == []
+        assert harness.issuer.requests == []
         admitted = owner.get(f"{AUTH_CALLBACK_PATH}?{query}")
         assert_refused(harness, refused, cleared_under_start_name=False)
         assert harness.who(intruder) == {"user": None}
@@ -461,7 +472,7 @@ class TestRefusedLogin:
         start = harness.start(browser)
         swapped = with_query_value(start.headers["location"], claim, "swapped")
         query = harness.issuer.authorize(
-            swapped, subject=SUBJECT, groups=[str(TEST_REALM.login_group)], username=USERNAME
+            swapped, subject=SUBJECT, claims=person_claims(groups=[str(TEST_REALM.login_group)], username=USERNAME)
         )
         response = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
         assert_refused(harness, response)
@@ -477,7 +488,9 @@ class TestRefusedLogin:
 
         start = browser.get(again.group(1))
         query = harness.issuer.authorize(
-            start.headers["location"], subject=SUBJECT, groups=[str(TEST_REALM.login_group)], username=USERNAME
+            start.headers["location"],
+            subject=SUBJECT,
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username=USERNAME),
         )
         landing = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
 
@@ -487,16 +500,18 @@ class TestRefusedLogin:
         browser = harness.browser()
         start = harness.start(browser)
         query = harness.issuer.authorize(
-            start.headers["location"], subject=SUBJECT, groups=[str(TEST_REALM.login_group)], username=USERNAME
+            start.headers["location"],
+            subject=SUBJECT,
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username=USERNAME),
         )
         ((pending_name, pending_value),) = pending_cookie_values(start).items()
         assert browser.get(f"{AUTH_CALLBACK_PATH}?{query}").status_code == 303
         with_copy = browser.get(f"{AUTH_CALLBACK_PATH}?{query}", headers={"cookie": f"{pending_name}={pending_value}"})
-        requests_after_copy = len(harness.issuer.exchanges)
+        requests_after_copy = len(harness.issuer.requests)
         without_copy = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
         assert_refused(harness, with_copy)
         assert_refused(harness, without_copy)
-        assert len(harness.issuer.exchanges) == requests_after_copy == 2
+        assert len(harness.issuer.requests) == requests_after_copy == 2
         assert harness.who(browser)["user"] == {"id": SUBJECT, "username": USERNAME}
         assert harness.sessions.delete_for_user(SUBJECT) == 1
 
@@ -511,19 +526,21 @@ class TestRefusedLogin:
         ],
     )
     def test_a_broken_sign_in_gets_login_failed_and_no_session(self, make_harness, sign_in_settings, breakage):
-        other_issuer = FakeIssuer(sign_in_settings())
+        other_issuer = build_issuer(sign_in_settings())
         harness = make_harness(key_set_of=other_issuer if breakage == "token signed by another issuer" else None)
-        harness.issuer.token_endpoint_is_down = breakage == "token endpoint down"
-        harness.issuer.key_set_is_down = breakage == "key set down"
+        harness.issuer.token_endpoint_down = breakage == "token endpoint down"
+        harness.issuer.key_set_down = breakage == "key set down"
         browser = harness.browser()
         start = harness.start(browser)
         query = harness.issuer.authorize(
             start.headers["location"],
             subject=SUBJECT,
-            groups=str(TEST_REALM.login_group)
-            if breakage == "groups claim is a string"
-            else [str(TEST_REALM.login_group)],
-            username=USERNAME,
+            claims=person_claims(
+                groups=str(TEST_REALM.login_group)
+                if breakage == "groups claim is a string"
+                else [str(TEST_REALM.login_group)],
+                username=USERNAME,
+            ),
         )
         if breakage == "access denied":
             query = f"error=access_denied&state={parse_qs(urlsplit(start.headers['location']).query)['state'][0]}"
@@ -534,9 +551,9 @@ class TestRefusedLogin:
 
 class TestIssuerRecord:
     def test_a_token_request_to_an_endpoint_that_is_down_is_still_recorded(self, harness):
-        harness.issuer.token_endpoint_is_down = True
+        harness.issuer.token_endpoint_down = True
         harness.sign_in_through(harness.browser())
-        assert len(harness.issuer.exchanges) == 1
+        assert len(harness.issuer.requests) == 1
 
 
 class TestSessionLifecycle:
@@ -576,7 +593,7 @@ class TestLogs:
     def test_a_refusal_logs_one_line_with_its_reason_and_no_identity(
         self, harness, caplog, groups, endpoint_is_down, reason
     ):
-        harness.issuer.token_endpoint_is_down = endpoint_is_down
+        harness.issuer.token_endpoint_down = endpoint_is_down
         with caplog.at_level(logging.INFO):
             harness.sign_in_through(harness.browser(), groups=groups)
         refusals = [record for record in caplog.records if record.getMessage() == "sign_in.refused"]
@@ -591,30 +608,34 @@ class TestLogs:
         assert_refused(harness, response)
         assert [
             (record.reason, record.idp_error) for record in caplog.records if record.getMessage() == "sign_in.refused"
-        ] == [("token-request-refused", "invalid_client")]
+        ] == [("token-request-refused", "unauthorized_client")]
 
     def test_no_secret_reaches_a_log_or_a_response_body(self, harness):
         browser, refused_browser = harness.browser(), harness.browser()
         with structlog.testing.capture_logs() as logs:
             start = harness.start(browser)
             query = harness.issuer.authorize(
-                start.headers["location"], subject=SUBJECT, groups=[str(TEST_REALM.login_group)], username=USERNAME
+                start.headers["location"],
+                subject=SUBJECT,
+                claims=person_claims(groups=[str(TEST_REALM.login_group)], username=USERNAME),
             )
             admitted = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
             refused_start = harness.start(refused_browser)
             refused_query = harness.issuer.authorize(
-                refused_start.headers["location"], subject="other", groups=[], username=USERNAME
+                refused_start.headers["location"], subject="other", claims=person_claims(groups=[], username=USERNAME)
             )
             refused = refused_browser.get(f"{AUTH_CALLBACK_PATH}?{refused_query}")
-        assert len(harness.issuer.exchanges) == 2
+        assert len(harness.issuer.requests) == 2
         secrets_of_the_run = [
             harness.sign_in.client_secret,
             harness.sign_in.session_secret,
-            harness.issuer.refresh_token,
+            *harness.issuer.refresh_tokens,
+            *harness.issuer.issued_access_tokens,
+            *harness.issuer.issued_id_tokens,
             harness.who(browser)["session_id"],
         ]
-        for started, callback_query, (request, answer) in zip(
-            (start, refused_start), (query, refused_query), harness.issuer.exchanges, strict=True
+        for started, callback_query, request in zip(
+            (start, refused_start), (query, refused_query), harness.issuer.requests, strict=True
         ):
             callback = parse_qs(callback_query)
             secrets_of_the_run += [
@@ -622,7 +643,6 @@ class TestLogs:
                 callback["state"][0],
                 parse_qs(urlsplit(started.headers["location"]).query)["nonce"][0],
                 request.form["code_verifier"],
-                json.loads(answer.body)["id_token"],
             ]
         everything_visible = json.dumps(logs) + admitted.text + refused.text + start.text + refused_start.text
         assert [secret for secret in secrets_of_the_run if secret in everything_visible] == []

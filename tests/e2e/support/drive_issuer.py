@@ -8,7 +8,6 @@ close the sign-in window before it finishes; it offers three members of `/apps/s
 import argparse
 import html
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
@@ -19,7 +18,7 @@ from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 from webauth.oidc import TokenRequest
 
-from tests.support.fake_issuer import FakeIssuer
+from tests.support.issuer import build_issuer_at, person_claims
 from tests.support.sign_in_settings import TEST_REALM
 
 if TYPE_CHECKING:
@@ -70,12 +69,7 @@ def _approval_form(approve_url: str, parameters: list[tuple[str, str]], account:
 
 
 def drive_issuer_app(issuer_url: str, client_secret: str) -> Starlette:
-    issuer = FakeIssuer(
-        SimpleNamespace(  # type: ignore[arg-type]
-            settings=SimpleNamespace(oidc_issuer=issuer_url),
-            client_secret=client_secret,
-        )
-    )
+    issuer = build_issuer_at(issuer_url, TEST_REALM.client_id, client_secret)
     realm_path = urlsplit(issuer_url).path
 
     async def authorize(request: Request) -> Response:
@@ -94,7 +88,7 @@ def drive_issuer_app(issuer_url: str, client_secret: str) -> Starlette:
             return Response("unknown account or redirect", status_code=400)
         subject, groups, username = ACCOUNTS[account]
         callback_query = issuer.authorize(
-            f"?{urlencode(parameters)}", subject=subject, groups=groups, username=username
+            f"?{urlencode(parameters)}", subject=subject, claims=person_claims(groups=groups, username=username)
         )
         return RedirectResponse(f"{redirect_uri}?{callback_query}", status_code=302)
 
@@ -109,6 +103,7 @@ def drive_issuer_app(issuer_url: str, client_secret: str) -> Starlette:
         return Response(issuer.fetch_key_set(""), media_type="application/json")
 
     async def logout(request: Request) -> Response:
+        issuer.end_sso_session()
         target = request.query_params.get("post_logout_redirect_uri", "")
         if (urlsplit(target).hostname or "").endswith(REDIRECT_HOST_SUFFIX):
             return RedirectResponse(target, status_code=302)
