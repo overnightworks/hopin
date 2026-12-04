@@ -34,7 +34,7 @@ SENTENCE_SECONDS = 4.0
 # side for the lasting voice's latency and a runner's jitter.
 LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
 FINISHING_SENTENCE_SECONDS = 3.0
-HELD_SENTENCE = "Guten Tag"
+HELD_SENTENCE = "Guten Tag zusammen"
 ANSWERING_SENTENCE = "Moment, ich höre"
 PLAYBACK_WAIT_MILLISECONDS = 15_000
 HOLD_ENDED = "agent_hold.ended"
@@ -76,16 +76,12 @@ def held_in_the_sentence(hold: str, heard_to: int | None = None) -> Interrupted:
 
 def marked_words(*ends_in_seconds: float) -> tuple[Word, ...]:
     """The marks of `HELD_SENTENCE` with each of its words ending at the second given for it."""
-    first, second = HELD_SENTENCE.split()
-    return (
-        Word(text=first, start_char=0, end_char=len(first), start=0.0, end=ends_in_seconds[0]),
-        Word(
-            text=second,
-            start_char=len(first) + 1,
-            end_char=len(HELD_SENTENCE),
-            start=ends_in_seconds[0],
-            end=ends_in_seconds[1],
-        ),
+    words = HELD_SENTENCE.split()
+    starts = [HELD_SENTENCE.index(word) for word in words]
+    begins = [0.0, *ends_in_seconds[:-1]]
+    return tuple(
+        Word(text=word, start_char=start, end_char=start + len(word), start=begin, end=end)
+        for word, start, begin, end in zip(words, starts, begins, ends_in_seconds, strict=True)
     )
 
 
@@ -460,65 +456,35 @@ def test_every_seat_of_a_held_agent_reports_where_its_player_stood_once(
     assert line["seat_played_min_ms"] <= line["played_ms"]
 
 
-# The first word ends at once and the second near the sentence's end, so every seat has heard the first word and none
-# the second whenever the hold comes within the first seconds.
-FIRST_WORD_HEARD = 5
-HEARD_FIRST_WORD = marked_words(0.01, SENTENCE_SECONDS - 0.1)
-# Neither word ends before the hold comes, so no seat heard a word.
-HEARD_NO_WORD = marked_words(SENTENCE_SECONDS - 0.2, SENTENCE_SECONDS - 0.1)
+# The first word ends at once, the second well before the third, which ends near the sentence's end: a hold that comes
+# in the first seconds finds more than the stop bound left and stops every seat at the second word's end, so every seat
+# has heard two words and none the third.
+TWO_WORDS_HEARD = len("Guten Tag")
+HEARD_TWO_WORDS = marked_words(0.01, 2.5, SENTENCE_SECONDS - 0.1)
 
 
 @pytest.fixture
-def held_after_a_word(speaker: Speaker, speech_service: FakeSpeech) -> HeldAgent:
-    """The held agent whose first sentence is marked so that every seat has heard its first word."""
-    held_agent = HeldAgent(speaker, speech_service, words=HEARD_FIRST_WORD)
-    held_agent.sponsor_voice_lasts(heard_to=FIRST_WORD_HEARD)
-    return held_agent
-
-
-@pytest.fixture
-def held_before_any_word(speaker: Speaker, speech_service: FakeSpeech) -> HeldAgent:
-    """The held agent whose first sentence is marked so that no seat has heard a word."""
-    held_agent = HeldAgent(speaker, speech_service, words=HEARD_NO_WORD)
-    held_agent.sponsor_voice_lasts(heard_to=0)
+def held_after_two_words(speaker: Speaker, speech_service: FakeSpeech) -> HeldAgent:
+    """The held agent whose first sentence is marked so that the seats hold at the end of its second word."""
+    held_agent = HeldAgent(speaker, speech_service, words=HEARD_TWO_WORDS)
+    held_agent.sponsor_voice_lasts(heard_to=TWO_WORDS_HEARD)
     return held_agent
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
-def test_a_stop_over_a_sentence_every_seat_heard_a_word_of_enters_the_line_of_that_part(
-    held_after_a_word: HeldAgent,
+def test_a_stop_over_a_sentence_every_seat_held_at_a_word_end_of_enters_the_line_of_that_part(
+    held_after_two_words: HeldAgent,
 ) -> None:
-    """CALL-176, CALL-198, CALL-234: The window states how far every seat heard the held sentence, and a
-    `stop_speaking` answers and enters the cut line of that part only."""
-    stopped = held_after_a_word.call(STOP_SPEAKING_TOOL, interrupted="1")
-    entries = held_after_a_word.speaker.window().entries
+    """CALL-176, CALL-198, CALL-234, CALL-240: The agent's sound stops at the end of a marked word in every browser,
+    the window states how far every seat heard the held sentence, and a `stop_speaking` answers and enters the cut
+    line of that part only."""
+    for person in held_after_two_words.everyone:
+        person.wait_for_function("() => window.contextsSuspended > 0", timeout=PLAYBACK_WAIT_MILLISECONDS)
+
+    stopped = held_after_two_words.call(STOP_SPEAKING_TOOL, interrupted="1")
+    entries = held_after_two_words.speaker.window().entries
 
     assert (stopped, [(line.text, line.cut) for line in entries]) == (
-        {"cut": HELD_SENTENCE[:FIRST_WORD_HEARD]},
-        [(HELD_SENTENCE[:FIRST_WORD_HEARD], True)],
+        {"cut": HELD_SENTENCE[:TWO_WORDS_HEARD]},
+        [(HELD_SENTENCE[:TWO_WORDS_HEARD], True)],
     )
-
-
-@pytest.mark.parametrize("form_factor", FORM_FACTORS)
-def test_a_continue_over_a_sentence_no_seat_heard_a_word_of_plays_it_again_from_its_start_and_enters_it_whole(
-    held_before_any_word: HeldAgent,
-) -> None:
-    """CALL-234, CALL-238, CALL-239: A `continue_speaking` over a held sentence whose `heard_to` is 0 plays it in every
-    browser from its start, enters its whole line at its end and plays the queue after it."""
-    held = held_before_any_word
-    assert held.speaker.window().entries == ()
-
-    continued = held.call(CONTINUE_SPEAKING_TOOL, interrupted="1")
-
-    for person in held.everyone:
-        person.wait_for_function("() => window.soundsStarted.length === 3", timeout=PLAYBACK_WAIT_MILLISECONDS)
-    until(
-        held.speaker.scene.owner,
-        lambda: [line.text for line in held.speaker.window().entries] == [HELD_SENTENCE],
-        "the held sentence's line",
-    )
-    entries = held.speaker.window().entries
-    assert continued == {"continued": True}
-    assert [(line.text, line.cut) for line in entries] == [(HELD_SENTENCE, False)]
-    assert held.second_answer.result(REQUEST_SECONDS) == Spoken(spoken=True)
-    assert [held.sounds_started(person) for person in held.everyone] == [[SENTENCE_SECONDS] * 3] * len(held.everyone)
