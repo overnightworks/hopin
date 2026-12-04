@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from hopin.participation.chat_window import Saying
     from hopin.participation.participants import DialedAgent, Person
     from hopin.participation.places import Places
+    from hopin.signaling.frames import PeerId
     from hopin.signaling.transition import RoomView
 
 LINE_KIND: Final = "chat_line"
@@ -37,7 +38,9 @@ def person_part(places: Places, view: RoomView, account: str, *, call_ends: bool
     kept_by_others = 0
     if not call_ends:
         kept_by_others = sum(
-            bool(window.sayings_of(account)) and not _held_under(person, account) and sponsors[person] not in seats
+            bool(window.sayings_of(account))
+            and not _held_under(person, account)
+            and not _leaves_with_seats(sponsors[person], seats)
             for person, window in windows.items()
         )
     withheld = sum(
@@ -69,7 +72,7 @@ def take_out(
     if view.room_id is not None:
         seats = view.seats_in(account)
         for agent in places.joined_in(view.room_id):
-            if _held_under(agent.person, account) and agent.sponsor in seats:
+            if _held_under(agent.person, account) and _leaves_with_seats(agent.sponsor, seats):
                 end_speaking(agent)
         for person, window in places.windows_in(view.room_id).items():
             if window.remove_lines_of(account):
@@ -79,6 +82,10 @@ def take_out(
 
 def _held_under(person: Person, account: str) -> bool:
     return person.subject == account
+
+
+def _leaves_with_seats(sponsor: PeerId, seats: tuple[PeerId, ...]) -> bool:
+    return sponsor in seats
 
 
 def _entry(saying: Saying) -> dict[str, ExportValue]:
