@@ -8,8 +8,7 @@ from hopin.participation.participants import OwnAccount, Person
 from hopin.participation.voice import VoiceStore
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import InMemoryDeadlines
-from tests.participation.support.own_accounts import HeldHearingFake
-from tests.support.signaling_fakes import ManualScheduler, SocketAccountResolver
+from tests.support.signaling_fakes import HeldHearingFake, ManualScheduler, SocketAccountResolver
 
 
 async def groups_never_read(connection):

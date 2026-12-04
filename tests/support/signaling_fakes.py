@@ -98,6 +98,19 @@ class ManualTimer:
         self.cancelled = True
 
 
+class HeldHearingFake:
+    """The hearing tokens held for accounts, by subject, as the agent layer holds them; a test holds one by name."""
+
+    def __init__(self):
+        self.accounts = set()
+
+    def holds(self, account):
+        return account in self.accounts
+
+    def forget(self, account):
+        self.accounts.discard(account)
+
+
 class RecordingDeadlines(InMemoryDeadlines):
     """In-memory deadlines that say which (kind, key) are pending: set and not yet cancelled or fired."""
 

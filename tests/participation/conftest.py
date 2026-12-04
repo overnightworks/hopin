@@ -24,7 +24,7 @@ from hopin.signaling.handler import SignalingHandler
 from tests.participation.support.figure_scene import FILE, JOINED, joined_with
 from tests.participation.support.figures import FigureOrigin, figure_url, ok
 from tests.participation.support.hearing_scene import AUDIENCE_SCOPE
-from tests.participation.support.own_accounts import GroupReadLog, HeldHearingFake, HeldRead, WallClock
+from tests.participation.support.own_accounts import GroupReadLog, HeldRead, WallClock
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking_scene import SOUND
 from tests.signaling.support.browsers import Link, host_and_guest
@@ -36,7 +36,12 @@ from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, next_token
 from tests.support.loopback_origin import Origin
 from tests.support.sign_in_settings import TEST_REALM
-from tests.support.signaling_fakes import RecordingFeature, SocketAccountResolver, WitnessFeatureBuilder
+from tests.support.signaling_fakes import (
+    HeldHearingFake,
+    RecordingFeature,
+    SocketAccountResolver,
+    WitnessFeatureBuilder,
+)
 from tests.support.speech_origin import event_stream, offering, speaking
 
 HOST = person_named("host")
