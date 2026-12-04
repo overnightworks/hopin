@@ -3,7 +3,7 @@
     import type { FeatureCore } from "#lib/call/feature-port.ts";
     import { words } from "#lib/words.ts";
     import { Chairs } from "./chairs.ts";
-    import { greetingFor, placedMessage, seatsFor, type Received } from "./messages.ts";
+    import { greetingFor, placedMessage, seatsFor, type CurrentTable, type Received } from "./messages.ts";
     import type { Table } from "./table.svelte.ts";
 
     let {
@@ -27,11 +27,11 @@
     const chairs = new Chairs({
         place: (placement, changed) => place(placement, changed),
         ownSeatId: () => table.seatId,
+        // Keys are posted only while this component shows an attached table, in a mounted frame.
         post: (keys) => {
-            const current = table.current;
-            if (current === null || !frame?.contentWindow) return;
-            const { message, targetOrigin } = placedMessage(current.table, keys, frameOrigin);
-            frame.contentWindow.postMessage(message, targetOrigin);
+            const { table: tableId } = table.current as CurrentTable;
+            const { message, targetOrigin } = placedMessage(tableId, keys, frameOrigin);
+            ((frame as HTMLIFrameElement).contentWindow as Window).postMessage(message, targetOrigin);
         },
     });
 
@@ -68,8 +68,7 @@
 
     // The frame's rectangle within the stage view moves with the window, the screen split and the view's own size.
     $effect(() => {
-        const [view, framed] = [root, frame];
-        if (!view || !framed) return;
+        const [view, framed] = [root as HTMLElement, frame as HTMLIFrameElement];
         const measure = () => {
             const origin = view.getBoundingClientRect();
             const box = framed.getBoundingClientRect();
