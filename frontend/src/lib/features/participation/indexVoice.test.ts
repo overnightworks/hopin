@@ -40,8 +40,7 @@ describe("an agent's voice", () => {
             plays_out: playsOut,
             voice_id: voiceId,
         });
-        await Promise.resolve();
-        await Promise.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 0));
     }
 
     it("CALL-60, CALL-157: plays each voice through the player of its agent, in the order the frames arrive", async () => {
@@ -135,6 +134,32 @@ describe("an agent's voice", () => {
         expect([page.players.created[0]?.paused, tileActivities(page)]).toEqual([false, [AGENT_ACTIVITY.SPEAKING]]);
     });
 
+    it("CALL-238: plays the held voice again from its start for the stop and the voice that follow the hold, and shows the tile present, then speaking", async () => {
+        const page = await pageWithAgents("a1");
+        page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
+        await page.players.created[0]?.sounds[0]?.start();
+        await held(page, "a1", "first");
+
+        page.emit(PARTICIPATION_SIGNAL.AGENT_STOP, { agent_id: "a1" });
+        await Promise.resolve();
+        await Promise.resolve();
+        const afterTheStop = tileActivities(page);
+        page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
+        await page.players.created[0]?.sounds[1]?.start();
+
+        expect([
+            page.players.created[0]?.sounds.map(({ sound }) => sound),
+            page.players.created[0]?.paused,
+            afterTheStop,
+            tileActivities(page),
+        ]).toEqual([
+            [`${VOICE_PATH}/first`, `${VOICE_PATH}/first`],
+            false,
+            [AGENT_ACTIVITY.PRESENT],
+            [AGENT_ACTIVITY.SPEAKING],
+        ]);
+    });
+
     it("CALL-69, CALL-202, CALL-203: reports the hold's id, that the player holds and the seconds its sound had played at the hold", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
@@ -156,25 +181,18 @@ describe("an agent's voice", () => {
         ]);
     });
 
-    it("CALL-69: reports a sentence its player never started as held at the start of its sound", async () => {
+    it("CALL-69, CALL-204: reports a sentence its player never started as overtaken, with no place", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
 
         await held(page, "a1", "first");
 
         expect(page.sent).toEqual([
-            {
-                type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
-                agent_id: "a1",
-                hold_id: "7",
-                outcome: "held",
-                voice_id: "first",
-                played_seconds: 0,
-            },
+            { type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED, agent_id: "a1", hold_id: "7", outcome: "overtaken" },
         ]);
     });
 
-    it("CALL-69, CALL-203: reports the sound that had played out as held after its end, with no place", async () => {
+    it("CALL-69, CALL-203: reports the sound that had played out as held after its end, with the seconds it played", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         const [sound] = page.players.created[0]?.sounds ?? [];
@@ -184,7 +202,14 @@ describe("an agent's voice", () => {
         await held(page, "a1", "first");
 
         expect(page.sent).toEqual([
-            { type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED, agent_id: "a1", hold_id: "7", outcome: "held_after_end" },
+            {
+                type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
+                agent_id: "a1",
+                hold_id: "7",
+                outcome: "held_after_end",
+                voice_id: "first",
+                played_seconds: 1,
+            },
         ]);
     });
 
@@ -201,23 +226,50 @@ describe("an agent's voice", () => {
         expect([whileTheSoundPlays, tileActivities(page), page.sent]).toEqual([
             [[AGENT_ACTIVITY.SPEAKING], []],
             [AGENT_ACTIVITY.PRESENT],
-            [{ type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED, agent_id: "a1", hold_id: "7", outcome: "held_after_end" }],
+            [
+                {
+                    type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
+                    agent_id: "a1",
+                    hold_id: "7",
+                    outcome: "held_after_end",
+                    voice_id: "first",
+                    played_seconds: 1,
+                },
+            ],
         ]);
     });
 
-    it.each([
-        { case: "an agent this browser muted", voice: "first", prepare: mute },
-        { case: "a hold that names no voice", voice: undefined, prepare: () => Promise.resolve() },
-    ])("CALL-69, CALL-204: reports overtaken for $case, once and with no place", async ({ voice, prepare }) => {
+    it("CALL-69, CALL-204: reports overtaken for a hold that names no voice, once and with no place", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         await page.players.created[0]?.sounds[0]?.start();
-        await prepare(page);
 
-        await held(page, "a1", voice);
+        await held(page, "a1", undefined);
 
         expect(page.sent).toEqual([
             { type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED, agent_id: "a1", hold_id: "7", outcome: "overtaken" },
+        ]);
+    });
+
+    it("CALL-69, CALL-204: reports held after the end at the mute point for an agent this browser muted after its sound started", async () => {
+        const page = await pageWithAgents("a1");
+        page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
+        const [player] = page.players.created;
+        await player?.sounds[0]?.start();
+        if (player) player.playedSeconds = 0.5;
+        await mute(page);
+
+        await held(page, "a1", "first");
+
+        expect(page.sent).toEqual([
+            {
+                type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
+                agent_id: "a1",
+                hold_id: "7",
+                outcome: "held_after_end",
+                voice_id: "first",
+                played_seconds: 0.5,
+            },
         ]);
     });
 

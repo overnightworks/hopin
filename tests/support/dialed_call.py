@@ -27,8 +27,9 @@ from hopin.config.constants import WEBSOCKET_PATH, SignalType
 from hopin.participation.participants import Person
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import agent_access_token, grant_groups, issuer_calls, refresh_token_for
 from tests.support.page_build import fixture_page_build
-from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
+from tests.support.sign_in_settings import TEST_ISSUER, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
 from tests.support.signed_in import cookie_header, handshake_headers, seed_member
 from tests.support.stores import InThreadIdentity, WatchedSessions, WatchedVoices, single_process_stores
@@ -37,9 +38,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from webauth.single_process_stores import StoredAccount
+    from webauth_testing import FakeIssuer
 
     from hopin.agent.mcp import BuiltParticipationFeature
-    from tests.support.fake_issuer import FakeIssuer
     from tests.support.sign_in_settings import SignInSettings
 
 LISTEN_TIMEOUT_SECONDS = 10
@@ -194,8 +195,8 @@ class DialedCall:
         )
         refresh_token = None
         if groups is not None:
-            self.issuer.grant_groups(account.id, groups)
-            refresh_token = self.issuer.refresh_token_for(account.id)
+            grant_groups(self.issuer, account.id, groups)
+            refresh_token = refresh_token_for(self.issuer, account.id)
         return account, seed_member(self.stores, config, account=account, refresh_token=refresh_token)
 
     def another_device(self, account):
@@ -227,7 +228,8 @@ class DialedCall:
         groups=(str(TEST_REALM.login_group), str(TEST_REALM.mcp_group)),
         age_seconds=0,
     ):
-        return self.issuer.access_token(
+        return agent_access_token(
+            self.issuer,
             account.id,
             audience=self.audience if audience is None else audience,
             authorized_party=authorized_party,
@@ -240,7 +242,8 @@ class DialedCall:
         """The token of an agent's own account: client credentials shape, any client; a `preferred_username` is the
         account's username, which the realm sets equal to the subject."""
         username = {} if preferred_username is None else {"preferred_username": preferred_username}
-        return self.issuer.access_token(
+        return agent_access_token(
+            self.issuer,
             subject,
             audience=self.audience,
             authorized_party="some-agent-client",
@@ -336,7 +339,7 @@ class DialedCall:
         """The places participation holds for the agent as it reads now; a call of the agent would first end a lease
         that has run out."""
         participation = self._mcp_front().participation()
-        return self.client.portal.call(participation.standings_of, Person(self.issuer.issuer, subject))
+        return self.client.portal.call(participation.standings_of, Person(TEST_ISSUER, subject))
 
     def voice(self, member, path):
         """What a seat's browser gets fetching the voice at the path its frame names, on its session cookie."""
@@ -524,11 +527,10 @@ def serving_dialed_call(
         realm,
         page_build=fixture_page_build(),
         shared_stores=shared_stores,
-        issuer_transports=issuer.transports,
+        issuer_calls=issuer_calls(issuer, monotonic_clock=monotonic_clock),
         identity=stores,
         scheduler=scheduler,
         call_features=(*more_call_features, participation),
-        monotonic_clock=monotonic_clock,
         **({} if turn_transport is None else {"turn_transport": turn_transport}),
     )
     with TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False) as client, ExitStack() as sockets:

@@ -16,8 +16,8 @@ from hopin.stores.redis import connect_shared_stores
 from tests.stores.support.call_client import Browser
 from tests.stores.support.pod_pair import serving_pod_pair, starting_pod
 from tests.stores.support.service_gate import ServiceGate
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, erase, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from webauth.config import WebAuthConfig
+    from webauth_testing import FakeIssuer
 
     from tests.stores.support.pod_pair import Pod
     from tests.stores.support.postgres_identity import PostgresStores
@@ -63,13 +64,13 @@ def people_app(
     postgres_stores: PostgresStores,
 ) -> Iterator[PeopleApp]:
     sign_in = sign_in_settings(redis_url=redis_url, **migrated_database.settings)
-    issuer = FakeIssuer(sign_in)
+    issuer = build_issuer(sign_in)
     app = create_app(
         sign_in.settings,
         TEST_PEOPLE_REALM,
         page_build=fixture_page_build(),
         shared_stores=connect_shared_stores(redis_url),
-        issuer_transports=issuer.transports,
+        issuer_calls=issuer_calls(issuer),
         identity=postgres_stores,
     )
     with TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False) as client:

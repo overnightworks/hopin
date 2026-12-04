@@ -23,19 +23,19 @@ from tests.participation.support.speaking_scene import (
     VOICE,
     drained,
     frames_of,
+    grants,
     refusal_of,
     sound_at,
     still_waiting,
 )
 from tests.support.agent_speak import TEXT, speak
 from tests.support.dialed_call import join_arguments
-from tests.support.fake_issuer import TOKEN_EXCHANGE_GRANT
 from tests.support.log_lines import captured_lines
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
     NOT_A_WAV,
-    chunked_wav,
+    event_stream,
     failures_in,
     not_chunked_answer,
     refusal_answer,
@@ -73,11 +73,11 @@ SPEECH_FAILS = [
 """A speech service that fails before any sound."""
 
 STREAM_BREAKS = [
-    pytest.param(chunked_wav(SOUND, terminated=False), "cut", id="cut"),
-    pytest.param(chunked_wav(SOUND + bytes(SPEAK_MAX_BYTES)), "over_cap", id="over-cap"),
-    pytest.param(chunked_wav(NOT_A_WAV), "malformed", id="unreadable-sound"),
-    pytest.param(chunked_wav(with_sample_rate(SOUND, 0)), "malformed", id="zero-sample-rate"),
-    pytest.param(chunked_wav(silent_wav(0)), UNREADABLE, id="no-sound-at-all"),
+    pytest.param(event_stream(SOUND, terminated=False), "cut", id="cut"),
+    pytest.param(event_stream(SOUND, bytes(SPEAK_MAX_BYTES)), "over_cap", id="over-cap"),
+    pytest.param(event_stream(NOT_A_WAV), "malformed", id="unreadable-sound"),
+    pytest.param(event_stream(with_sample_rate(SOUND, 0)), "malformed", id="zero-sample-rate"),
+    pytest.param(event_stream(silent_wav(0)), UNREADABLE, id="no-sound-at-all"),
 ]
 """A speech service whose stream breaks off after the sound began."""
 
@@ -95,11 +95,11 @@ class TestWhenTheSentenceCannotBeSpoken:
         self, adding_call, joined_agent, speech_origin
     ):
         """CALL-61."""
-        adding_call.issuer.refuses_token_exchange_grants = True
+        adding_call.issuer.standard_token_exchange_enabled = False
         for _ in range(3):
             joined_agent.call.pass_time(LEASE_SECONDS - 1)
             joined_agent.standings()
-        grants_before = len(adding_call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT))
+        grants_before = len(grants(joined_agent, CLIENT_CREDENTIALS_GRANT))
 
         with captured_lines() as logs:
             dialed = speak(joined_agent)
@@ -109,7 +109,7 @@ class TestWhenTheSentenceCannotBeSpoken:
             refusal_of(dialed),
             failures_of(logs),
             voices_lost(logs),
-            len(adding_call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT)) - grants_before,
+            len(grants(joined_agent, CLIENT_CREDENTIALS_GRANT)) - grants_before,
             speech_requests(speech_origin),
             joined_agent.entries(),
             "voice_state" in joined_agent.window(),
@@ -166,7 +166,7 @@ class TestWhenTheVoiceFails:
         self, adding_call, joined_agent, speech_origin
     ):
         """CALL-61."""
-        adding_call.issuer.refuses_client_credentials_grants = True
+        adding_call.issuer.service_accounts_enabled = False
 
         with captured_lines() as logs:
             written = speak(joined_agent)
@@ -245,7 +245,7 @@ class TestEveryEndAtTheRoute:
         self, joined_agent, speech_origin, speaking_behind
     ):
         """CALL-60, CALL-151."""
-        speaking(speech_origin, chunked_wav(silent_wav(LEASE_SECONDS + 1)))
+        speaking(speech_origin, event_stream(silent_wav(LEASE_SECONDS + 1)))
         speak(joined_agent, seconds=LEASE_SECONDS + 1)
         waiting = speaking_behind()
         waiting_before = still_waiting(joined_agent, waiting)
@@ -274,11 +274,7 @@ class TestNothingLeaks:
         drained(joined_agent)
 
         issuer = joined_agent.call.issuer
-        tokens = [
-            *issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT),
-            *issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT),
-            joined_agent.token,
-        ]
+        tokens = [*issuer.issued_access_tokens, joined_agent.token]
         seen = repr([seat.received for seat in (joined_agent.owner, joined_agent.member)]) + repr(answers)
         assert [token for token in tokens if token in seen] == []
 
@@ -288,10 +284,7 @@ class TestNothingLeaks:
             speak(joined_agent)
             sound_at(joined_agent, joined_agent.member)
         issuer = joined_agent.call.issuer
-        tokens = [
-            *issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT),
-            *issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT),
-        ]
+        tokens = issuer.issued_access_tokens
 
         leaked = [needle for needle in (TEXT, SOUND.hex(), *tokens) if needle in caplog.text or needle in repr(logs)]
         assert leaked == []

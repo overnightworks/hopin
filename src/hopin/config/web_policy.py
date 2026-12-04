@@ -14,6 +14,7 @@ installer. The limits webauth then enforces:
   is exempt, and there is no CSRF token or cookie.
 """
 
+from webauth.people import PEOPLE_PATH_PREFIX
 from webauth.policies import PathRules
 from webauth.sign_in_routes import SignInPaths
 
@@ -35,9 +36,7 @@ RETURN_TO_QUERY_PARAMETER = SIGN_IN_PATHS.login_redirect.redirect_query_param
 # The health check is the edge's readiness probe.
 RATE_LIMIT_EXEMPT_PATH_RULES = PathRules(exact=frozenset({HEALTH_PATH}))
 
-# The prefix copies the path webauth's people routes answer, because webauth exports no rule for it; it ends when
-# webauth exports the people paths' rules.
-PEOPLE_PATH_RULES = PathRules(prefixes=("/api/admin/people/",))
+PEOPLE_PATH_RULES = PathRules(prefixes=(PEOPLE_PATH_PREFIX,))
 
 # The page shell sets the cache rule of every page and build file it answers; these paths are the answers that are no
 # page: the gate's redirect and a start link's 303 and 404 under `/` and `/c/`, and the call features.

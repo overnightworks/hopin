@@ -33,7 +33,7 @@ from hopin.errors import InvalidMessageError
 from hopin.participation.chat_window import LineKind, Saying
 from hopin.participation.line_budget import full_budget, spent_on_a_line
 from hopin.participation.participants import DialedAgent
-from hopin.participation.speaking import RenderedSentence, SentenceEnd, Turn, speak_timer
+from hopin.participation.speaking import SentenceEnd, Turn, speak_timer
 from hopin.participation.text import clean_line
 from hopin.participation.vocabulary import (
     NO_VOICE_REASON,
@@ -56,7 +56,8 @@ if TYPE_CHECKING:
     from hopin.participation.memberships import SeatViews
     from hopin.participation.participants import Person
     from hopin.participation.places import Places
-    from hopin.participation.speaking import QueuedSentence, Renderer, VoicesOffered
+    from hopin.participation.sentence_sound import RenderedSentence
+    from hopin.participation.speaking import Renderer, VoicesOffered
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.scheduler import Deadlines
     from hopin.signaling.transition import RoomView
@@ -248,10 +249,11 @@ class SpeechInWindows:
         if window is not None and window.has_record and not at_once:
             self._on_window_changed(agent.person, agent.room_id)
 
-    def sentence_ended(self, agent: DialedAgent, sentence: QueuedSentence, end: SentenceEnd) -> None:
-        """A sentence of the agent was said to its end or cut: it enters every window in the room as a spoken line, the
-        agent's own as its own, in one change of each window."""
-        saying = self._saying(agent.room_id, agent.person.subject, LineKind.AGENT, sentence.text, spoken=True)
+    def sentence_ended(self, agent: DialedAgent, line: str, end: SentenceEnd) -> None:
+        """A sentence of the agent was said to its end or cut: its `line`, the whole sentence or the part every seat
+        heard, enters every window in the room as a spoken line, the agent's own as its own, in one change of each
+        window."""
+        saying = self._saying(agent.room_id, agent.person.subject, LineKind.AGENT, line, spoken=True)
         for person, window in self._places.windows_in(agent.room_id).items():
             changed = window.append(
                 saying,

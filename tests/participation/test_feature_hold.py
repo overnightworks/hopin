@@ -143,7 +143,7 @@ class TestAPersonStartsSpeaking:
         finally:
             rendering_sentence.cancel()
 
-    async def test_call_69_a_hold_over_a_playing_sentence_states_the_sentence_and_no_heard_to(
+    async def test_call_69_a_hold_over_a_playing_sentence_without_marks_states_the_sentence_and_no_heard_to(
         self, participation, call
     ):
         """CALL-69, CALL-176."""

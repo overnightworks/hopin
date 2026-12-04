@@ -15,8 +15,6 @@ from speech_client.wire import RefusalCode
 from hopin.agent import hearing_route
 from hopin.rooms.reference import room_reference
 from tests.participation.support.hearing_scene import hear_one_sentence, switch_off
-from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT
-from tests.support.fake_issuer import TOKEN_EXCHANGE_GRANT
 from tests.support.fake_speech import WAIT_SECONDS, a_sentence, refused_with
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.log_lines import captured_lines
@@ -129,10 +127,7 @@ class TestNothingIsLogged:
                 session.hang_up()
             closed_with(socket)
 
-        tokens = [
-            *sponsored.call.issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT),
-            *sponsored.call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT),
-        ]
+        tokens = sponsored.call.issuer.issued_access_tokens
         sound = (SOUND.hex(), base64.b64encode(SOUND).decode())
         leaked = [needle for needle in (text, *sound, *tokens) if needle in caplog.text or needle in repr(logs)]
         assert leaked == []

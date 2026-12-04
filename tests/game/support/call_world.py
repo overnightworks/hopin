@@ -20,6 +20,7 @@ from hopin.participation.vocabulary import ParticipationSignal
 from hopin.participation.voice import VoiceStore
 from tests.game.support.fake_agent_backend import DEFAULT_QUESTION
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import grant_groups, issuer_calls, refresh_token_for
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
@@ -30,9 +31,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from agents.backend import AgentBackend
+    from webauth_testing import FakeIssuer
 
     from hopin.agent.speech_settings import SpeechSettings
-    from tests.support.fake_issuer import FakeIssuer
     from tests.support.sign_in_settings import SignInSettings
 
 
@@ -99,8 +100,8 @@ class Call:
         account = self.stores.accounts.create_for_subject(
             subject or f"subject-{name}", name, role=AppRole.USER, kind=AccountKind.PERSON
         )
-        self.issuer.grant_groups(account.id, groups)
-        refresh_token = self.issuer.refresh_token_for(account.id) if with_refresh_token else None
+        grant_groups(self.issuer, account.id, groups)
+        refresh_token = refresh_token_for(self.issuer, account.id) if with_refresh_token else None
         return seed_member(self.stores, config, account=account, refresh_token=refresh_token)
 
     def seat(self, member, room_id=None):
@@ -125,12 +126,12 @@ class Call:
         return self.client.get(path, headers={"cookie": cookie_header(member.set_cookie_headers)})
 
     def grant_types(self):
-        return [request.form["grant_type"] for request, _ in self.issuer.exchanges]
+        return [request.form["grant_type"] for request in self.issuer.requests]
 
     def refresh_tokens_granted(self):
         return [
             request.form["refresh_token"]
-            for request, _ in self.issuer.exchanges
+            for request in self.issuer.requests
             if request.form["grant_type"] == "refresh_token"
         ]
 
@@ -147,7 +148,7 @@ def serving_call(
         TEST_REALM,
         page_build=fixture_page_build(),
         shared_stores=shared_stores,
-        issuer_transports=issuer.transports,
+        issuer_calls=issuer_calls(issuer),
         identity=stores,
         scheduler=ManualScheduler(),
         call_features=(

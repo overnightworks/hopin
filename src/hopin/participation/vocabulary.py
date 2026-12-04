@@ -181,8 +181,9 @@ class HoldEnd(StrEnum):
 
 
 class HoldOutcome(StrEnum):
-    """What a seat reports of the hold on its player, the outcomes of the speech package's `Player.pauseAt`: the sound
-    holds at a place, it ended before and the player holds after it, or no hold came."""
+    """What a seat reports of the hold on its player: the sound holds at a place, it ended before the hold (also a sound
+    a mute ended after it started) and the player holds after it, or no hold came (also a seat that played none of the
+    sentence, whatever the player's own answer is)."""
 
     HELD = "held"
     HELD_AFTER_END = "held_after_end"

@@ -41,12 +41,12 @@ from tests.participation.support.speaking_scene import (
 )
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
-from tests.support.fake_issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS
+from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, next_token
 from tests.support.log_lines import captured_lines
 from tests.support.loopback_origin import http_response
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
-    chunked_wav,
+    event_stream,
     header_of,
     offering,
     refusal_answer,
@@ -87,19 +87,31 @@ class TestSpeakingOff:
             dialed = speak(joined_agent)
         drained(joined_agent)
 
-        issuer = joined_agent.call.issuer
         assert refusal_of(dialed) == (True, {"refused": "unavailable"})
         assert failures_of(logs) == ["speaking_off"]
         assert (
-            issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT),
-            issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT),
+            grants(joined_agent, TOKEN_EXCHANGE_GRANT),
+            grants(joined_agent, CLIENT_CREDENTIALS_GRANT),
             [frames_of(seat, VOICE) + frames_of(seat, LINE) for seat in (joined_agent.owner, joined_agent.member)],
         ) == ([], [], [[], []])
 
 
 class TestSpeaking:
     @pytest.fixture
-    def spoken(self, joined_agent):
+    def held_token(self, adding_call):
+        """The access token the agent's exchange is answered with while the scene is built."""
+        return next_token(adding_call.issuer.exchange_answer_members)
+
+    @pytest.fixture
+    def joined_agent(self, held_token, joined_agent):
+        return joined_agent
+
+    @pytest.fixture
+    def workload_token(self, adding_call):
+        return next_token(adding_call.issuer.workload_answer_members)
+
+    @pytest.fixture
+    def spoken(self, workload_token, joined_agent):
         return speak(joined_agent)
 
     def test_call_60_it_answers_spoken_with_the_length_of_the_sound(self, spoken):
@@ -169,26 +181,22 @@ class TestSpeaking:
         assert [entry.get("continues", False) for entry in joined_agent.entries()] == [True, False]
 
     def test_call_60_the_sentence_goes_to_speech_on_the_agents_held_token_and_hopins_workload_token(
-        self, joined_agent, spoken, speech_origin
+        self, spoken, speech_origin, held_token, workload_token
     ):
         """CALL-60, CALL-114."""
-        issuer = joined_agent.call.issuer
-
         [request] = speech_requests(speech_origin)
-        [held] = issuer.access_tokens_issued(TOKEN_EXCHANGE_GRANT)
-        [workload] = issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT)
         assert (
             request[:2],
             spoken_request(request).input,
             header_of(request, AUTHORIZATION_HEADER),
             header_of(request, WORKLOAD_TOKEN_HEADER),
-        ) == (("POST", SPEECH_PATH), TEXT, f"Bearer {held}", workload)
+        ) == (("POST", SPEECH_PATH), TEXT, f"Bearer {held_token}", workload_token)
 
     def test_call_60_a_sound_that_streams_with_no_size_yet_is_as_long_as_the_frames_it_holds(
         self, joined_agent, speech_origin
     ):
         """CALL-60, CALL-117."""
-        speaking(speech_origin, chunked_wav(with_data_size(SOUND, STREAMING_DATA_SIZE)))
+        speaking(speech_origin, event_stream(with_data_size(SOUND, STREAMING_DATA_SIZE)))
 
         dialed = speak(joined_agent)
 
@@ -224,13 +232,14 @@ class TestTheWorkloadToken:
     ):
         """CALL-60, CALL-170: HopIn's token for the service is fetched once for the sentences that follow within its
         lifetime."""
+        workload = next_token(joined_agent.call.issuer.workload_answer_members)
         for _ in range(2):
             speak_until_it_ends(joined_agent)
 
         assert (
             len(grants(joined_agent, CLIENT_CREDENTIALS_GRANT)),
             {header_of(request, WORKLOAD_TOKEN_HEADER) for request in speech_requests(speech_origin)},
-        ) == (1, set(joined_agent.call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT)))
+        ) == (1, {workload})
 
     def test_call_60_a_token_at_the_end_of_its_lifetime_is_fetched_anew_before_the_next_sentence(
         self, joined_agent, issuer_clock
@@ -245,9 +254,9 @@ class TestTheWorkloadToken:
     def test_call_61_a_refusal_is_not_reused_for_the_next_sentence(self, joined_agent):
         """CALL-61."""
         issuer = joined_agent.call.issuer
-        issuer.refuses_client_credentials_grants = True
+        issuer.service_accounts_enabled = False
         refused = speak(joined_agent)
-        issuer.refuses_client_credentials_grants = False
+        issuer.service_accounts_enabled = True
 
         spoken = speak(joined_agent)
 
@@ -457,7 +466,7 @@ class TestTheLanguageOfASentence:
         dialed = speak(joined_agent, language=language)
 
         assert (refusal_of(dialed), speech_requests(speech_origin)) == ((True, {"refused": "language_unavailable"}), [])
-        assert joined_agent.call.issuer.access_tokens_issued(CLIENT_CREDENTIALS_GRANT) == []
+        assert grants(joined_agent, CLIENT_CREDENTIALS_GRANT) == []
 
     def test_call_60_a_refused_language_leaves_the_agent_able_to_speak(self, joined_agent, speech_origin):
         """CALL-60, CALL-138."""

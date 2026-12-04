@@ -13,8 +13,8 @@ from hopin.config.constants import WEBSOCKET_PATH, SignalType
 from hopin.game.vocabulary import GameSignal
 from hopin.participation.voice import VoiceStore
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Succeeds
-from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls, refresh_token_for
 from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, erase, people_token, read_archive, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
@@ -33,7 +33,7 @@ def stores():
 def quiz_call(sign_in_settings, stores):
     """A HopIn whose issuer and agent backend are fakes, the backend answering the first run with `question`."""
     sign_in = sign_in_settings()
-    issuer = FakeIssuer(sign_in)
+    issuer = build_issuer(sign_in)
     backend = FakeAgentBackend()
     question = f"Quizfrage {secrets.token_hex(8)}?"
     backend.answer_next(Succeeds(question))
@@ -42,7 +42,7 @@ def quiz_call(sign_in_settings, stores):
         TEST_PEOPLE_REALM,
         page_build=fixture_page_build(),
         shared_stores=in_thread_stores(),
-        issuer_transports=issuer.transports,
+        issuer_calls=issuer_calls(issuer),
         identity=stores,
         call_features=(GameFeature(backend, VoiceStore()),),
     )
@@ -53,7 +53,7 @@ def quiz_call(sign_in_settings, stores):
 def anna_in_a_started_quiz(client, issuer, config, stores, open_sockets):
     """Anna, who started a quiz in her call, with the three frames the start sent her read."""
     account = stores.accounts.create_for_subject("anna", "anna", AppRole.USER, kind=AccountKind.PERSON)
-    anna = seed_member(stores, config, account=account, refresh_token=issuer.refresh_token_for("anna"))
+    anna = seed_member(stores, config, account=account, refresh_token=refresh_token_for(issuer, "anna"))
     socket = open_sockets.enter_context(client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(anna)))
     socket.send_json({"type": SignalType.JOIN.value})
     room_id = socket.receive_json()["room_id"]
