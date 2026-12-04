@@ -77,7 +77,7 @@ class TestASentenceWithLittleLeftPlaysToItsEnd:
     async def test_call_98_226_227_the_window_shows_no_hold_and_playing_until_the_end_and_the_seats_then_places_it(
         self, participation, call, scheduler
     ):
-        """CALL-98, CALL-177, CALL-226, CALL-227, CALL-230."""
+        """CALL-98, CALL-108, CALL-177, CALL-226, CALL-227, CALL-230."""
         host, guest, *_ = call
         room_id = await talked_over_in_the_last_second(participation, call, scheduler)
         await seats_stop(host, guest)
