@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fakePlayers } from "./player.fixture.ts";
-import { createAgentVoices, type AgentVoices } from "./voice.ts";
+import { createAgentVoices, type AgentVoices, type VoiceHold } from "./voice.ts";
 import { VOICE_PATH } from "./wire.ts";
 
 function voices() {
@@ -10,6 +10,10 @@ function voices() {
         reported.push([agentId, sentence !== null]);
     });
     return { players, reported, agentVoices };
+}
+
+function heldSound(voiceId: string | undefined, playsOut = false, wordEndsMs: readonly number[] = []): VoiceHold {
+    return { voiceId, playsOut, wordEndsMs };
 }
 
 describe("an agent's voices", () => {
@@ -220,7 +224,7 @@ describe("holding an agent's voice", () => {
     it("CALL-164: reports the agent silent at the pause and speaking again at the resume while the same sound plays on", async () => {
         const { players, reported, agentVoices, sound } = await speakingAgent();
 
-        await agentVoices.hold("a1", "first", false);
+        await agentVoices.hold("a1", heldSound("first", false));
         const whilePaused = [...reported];
         agentVoices.resume("a1");
         await Promise.resolve();
@@ -244,7 +248,7 @@ describe("holding an agent's voice", () => {
 
     it("CALL-163: keeps a sound that arrives during the pause waiting, and reports the agent speaking only once it starts after the resume", async () => {
         const { players, reported, agentVoices } = voices();
-        void agentVoices.hold("a1", undefined, false);
+        void agentVoices.hold("a1", heldSound(undefined, false));
         agentVoices.play("a1", "first");
         const [sound] = players.created[0]?.sounds ?? [];
 
@@ -262,7 +266,7 @@ describe("holding an agent's voice", () => {
         agentVoices.play("a1", "first");
         const [sound] = players.created[0]?.sounds ?? [];
 
-        const holding = agentVoices.hold("a1", "first", false);
+        const holding = agentVoices.hold("a1", heldSound("first", false));
         await sound?.start({ inRamp: true });
         await holding;
         const whilePaused = [...reported];
@@ -273,7 +277,7 @@ describe("holding an agent's voice", () => {
 
     it("CALL-162: ends the sound of a stop that comes during the pause and leaves the player ready, so the next voice plays", async () => {
         const { players, reported, agentVoices } = await speakingAgent();
-        await agentVoices.hold("a1", "first", false);
+        await agentVoices.hold("a1", heldSound("first", false));
 
         agentVoices.stop("a1");
         await Promise.resolve();
@@ -293,7 +297,7 @@ describe("holding an agent's voice", () => {
 
     it("leaves the player of an agent whose hold had no sound ready for the next voice after a stop", async () => {
         const { players, reported, agentVoices } = voices();
-        void agentVoices.hold("a1", undefined, false);
+        void agentVoices.hold("a1", heldSound(undefined, false));
 
         agentVoices.stop("a1");
         agentVoices.play("a1", "later");
@@ -307,7 +311,7 @@ describe("holding an agent's voice", () => {
         agentVoices.play("a1", "first");
         agentVoices.play("a2", "second");
 
-        void agentVoices.hold("a1", "first", false);
+        void agentVoices.hold("a1", heldSound("first", false));
 
         expect(players.created.map((player) => player.paused)).toEqual([true, false]);
     });
@@ -334,7 +338,7 @@ describe("holding an agent's voice that plays out", () => {
     it("CALL-225: lets the sound end, shows the agent speaking until then and silent after, and answers that the player holds after the end", async () => {
         const { reported, agentVoices, player, sound } = await speakingAgent();
 
-        const holding = agentVoices.hold("a1", "first", true);
+        const holding = agentVoices.hold("a1", heldSound("first", true));
         const duringTheSound = [player?.paused, [...reported]];
         await sound?.end({ kind: "played", playedSeconds: 1 });
         const outcome = await holding;
@@ -354,7 +358,7 @@ describe("holding an agent's voice that plays out", () => {
         const { agentVoices, player, sound } = await speakingAgent();
         await sound?.end({ kind: "played", playedSeconds: 1 });
 
-        const outcome = await agentVoices.hold("a1", "first", true);
+        const outcome = await agentVoices.hold("a1", heldSound("first", true));
 
         expect([outcome, player?.paused]).toEqual([{ kind: "held_after_end", playedSeconds: 1 }, true]);
     });
@@ -362,7 +366,7 @@ describe("holding an agent's voice that plays out", () => {
     it("CALL-225: holds a seat that has no sound of the voice at once and answers overtaken", async () => {
         const { agentVoices, players } = voices();
 
-        const outcome = await agentVoices.hold("a1", "first", true);
+        const outcome = await agentVoices.hold("a1", heldSound("first", true));
 
         expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
     });
@@ -393,7 +397,7 @@ describe("holding an agent's voice that plays out", () => {
         "CALL-166, CALL-225: sets no paused mark when $case came before the sound ended, so the next voice shows the agent speaking",
         async ({ answer, overtakes }) => {
             const { reported, agentVoices, players } = await speakingAgent();
-            const holding = agentVoices.hold("a1", "first", true);
+            const holding = agentVoices.hold("a1", heldSound("first", true));
 
             overtakes(agentVoices);
             const outcome = await holding;
@@ -404,6 +408,106 @@ describe("holding an agent's voice that plays out", () => {
             expect([outcome, reported.at(-1)]).toEqual([answer, ["a1", true]]);
         },
     );
+});
+
+describe("holding an agent's voice at its next word end", () => {
+    const WORD_ENDS_MS = [400, 800, 1200];
+
+    async function speakingAgent(playedSeconds: number) {
+        const scene = voices();
+        scene.agentVoices.play("a1", "first");
+        const [player] = scene.players.created;
+        const [sound] = player?.sounds ?? [];
+        await sound?.start();
+        if (player) player.playedSeconds = playedSeconds;
+        return { ...scene, player, sound };
+    }
+
+    it.each([
+        { case: "between two ends", playedSeconds: 0.5, heldAt: 0.8 },
+        { case: "at an end", playedSeconds: 0.4, heldAt: 0.8 },
+        { case: "before the first end", playedSeconds: 0, heldAt: 0.4 },
+    ])(
+        "CALL-163, CALL-241: holds the sound at the first word end after its position, $case, and answers where it held",
+        async ({ playedSeconds, heldAt }) => {
+            const { agentVoices, player } = await speakingAgent(playedSeconds);
+
+            const outcome = await agentVoices.hold("a1", heldSound("first", false, WORD_ENDS_MS));
+
+            expect([outcome, player?.paused]).toEqual([{ kind: "held", playedSeconds: heldAt }, true]);
+        },
+    );
+
+    it("CALL-242: shows the agent speaking until the hold settles and silent after", async () => {
+        const { reported, agentVoices } = await speakingAgent(0.5);
+
+        const holding = agentVoices.hold("a1", heldSound("first", false, WORD_ENDS_MS));
+        const whileHolding = [...reported];
+        await holding;
+
+        expect([whileHolding, reported]).toEqual([
+            [["a1", true]],
+            [
+                ["a1", true],
+                ["a1", false],
+            ],
+        ]);
+    });
+
+    it("CALL-242: holds at once a sound that has passed the last end named, where it stands", async () => {
+        const { agentVoices, reported } = await speakingAgent(1.5);
+
+        const outcome = await agentVoices.hold("a1", heldSound("first", false, WORD_ENDS_MS));
+
+        expect([outcome, reported.at(-1)]).toEqual([{ kind: "held", playedSeconds: 1.5 }, ["a1", false]]);
+    });
+
+    it("CALL-242: holds at once a sound that had not started here and answers overtaken", async () => {
+        const { players, agentVoices, reported } = voices();
+        agentVoices.play("a1", "first");
+
+        const holding = agentVoices.hold("a1", heldSound("first", false, WORD_ENDS_MS));
+        const player = players.created[0];
+        const pausedAtOnce = player?.paused;
+        const outcome = await holding;
+
+        expect([outcome, pausedAtOnce, reported]).toEqual([{ kind: "overtaken" }, true, []]);
+    });
+
+    it.each([
+        {
+            case: "a stop",
+            answer: { kind: "overtaken" },
+            overtakes: (agentVoices: AgentVoices) => {
+                agentVoices.stop("a1");
+            },
+        },
+        {
+            case: "a mute",
+            answer: { kind: "held_after_end", playedSeconds: 0.5 },
+            overtakes: (agentVoices: AgentVoices) => {
+                agentVoices.setMuted("a1", true);
+            },
+        },
+        {
+            case: "a resume",
+            answer: { kind: "overtaken" },
+            overtakes: (agentVoices: AgentVoices) => {
+                agentVoices.resume("a1");
+            },
+        },
+    ])("CALL-242: sets no pause when $case came before the hold settled", async ({ answer, overtakes }) => {
+        const { agentVoices, players } = await speakingAgent(0.5);
+        const holding = agentVoices.hold("a1", heldSound("first", false, WORD_ENDS_MS));
+
+        overtakes(agentVoices);
+        const outcome = await holding;
+        agentVoices.setMuted("a1", false);
+        agentVoices.play("a1", "later");
+        await players.created[0]?.sounds[1]?.start();
+
+        expect([outcome, players.created[0]?.paused]).toEqual([answer, false]);
+    });
 });
 
 describe("closing an agent's player", () => {
@@ -525,7 +629,7 @@ describe("muting an agent's voice", () => {
         const { players, reported, agentVoices } = voices();
         agentVoices.play("a1", "first");
         await players.created[0]?.sounds[0]?.start();
-        await agentVoices.hold("a1", "first", false);
+        await agentVoices.hold("a1", heldSound("first", false));
 
         agentVoices.setMuted("a1", true);
         await Promise.resolve();
@@ -561,7 +665,7 @@ describe("how an agent's hold went in its player", () => {
         const { agentVoices, player } = await startedSound();
         if (player) player.playedSeconds = 0.75;
 
-        const outcome = await agentVoices.hold("a1", "first", false);
+        const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
         expect([outcome, player?.paused]).toEqual([{ kind: "held", playedSeconds: 0.75 }, true]);
     });
@@ -570,7 +674,7 @@ describe("how an agent's hold went in its player", () => {
         const { agentVoices, players } = voices();
         agentVoices.play("a1", "first");
 
-        const outcome = await agentVoices.hold("a1", "first", false);
+        const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
         expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
     });
@@ -579,7 +683,7 @@ describe("how an agent's hold went in its player", () => {
         const { agentVoices, players } = await startedSound();
         await players.created[0]?.sounds[0]?.end({ kind: "played", playedSeconds: 1 });
 
-        const outcome = await agentVoices.hold("a1", "first", false);
+        const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
         expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "held_after_end", playedSeconds: 1 }, true]);
     });
@@ -592,7 +696,10 @@ describe("how an agent's hold went in its player", () => {
         await player?.sounds[1]?.start();
         await player?.sounds[1]?.end({ kind: "played", playedSeconds: 1 });
 
-        const outcomes = [await agentVoices.hold("a1", "first", false), await agentVoices.hold("a1", "second", false)];
+        const outcomes = [
+            await agentVoices.hold("a1", heldSound("first", false)),
+            await agentVoices.hold("a1", heldSound("second", false)),
+        ];
 
         expect(outcomes).toEqual([{ kind: "overtaken" }, { kind: "held_after_end", playedSeconds: 1 }]);
     });
@@ -602,7 +709,7 @@ describe("how an agent's hold went in its player", () => {
         agentVoices.setMuted("a1", true);
         agentVoices.play("a1", "first");
 
-        const outcome = await agentVoices.hold("a1", "first", false);
+        const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
         expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, false]);
     });
@@ -641,7 +748,10 @@ describe("how an agent's hold went in its player", () => {
         async ({ prepare, ...options }) => {
             const { agentVoices, players } = prepare();
 
-            const outcome = await agentVoices.hold("a1", "voice" in options ? options.voice : "first", false);
+            const outcome = await agentVoices.hold(
+                "a1",
+                heldSound("voice" in options ? options.voice : "first", false),
+            );
             agentVoices.play("a1", "later");
 
             expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
@@ -667,7 +777,7 @@ describe("how far this browser heard the sentence a hold names", () => {
         agentVoices.play("a1", "first");
         await players.created[0]?.sounds[0]?.end(ending);
 
-        const outcome = await agentVoices.hold("a1", "first", false);
+        const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
         expect(outcome).toEqual({ kind: "overtaken" });
     });
@@ -676,7 +786,7 @@ describe("how far this browser heard the sentence a hold names", () => {
         const { agentVoices, players } = await startedSound();
         agentVoices.play("a1", "second");
 
-        const outcome = await agentVoices.hold("a1", "second", false);
+        const outcome = await agentVoices.hold("a1", heldSound("second", false));
 
         expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
     });
@@ -686,7 +796,7 @@ describe("how far this browser heard the sentence a hold names", () => {
         if (player) player.playedSeconds = 0.4;
         await sound?.end({ kind: "failed" });
 
-        const outcome = await agentVoices.hold("a1", "first", false);
+        const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
         expect(outcome).toEqual({ kind: "held_after_end", playedSeconds: 0.4 });
     });
@@ -704,7 +814,7 @@ describe("how far this browser heard the sentence a hold names", () => {
             const { agentVoices, player } = await mutedAt();
             agentVoices.setMuted("a1", true);
 
-            const outcome = await agentVoices.hold("a1", "first", false);
+            const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
             expect([outcome, player?.paused]).toEqual([
                 { kind: "held_after_end", playedSeconds: MUTE_POINT_SECONDS },
@@ -719,7 +829,7 @@ describe("how far this browser heard the sentence a hold names", () => {
             "CALL-204, CALL-225: while $case is pending answers held after the end at the mute point",
             async ({ playsOut }) => {
                 const { agentVoices, player } = await mutedAt();
-                const holding = agentVoices.hold("a1", "first", playsOut);
+                const holding = agentVoices.hold("a1", heldSound("first", playsOut));
 
                 agentVoices.setMuted("a1", true);
 
@@ -735,7 +845,7 @@ describe("how far this browser heard the sentence a hold names", () => {
             agentVoices.play("a1", "first");
             agentVoices.setMuted("a1", true);
 
-            const outcome = await agentVoices.hold("a1", "first", false);
+            const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
             expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
         });
@@ -748,7 +858,7 @@ describe("how far this browser heard the sentence a hold names", () => {
             await players.created[0]?.sounds[1]?.start();
             await players.created[0]?.sounds[1]?.end({ kind: "played", playedSeconds: 2 });
 
-            const outcome = await agentVoices.hold("a1", "first", false);
+            const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
             expect(outcome).toEqual({ kind: "held_after_end", playedSeconds: MUTE_POINT_SECONDS });
         });
@@ -758,7 +868,7 @@ describe("how far this browser heard the sentence a hold names", () => {
             agentVoices.setMuted("a1", true);
             agentVoices.stop("a1");
 
-            const outcome = await agentVoices.hold("a1", "first", false);
+            const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
             expect(outcome).toEqual({ kind: "overtaken" });
         });
@@ -768,7 +878,7 @@ describe("how far this browser heard the sentence a hold names", () => {
             await sound?.end({ kind: "played", playedSeconds: 1.5 });
             agentVoices.setMuted("a1", true);
 
-            const outcome = await agentVoices.hold("a1", "first", false);
+            const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
             expect(outcome).toEqual({ kind: "held_after_end", playedSeconds: 1.5 });
         });

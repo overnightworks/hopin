@@ -33,11 +33,13 @@ describe("an agent's voice", () => {
         agentId: string,
         voiceId?: string,
         playsOut = false,
+        wordEndsMs: number[] = [],
     ) {
         page.emit(PARTICIPATION_SIGNAL.AGENT_HELD, {
             agent_id: agentId,
             hold_id: "7",
             plays_out: playsOut,
+            word_ends_ms: wordEndsMs,
             voice_id: voiceId,
         });
         await new Promise((resolve) => setTimeout(resolve, 0));
@@ -236,6 +238,27 @@ describe("an agent's voice", () => {
                     played_seconds: 1,
                 },
             ],
+        ]);
+    });
+
+    it("CALL-163, CALL-241: holds at the first word end the frame names after the played position and reports where it held", async () => {
+        const page = await pageWithAgents("a1");
+        page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
+        const [player] = page.players.created;
+        await player?.sounds[0]?.start();
+        if (player) player.playedSeconds = 0.5;
+
+        await held(page, "a1", "first", false, [400, 800, 1200]);
+
+        expect(page.sent).toEqual([
+            {
+                type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
+                agent_id: "a1",
+                hold_id: "7",
+                outcome: "held",
+                voice_id: "first",
+                played_seconds: 0.8,
+            },
         ]);
     });
 
