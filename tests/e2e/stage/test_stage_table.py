@@ -474,7 +474,7 @@ def test_a_table_and_a_screen_share_split_the_stage_height_and_neither_is_clippe
     page_errors: list[str],
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-226: A table on the stage and a shared screen split the stage's height, each whole in view."""
+    """CALL-231: A table on the stage and a shared screen split the stage's height, each whole in view."""
     sharer = record_page_errors(open_person(**DESKTOP), page_errors)
     add_init_scripts(sharer, [RECORD_MEDIA_TRACKS, RECORD_PEER_CONNECTIONS])
     invite_link = start_call(sharer, e2e_server.base_url)

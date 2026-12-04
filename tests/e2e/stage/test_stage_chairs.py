@@ -227,7 +227,7 @@ def test_placed_names_the_keys_after_a_seat_with_a_listed_key_joins_and_after_a_
 def test_a_chair_tile_shows_the_mute_mark_and_the_camera_off_state_and_no_name(
     seated_call: SeatedCall,
 ) -> None:
-    """CALL-225."""
+    """CALL-233."""
     host, guest, _invite_link, _keys = seated_call(DESKTOP)
     for tile in (host.locator(OWN_TILE), host.locator(PLACED_OTHER)):
         expect_placed(tile)
@@ -249,7 +249,7 @@ def test_a_chair_tile_shows_the_mute_mark_and_the_camera_off_state_and_no_name(
 def test_a_chair_tile_whose_camera_is_off_stays_under_what_the_apps_page_draws_at_the_chair(
     seated_call: SeatedCall, form_factor: dict[str, Any]
 ) -> None:
-    """CALL-225."""
+    """CALL-233."""
     host, guest, _invite_link, _keys = seated_call(form_factor)
     guest.click("#videoBtn")
     expect(host.locator(PLACED_OTHER).locator(".vid.off:not(.hidden)")).to_be_visible(
