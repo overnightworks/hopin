@@ -3,13 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { AGENT_ACTIVITY, AGENT_FIGURE, type AgentFigure } from "#lib/call/feature-port.ts";
 import type { FeatureView } from "#lib/ui/chat.svelte.ts";
-
-// The modules hold their state, so each case loads fresh copies.
-async function freshStage() {
-    vi.resetModules();
-    const { state } = await import("#lib/call/state.ts");
-    return { state, ...(await import("#lib/ui/stage.svelte.ts")) };
-}
+import { freshStage } from "./stage.fixture.ts";
 
 const someStream = () => new EventTarget() as MediaStream;
 

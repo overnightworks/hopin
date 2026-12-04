@@ -44,3 +44,10 @@ def skat_hearing_server(stub_skat: StubSkat, tmp_path_factory: pytest.TempPathFa
 @pytest.fixture
 def e2e_server(skat_server: RunningServer) -> RunningServer:
     return skat_server
+
+
+@pytest.fixture(autouse=True)
+def no_chairs_left_behind(stub_skat: StubSkat) -> Iterator[None]:
+    """The stub seats nobody at a table unless a test says so, and takes every seating back when it ends."""
+    yield
+    stub_skat.keys_by_table.clear()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type CurrentTable, greetingFor } from "./messages.ts";
+import { type CurrentTable, greetingFor, placedMessage, seatsFor } from "./messages.ts";
 
 const FRAME_ORIGIN = "https://skat.example";
 const TABLE = "0123456789abcdef0123456789abcdef";
@@ -55,5 +55,161 @@ describe("a message from the frame", () => {
         const moved: CurrentTable = { attachment: 8, table: "f".repeat(32) };
         expect(greetingFor(received(), FRAME_ORIGIN, moved)).toBeNull();
         expect(greetingFor(received(), FRAME_ORIGIN, null)).toBeNull();
+    });
+});
+
+const KEYS = ["a", "b", "c", "d"].map((digit) => digit.repeat(64)) as [string, string, string, string];
+const BOX = { x: 10, y: 20, w: 100, h: 80 };
+const ROUND = { key: KEYS[0], box: BOX, shape: "round" };
+const RECT = { key: KEYS[1], box: BOX, shape: "rect", radius: { tl: 4, tr: 0, br: 8.5, bl: 0 } };
+const SEATS = { v: 1, type: "seats", table: TABLE, seats: [ROUND, RECT] };
+const GREETED = CURRENT.attachment;
+
+function seatsReceived(overrides: Parameters<typeof received>[0] = {}) {
+    return received({ data: SEATS, ...overrides });
+}
+
+describe("a seats message from the frame", () => {
+    it("ST-21: is taken with its round and rect entries", () => {
+        expect(seatsFor(seatsReceived(), FRAME_ORIGIN, CURRENT, GREETED)).toEqual([ROUND, RECT]);
+    });
+
+    it("ST-22: is taken with a box that lies outside the frame, however small, and with corners of no radius", () => {
+        const odd = {
+            key: KEYS[2],
+            box: { x: -5, y: -5, w: 0.5, h: 0.5 },
+            shape: "rect",
+            radius: { tl: 0, tr: 0, br: 0, bl: 0 },
+        };
+
+        expect(seatsFor(seatsReceived({ data: { ...SEATS, seats: [odd] } }), FRAME_ORIGIN, CURRENT, GREETED)).toEqual([
+            odd,
+        ]);
+    });
+
+    it("ST-21: is taken with no entry and with three", () => {
+        const three = [ROUND, RECT, { ...ROUND, key: KEYS[2] }];
+
+        expect(seatsFor(seatsReceived({ data: { ...SEATS, seats: [] } }), FRAME_ORIGIN, CURRENT, GREETED)).toEqual([]);
+        expect(seatsFor(seatsReceived({ data: { ...SEATS, seats: three } }), FRAME_ORIGIN, CURRENT, GREETED)).toEqual(
+            three,
+        );
+    });
+
+    it.each<[string, Parameters<typeof received>[0]]>([
+        ["ST-20: is ignored for another origin", { origin: "https://other.example" }],
+        ["ST-20: is ignored for another window", { source: {} }],
+        ["ST-20: is ignored for another table", { data: { ...SEATS, table: "f".repeat(32) } }],
+        ["ST-21: is ignored for another version", { data: { ...SEATS, v: 2 } }],
+        ["ST-21: is ignored for another type", { data: { ...SEATS, type: "ready" } }],
+        ["ST-21: is ignored for an extra field", { data: { ...SEATS, extra: 1 } }],
+        ["ST-21: is ignored for a missing field", { data: { v: 1, type: "seats", table: TABLE } }],
+        ["ST-21: is ignored for seats that are no list", { data: { ...SEATS, seats: ROUND } }],
+        [
+            "ST-21: is ignored for more than three entries",
+            { data: { ...SEATS, seats: KEYS.map((key) => ({ ...ROUND, key })) } },
+        ],
+        ["ST-21: is ignored for an entry that is no object", { data: { ...SEATS, seats: [5] } }],
+        [
+            "ST-21: is ignored for an entry that is no plain object",
+            { data: { ...SEATS, seats: [Object.create(ROUND)] } },
+        ],
+        [
+            "ST-21: is ignored for a class instance as the message",
+            { data: Object.assign(Object.create({ inherited: 1 }), SEATS) },
+        ],
+        ["ST-21: is ignored for an extra field in an entry", { data: { ...SEATS, seats: [{ ...ROUND, extra: 1 }] } }],
+        [
+            "ST-21: is ignored for a missing field in an entry",
+            { data: { ...SEATS, seats: [{ key: KEYS[0], shape: "round" }] } },
+        ],
+        ["ST-22: is ignored for a key that is no text", { data: { ...SEATS, seats: [{ ...ROUND, key: 5 }] } }],
+        [
+            "ST-22: is ignored for a key of upper case digits",
+            { data: { ...SEATS, seats: [{ ...ROUND, key: "A".repeat(64) }] } },
+        ],
+        ["ST-22: is ignored for a key too short", { data: { ...SEATS, seats: [{ ...ROUND, key: "a".repeat(63) }] } }],
+        ["ST-22: is ignored for a key too long", { data: { ...SEATS, seats: [{ ...ROUND, key: "a".repeat(65) }] } }],
+        [
+            "ST-22: is ignored for a key that is no hex digit string",
+            { data: { ...SEATS, seats: [{ ...ROUND, key: "g".repeat(64) }] } },
+        ],
+        ["ST-22: is ignored for a repeated key", { data: { ...SEATS, seats: [ROUND, { ...RECT, key: ROUND.key }] } }],
+        ["ST-21: is ignored for a box that is no object", { data: { ...SEATS, seats: [{ ...ROUND, box: 5 }] } }],
+        [
+            "ST-21: is ignored for a box with an extra field",
+            { data: { ...SEATS, seats: [{ ...ROUND, box: { ...BOX, z: 1 } }] } },
+        ],
+        [
+            "ST-21: is ignored for a box with a missing field",
+            { data: { ...SEATS, seats: [{ ...ROUND, box: { x: 1, y: 1, w: 1 } }] } },
+        ],
+        [
+            "ST-22: is ignored for a box number that is a text",
+            { data: { ...SEATS, seats: [{ ...ROUND, box: { ...BOX, x: "1" } }] } },
+        ],
+        [
+            "ST-22: is ignored for a box number that is not finite",
+            { data: { ...SEATS, seats: [{ ...ROUND, box: { ...BOX, y: Infinity } }] } },
+        ],
+        [
+            "ST-22: is ignored for a box number that is NaN",
+            { data: { ...SEATS, seats: [{ ...ROUND, box: { ...BOX, x: NaN } }] } },
+        ],
+        [
+            "ST-22: is ignored for a box of no width",
+            { data: { ...SEATS, seats: [{ ...ROUND, box: { ...BOX, w: 0 } }] } },
+        ],
+        [
+            "ST-22: is ignored for a box of negative height",
+            { data: { ...SEATS, seats: [{ ...ROUND, box: { ...BOX, h: -1 } }] } },
+        ],
+        ["ST-21: is ignored for an unknown shape", { data: { ...SEATS, seats: [{ ...ROUND, shape: "square" }] } }],
+        [
+            "ST-21: is ignored for a rect without radius",
+            { data: { ...SEATS, seats: [{ key: KEYS[1], box: BOX, shape: "rect" }] } },
+        ],
+        [
+            "ST-21: is ignored for a round with radius",
+            { data: { ...SEATS, seats: [{ ...ROUND, radius: RECT.radius }] } },
+        ],
+        ["ST-21: is ignored for a radius that is no object", { data: { ...SEATS, seats: [{ ...RECT, radius: 4 }] } }],
+        [
+            "ST-21: is ignored for a radius with an extra corner",
+            { data: { ...SEATS, seats: [{ ...RECT, radius: { ...RECT.radius, c: 1 } }] } },
+        ],
+        [
+            "ST-21: is ignored for a radius with a missing corner",
+            { data: { ...SEATS, seats: [{ ...RECT, radius: { tl: 1, tr: 1, br: 1 } }] } },
+        ],
+        [
+            "ST-22: is ignored for a negative radius",
+            { data: { ...SEATS, seats: [{ ...RECT, radius: { ...RECT.radius, tl: -1 } }] } },
+        ],
+        [
+            "ST-22: is ignored for a radius that is not finite",
+            { data: { ...SEATS, seats: [{ ...RECT, radius: { ...RECT.radius, bl: Infinity } }] } },
+        ],
+        [
+            "ST-22: is ignored for a radius that is a text",
+            { data: { ...SEATS, seats: [{ ...RECT, radius: { ...RECT.radius, bl: "1" } }] } },
+        ],
+    ])("%s", (_name, overrides) => {
+        expect(seatsFor(seatsReceived(overrides), FRAME_ORIGIN, CURRENT, GREETED)).toBeNull();
+    });
+
+    it("ST-20: is ignored before a hello for the current attachment, and when none is shown", () => {
+        expect(seatsFor(seatsReceived(), FRAME_ORIGIN, CURRENT, null)).toBeNull();
+        expect(seatsFor(seatsReceived(), FRAME_ORIGIN, CURRENT, GREETED - 1)).toBeNull();
+        expect(seatsFor(seatsReceived(), FRAME_ORIGIN, null, GREETED)).toBeNull();
+    });
+});
+
+describe("ST-27: the placed message", () => {
+    it("names the table and the keys, aimed at the frame's exact origin", () => {
+        expect(placedMessage(TABLE, [KEYS[1], KEYS[0]], FRAME_ORIGIN)).toEqual({
+            message: { v: 1, type: "placed", table: TABLE, keys: [KEYS[1], KEYS[0]] },
+            targetOrigin: FRAME_ORIGIN,
+        });
     });
 });
