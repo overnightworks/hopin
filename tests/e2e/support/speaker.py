@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from agents.member import STOP_SPEAKING_TOOL
 from playwright.sync_api import Page, expect
-from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId
+from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId, Word
 
 from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import LEAVE_CALL
@@ -122,16 +122,27 @@ class Speaker:
             person.evaluate(RECORD_PLAYBACK)
             expect(person.locator(AGENT_TILE)).to_have_count(1 if other is None else 2)
 
-    def speak(self, seconds: float, text: str = "Guten Tag", agent: OwnAccountAgent | None = None) -> None:
+    def speak(
+        self,
+        seconds: float,
+        text: str = "Guten Tag",
+        agent: OwnAccountAgent | None = None,
+        words: tuple[Word, ...] | None = None,
+    ) -> None:
         """Say a sentence of an agent that is silent and return once it started; behind a playing sentence the wait
         would hold the page routes, so `speak_behind` serves that."""
-        self.speak_behind(seconds, text, agent).result(REQUEST_SECONDS)
+        self.speak_behind(seconds, text, agent, words).result(REQUEST_SECONDS)
 
     def speak_behind(
-        self, seconds: float, text: str = "Guten Tag", agent: OwnAccountAgent | None = None
+        self,
+        seconds: float,
+        text: str = "Guten Tag",
+        agent: OwnAccountAgent | None = None,
+        words: tuple[Word, ...] | None = None,
     ) -> Future[SpeakAnswer | SpeakRefusal]:
-        """Say a sentence and return at once with its answer to come when it starts, behind the ones before it."""
-        speaking(self.speech_origin, event_stream(silent_wav(seconds)))
+        """Say a sentence, whose sound speech marks with `words`, and return at once with its answer to come when it
+        starts, behind the ones before it."""
+        speaking(self.speech_origin, event_stream(silent_wav(seconds), words=words))
         return (self.scene.agent if agent is None else agent).speak_unawaited(self.room, text)
 
     def speak_while_speech_pauses(self, seconds: float, text: str = "Guten Tag") -> Future[SpeakAnswer | SpeakRefusal]:
