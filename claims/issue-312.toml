@@ -1,0 +1,8 @@
+claim_id = "6aabf032f2624cc8a234a61001d043bd"
+agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
+role = "builder"
+base = "b546a0c354043da37f73e2d4dc1bc17cabf2126d"
+branch = "claude/issue-312-vite-plugin-svelte-drops-deepmerge"
+scope = ["frontend/package.json", "frontend/patches", "frontend/pnpm-lock.yaml", "frontend/pnpm-workspace.yaml"]
+opened_commit = "54000528d343bbd5e572bcbc9bbf2b1b2cc090b8"
+whole_reason = "One dependency bump that removes its patch, the patch entry and the override together; the lockfile must change with them."
