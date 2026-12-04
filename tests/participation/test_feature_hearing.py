@@ -32,6 +32,7 @@ from tests.participation.support.own_accounts import (
     offers_sent_to,
 )
 from tests.participation.support.people import person_named, room_of
+from tests.participation.support.windows import dial
 from tests.signaling.support.browsers import host_and_guest
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
@@ -77,10 +78,6 @@ def hearers(member_hearing, room_id, seat):
 async def open_hearing(participation, account, seat, *, holding=lambda agent: True):
     """The sound session of the seat, opened as the route opens it: `holding` says which agents hold a token."""
     return await participation.open_hearing(account, seat, holding)
-
-
-async def dial(participation, browser):
-    return await participation.dial_in(person_named(browser.name), room_of(browser), "Claude")
 
 
 @pytest_asyncio.fixture

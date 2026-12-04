@@ -8,7 +8,6 @@ WORKDIR /build/frontend
 # pnpm version that package.json's packageManager pins.
 RUN npm install --global --ignore-scripts corepack@0.36.0 && corepack enable
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
-COPY frontend/patches ./patches
 RUN pnpm install --frozen-lockfile
 COPY frontend ./
 # The maps are for the coverage report in CI; the image serves none.

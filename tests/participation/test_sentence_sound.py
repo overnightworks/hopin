@@ -76,3 +76,58 @@ def test_call_234_call_236_call_237_heard_to_reads_the_marks_at_the_played_time(
 ):
     """CALL-234, CALL-236, CALL-237."""
     assert marked(*voice_sentences).heard_to(text, played_ms, finished=finished) == expected
+
+
+FOUR_WORDS = (*WORDS, (22, 1600))
+FOUR_WORDS_TEXT = "Hallo liebe Welt heute."
+
+
+@pytest.mark.parametrize(
+    ("voice_sentences", "played_ms", "expected"),
+    [
+        pytest.param([FOUR_WORDS], 0, 400, id="the-first-end-before-any-word-ended"),
+        pytest.param([FOUR_WORDS], 399, 400, id="a-millisecond-before-an-end"),
+        pytest.param([FOUR_WORDS], 400, 800, id="at-an-end-the-next-one-follows"),
+        pytest.param([FOUR_WORDS], 1000, 1200, id="between-words"),
+        pytest.param([FOUR_WORDS], 1600, None, id="at-the-last-known-end-none-follows"),
+        pytest.param([WORDS[:2], None], 800, None, id="past-the-ends-known-before-an-unmarked-sentence"),
+        pytest.param([WORDS[:1], WORDS[1:]], 500, 800, id="ends-of-two-voice-sentences-read-as-one-sound"),
+        pytest.param([], 0, None, id="marks-not-arrived"),
+        pytest.param([((99, 400),)], 0, None, id="marks-that-fail-the-check-name-no-end"),
+    ],
+)
+def test_call_240_the_next_end_is_the_first_known_word_end_after_the_played_time(voice_sentences, played_ms, expected):
+    """CALL-240."""
+    assert marked(*voice_sentences).next_end_ms(FOUR_WORDS_TEXT, played_ms) == expected
+
+
+@pytest.mark.parametrize(
+    ("voice_sentences", "finished", "expected"),
+    [
+        pytest.param([FOUR_WORDS], True, 1600, id="a-finished-stream-with-every-sentence-marked"),
+        pytest.param([FOUR_WORDS], False, None, id="an-unfinished-stream"),
+        pytest.param([WORDS[:2], None], True, None, id="a-finished-stream-with-an-unmarked-sentence"),
+        pytest.param([], True, None, id="a-finished-stream-that-sent-no-marks"),
+        pytest.param([()], True, None, id="a-finished-stream-whose-voice-sentence-holds-no-word"),
+        pytest.param([((99, 400),)], True, None, id="marks-that-fail-the-check"),
+    ],
+)
+def test_call_226_the_last_end_is_known_only_once_the_stream_finished_with_every_sentence_marked(
+    voice_sentences, finished, expected
+):
+    """CALL-226."""
+    assert marked(*voice_sentences).last_end_ms(FOUR_WORDS_TEXT, finished=finished) == expected
+
+
+@pytest.mark.parametrize(
+    ("voice_sentences", "expected"),
+    [
+        pytest.param([FOUR_WORDS], (400, 800, 1200, 1600), id="every-end-in-order"),
+        pytest.param([WORDS[:2], None], (400, 800), id="the-ends-before-an-unmarked-sentence"),
+        pytest.param([], (), id="marks-not-arrived"),
+        pytest.param([((99, 400),)], (), id="marks-that-fail-the-check"),
+    ],
+)
+def test_call_241_the_known_ends_are_the_marked_word_ends_in_milliseconds(voice_sentences, expected):
+    """CALL-241."""
+    assert marked(*voice_sentences).known_ends_ms(FOUR_WORDS_TEXT) == expected

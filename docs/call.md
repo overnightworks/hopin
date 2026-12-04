@@ -72,6 +72,7 @@ Ruled by the operator:
   - CALL-88: A person's line is added for the agents the sender's page shows as joined when it is said (CALL-71), so a line said before the page shows the join is not read.
   - CALL-89: An empty or non-UTF-8 line or name, or a line beyond CALL-71's limits, takes no `seq`.
   - CALL-90: The window is kept in memory only and goes with the agent's place.
+  - CALL-244: An erasure of an account takes every line said on its token, the lines of the person's own agent included, out of each joined agent's window on its process; every other line keeps its `seq`.
   - CALL-91: The window is read only through the agent's own principal (a person's own agent through its person, an agent with an account of its own through that account), and holds no line of the game.
   - CALL-92: A person's own agent and an agent with an account of its own are read the same way.
   - CALL-93: While people talk over a sentence of the agent the window also holds `talked_over`, from the moment the voice of a person the agent hears (CALL-57) has lasted the speech service's bound, about 0.4 s.
@@ -151,9 +152,10 @@ Ruled by the operator:
   - CALL-160: A rest that arrives after the part before it has played out goes on as the same sentence: it sounds when it arrives, after a gap, and the tile shows `speaking` through the gap until the end of the rest.
   - CALL-161: `agent_stop` calls `stop()` on that agent's player, which ends its playing sound with a short fade, as speech's player ramps on stop, and drops its waiting ones.
   - CALL-162: `agent_stop` then calls `resume()`, because a stop leaves a pause standing and a later sound would wait behind it; the agent's tile shows `present` again.
-  - CALL-163: `agent_held` (CALL-69) with `plays_out` false holds the player at once through `pauseAt(playback, 0)` on the playback of the voice the frame names, or calls `pause()` without one, so a voice announced later still waits behind the pause.
+  - CALL-163: `agent_held` (CALL-69) with `plays_out` false holds the player through `pauseAt` on the named voice's playback, at the first word end the frame names after its played position, or at once without one, or calls `pause()` without that playback.
   - CALL-164: `agent_continued` (CALL-70) calls `resume()`; the tile and the figure get no sentence while the player is paused, also none from a sound that starts inside the pause's ramp.
   - CALL-225: `agent_held` with `plays_out` true holds through `pauseAt(playback, Infinity)` instead, so the sound ends on the browser's own clock and the player holds before any next sound; the tile shows `speaking` until that end and the seat reports `held_after_end`.
+  - CALL-242: A seat holds at once a sound not started there or played past the last word end named; until a word-end hold settles the tile shows `speaking`, and one a stop or mute overtook sets no pause.
   - CALL-165: The browser plays nothing for an agent the stage does not show.
   - CALL-166: The agent's tile (CALL-50) shows `speaking` from the start of one of its sounds to the end of its last, and `present` otherwise.
   - CALL-167: Two agents' sounds overlap, each in its own player and its own tile.
@@ -182,10 +184,11 @@ Ruled by the operator:
   - CALL-176: The window's `interrupted` states the place at every placed hold: `in_sentence` for the sentence that answered `Spoken` and that the hold stopped, with `heard_to` as CALL-234 to CALL-237 say.
   - CALL-177: The place is `between_sentences` when no such sentence played, a sentence that only waits or renders included, or when the playing one played to its end (CALL-226).
   - CALL-178: The place stays as it was while the hold stands, and the window states none while the agent is Stopping.
-  - CALL-179: Every seat is told `agent_held` in one transition, at every hold, with the agent's id, the hold's id, the voice id of the sentence the hold stops, absent when none plays, and `plays_out`, true when it plays to its end.
-  - CALL-180: Each seat holds the playing sentence's sound at once, through the short fade of speech's player, or after its end when it plays out (CALL-225), and the tile shows `present`, or thinking while the agent's runner states a turn (CALL-68).
+  - CALL-179: Every seat is told `agent_held` in one transition, at every hold, with the agent's id, the hold's id, the stopped sentence's voice id, absent when none plays, `plays_out` and its word ends (CALL-241).
+  - CALL-241: `agent_held` carries `word_ends_ms`: the ends of the stopped sentence's words its marks gave by the hold, in milliseconds of its sound, ascending; empty when it plays to its end, has no marks or none plays.
+  - CALL-180: Each seat holds the sound at its next word end (at once without one), or just past it within the player's fade, or after its end when it plays out (CALL-225); then its tile shows `present` (CALL-166).
   - CALL-181: A waiting sentence does not start while the agent is held.
-  - CALL-182: HopIn places the hold, telling the floor the sound stopped, once every told seat still in the call reported, or once the report bound of 1 second passed since the hold arose or a sentence that plays out ended.
+  - CALL-182: HopIn places the hold, telling the floor the sound stopped, once every told seat still in the call reported, or once the report bound of 1 second passed since the sound was due to stop (CALL-226, CALL-240).
   - CALL-183: Until the placement `interrupted` is absent and `talked_over.playing` stays true; at the placement, in one window change (CALL-54), `interrupted` with the hold's id appears and `talked_over.playing` turns false.
   - CALL-184: The hold's id is the window's own, never repeats within its `generation` and stands while the hold stands, which outlives the record: a person whose voice lasts while the agent is held opens a record and no second hold.
   - CALL-185: A sentence the queue announces while the agent is held reaches every seat and waits behind the pause.
@@ -221,6 +224,8 @@ Ruled by the operator:
   - CALL-236: `heard_to` is absent when the report bound placed the hold; else, unless no seat counts (CALL-235), without word marks, with marks whose ends do not rise in code points and time inside the text, or marks short of that time.
   - CALL-237: `heard_to` stays below the sentence's length: a played time that reaches the end of a last word ending the text gives the end of the word before it, or none, never 0, when no word ends before it.
   - CALL-239: A held sentence with `heard_to` 0 enters no window when a stop, a `speak` with the hold's id, a voice failure, a pause or an end drops it; played again from its start, it enters whole at its end.
+  - CALL-240: Failing CALL-226, HopIn stops the sentence at its next marked word end after its played time on the server's clock, keeping that end as its played time, or at once without one; the last word's end lets it play out.
+  - CALL-243: Until the sentence's stream has finished, its remainder is unknown, and it stops as CALL-240 says.
 - CALL-70: A held agent (CALL-69) goes on with `continue_speaking(place, interrupted)`, which the agents library declares: with the standing hold's id it ends the hold and answers `ContinuedSpeaking`.
   - CALL-213: In the same window change `interrupted` leaves the window and `talked_over.playing` turns true when the held sentence still stands.
   - CALL-214: The held sentence plays on in every seat where it paused, faded back in, then the queue; one with `heard_to` 0 plays again from its start (CALL-238).
@@ -232,7 +237,7 @@ Ruled by the operator:
   - CALL-220: When the held sentence had not started, the queue's first sentence starts at the continue.
   - CALL-221: After a continue or a `speak` with the hold's id, a person who is already speaking does not hold the agent again.
   - CALL-222: A person whose voice lasts the bound afresh, while a sentence of the agent plays or waits, holds it with a new id, the window states that hold's own place, and every seat is told `agent_held` again (CALL-69).
-  - CALL-226: A hold lets the playing sentence play to its end when its finished stream leaves less than the stop bound of 1 second on the server's clock; an unfinished stream or more left stops it at once.
+  - CALL-226: A hold lets the playing sentence play out when less than the stop bound of 1 second remains on the server's clock: to its last marked word's end with every voice sentence marked, else to its finished stream's end.
   - CALL-227: A sentence that played to its end while the agent is Stopping enters the windows whole, uncut and not continued, in the placement's window change (CALL-183), also when a `speak` queued behind it.
   - CALL-228: Once a sentence that plays out has ended, and before the placement, a `stop_speaking` with none answers `DroppedSpeaking(dropped)` with no cut, ends the Stopping with no hold and `agent_stop` to every seat, and the sentence enters whole and uncut.
   - CALL-229: The agent's removal, leave, pause, lease end or the call's end after a sentence that plays out has ended, and before the placement, ends the Stopping as CALL-200 says, and that sentence enters the other windows whole and uncut.

@@ -164,6 +164,7 @@ export type AgentHeldFrame = {
     agent_id: string;
     hold_id: string;
     plays_out: boolean;
+    word_ends_ms: number[];
     voice_id?: string;
 };
 

@@ -11,15 +11,18 @@ from tests.participation.support.speaking import (
     CONTINUED,
     GUEST,
     HELD,
+    LONG_SENTENCE_MS,
     SENTENCE_MS,
     STOP,
     VOICE,
     StreamedSentence,
     hold_id,
+    marked,
     rendering,
     seat_reports,
     sounds,
     speak,
+    talked_over_at,
     talks_over,
     voice_ids,
     window_texts,
@@ -30,27 +33,24 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
 TEXT = "Hallo liebe Welt."
 HEARD_WORDS = "Hallo liebe"
-# "Hallo" ends at 5 code points and 400 ms, "liebe" at 11 and 800 ms, "Welt" at 16 and 1200 ms.
-WORDS = word_marks((5, 400), (11, 800), (16, 1200))
-LONG_SENTENCE_MS = 4000
-PLAYED_SECONDS = 1.0
-HELD_AT = (HoldOutcome.HELD, 1.0)
+# "Hallo" ends at 5 code points and 400 ms, "liebe" at 11 and 800 ms, "Welt" at 16 and 2000 ms.
+WORDS = word_marks((5, 400), (11, 800), (16, 2000))
+PLAYED_SECONDS = 0.5
+# The server stops the sound at the next word end after the time played: the end of "liebe".
+STOPPED_AT_SECONDS = 0.8
+# The seats' report bound counts from there.
+REPORT_BOUND_SECONDS = STOPPED_AT_SECONDS - PLAYED_SECONDS + HOLD_REPORT_BOUND_SECONDS
+HELD_AT = (HoldOutcome.HELD, STOPPED_AT_SECONDS)
 OVERTAKEN = (HoldOutcome.OVERTAKEN, None)
-
-
-def marked(*voice_sentences):
-    return rendering(duration_ms=LONG_SENTENCE_MS, marks=voice_sentences)
 
 
 async def held_over(participation, call, scheduler, reports, render=None, text=TEXT):
     """The call's room where the agent played `text` for a second when the guest started speaking, and the host and the
     guest then reported what `reports` give: an outcome and the seconds their player had played."""
-    host, guest, *_ = call
-    room_id = room_of(host)
-    await speak(participation, text, room_id=room_id, render=marked(WORDS) if render is None else render)
-    await scheduler.advance(PLAYED_SECONDS)
-    await talks_over(participation, room_id, guest.peer_id)
-    for seat, (outcome, seconds) in zip((host, guest), reports, strict=True):
+    room_id = await talked_over_at(
+        participation, call, scheduler, PLAYED_SECONDS, text, marked(WORDS) if render is None else render
+    )
+    for seat, (outcome, seconds) in zip(call[:2], reports, strict=True):
         await seat_reports(seat, outcome, seconds)
     return room_id
 
@@ -129,12 +129,12 @@ class TestThePlaceStatesHowFarEverySeatHeard:
         room_id = room_of(host)
         streamed = StreamedSentence()
         await participation.speak(GUEST, room_id, TEXT, streamed.render)
-        await streamed.marked(word_marks((5, 400), (11, 800)))
+        await streamed.marked(word_marks((5, 400)))
         await scheduler.advance(PLAYED_SECONDS)
         await talks_over(participation, room_id, guest.peer_id)
 
-        await seat_reports(host, HoldOutcome.HELD, 1.0)
-        await seat_reports(guest, HoldOutcome.HELD, 1.0)
+        await seat_reports(host, HoldOutcome.HELD, STOPPED_AT_SECONDS)
+        await seat_reports(guest, HoldOutcome.HELD, STOPPED_AT_SECONDS)
 
         assert place_of(participation, room_id).heard_to is None
 
@@ -147,7 +147,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
         await speak(participation, TEXT, room_id=room_id, render=marked(WORDS))
         await scheduler.advance(PLAYED_SECONDS)
         await talks_over(participation, room_id, guest.peer_id)
-        await seat_reports(host, HoldOutcome.HELD, 1.0)
+        await seat_reports(host, HoldOutcome.HELD, STOPPED_AT_SECONDS)
 
         held = guest.frames(HELD)[-1]
         await guest.say(
@@ -157,7 +157,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
                 "hold_id": held["hold_id"],
                 "outcome": HoldOutcome.HELD.value,
                 "voice_id": "another",
-                "played_seconds": 1.0,
+                "played_seconds": STOPPED_AT_SECONDS,
             }
         )
 
@@ -182,7 +182,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
         outcome, seconds = reports[0]
         await seat_reports(host, outcome, seconds)
 
-        await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
+        await scheduler.advance(REPORT_BOUND_SECONDS)
 
         assert (place_of(participation, room_id).heard_to, window_texts(participation, GUEST, room_id)) == (None, [])
 
@@ -193,8 +193,8 @@ class TestThePlaceStatesHowFarEverySeatHeard:
         await speak(participation, TEXT, room_id=room_id, render=marked(WORDS))
         await scheduler.advance(PLAYED_SECONDS)
         await talks_over(participation, room_id, guest.peer_id)
-        await seat_reports(host, HoldOutcome.HELD, 1.0)
-        await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
+        await seat_reports(host, HoldOutcome.HELD, STOPPED_AT_SECONDS)
+        await scheduler.advance(REPORT_BOUND_SECONDS)
 
         await seat_reports(guest, HoldOutcome.HELD, 0.3)
 
@@ -203,7 +203,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
 
 async def hold_stopped_at(participation, call, scheduler, heard_word):
     """A hold over the marked sentence that every seat heard to its second word (`True`) or to no word (`False`)."""
-    seconds = PLAYED_SECONDS if heard_word else 0.3
+    seconds = STOPPED_AT_SECONDS if heard_word else 0.3
     return await held_over(participation, call, scheduler, [(HoldOutcome.HELD, seconds)] * 2)
 
 
@@ -257,7 +257,7 @@ class TestEveryEndOfAHeldSentenceEntersTheHeardPart:
         await scheduler.advance(PLAYED_SECONDS)
         await talks_over(participation, room_id, guest.peer_id)
         for seat in (host, guest):
-            await seat_reports(seat, HoldOutcome.HELD, PLAYED_SECONDS if heard_word else 0.3)
+            await seat_reports(seat, HoldOutcome.HELD, STOPPED_AT_SECONDS if heard_word else 0.3)
 
         await streamed.breaks_off(VoiceFailure.CUT)
 
@@ -291,7 +291,7 @@ class TestAContinueOverAHeldSentence:
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word=True)
 
         await participation.continue_speaking(GUEST, room_id, "1")
-        await scheduler.advance(LONG_SENTENCE_MS / 1000 - PLAYED_SECONDS - 0.1)
+        await scheduler.advance(LONG_SENTENCE_MS / 1000 - STOPPED_AT_SECONDS - 0.1)
         before_its_end = window_texts(participation, GUEST, room_id)
         await scheduler.advance(0.2)
 

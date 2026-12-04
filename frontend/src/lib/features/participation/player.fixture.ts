@@ -101,9 +101,10 @@ function pauseAtOf(fake: FakePlayer) {
                 });
                 return;
             }
-            // The pause begins at once and the hold settles a turn later, so a mute, a stop or a resume that follows the call overtakes it.
-            fake.paused = true;
+            // A position at or behind the played one pauses at once, one ahead lets the sound run until the hold settles a turn later; a mute, a stop or a resume that follows the call overtakes it.
+            if (seconds <= playback.playedSeconds()) fake.paused = true;
             queueMicrotask(() => {
+                if (ending === undefined && seconds > playback.playedSeconds()) fake.playedSeconds = seconds;
                 settle(
                     ending === undefined
                         ? { kind: "held", playedSeconds: playback.playedSeconds() }
@@ -115,7 +116,7 @@ function pauseAtOf(fake: FakePlayer) {
     return { overtake, pauseAt };
 }
 
-/** The players a feature created, in order, and the `createPlayer` that creates them. Like the player, a pause holds every sound where it is: a sound handed over meanwhile starts only at `resume`, one that plays does not play out, and a stop ends them at once and leaves the pause standing. `pauseAt` at a finite position holds like a pause and settles a turn later, as the player does: `held` where the playback's sound stands, `held_after_end` for one that played out or failed, `overtaken` for one a stop or a mute ended; it runs no sound to a later position. At `Infinity` it lets the sound end and then holds, settling `held_after_end`; a stop, a mute, a resume or a close that comes first settles it `overtaken`. */
+/** The players a feature created, in order, and the `createPlayer` that creates them. Like the player, a pause holds every sound where it is: a sound handed over meanwhile starts only at `resume`, one that plays does not play out, and a stop ends them at once and leaves the pause standing. `pauseAt` at a finite position holds like a pause, at once for a position the sound has reached and when it settles, a turn later, for one ahead, as the player does: `held` at that position when the playback's sound has not reached it, else where the sound stands, `held_after_end` for one that played out or failed, `overtaken` for one a stop or a mute ended. At `Infinity` it lets the sound end and then holds, settling `held_after_end`; a stop, a mute, a resume or a close that comes first settles it `overtaken`. */
 export function fakePlayers() {
     const created: FakePlayer[] = [];
     const createPlayer = (): Player => {

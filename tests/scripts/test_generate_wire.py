@@ -229,6 +229,10 @@ def test_render_core_existing_participants_frame_types_its_containers() -> None:
     assert "export type ExistingParticipantsFrame = {\n    type: SIGNAL_TYPE.EXISTING_PARTICIPANTS;\n" in rendered
 
 
+def test_render_participation_types_a_list_of_integers_as_an_array_of_numbers() -> None:
+    assert "    word_ends_ms: number[];\n" in generate_wire.render_participation()
+
+
 @pytest.mark.parametrize(
     ("frame_cls", "rendered"),
     [

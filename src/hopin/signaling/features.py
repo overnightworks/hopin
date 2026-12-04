@@ -4,7 +4,8 @@ Every feature runs on transitions (`TransitionFeature`; `transition.py` runs it)
 tuple and offers each the frames of the types it declares (`ForeignFrame`); a clash between features, or with the
 core's types, is refused at start (`FeatureClashError`). The hooks tell a feature what happens to its seats and rooms,
 and what a person holds in it (`person_part`) and loses at an erasure (`take_out`), which run over every room whose
-sections the process holds; each states its own contract.
+sections the process holds and every room a feature keeps state for beside them (`rooms_kept`); each states its own
+contract.
 
 `create_app` takes the features as `call_features`: builders it calls on the app's own sign-in, scheduler, deadlines
 and sign-in transaction, whose product is the feature, its router and, for a feature that serves a bearer token, the
@@ -131,6 +132,11 @@ class TransitionFeature(ABC):
         transition, and answer what `person_part` read before it."""
         return PersonPart()
 
+    def rooms_kept(self) -> tuple[str, ...]:
+        """The rooms the feature keeps state for beside its sections, which its `room_ended` releases, so the person
+        hooks reach them too; a room the person has left is included while the state stays."""
+        return ()
+
     def room_ended(self, room_id: str) -> None:  # noqa: B027 - optional and a no-op for a feature without one
         """Release what the feature keeps for the room beside its sections; its sections are dropped and its work
         stopped already."""
@@ -198,8 +204,8 @@ class TransitionHost:
         await self._transitions.commit(view, change)
 
     async def person_part(self, account: str, ending_calls: frozenset[str]) -> PersonPart:
-        """What the feature holds of the account in every room this process holds sections for, merged."""
-        views = [await self._transitions.view(room_id) for room_id in self._calls.rooms_with_sections()]
+        """What the feature holds of the account in every room this process holds state for, merged."""
+        views = [await self._transitions.view(room_id) for room_id in self._rooms()]
         return PersonPart.merged(
             [
                 self._in_no_room(account),
@@ -208,15 +214,19 @@ class TransitionHost:
         )
 
     async def take_out(self, account: str, ending_calls: frozenset[str]) -> PersonPart:
-        """Take the account out of every room this process holds sections for, one committed transition per room,
+        """Take the account out of every room this process holds state for, one committed transition per room,
         and answer what each held, merged."""
         parts = await self._transitions.apply_each(
-            list(self._calls.rooms_with_sections()),
+            list(self._rooms()),
             lambda view, transition: self._feature.take_out(
                 view, account, transition, call_ends=view.room_id in ending_calls
             ),
         )
         return PersonPart.merged([self._in_no_room(account), *parts])
+
+    def _rooms(self) -> tuple[str, ...]:
+        """The rooms with sections and the rooms the feature keeps state for, each once, in that order."""
+        return tuple(dict.fromkeys((*self._calls.rooms_with_sections(), *self._feature.rooms_kept())))
 
     def _in_no_room(self, account: str) -> PersonPart:
         """The part of the view of no room, which lists the feature's kinds at zero when no room holds anything."""
