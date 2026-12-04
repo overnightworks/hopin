@@ -313,6 +313,20 @@ class TestAnErasureOfTheAgentAccount:
 
         assert (erased.status_code, agent.held()) == (200, None)
 
+    def test_call_252_a_renewal_waiting_on_the_scheduler_at_the_erasure_exchanges_nothing(
+        self, adding_call, agent, margin_seconds
+    ):
+        """CALL-252: A renewal that was due when the erasure began is not run for the erased account."""
+        token = agent.token()
+        agent.calls(token)
+        adding_call.pass_time(TOKEN_LIFETIME_SECONDS - LEASE_SECONDS + margin_seconds)
+        agent.calls(token)
+        erased = erase(adding_call.client, agent.subject, people_token(adding_call.issuer))
+
+        adding_call.pass_time(0)
+
+        assert (erased.status_code, agent.held(), len(exchanges(adding_call))) == (200, None, 1)
+
 
 class TestNoHearing:
     @pytest.fixture
