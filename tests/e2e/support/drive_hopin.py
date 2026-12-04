@@ -21,39 +21,14 @@ from hopin.stage.feature import StageFeature
 from hopin.stage.settings import StageSettings
 from tests.e2e.support.drive_issuer import ACCOUNTS
 from tests.e2e.support.people import playwright_cookie
-from tests.e2e.support.server import (
-    LOOPBACK_HOST,
-    LoopbackSignIn,
-    bound_loopback_socket,
-    port_of,
-    running_hopin,
-)
+from tests.e2e.support.server import loopback_sign_in, running_hopin
 from tests.game.support.fake_agent_backend import FakeAgentBackend  # game
-from tests.support.in_thread_stores import in_thread_stores
-from tests.support.issuer import build_issuer
-from tests.support.sign_in_settings import build_sign_in_settings
 from tests.support.signed_in import seed_member
-from tests.support.stores import single_process_stores
 
 HOST = "hopin.drive.localhost"
 PEOPLE = ("ada", "ben", "cleo", "dora", "emil", "fina")
 ACCOUNT_OF = {"ada": "member", "ben": "second-member", "cleo": "third-member", "dora": "outsider"}
 SUBJECTS = {name: ACCOUNTS[account][0] for name, account in ACCOUNT_OF.items()}
-
-
-def drive_sign_in(directory: Path, issuer: str) -> LoopbackSignIn:
-    """The sign-in of the joint drive's HopIn: reached as `HOST`, its realm the drive issuer at `issuer`."""
-    listener = bound_loopback_socket()
-    port = port_of(listener)
-    sign_in = build_sign_in_settings(
-        directory,
-        host=LOOPBACK_HOST,
-        port=port,
-        public_origin=f"https://{HOST}:{port}",
-        trusted_proxies=LOOPBACK_HOST,
-        oidc_issuer=issuer,
-    )
-    return LoopbackSignIn(listener, HOST, sign_in, single_process_stores(), build_issuer(sign_in), in_thread_stores())
 
 
 def serve(directory: Path, issuer: str) -> None:
@@ -62,7 +37,7 @@ def serve(directory: Path, issuer: str) -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     voices = VoiceStore()
     with running_hopin(
-        drive_sign_in(sign_in_directory, issuer),
+        loopback_sign_in(sign_in_directory, HOST, issuer),
         directory,
         GameFeature(FakeAgentBackend(), voices),  # game
         participation=True,
