@@ -23,7 +23,7 @@ from tests.participation.support.windows import chat, dial, said, window_of
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.issuer import build_issuer
-from tests.support.people_export import ask, erase, people_token, read_archive
+from tests.support.people_export import ask, counted, erase, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.signaling_fakes import StagingFeature, WitnessFeatureBuilder
 
@@ -35,13 +35,6 @@ ADD_ADDER = {OWNER: frozenset({AGENT_ADDERS_GROUP})}
 
 def texts(participation, browser):
     return [line.text for line in window_of(participation, browser).lines]
-
-
-def counted(holdings):
-    """The chat kinds an erasure counted, by word: the lines, and the windows that held them as redact."""
-    lines = {kind.kind: kind.count for kind in holdings.features.kinds}
-    redacted = {(other.kind, other.action.value): other.count for other in holdings.features.affects_others}
-    return lines, redacted
 
 
 def lines_listed(holdings):
