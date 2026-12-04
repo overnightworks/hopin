@@ -41,6 +41,7 @@ from tests.participation.support.speaking import (
     hold_with_a_sentence_waiting,
     holds,
     renders_failing,
+    settled,
     sounds,
     speak,
     standing,
@@ -132,8 +133,7 @@ class TestAPersonStartsSpeaking:
             await talks_over(participation, room_id, guest.peer_id)
 
             rendered.set()
-            for _ in range(20):
-                await asyncio.sleep(0)
+            await settled()
 
             assert (standing(participation, room_id), rendering_sentence.done(), voice_ids(host), stops(host)) == (
                 ("1", False),
@@ -229,7 +229,7 @@ class TestAPersonStartsSpeaking:
         window = participation.read_window(GUEST, room_id)
         assert (hold_id(gone), gone.talked_over, hold_id(window), window.talked_over.id) == ("1", None, "1", "2")
 
-    async def test_call_69_nothing_leaves_the_hold_by_itself(self, participation, call, scheduler):
+    async def test_call_69_a_hold_with_a_heard_word_stays_and_no_timer_ends_it(self, participation, call, scheduler):
         """CALL-69, CALL-187."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)

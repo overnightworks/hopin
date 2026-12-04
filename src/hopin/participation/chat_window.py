@@ -10,10 +10,9 @@ bounds.
 from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
-if TYPE_CHECKING:
-    from agents.member import Interrupted
+from agents.member import Interrupted, WentOn
 
 LINES_PER_WINDOW: Final = 100
 TEXT_BYTES_PER_WINDOW: Final = 256 * 1024
@@ -95,7 +94,7 @@ class WindowRead:
     talked_over: WindowTalkedOver | None = None
     voice: WindowVoice | None = None
     interrupted: Interrupted | None = None
-    went_on: str | None = None
+    went_on: WentOn | None = None
 
 
 def utf8_length(text: str) -> int | None:
@@ -270,7 +269,7 @@ class ChatWindow:
             talked_over,
             self._voice,
             interrupted,
-            self._went_on,
+            None if self._went_on is None else WentOn(id=self._went_on),
         )
 
 
