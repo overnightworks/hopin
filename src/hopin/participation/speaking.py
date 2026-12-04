@@ -153,8 +153,9 @@ class SentenceEnd(StrEnum):
 @dataclass(frozen=True)
 class AgentHold:
     """The hold that stops or stands over an agent's queue: its id, the voice of the sentence it keeps, none when no
-    sentence had started or a voice failure cut it, and the seconds that sentence had played when the hold arose, on
-    the server's clock, and whether that sentence plays to its end."""
+    sentence had started or a voice failure cut it, and the seconds that sentence has played when the hold is read,
+    on the server's clock (a sentence that plays to its end keeps running until its end, then its whole length), and
+    whether that sentence plays to its end."""
 
     hold_id: str
     voice_id: str | None
@@ -596,7 +597,8 @@ class Speaking:
         if isinstance(outcome, VoiceFailure):
             self._in_own_turn(agent, self._cut(agent, sentence))
             return
-        remaining = outcome / MILLISECONDS_PER_SECOND - queue.played_at(self._deadlines.now())
+        remaining = queue.remainder(sentence, self._deadlines.now())
+        assert remaining is not None  # noqa: S101 - the stream finished whole, checked above
         self._deadlines.set(DeadlineKind.SENTENCE_END, agent.agent_id, max(remaining, 0))
 
     async def _played(self, agent_id: str) -> None:

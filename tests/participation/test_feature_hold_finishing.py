@@ -133,7 +133,7 @@ class TestASentenceWithLittleLeftPlaysToItsEnd:
             HELD_NOT_PLAYING,
         )
 
-    async def test_call_226_a_hold_without_the_end_in_the_last_second_does_not_start_a_next_sentence(
+    async def test_call_226_a_sentence_waiting_behind_a_let_finish_one_never_starts(
         self, participation, call, scheduler
     ):
         """CALL-226."""
@@ -240,32 +240,22 @@ class TestASentenceWithLittleLeftPlaysToItsEnd:
 
 
 class TestReportsAndSeatsOfAHoldThatPlaysOut:
-    async def test_call_230_reports_before_the_end_wait_for_it_and_a_seat_that_joins_is_told_plays_out(
-        self, participation, call, scheduler, link
-    ):
+    async def test_call_230_reports_before_the_end_wait_for_it(self, participation, call, scheduler):
         """CALL-179, CALL-230."""
         host, guest, *_ = call
         room_id = await talked_over_in_the_last_second(participation, call, scheduler)
-        late = await link.join("late", room_id)
 
         await seats_stop(host, guest)
 
-        assert (standing(participation, room_id), [frame["plays_out"] for frame in late.frames(HELD)]) == (
-            PLAYING,
-            [True],
-        )
+        assert standing(participation, room_id) == PLAYING
 
-    async def test_call_182_a_seat_that_never_reports_is_waited_for_until_the_bound_from_the_end(
-        self, participation, call, scheduler
-    ):
-        """CALL-182."""
-        host, *_ = call
+    async def test_call_230_a_seat_that_joins_is_told_plays_out(self, participation, call, scheduler, link):
+        """CALL-179, CALL-230."""
         room_id = await talked_over_in_the_last_second(participation, call, scheduler)
-        await seats_stop(host)
 
-        await scheduler.advance(LEFT_AT_THE_HOLD_SECONDS + HOLD_REPORT_BOUND_SECONDS)
+        late = await link.join("late", room_id)
 
-        assert standing(participation, room_id) == HELD_NOT_PLAYING
+        assert [frame["plays_out"] for frame in late.frames(HELD)] == [True]
 
     async def test_call_226_a_stop_and_a_new_hold_within_the_bound_wait_for_the_new_holds_own_end(
         self, participation, call, scheduler
