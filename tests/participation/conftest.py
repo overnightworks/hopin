@@ -33,7 +33,7 @@ from tests.support.dialed_call import accept_arguments, serving_dialed_call
 from tests.support.fake_speech import FakeSpeech
 from tests.support.fake_turn import turn_on
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.issuer import build_issuer
+from tests.support.issuer import build_issuer, next_token
 from tests.support.loopback_origin import Origin
 from tests.support.signaling_fakes import RecordingFeature, SocketAccountResolver, WitnessFeatureBuilder
 from tests.support.speech_origin import chunked_wav, offering, speaking
@@ -291,6 +291,12 @@ def issuer_clock():
 def shared_stores():
     """The shared stores the call runs on."""
     return in_thread_stores()
+
+
+@pytest.fixture
+def person_token(adding_call):
+    """The access token the agent's exchange is answered with while the scene is built."""
+    return next_token(adding_call.issuer.exchange_answer_members)
 
 
 @pytest.fixture

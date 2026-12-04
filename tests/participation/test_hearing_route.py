@@ -39,12 +39,6 @@ OFFERS = ParticipationSignal.AGENT_OFFERS.value
 
 
 @pytest.fixture
-def person_token(adding_call):
-    """The access token the agent's exchange is answered with while the scene is built."""
-    return next_token(adding_call.issuer.exchange_answer_members)
-
-
-@pytest.fixture
 def sponsored(person_token, sponsored):
     return sponsored
 

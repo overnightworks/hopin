@@ -120,13 +120,7 @@ def open_deadline_seconds(monkeypatch):
 
 
 @pytest.fixture
-def speech_token(adding_call):
-    """The access token the agent's exchange for the speech audience is answered with while the scene is built."""
-    return next_token(adding_call.issuer.exchange_answer_members)
-
-
-@pytest.fixture
-def scene(speech_token, scene):
+def scene(person_token, scene):
     return scene
 
 
@@ -720,7 +714,7 @@ class TestNoCredentialLeaksToALog:
 
 class TestEachAudienceHasItsOwnToken:
     def test_a_speech_token_never_reaches_the_video_service_and_a_video_token_never_reaches_the_speech_service(
-        self, scene, fake_video, speech_origin, with_a_figure_after, speech_token
+        self, scene, fake_video, speech_origin, with_a_figure_after, person_token
     ):
         """CALL-81."""
         video_token = accepted(scene, with_a_figure_after)
@@ -730,7 +724,7 @@ class TestEachAudienceHasItsOwnToken:
         spoken_with = [header_of(request, AUTHORIZATION_HEADER) for request in speech_requests(speech_origin)]
         assert (session.header(AUTHORIZATION_HEADER), spoken_with) == (
             f"Bearer {video_token}",
-            [f"Bearer {speech_token}"],
+            [f"Bearer {person_token}"],
         )
 
     def test_an_accept_without_a_video_look_exchanges_nothing_for_the_video_audience(
