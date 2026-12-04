@@ -1,0 +1,8 @@
+claim_id = "89168f7d7da84c0f92bfb6f40167a911"
+agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
+role = "builder"
+base = "960b776248591c3112cddfbe550b334b8b098844"
+branch = "claude/issue-1257-erasure-clears-agent-windows"
+scope = ["docs/ARCHITECTURE.md", "docs/agent-endpoint.md", "docs/call.md", "docs/person-data.md", "src/hopin/participation/chat_window.py", "src/hopin/participation/feature.py", "src/hopin/participation/person_lines.py", "src/hopin/participation/places.py", "src/hopin/participation/speech_in_windows.py", "src/hopin/signaling/features.py", "tests/participation/test_chat_window.py", "tests/participation/test_feature_chat_resource.py", "tests/participation/test_feature_chat_window.py", "tests/participation/test_feature_erasure.py"]
+opened_commit = "8d20660783c61f996f193f78b58aec2100ccc3ce"
+whole_reason = "One erasure answer over the windows: the window keeps the saying, the intake records it, the feature counts, lists, withholds and takes out through the port's room reach, and the docs state it; a split lands a count without its take-out or a hook that reaches no room."
