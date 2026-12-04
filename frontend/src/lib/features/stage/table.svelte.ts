@@ -1,6 +1,6 @@
 import type { OutgoingFrame } from "#lib/call/feature-port.ts";
 import type { CurrentTable } from "./messages.ts";
-import { STAGE_SIGNAL, type StageFrameByType } from "./wire.ts";
+import { STAGE_SIGNAL, type SeatKey, type StageFrameByType } from "./wire.ts";
 
 export interface TableStage {
     show(src: string, table: Table): void;
@@ -19,6 +19,7 @@ export class Table {
     #attachment = $state<number | null>(null);
     #tableId = $state<string | null>(null);
     #app = $state<string | null>(null);
+    #keys = $state.raw<SeatKey[]>([]);
 
     constructor(stage: TableStage, send: (frame: OutgoingFrame) => void) {
         this.#stage = stage;
@@ -40,6 +41,16 @@ export class Table {
         return this.#app;
     }
 
+    /** The person key of each seat in the room for the attached table, in join order; empty while none is attached. */
+    get keys() {
+        return this.#keys;
+    }
+
+    /** The id the server gave this seat. */
+    get seatId() {
+        return this.#seatId;
+    }
+
     seated(seatId: string, isHost: boolean) {
         this.#seatId = seatId;
         this.#isHost = isHost;
@@ -54,13 +65,20 @@ export class Table {
             this.#attachment = null;
             this.#tableId = null;
             this.#app = null;
+            this.#keys = [];
             return;
         }
         if (frame.attachment === this.#attachment) return;
+        this.#keys = [];
         this.#attachment = frame.attachment;
         this.#tableId = frame.table;
         this.#app = frame.app;
         this.#stage.show(frame.src, this);
+    }
+
+    /** Take the keys of the attachment shown now; a frame of any other attachment is dropped. */
+    receiveKeys(frame: StageFrameByType[STAGE_SIGNAL.STAGE_KEYS]) {
+        if (frame.attachment === this.#attachment) this.#keys = frame.seats;
     }
 
     remove() {
@@ -72,6 +90,7 @@ export class Table {
         this.#attachment = null;
         this.#tableId = null;
         this.#app = null;
+        this.#keys = [];
         this.#openerId = null;
         this.#highestRevision = -1;
     }

@@ -1,0 +1,25 @@
+/* A tile at a chair of a framed table lies where the table says, under the frame, which has no background of its own,
+   so the video shows through the chair's cut-out. It takes no tap: the frame's page does. The app's page draws the name
+   and the coaster, so the tile shows only CALL-23's mute mark, in a top corner. */
+.stage[data-surface] .tile.placed {
+    position: absolute;
+    flex: none;
+    pointer-events: none;
+}
+/* The camera-off panel's own layer would lie over the frame, hiding what the app's page draws at the chair's edge. */
+.stage[data-surface] .tile.placed .vid {
+    z-index: auto;
+}
+.tile.placed::after,
+.tile.placed.speaking::before {
+    display: none;
+}
+.stage[data-surface] .tile.placed .name:has(.muted:not(.hidden)) {
+    display: inline-flex;
+    inset: 12% 12% auto auto;
+    padding: 0 6px;
+}
+.stage[data-surface] .tile.placed .name-text,
+.stage[data-surface] .tile.placed .wave {
+    display: none;
+}

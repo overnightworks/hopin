@@ -4,7 +4,15 @@
     import { qualityPill, remoteMedia } from "#lib/ui/stage-media.ts";
     import { language, words } from "#lib/words.ts";
     import { AGENT_ACTIVITY } from "#lib/call/feature-port.ts";
-    import { agentFigure, agentTiles, compactChips, remoteTiles, tileIdOf } from "#lib/ui/stage.svelte.ts";
+    import {
+        agentFigure,
+        agentTiles,
+        atChair,
+        chairStyles,
+        compactChips,
+        remoteTiles,
+        tileIdOf,
+    } from "#lib/ui/stage.svelte.ts";
 
     const ACTIVITY_LABEL = {
         [AGENT_ACTIVITY.THINKING]: words["tile.agentThinkingLabel"],
@@ -29,7 +37,13 @@
 </script>
 
 {#each remoteTiles as tile (tile.id)}
-    <div class="tile" class:speaking={tile.isSpeaking} id={tileIdOf(tile.id)}>
+    <div
+        class="tile"
+        class:speaking={tile.isSpeaking}
+        class:placed={chairStyles.has(tileIdOf(tile.id))}
+        {@attach atChair(tileIdOf(tile.id))}
+        id={tileIdOf(tile.id)}
+    >
         <video
             id={"video-" + tile.id}
             autoplay

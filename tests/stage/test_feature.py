@@ -6,6 +6,7 @@ from hopin.config.constants import SESSION_RECHECK_SECONDS, SignalType
 from hopin.signaling.frames import ForeignFrame
 from hopin.stage.vocabulary import StageRefusal, StageSignal
 from tests.signaling.support.browsers import HeldWrite, clear_sent
+from tests.stage.support.attaching import attach, detach, host_opener_and_guest, tables
 from tests.stage.support.tables import OTHER_TABLE_ID, OTHER_TABLE_LINK, SKAT, TABLE_ID, TABLE_LINK
 from tests.support.signaling_fakes import account_named, text_frame
 
@@ -14,31 +15,8 @@ pytestmark = pytest.mark.integration
 FIRST_ATTACHMENT = 1
 
 
-def tables(browser):
-    """The state frames the browser was sent, without their sequence numbers, which are the seat's own."""
-    return [
-        {key: value for key, value in frame.items() if key != "seq"}
-        for frame in browser.frames(StageSignal.STAGE_TABLE)
-    ]
-
-
 def refusals(browser):
     return [frame["reason"] for frame in browser.frames(StageSignal.STAGE_REFUSED)]
-
-
-async def attach(browser, link=TABLE_LINK):
-    await browser.say({"type": StageSignal.STAGE_ATTACH.value, "link": link})
-
-
-async def detach(browser, attachment):
-    await browser.say({"type": StageSignal.STAGE_DETACH.value, "attachment": attachment})
-
-
-async def host_opener_and_guest(link):
-    host = await link.join("host")
-    opener = await link.join("opener", host.room_id)
-    guest = await link.join("guest", host.room_id)
-    return host, opener, guest
 
 
 @pytest.mark.asyncio

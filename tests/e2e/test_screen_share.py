@@ -84,7 +84,7 @@ def expect_the_screen_beside_the_cameras(watcher: Page, cameras: int, cameras_of
 def test_a_shared_screen_is_the_largest_tile_beside_the_sharers_camera_and_goes_with_the_share(
     share_call: ShareCall,
 ) -> None:
-    """CALL-24: A shared screen is the largest tile beside the sharer's camera and goes with the share."""
+    """CALL-24, CALL-232: A shared screen is the largest tile beside the sharer's camera and goes with the share."""
     sharer, watcher = share_call.sharer, share_call.watcher
     requests_before = sharer.evaluate(MEDIA_REQUEST_COUNT)
 

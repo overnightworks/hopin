@@ -12,6 +12,7 @@ import { install, installWith } from "./index.ts";
 import QuestionCard from "./QuestionCard.svelte";
 import type { QuestionCardProps } from "./quiz.svelte.ts";
 import { GAME_PHASE, GAME_REFUSAL, GAME_SIGNAL } from "./wire.ts";
+import { NO_STAGE } from "../stage-slots.fixture.ts";
 
 // Core builds a view from a component and its props; the cases read the pair back to see what was handed over.
 const views = vi.hoisted(() => new WeakMap<object, { component: unknown; props: unknown }>());
@@ -65,7 +66,7 @@ async function installedGame({
         showChatCard: (view) => void cards.push(handedOver(view)),
         setLineReaders: () => undefined,
         showAgentTile: (tile) => void agentTiles.push(tile),
-        showStage: () => undefined,
+        ...NO_STAGE,
         drawAgentFigures: () => undefined,
         onAgentFigureEnded: () => undefined,
         gestureAgentFigure: () => undefined,

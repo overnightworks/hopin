@@ -7,6 +7,7 @@ import { TOAST_KIND } from "#lib/ui/toast.svelte.ts";
 import { SIGNAL_TYPE } from "#lib/wire.ts";
 import { install, installWith } from "./index.ts";
 import { fakePlayers } from "./player.fixture.ts";
+import { NO_STAGE } from "../stage-slots.fixture.ts";
 
 export const ME = "me";
 
@@ -59,7 +60,7 @@ export async function installedParticipation(installOn?: typeof install) {
             toasts.push({ text, kind });
         },
         toastKind: TOAST_KIND,
-        showStage: vi.fn(),
+        ...NO_STAGE,
         drawAgentFigures: vi.fn(),
         onAgentFigureEnded: (hook) => {
             figureEndedHooks.push(hook);

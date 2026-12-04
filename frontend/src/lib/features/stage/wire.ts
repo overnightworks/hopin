@@ -5,6 +5,7 @@ export enum STAGE_SIGNAL {
     STAGE_ATTACH = "stage_attach",
     STAGE_DETACH = "stage_detach",
     STAGE_TABLE = "stage_table",
+    STAGE_KEYS = "stage_keys",
     STAGE_REFUSED = "stage_refused",
 }
 
@@ -17,6 +18,11 @@ export enum STAGE_REFUSAL {
 export interface AppEntry {
     name: string;
     title: string;
+}
+
+export interface SeatKey {
+    participant_id: string;
+    key: string;
 }
 
 export type AppsFrame = {
@@ -44,6 +50,12 @@ export type EmptyTableFrame = {
     opener_id: null;
 };
 
+export type KeysFrame = {
+    type: STAGE_SIGNAL.STAGE_KEYS;
+    attachment: number;
+    seats: SeatKey[];
+};
+
 export type RefusedFrame = {
     type: STAGE_SIGNAL.STAGE_REFUSED;
     reason: STAGE_REFUSAL;
@@ -52,5 +64,6 @@ export type RefusedFrame = {
 export type StageFrameByType = {
     [STAGE_SIGNAL.STAGE_APPS]: AppsFrame;
     [STAGE_SIGNAL.STAGE_TABLE]: AttachedTableFrame | EmptyTableFrame;
+    [STAGE_SIGNAL.STAGE_KEYS]: KeysFrame;
     [STAGE_SIGNAL.STAGE_REFUSED]: RefusedFrame;
 };

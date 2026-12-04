@@ -1,6 +1,7 @@
 """A stand-in for Skat's table page on its own https loopback port: it answers `/t/<id>` with a page that reports what
 the sandboxed frame is allowed to do, greets the call with `ready` and lists the `hello` messages it receives, and
-records the requests it receives. It needs no sign-in."""
+records the requests it receives. It needs no sign-in. A table whose person keys a test has set (`seat_keys`) posts
+`seats` after each `hello` and lists the `placed` messages it receives; its page is see-through at its chairs."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -11,6 +12,7 @@ from starlette.applications import Starlette
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
+from hopin.stage.person_key import person_key
 from hopin.stage.settings import StageApp
 from tests.e2e.support.server import (
     LOOPBACK_HOST,
@@ -27,7 +29,12 @@ if TYPE_CHECKING:
     from starlette.requests import Request
 
 TABLE_PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>Stub table</title></head><body>
+<html><head><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>Stub table</title>
+<style>
+html, body { background: transparent; }
+#backdrop { position: fixed; inset: 0; z-index: -1; background: rgb(0, 0, 200); }
+</style></head><body>
+<div id="backdrop"></div>
 <p id="table">Table __ID__</p>
 <button id="capture" type="button">Capture</button>
 <form id="form" action="/submitted" method="get">
@@ -38,7 +45,10 @@ TABLE_PAGE = """<!doctype html>
 <button id="sandboxed-stranger" type="button">Ready from a nested page of no origin</button>
 <button id="reload" type="button">Reload</button>
 <pre id="report">{}</pre>
+<button id="post-seats" type="button">Post seats</button>
 <pre id="hellos">[]</pre>
+<pre id="seats">[]</pre>
+<pre id="placed">[]</pre>
 <script>
 const report = {};
 const publish = () => { document.getElementById("report").textContent = JSON.stringify(report); };
@@ -60,10 +70,40 @@ publish();
 const callOrigin = location.ancestorOrigins[0];
 const ready = (table) => ({ v: 1, type: "ready", table });
 const hellos = [];
+const placed = [];
+const roundHole = ({ x, y, w, h }) =>
+  `M ${x} ${y + h / 2} A ${w / 2} ${h / 2} 0 1 1 ${x + w} ${y + h / 2} A ${w / 2} ${h / 2} 0 1 1 ${x} ${y + h / 2} Z`;
+const rectHole = ({ x, y, w, h }, r) =>
+  `M ${x + r} ${y} H ${x + w - r} A ${r} ${r} 0 0 1 ${x + w} ${y + r} V ${y + h - r} ` +
+  `A ${r} ${r} 0 0 1 ${x + w - r} ${y + h} H ${x + r} A ${r} ${r} 0 0 1 ${x} ${y + h - r} ` +
+  `V ${y + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`;
+const postSeats = async () => {
+  const answer = await fetch("/keys/__ID__");
+  if (answer.status !== 200) return;
+  const keys = await answer.json();
+  const side = Math.min(innerWidth * 0.3, innerHeight * 0.4);
+  const places = [[0.05, 0.1], [0.6, 0.1], [0.3, 0.55]];
+  const seats = keys.map((key, index) => {
+    const box = { x: innerWidth * places[index][0], y: innerHeight * places[index][1], w: side, h: side };
+    return index % 2 === 0
+      ? { key, box, shape: "round" }
+      : { key, box, shape: "rect", radius: { tl: 16, tr: 16, br: 16, bl: 16 } };
+  });
+  const holes = seats.map((seat) => (seat.shape === "round" ? roundHole(seat.box) : rectHole(seat.box, 16)));
+  document.getElementById("backdrop").style.clipPath =
+    `path(evenodd, "M 0 0 H ${innerWidth} V ${innerHeight} H 0 Z ${holes.join(" ")}")`;
+  document.getElementById("seats").textContent = JSON.stringify(seats);
+  parent.postMessage({ v: 1, type: "seats", table: "__ID__", seats }, callOrigin);
+};
+document.getElementById("post-seats").addEventListener("click", postSeats);
 window.addEventListener("message", (event) => {
-  if (event.source === parent && event.origin === callOrigin) {
+  if (event.source === parent && event.origin === callOrigin && event.data?.type === "placed") {
+    placed.push(event.data);
+    document.getElementById("placed").textContent = JSON.stringify(placed);
+  } else if (event.source === parent && event.origin === callOrigin) {
     hellos.push(event.data);
     document.getElementById("hellos").textContent = JSON.stringify(hellos);
+    if (event.data?.type === "hello") postSeats();
   } else if (event.data === "posted") {
     document.body.dataset.posted = "yes";
   } else if (event.data?.heard !== undefined) {
@@ -97,6 +137,13 @@ class StubSkat:
     origin: str
     paths: list[str] = field(default_factory=list)
     referers: list[str | None] = field(default_factory=list)
+    keys_by_table: dict[str, list[str]] = field(default_factory=dict)
+
+    def seat_keys(self, table_id: str, issuer: str, *account_ids: str) -> list[str]:
+        """Seat the accounts at the table's chairs in order, each with the key hopin derives for it, and answer them."""
+        keys = [person_key(self.app.name, issuer, account, table_id) for account in account_ids]
+        self.keys_by_table[table_id] = keys
+        return keys
 
     @property
     def app(self) -> StageApp:
@@ -114,7 +161,13 @@ def _app(stub: StubSkat) -> Starlette:
         stub.paths.append(request.url.path)
         return JSONResponse({"submitted": True})
 
-    return Starlette(routes=[Route("/t/{table_id}", table), Route("/submitted", submitted)])
+    async def keys(request: Request) -> Response:
+        seated = stub.keys_by_table.get(request.path_params["table_id"])
+        return Response(status_code=404) if seated is None else JSONResponse(seated)
+
+    return Starlette(
+        routes=[Route("/t/{table_id}", table), Route("/keys/{table_id}", keys), Route("/submitted", submitted)]
+    )
 
 
 @contextmanager
