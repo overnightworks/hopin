@@ -122,6 +122,7 @@ FRAME_FIELD_TYPES: dict[object, str] = {
     bool: "boolean",
     int: "number",
     list[str]: "string[]",
+    list[int]: "number[]",
     dict[str, str]: "Record<string, string>",
     None: "null",
 }

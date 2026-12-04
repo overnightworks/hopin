@@ -79,7 +79,7 @@ class SoundMarks:
         if not _rise_inside(self.ends, len(text)):
             return None
         reaches = bool(self.ends) and self.ends[-1].end_ms >= played_ms
-        if not (reaches or (finished and self.marked and self.proven)):
+        if not (reaches or self._whole(finished=finished)):
             return None
         reached = [end for end in self.ends if end.end_ms <= played_ms]
         if not reached:
@@ -87,6 +87,24 @@ class SoundMarks:
         if reached[-1].end_char < len(text):
             return reached[-1].end_char
         return reached[-2].end_char if len(reached) > 1 else None
+
+    def known_ends_ms(self, text: str) -> tuple[int, ...]:
+        """The milliseconds at which the marked words end, in order, none when the marks are not valid."""
+        return tuple(end.end_ms for end in self.ends) if _rise_inside(self.ends, len(text)) else ()
+
+    def next_end_ms(self, text: str, played_ms: int) -> int | None:
+        """The first word end after `played_ms` the marks give so far, none when there is none."""
+        return next((end_ms for end_ms in self.known_ends_ms(text) if end_ms > played_ms), None)
+
+    def last_end_ms(self, text: str, *, finished: bool) -> int | None:
+        """The end of the sentence's last word, known only once the stream has finished with every voice sentence
+        marked and its words proven: none otherwise."""
+        ends = self.known_ends_ms(text)
+        return ends[-1] if ends and self._whole(finished=finished) else None
+
+    def _whole(self, *, finished: bool) -> bool:
+        """Whether the stream finished with every voice sentence marked and its words proven."""
+        return finished and self.marked and self.proven
 
 
 def _rise_inside(ends: list[WordEnd], length: int) -> bool:

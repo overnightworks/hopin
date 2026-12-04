@@ -49,7 +49,7 @@ def _tell_voice(agent: DialedAgent, sentence: QueuedSentence, view: RoomView, tr
 
 
 def _held_frame(agent: DialedAgent, hold: AgentHold) -> AgentHeldFrame:
-    return AgentHeldFrame(agent.agent_id, hold.hold_id, hold.plays_out, hold.voice_id)
+    return AgentHeldFrame(agent.agent_id, hold.hold_id, hold.plays_out, list(hold.word_ends_ms), hold.voice_id)
 
 
 def _log_announcement_failed(agent_id: str, error: BaseException) -> None:

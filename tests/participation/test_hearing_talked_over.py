@@ -289,11 +289,11 @@ class TestAPersonTalksOverTheEndOfASentenceThroughTheRoute:
 class TestTheAgentIsToldHowFarEverySeatHeard:
     @pytest.fixture
     def sentence_words(self):
-        # "Ein geheimer Satz": the first word ends at 3 code points, the second at 12.
+        # "Ein geheimer Satz": the first word ends at 3 code points, the second at 12; the last ends with the sound.
         return (
             Word(text="Ein", start_char=0, end_char=3, start=0.0, end=0.3),
             Word(text="geheimer", start_char=4, end_char=12, start=0.4, end=0.8),
-            Word(text="Satz", start_char=13, end_char=17, start=0.9, end=1.2),
+            Word(text="Satz", start_char=13, end_char=17, start=0.9, end=1.5),
         )
 
     @pytest.fixture
