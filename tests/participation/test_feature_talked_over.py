@@ -120,7 +120,7 @@ class TestAPersonTalksOverASentence:
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
+        await talks_over(participation, room_id, guest.peer_id)
 
         participation.speech.turn_ended(room_id, guest.peer_id)
         gone = record_of(participation, GUEST, room_id)
