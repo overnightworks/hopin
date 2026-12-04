@@ -19,10 +19,6 @@ OFFERS = ParticipationSignal.AGENT_OFFERS.value
 OFFER_UPDATES = 3  # the agent joined, left and invited: the offers a member is sent are told again each time
 
 
-def chat(message):
-    return {"type": ParticipationSignal.LINE_FOR_AGENTS.value, "text": message}
-
-
 def window_of(answer):
     """The window a successful read answered, as its JSON."""
     return json.loads(answer["result"]["contents"][0]["text"])
