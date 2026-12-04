@@ -436,7 +436,7 @@ class TestTheReportsOfTheSeats:
 
         assert (before, standing(participation, room_id)) == (STOPPING, ("2", False))
 
-    async def test_call_69_every_seats_report_counts_in_the_hold_line_and_only_a_held_one_gives_played_seconds(
+    async def test_call_69_every_seats_report_counts_in_the_hold_line_and_only_a_seat_that_played_gives_played_seconds(
         self, participation, call, capsys
     ):
         """CALL-69, CALL-212."""

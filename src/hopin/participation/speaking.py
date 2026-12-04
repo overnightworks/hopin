@@ -8,7 +8,8 @@ being rendered included. A hold keeps the playing sentence, if one plays, and th
 is timed and no sentence starts until a continue lets them go on, or a stop or a sentence that names the hold's id drops
 them. While a sentence plays the hold arises Stopping and is placed once the seats report that their sound stopped or
 their report bound passed, which is when the floor holds the agent and states where. The queue keeps the time its
-playing sentence has played, which a continue counts the rest of its length from."""
+playing sentence has played, which a continue counts the rest of its length from; a continue over a held sentence
+nobody heard a word of plays it again from its start and counts its whole length."""
 
 import asyncio
 import logging

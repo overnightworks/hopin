@@ -138,10 +138,10 @@ class TestThePlaceStatesHowFarEverySeatHeard:
 
         assert place_of(participation, room_id).heard_to is None
 
-    async def test_call_236_heard_to_is_absent_when_a_seat_reports_the_sound_of_another_voice(
+    async def test_heard_to_is_absent_when_a_seat_reports_the_sound_of_another_voice(
         self, participation, call, scheduler
     ):
-        """CALL-236."""
+        """A held report that names another voice than the sentence's gives no heard_to."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, TEXT, room_id=room_id, render=marked(WORDS))

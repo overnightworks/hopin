@@ -40,7 +40,7 @@ describe("an agent's voice", () => {
             plays_out: playsOut,
             voice_id: voiceId,
         });
-        for (let turn = 0; turn < 6; turn++) await Promise.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 0));
     }
 
     it("CALL-60, CALL-157: plays each voice through the player of its agent, in the order the frames arrive", async () => {

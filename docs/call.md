@@ -136,7 +136,7 @@ Ruled by the operator:
   - CALL-148: While the agent is held, `speak` and `stop_speaking` follow CALL-69.
   - CALL-149: A stop is no mute: the agent speaks again at its next `speak`.
   - CALL-150: An accept that names a voice speech's catalogue does not name joins, leaves that voice out of its list, and HopIn logs one `voice_list.refused` with `reason` `unknown_voice` and the call's `room_ref` and never the name.
-  - CALL-151: The agent's removal, leave, pause, lease end and the call's end drop its queue and stored sounds at once; the started sentence enters the other windows cut (CALL-198 when held), unless it played to its end while Stopping (CALL-229).
+  - CALL-151: The agent's removal, leave, pause, lease end and the call's end drop its queue and stored sounds at once; the started sentence enters the other windows cut (CALL-198 when held), unless it played out while Stopping (CALL-229).
   - CALL-152: The same ends drop a sentence still being rendered or announced: the renderer's answer is dropped, a rejoin or resume does not revive it, and no later `agent_voice` follows.
   - CALL-153: Every `speak` still open then answers `not_active` (a stop answers it `stopped`), whether its sentence waits behind a playing one or a hold (CALL-69) or is still being rendered, and the next `speak` is `not_active`.
   - CALL-154: The server's shutdown ends every agent so and answers every open `speak` `not_active` before the process ends.
@@ -205,7 +205,7 @@ Ruled by the operator:
   - CALL-201: A person whose voice lasts afresh after the hold ended by a `continue_speaking` or a `speak` with its id, and was not already speaking, holds the agent again under a new id (CALL-70).
   - CALL-202: When a seat is told that an agent is held, its browser sends one `agent_hold_played` report for that agent once its player settled the hold, for every outcome.
   - CALL-203: The report carries the agent's id, the hold's id and the outcome of the seat's hold (`held`, `held_after_end` or `overtaken`), and for `held` and `held_after_end` also the voice id and the seconds that playback had played.
-  - CALL-204: A seat where no sound of the named voice had started by the hold reports `overtaken`, for any cause; one whose started sound a mute ended reports `held_after_end` at the mute point; a reloaded page reports nothing (CALL-182).
+  - CALL-204: A seat where no sound of the named voice started by the hold reports `overtaken`, for any cause; one whose started sound a mute ended reports `held_after_end` with its seconds at the mute; a reloaded page reports nothing (CALL-182).
   - CALL-205: Any well-formed report counts as that the seat stopped, whatever its voice.
   - CALL-206: HopIn refuses a report that breaks this grammar, the old shape without a hold id included, and a played time that is no finite non-negative number, as an invalid message.
   - CALL-207: HopIn drops without an answer a report for an agent not joined in the seat's room, for an id that neither the hold stopping the agent nor the standing one has, or a seat's second for the hold.

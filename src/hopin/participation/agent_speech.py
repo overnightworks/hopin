@@ -42,6 +42,12 @@ if TYPE_CHECKING:
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
+def _tell_voice(agent: DialedAgent, sentence: QueuedSentence, view: RoomView, transition: Transition) -> None:
+    """Tell every seat the voice of a sentence of the agent."""
+    voice = AgentVoiceFrame(agent.agent_id, sentence.voice.id, sentence.mood)
+    send_in_room(view, transition, view.members, voice, voices_of(agent))
+
+
 def _held_frame(agent: DialedAgent, hold: AgentHold) -> AgentHeldFrame:
     return AgentHeldFrame(agent.agent_id, hold.hold_id, hold.plays_out, hold.voice_id)
 
@@ -212,8 +218,7 @@ class AgentSpeech:
             self._speech.sentence_started(agent, at_once=at_once)
         send_in_room(view, transition, view.members, AgentLineFrame(agent.agent_id, agent.name, sentence.text))
         if standing:
-            voice = AgentVoiceFrame(agent.agent_id, sentence.voice.id, sentence.mood)
-            send_in_room(view, transition, view.members, voice, voices_of(agent))
+            _tell_voice(agent, sentence, view, transition)
 
     def _hold_ended(self, agent: DialedAgent, hold: EndedHold) -> None:
         """The hold over the agent ended: its window follows, and its line is written with the seats' reports, which are
@@ -232,8 +237,7 @@ class AgentSpeech:
         """Tell every seat that the agent's sound ends and then its voice again, so the held sentence plays from its
         start, in one transition."""
         send_in_room(view, transition, view.members, AgentStopFrame(agent.agent_id), voices_of(agent))
-        voice = AgentVoiceFrame(agent.agent_id, sentence.voice.id, sentence.mood)
-        send_in_room(view, transition, view.members, voice, voices_of(agent))
+        _tell_voice(agent, sentence, view, transition)
 
     def _tell_held_all(self, agents: list[DialedAgent], view: RoomView, transition: Transition) -> None:
         for agent in agents:
