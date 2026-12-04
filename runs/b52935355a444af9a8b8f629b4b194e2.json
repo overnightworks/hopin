@@ -693,6 +693,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "5a3ed186e4a944359aa3ee8e962c6196-4",
+      "start_tip": "4e4543ea9b7e4d9c2f0e5cf53d46d159051bcfd7",
+      "follows": true
     }
   ]
 }
