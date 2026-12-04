@@ -185,9 +185,10 @@ class TestMain:
     ):
         for name, value in sign_in_settings().environment.items():
             monkeypatch.setenv(name, value)
+        broken_build = break_the_build(tmp_path / "build")
 
         with pytest.raises(SystemExit) as refusal:
-            main(["serve"], build_directory=break_the_build(tmp_path / "build"))
+            main(["serve"], build_directory=broken_build)
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
