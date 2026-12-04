@@ -111,10 +111,12 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
         """CALL-69, CALL-100, CALL-174."""
         host, guest, *_ = call
         room_id = room_of(host)
-        rendered = asyncio.Event()
-        rendering_sentence = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered)))
+        rendered, entered = asyncio.Event(), asyncio.Event()
+        rendering_sentence = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+        )
         try:
-            await asyncio.sleep(0)
+            await entered.wait()
 
             await talks_over(participation, room_id, guest.peer_id)
 
