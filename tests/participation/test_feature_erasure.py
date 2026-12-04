@@ -22,7 +22,7 @@ from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import LONG, SENTENCE_MS, speak, waiting_to_speak
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.dialed_call import serving_dialed_call
-from tests.support.fake_issuer import FakeIssuer
+from tests.support.issuer import build_issuer
 from tests.support.people_export import ask, counted, erase, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.signaling_fakes import StagingFeature, WitnessFeatureBuilder
@@ -332,7 +332,7 @@ def adding_call(sign_in_settings):
     sign_in = sign_in_settings()
     with serving_dialed_call(
         sign_in,
-        FakeIssuer(sign_in),
+        build_issuer(sign_in),
         more_call_features=(WitnessFeatureBuilder(StagingFeature()),),
         realm=TEST_PEOPLE_REALM,
     ) as call:
