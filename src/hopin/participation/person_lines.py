@@ -70,7 +70,8 @@ def take_out(
     An agent with an account of its own stays joined and keeps speaking.
     """
     part = person_part(places, view, account, call_ends=call_ends)
-    room_id = cast("str", view.room_id)  # a take-out runs on the transition of a room that exists
+    # a view of no room holds no agent and no window, so `on_window_changed` only ever gets a room id
+    room_id = cast("str", view.room_id)
     seats = view.seats_in(account)
     for agent in places.joined_in(room_id):
         if _held_under(agent.person, account) and _leaves_with_seats(agent.sponsor, seats):
