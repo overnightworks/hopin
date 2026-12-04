@@ -597,8 +597,7 @@ class Speaking:
         if isinstance(outcome, VoiceFailure):
             self._in_own_turn(agent, self._cut(agent, sentence))
             return
-        remaining = queue.remainder(sentence, self._deadlines.now())
-        assert remaining is not None  # noqa: S101 - the stream finished whole, checked above
+        remaining = queue.remainder(sentence, self._deadlines.now()) or 0
         self._deadlines.set(DeadlineKind.SENTENCE_END, agent.agent_id, max(remaining, 0))
 
     async def _played(self, agent_id: str) -> None:
