@@ -467,15 +467,21 @@ class TestAHoldThatEndsAnotherWay:
             [],
         )
 
-    async def test_call_249_a_go_on_that_finds_no_queue_does_nothing(self, participation, call):
-        """CALL-249."""
+    async def test_call_247_a_person_who_begins_before_the_scheduled_go_on_runs_keeps_the_hold(
+        self, participation, call, member_hearing
+    ):
+        """CALL-247."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
+        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
         participation.speech.turn_ended(room_id, guest.peer_id)
-        agent = participation._places.get(GUEST, room_id)  # noqa: SLF001 - arrangement of a race
-        # A public end (leave, pause) goes through transitions.apply, which lets the scheduled go-on run first.
-        participation._agent_speech.end(agent)  # noqa: SLF001 - only a direct end precedes the go-on
 
+        participation.person_started(room_id, host.peer_id)
+        await participation.voice_lasted(room_id, host.peer_id)
         await settled()
 
-        assert (went_on_of(participation, room_id), continues(host)) == (None, [])
+        assert (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id), continues(host)) == (
+            "1",
+            None,
+            [],
+        )
