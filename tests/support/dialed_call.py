@@ -490,6 +490,7 @@ def serving_dialed_call(
     monotonic_clock=time.monotonic,
     shared_stores=None,
     participation_stores=None,
+    realm=TEST_REALM,
 ) -> Iterator[DialedCall]:
     """HopIn serving participation; `figure_transport` is the figures' source, and a figure fetch without one fails the
     test. `hearing` is the speech service agents hear through and `speaking` the one they speak through, none with
@@ -497,7 +498,8 @@ def serving_dialed_call(
     port, which the sign-in settings must switch on for it to be asked.
     `shared_stores` are the processes' shared stores, a Redis of the test's own in memory unless a test names the real
     ones; `participation_stores` are the ones participation reads its places and listeners through, `shared_stores`
-    unless a test breaks the one and keeps the other."""
+    unless a test breaks the one and keeps the other. `realm` is the realm the app is created with, one with the people
+    client when the test calls the people routes."""
     stores = single_process_stores()
     stores.sessions = WatchedSessions(stores.sessions)
     scheduler = ManualScheduler()
@@ -519,16 +521,13 @@ def serving_dialed_call(
     )
     app = create_app(
         sign_in.settings,
-        TEST_REALM,
+        realm,
         page_build=fixture_page_build(),
         shared_stores=shared_stores,
         issuer_transports=issuer.transports,
         identity=stores,
         scheduler=scheduler,
-        call_features=(
-            *more_call_features,
-            participation,
-        ),
+        call_features=(*more_call_features, participation),
         monotonic_clock=monotonic_clock,
         **({} if turn_transport is None else {"turn_transport": turn_transport}),
     )

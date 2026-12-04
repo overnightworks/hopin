@@ -26,7 +26,6 @@ from hopin.config.constants import (
     HEALTH_PATH,
     HOME_PATH,
     LOGOUT_PATH,
-    PEOPLE_PATH,
 )
 
 SIGN_IN_PATHS = SignInPaths(
@@ -36,7 +35,9 @@ RETURN_TO_QUERY_PARAMETER = SIGN_IN_PATHS.login_redirect.redirect_query_param
 # The health check is the edge's readiness probe.
 RATE_LIMIT_EXEMPT_PATH_RULES = PathRules(exact=frozenset({HEALTH_PATH}))
 
-PEOPLE_PATH_RULES = PathRules(prefixes=(f"{PEOPLE_PATH}/",))
+# The prefix copies the path webauth's people routes answer, because webauth exports no rule for it; it ends when
+# webauth exports the people paths' rules.
+PEOPLE_PATH_RULES = PathRules(prefixes=("/api/admin/people/",))
 
 # The page shell sets the cache rule of every page and build file it answers; these paths are the answers that are no
 # page: the gate's redirect and a start link's 303 and 404 under `/` and `/c/`, and the call features.

@@ -1,7 +1,4 @@
-import io
-import json
 import secrets
-import zipfile
 from contextlib import ExitStack
 from datetime import timedelta
 from urllib.parse import urlencode
@@ -21,7 +18,6 @@ from hopin.config.constants import (
     BACKCHANNEL_LOGOUT_PATH,
     HOME_PATH,
     HOST_GRACE_SECONDS,
-    PERSON_EXPORT_PATH,
     POLICY_VIOLATION_CLOSE_CODE,
     RESUME_WINDOW_SECONDS,
     SESSION_ENDED_CLOSE_CODE,
@@ -33,7 +29,8 @@ from hopin.config.constants import (
 from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import fixture_page_build
-from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
+from tests.support.people_export import ask, people_token, read_archive
+from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
 from tests.support.signaling_fakes import ManualScheduler
 from tests.support.signed_in import cookie_header, handshake_headers, new_id_token, seed_member
 from tests.support.stores import single_process_stores
@@ -63,7 +60,7 @@ def issuer(sign_in_settings):
 def app(sign_in_settings, issuer, stores, scheduler):
     return create_app(
         sign_in_settings().settings,
-        TEST_REALM,
+        TEST_PEOPLE_REALM,
         page_build=fixture_page_build(),
         shared_stores=in_thread_stores(),
         issuer_transports=issuer.transports,
@@ -289,41 +286,38 @@ class TestRequestsOfAnErasedPerson:
         assert api_call.status_code == UNAUTHENTICATED
 
 
-def export_of(client, admin, subject):
-    answer = client.get(
-        PERSON_EXPORT_PATH.format(subject=subject), headers={"cookie": cookie_header(admin.set_cookie_headers)}
-    )
+def export_of(client, token, subject):
+    answer = ask(client, subject, token)
     assert answer.status_code == 200
-    with zipfile.ZipFile(io.BytesIO(answer.content)) as archive:
-        export = json.loads(archive.read("export.json"))
+    export = read_archive(answer.content)[1]
     return export["data"], {entry["kind"]: entry["count"] for entry in export["withheld"]}
 
 
 class TestExportAfterTheErasure:
     def test_the_export_shows_the_seat_until_the_tick_and_nothing_after_it(
-        self, client, app, members, sockets, erase, advance
+        self, client, app, issuer, sockets, erase, advance
     ):
-        admin = members("olga", role=AppRole.ADMIN)
+        token = people_token(issuer)
         _, guest, _ = a_call_with_a_guest(sockets, "ben", "anna")
         erase("anna")
 
-        data_before, withheld_before = export_of(client, admin, "anna")
+        data_before, withheld_before = export_of(client, token, "anna")
         advance(SESSION_RECHECK_SECONDS)
         assert close_code_of(guest) == SESSION_ENDED_CLOSE_CODE
-        data_after, withheld_after = export_of(client, admin, "anna")
+        data_after, withheld_after = export_of(client, token, "anna")
 
         anna = {"name": "anna", "role": AppRole.USER}
         assert data_before["account"] == anna
-        assert data_before["sessions"] == []
+        assert "sessions" not in data_before
         assert len(data_before["seats"]) == 1
         assert withheld_before["resume_token"] == 1
-        assert data_after == {"account": anna, "sessions": [], "seats": []}
-        assert set(withheld_after.values()) == {0}
+        assert data_after == {"account": anna}
+        assert withheld_after == {}
 
 
 class TestExportOfASessionHoldingPerson:
-    def test_lists_each_session_oldest_first_and_counts_the_tokens_it_holds(self, client, stores, members):
-        admin = members("olga", role=AppRole.ADMIN)
+    def test_lists_each_session_oldest_first_and_counts_the_tokens_it_holds(self, client, stores, members, issuer):
+        token = people_token(issuer)
         current = members("anna").session
         older_start = current.created_at - timedelta(hours=1)
         older_expiry = current.expires_at - timedelta(hours=2)
@@ -337,16 +331,18 @@ class TestExportOfASessionHoldingPerson:
             account_language=None,
         )
 
-        data, withheld = export_of(client, admin, "anna")
+        data, withheld = export_of(client, token, "anna")
 
         assert data["sessions"] == [
             {
                 "started_at": older_start.isoformat().replace("+00:00", "Z"),
                 "expires_at": older_expiry.isoformat().replace("+00:00", "Z"),
+                "account_language": None,
             },
             {
                 "started_at": current.created_at.isoformat().replace("+00:00", "Z"),
                 "expires_at": current.expires_at.isoformat().replace("+00:00", "Z"),
+                "account_language": None,
             },
         ]
         assert (withheld["session_id"], withheld["refresh_token"], withheld["id_token"]) == (2, 1, 2)

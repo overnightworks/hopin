@@ -1,219 +1,95 @@
-import io
-import zipfile
-from dataclasses import asdict
-from datetime import UTC, datetime
-from enum import StrEnum
+"""What HopIn holds of a person, for webauth's people routes (`webauth.people.install_people_routes`).
+
+webauth owns the routes, the caller check, the export's ZIP, both erasure bodies, the person's sessions and the log
+line; this module supplies the account, the call side's seats and calls and what the call's features hold, through
+`webauth.ports.PersonHoldings`. webauth calls it on a worker thread; the call side lives on the event loop and is
+reached with `anyio.from_thread.run`. The erasure takes the account first and then the call side, because a seat
+closed while its session lives is re-opened by the page's reconnect.
+"""
+
+from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
-import structlog
-from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel
-from starlette.concurrency import run_in_threadpool
-from webauth.config import web_auth_config
-from webauth.middleware import admitted_admin
-
-from hopin.config.constants import (
-    EXPORT_APP_NAME,
-    PEOPLE_ERASURE_VERSION,
-    PEOPLE_EXPORT_VERSION,
-    PERSON_EXPORT_PATH,
-    PERSON_PATH,
-    READ_METHODS,
+import anyio.from_thread
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
+from webauth.ports import (
+    HeldExport,
+    KindCount,
+    OthersAction,
+    OthersCount,
+    PersonCounts,
+    StoreUnavailableError,
+    Withheld,
+    WithheldReason,
 )
-from hopin.stores.identity import ErasedIdentity
 
 if TYPE_CHECKING:
-    from hopin.signaling.handler import PersonReach, SignalingHandler
-    from hopin.signaling.seats import SeatSnapshot
-    from hopin.stores.identity import IdentityStores, PersonRecords
+    from collections.abc import Iterator
 
-logger: structlog.stdlib.BoundLogger = structlog.get_logger()
+    from webauth.ports import ExportValue
 
-EXPORT_MEMBER_NAME = "export.json"
-EXPORT_DISPOSITION = 'attachment; filename="hopin-person-export.zip"'
-ARCHIVE_MEDIA_TYPE = "application/zip"
+    from hopin.signaling.handler import CallHoldings, SignalingHandler
+    from hopin.stores.identity import IdentityStores
 
-
-# The names and values label withheld kinds in the export; none is a credential.
-class WithheldReason(StrEnum):
-    SECRET = "secret"  # noqa: S105 - label of a withheld kind and no credential
-    OTHERS = "others"
-
-
-class WithheldKind(StrEnum):
-    SESSION_ID = "session_id"
-    REFRESH_TOKEN = "refresh_token"  # noqa: S105 - label of a withheld kind and no credential
-    ID_TOKEN = "id_token"  # noqa: S105 - label of a withheld kind and no credential
-    RESUME_TOKEN = "resume_token"  # noqa: S105 - label of a withheld kind and no credential
-    CALL_REPLAY_FRAME = "call_replay_frame"
+ACCOUNT_DATA_KEY = "account"
+SEATS_DATA_KEY = "seats"
+ACCOUNT_KIND = "account"
+SEAT_KIND = "seat"
+CALL_KIND = "call"
+# The names label withheld kinds; none is a credential.
+RESUME_TOKEN_KIND = "resume_token"  # noqa: S105 - label of a withheld kind and no credential
+CALL_REPLAY_FRAME_KIND = "call_replay_frame"
 
 
-class AccountEntry(BaseModel):
-    name: str
-    role: str
+class HopinHoldings:
+    """HopIn's `PersonHoldings`: the account through `IdentityStores`, the call side through the signaling handler."""
 
+    def __init__(self, identity: IdentityStores, signaling: SignalingHandler) -> None:
+        self._identity = identity
+        self._signaling = signaling
 
-class SessionEntry(BaseModel):
-    started_at: datetime
-    expires_at: datetime
-
-
-class SeatEntry(BaseModel):
-    call_id: str | None
-    host: bool
-
-
-class PersonData(BaseModel):
-    account: AccountEntry | None
-    sessions: list[SessionEntry]
-    seats: list[SeatEntry]
-
-
-class FileEntry(BaseModel):
-    path: str
-    kind: str
-    bytes: int
-
-
-class WithheldEntry(BaseModel):
-    kind: WithheldKind
-    count: int
-    reason: WithheldReason
-
-
-class PersonExport(BaseModel):
-    people_export: int
-    app: str
-    subject: str
-    exported_at: datetime
-    data: PersonData
-    files: list[FileEntry]
-    withheld: list[WithheldEntry]
-
-
-def build_export(
-    subject: str, exported_at: datetime, records: PersonRecords, seats: tuple[SeatSnapshot, ...]
-) -> PersonExport:
-    account = records.account
-    holds_nothing = account is None and not records.sessions and not seats
-    held = {
-        WithheldKind.SESSION_ID: (len(records.sessions), WithheldReason.SECRET),
-        WithheldKind.REFRESH_TOKEN: (
-            sum(session.holds_refresh_token for session in records.sessions),
-            WithheldReason.SECRET,
-        ),
-        WithheldKind.ID_TOKEN: (
-            sum(session.holds_id_token for session in records.sessions),
-            WithheldReason.SECRET,
-        ),
-        WithheldKind.RESUME_TOKEN: (len(seats), WithheldReason.SECRET),
-        WithheldKind.CALL_REPLAY_FRAME: (sum(seat.replay_frames for seat in seats), WithheldReason.OTHERS),
-    }
-    return PersonExport(
-        people_export=PEOPLE_EXPORT_VERSION,
-        app=EXPORT_APP_NAME,
-        subject=subject,
-        exported_at=exported_at,
-        data=PersonData(
-            account=None if account is None else AccountEntry(name=account.username, role=account.role),
-            sessions=[SessionEntry(started_at=s.started_at, expires_at=s.expires_at) for s in records.sessions],
-            seats=[SeatEntry(call_id=seat.call_id, host=seat.host) for seat in seats],
-        ),
-        files=[],
-        withheld=[]
-        if holds_nothing
-        else [WithheldEntry(kind=kind, count=count, reason=reason) for kind, (count, reason) in held.items()],
-    )
-
-
-class ErasedKind(StrEnum):
-    ACCOUNT = "account"
-    SESSION = "session"
-    SEAT = "seat"
-
-
-class AffectedKind(StrEnum):
-    CALL = "call"
-
-
-class AffectedAction(StrEnum):
-    END = "end"
-
-
-class KindCount(BaseModel):
-    kind: ErasedKind
-    count: int
-
-
-class AffectedCount(BaseModel):
-    kind: AffectedKind
-    count: int
-    action: AffectedAction
-
-
-class PersonErasure(BaseModel):
-    people_erasure: int
-    app: str
-    subject: str
-    dry_run: bool
-    kinds: list[KindCount]
-    affects_others: list[AffectedCount]
-
-
-def build_erasure(subject: str, *, dry_run: bool, identity: ErasedIdentity, reach: PersonReach) -> PersonErasure:
-    """Every kind is listed, zero counts included, so the shape never varies."""
-    return PersonErasure(
-        people_erasure=PEOPLE_ERASURE_VERSION,
-        app=EXPORT_APP_NAME,
-        subject=subject,
-        dry_run=dry_run,
-        kinds=[
-            KindCount(kind=ErasedKind.ACCOUNT, count=identity.accounts),
-            KindCount(kind=ErasedKind.SESSION, count=identity.sessions),
-            KindCount(kind=ErasedKind.SEAT, count=reach.seats),
-        ],
-        affects_others=[AffectedCount(kind=AffectedKind.CALL, count=reach.calls, action=AffectedAction.END)],
-    )
-
-
-def zip_of(export: PersonExport) -> bytes:
-    buffer = io.BytesIO()
-    member = zipfile.ZipInfo(EXPORT_MEMBER_NAME, date_time=export.exported_at.timetuple()[:6])
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(member, export.model_dump_json())
-    return buffer.getvalue()
-
-
-def create_people_router(identity: IdentityStores, signaling_handler: SignalingHandler) -> APIRouter:
-    router = APIRouter()
-
-    @router.api_route(PERSON_EXPORT_PATH, methods=READ_METHODS, dependencies=[Depends(admitted_admin)])
-    async def export_person(request: Request, subject: str) -> Response:
-        config = web_auth_config(request)
-        # The store is read on a worker thread; the handler's seats are read here on the event loop.
-        records = await run_in_threadpool(identity.records_of, subject)
-        seats = await signaling_handler.seats_of(subject)
-        exported_at = datetime.fromtimestamp(int(config.wall_clock()), UTC)
-        return Response(
-            zip_of(build_export(subject, exported_at, records, seats)),
-            media_type=ARCHIVE_MEDIA_TYPE,
-            headers={"content-disposition": EXPORT_DISPOSITION},
+    def export(self, subject: str) -> HeldExport:
+        account = self._identity.account_of(subject)
+        held = self._read_call_side(subject)
+        data: dict[str, ExportValue] = {}
+        if account is not None:
+            data[ACCOUNT_DATA_KEY] = {"name": account.username, "role": account.role}
+        if held.seats:
+            data[SEATS_DATA_KEY] = [{"call_id": seat.call_id, "host": seat.host} for seat in held.seats]
+        withheld = (
+            Withheld(RESUME_TOKEN_KIND, len(held.seats), WithheldReason.SECRET),
+            Withheld(CALL_REPLAY_FRAME_KIND, sum(seat.replay_frames for seat in held.seats), WithheldReason.OTHERS),
+            *held.features.withheld,
+        )
+        return HeldExport(
+            data={**data, **held.features.data}, withheld=tuple(entry for entry in withheld if entry.count > 0)
         )
 
-    @router.delete(PERSON_PATH, dependencies=[Depends(admitted_admin)])
-    async def erase_person(subject: str, *, dry_run: bool = False) -> PersonErasure:
-        if dry_run:
-            # Reads only: no lock, no wait, no change. The store is read on a worker thread, the seats on the loop.
-            stored = await run_in_threadpool(identity.records_of, subject)
-            held = ErasedIdentity(accounts=int(stored.account is not None), sessions=len(stored.sessions))
-            reach = await signaling_handler.reach_of(subject)
-        else:
-            # The rows go first: a seat ended while its session lives is re-opened by the page's reconnect.
-            held = await run_in_threadpool(identity.erase, subject)
-            reach = await signaling_handler.end_all_of(subject)
-        await logger.ainfo(
-            "person.erased", dry_run=dry_run, accounts=held.accounts, sessions=held.sessions, **asdict(reach)
-        )
-        return build_erasure(subject, dry_run=dry_run, identity=held, reach=reach)
+    def census(self, subject: str) -> PersonCounts:
+        account = self._identity.account_of(subject)
+        return _counts(int(account is not None), self._read_call_side(subject))
 
-    return router
+    @contextmanager
+    def stop_work(self, subject: str) -> Iterator[tuple[KindCount, ...]]:  # noqa: ARG002 - HopIn runs no work for a person outside a call
+        """Nothing runs for a person outside a call: a quiz run and an agent's session end with the person's part of
+        the call, so an erasure never finds work to wait for."""
+        yield ()
+
+    def erase(self, subject: str) -> PersonCounts:
+        deleted = self._identity.delete_account(subject)
+        return _counts(deleted, anyio.from_thread.run(self._signaling.erase, subject))
+
+    def _read_call_side(self, subject: str) -> CallHoldings:
+        """A call store that cannot be reached answers before anything has changed, which webauth answers with 503."""
+        try:
+            return anyio.from_thread.run(self._signaling.holdings_of, subject)
+        except (RedisConnectionError, RedisTimeoutError) as lost:
+            raise StoreUnavailableError("The call store cannot be reached") from lost
+
+
+def _counts(accounts: int, held: CallHoldings) -> PersonCounts:
+    return PersonCounts(
+        kinds=(KindCount(ACCOUNT_KIND, accounts), KindCount(SEAT_KIND, len(held.seats)), *held.features.kinds),
+        affects_others=(OthersCount(CALL_KIND, held.calls, OthersAction.END), *held.features.affects_others),
+    )

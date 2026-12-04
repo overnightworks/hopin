@@ -1,15 +1,46 @@
-"""Asking HopIn for a person's export the way an admin's browser does, and reading what it answers."""
+"""Asking HopIn for a person's export or erasure the way platform's people command does: with the access token of the
+people client from an admin, and reading what it answers."""
 
 import io
 import json
+import time
 import zipfile
 
-from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
-from tests.support.signed_in import handshake_headers
+from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_REALM
+
+ADMIN_GROUPS = (str(TEST_REALM.admin_group),)
+
+
+def people_token(
+    issuer,
+    *,
+    subject="olga",
+    authorized_party=TEST_PEOPLE_REALM.people_client_id,
+    groups=ADMIN_GROUPS,
+    audience=TEST_REALM.client_id,
+):
+    """An access token of `authorized_party` for the person `subject`, minted by the app's issuer; by default the
+    people client's, from a member of the admin group."""
+    return issuer.access_token(
+        subject,
+        audience=audience,
+        authorized_party=authorized_party,
+        scope="openid",
+        groups=groups,
+        issued_at=int(time.time()),
+    )
+
+
+def bearer(token):
+    return {"authorization": f"Bearer {token}"}
 
 
 def export_path(subject):
     return f"/api/admin/people/{subject}/export"
+
+
+def person_path(subject):
+    return f"/api/admin/people/{subject}"
 
 
 def withheld_counts(export):
@@ -21,16 +52,15 @@ def read_archive(content):
         return archive.namelist(), json.loads(archive.read("export.json"))
 
 
-def ask(client, subject, member=None, *, method="GET", headers=None):
+def ask(client, subject, token=None, *, method="GET", headers=None):
     return client.request(
-        method, export_path(subject), headers={**handshake_headers(member, origin=None), **(headers or {})}
+        method, export_path(subject), headers={**({} if token is None else bearer(token)), **(headers or {})}
     )
 
 
-def erase(client, subject, member=None, *, dry_run=False, origin=TEST_PUBLIC_ORIGIN, headers=None):
-    """Asks for a person's erasure the way an admin's page would: a state-changing request from the page's origin."""
+def erase(client, subject, token=None, *, dry_run=False, headers=None):
     return client.delete(
-        f"/api/admin/people/{subject}",
+        person_path(subject),
         params={"dry_run": "true"} if dry_run else None,
-        headers={**handshake_headers(member, origin=origin), **(headers or {})},
+        headers={**({} if token is None else bearer(token)), **(headers or {})},
     )

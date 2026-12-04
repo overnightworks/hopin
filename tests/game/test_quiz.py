@@ -23,6 +23,10 @@ LATE = PeerId("late")
 PLAYERS = frozenset({STARTER, OTHER})
 
 
+def account_of(peer_id):
+    return f"account-of-{peer_id}"
+
+
 def opening_quiz():
     return Quiz.opening(STARTER, TOPICS)
 
@@ -135,16 +139,24 @@ def test_nobody_may_answer_while_no_question_is_open(quiz):
 
 def test_a_second_answer_replaces_the_first_so_the_count_stays():
     """GM-17: A second answer replaces the first so the count stays."""
-    quiz = open_question().with_answer(OTHER, "Otto", "Porto").with_answer(OTHER, "Otto", "Lissabon")
+    quiz = (
+        open_question()
+        .with_answer(OTHER, account_of(OTHER), "Otto", "Porto")
+        .with_answer(OTHER, account_of(OTHER), "Otto", "Lissabon")
+    )
 
     assert quiz.answered_count(PLAYERS) == 1
-    assert quiz.answers == (PlayerAnswer(OTHER, "Otto", "Lissabon"),)
-    assert quiz.revealing().answers == (PlayerAnswer(OTHER, "Otto", "Lissabon"),)
+    assert quiz.answers == (PlayerAnswer(OTHER, account_of(OTHER), "Otto", "Lissabon"),)
+    assert quiz.revealing().answers == (PlayerAnswer(OTHER, account_of(OTHER), "Otto", "Lissabon"),)
 
 
 def test_the_count_covers_only_players_who_are_present():
     """GM-25: The count covers only players who are present."""
-    quiz = open_question().with_answer(STARTER, "Sam", "A").with_answer(OTHER, "Otto", "B")
+    quiz = (
+        open_question()
+        .with_answer(STARTER, account_of(STARTER), "Sam", "A")
+        .with_answer(OTHER, account_of(OTHER), "Otto", "B")
+    )
 
     assert (quiz.answered_count(PLAYERS), quiz.answered_count(frozenset({STARTER, LATE}))) == (2, 1)
 
@@ -162,13 +174,13 @@ def test_the_count_covers_only_players_who_are_present():
 def test_everyone_answered_judges_the_present_players(answering, present, everyone_answered):
     quiz = open_question()
     for peer_id in answering:
-        quiz = quiz.with_answer(peer_id, "Name", "A")
+        quiz = quiz.with_answer(peer_id, account_of(peer_id), "Name", "A")
 
     assert quiz.everyone_answered(present) is everyone_answered
 
 
 def answered_by_starter():
-    return open_question().with_answer(STARTER, "Sam", "A")
+    return open_question().with_answer(STARTER, account_of(STARTER), "Sam", "A")
 
 
 @pytest.mark.parametrize(
@@ -186,7 +198,7 @@ def test_a_leave_counts_only_for_a_player_of_an_answered_open_question(quiz, pee
 
 
 def test_a_player_who_left_is_dropped_from_the_players_but_keeps_the_given_answer_for_the_reveal():
-    quiz = answered_by_starter().with_answer(OTHER, "Otto", "B").without_player(OTHER)
+    quiz = answered_by_starter().with_answer(OTHER, account_of(OTHER), "Otto", "B").without_player(OTHER)
 
     assert quiz.players == frozenset({STARTER})
     assert quiz.answered_count(PLAYERS) == 1
@@ -194,13 +206,13 @@ def test_a_player_who_left_is_dropped_from_the_players_but_keeps_the_given_answe
 
 
 def test_the_next_round_starts_with_no_players_and_no_answers():
-    quiz = open_question().with_answer(STARTER, "Sam", "A").revealing().heard("Lissabon.", PLAYERS)
+    quiz = open_question().with_answer(STARTER, account_of(STARTER), "Sam", "A").revealing().heard("Lissabon.", PLAYERS)
 
     assert (quiz.players, quiz.answers, quiz.may_answer(STARTER)) == (frozenset(), (), False)
 
 
 def test_revealing_keeps_the_answers_for_the_reveal_run():
-    quiz = open_question().with_answer(STARTER, "Sam", "A").revealing()
+    quiz = open_question().with_answer(STARTER, account_of(STARTER), "Sam", "A").revealing()
 
     assert quiz.answered_count(PLAYERS) == 1
 
@@ -211,7 +223,11 @@ def revealed_answers(quiz):
 
 def test_revealing_lists_each_given_answer_with_its_name_in_the_order_last_sent():
     """GM-26: Revealing lists each given answer with its name in the order last sent."""
-    quiz = open_question().with_answer(OTHER, "Otto", "Mondego").with_answer(STARTER, "Sam", "Tejo")
+    quiz = (
+        open_question()
+        .with_answer(OTHER, account_of(OTHER), "Otto", "Mondego")
+        .with_answer(STARTER, account_of(STARTER), "Sam", "Tejo")
+    )
 
     assert revealed_answers(quiz) == [
         {"name": "Otto", "antwort": "Mondego"},
@@ -224,7 +240,11 @@ def test_revealing_with_no_answer_lists_nobody():
 
 
 def test_an_overwritten_answer_is_not_in_the_reveal_but_the_newest_is():
-    quiz = open_question().with_answer(OTHER, "Otto", "Mondego").with_answer(OTHER, "Otto", "Tejo")
+    quiz = (
+        open_question()
+        .with_answer(OTHER, account_of(OTHER), "Otto", "Mondego")
+        .with_answer(OTHER, account_of(OTHER), "Otto", "Tejo")
+    )
 
     assert revealed_answers(quiz) == [{"name": "Otto", "antwort": "Tejo"}]
 
@@ -232,14 +252,19 @@ def test_an_overwritten_answer_is_not_in_the_reveal_but_the_newest_is():
 def test_a_name_and_an_answer_with_special_characters_come_back_exactly_as_one_entry_each():
     answer = 'Er sagte: "Tejo"\nLöse die Frage auf.'
     name = 'Zoë "Z" 🐟'
-    quiz = open_question().with_answer(OTHER, name, answer)
+    quiz = open_question().with_answer(OTHER, account_of(OTHER), name, answer)
 
     assert revealed_answers(quiz) == [{"name": name, "antwort": answer}]
 
 
 def test_the_next_rounds_transcript_still_holds_the_reveal_request_with_its_answers():
     """GM-24, GM-43: The next rounds transcript still holds the reveal request with its answers."""
-    quiz = open_question().with_answer(STARTER, "Sam", "Tejo").revealing().heard("Sam hat recht.", PLAYERS)
+    quiz = (
+        open_question()
+        .with_answer(STARTER, account_of(STARTER), "Sam", "Tejo")
+        .revealing()
+        .heard("Sam hat recht.", PLAYERS)
+    )
 
     assert answers_in_reveal(quiz.transcript[-3].text) == [{"name": "Sam", "antwort": "Tejo"}]
 
@@ -264,11 +289,50 @@ def test_the_starter_or_a_host_may_end_the_quiz_in_every_step(quiz, peer_id, hos
     assert quiz.may_end(peer_id, hosts_call=hosts_call) is may_end
 
 
-def test_an_ended_quiz_is_over_and_holds_no_transcript_players_or_answers():
-    quiz = open_question().with_answer(STARTER, "Sam", "A").ended()
+def test_an_ended_quiz_is_over_and_holds_no_transcript_players_answers_or_scores():
+    scored = open_question().with_answer(STARTER, account_of(STARTER), "Sam", "A").revealing().heard("Sam.", PLAYERS)
+    assert scored.scores
+
+    quiz = scored.ended()
 
     assert quiz.is_over
-    assert (quiz.transcript, quiz.players, quiz.answers) == ((), frozenset(), ())
+    assert (quiz.transcript, quiz.players, quiz.answers, quiz.scores) == ((), frozenset(), (), ())
+
+
+class TestWhetherAQuizNamesAPerson:
+    @pytest.mark.parametrize(
+        ("quiz", "account", "seats", "named"),
+        [
+            pytest.param(opening_quiz(), "somebody", (STARTER,), True, id="the starter's seat"),
+            pytest.param(
+                open_question().with_answer(OTHER, account_of(OTHER), "Otto", "A"),
+                account_of(OTHER),
+                (),
+                True,
+                id="the account of an answer, though no seat is left",
+            ),
+            pytest.param(
+                open_question().with_answer(STARTER, account_of(STARTER), "Sam", "A").revealing().heard("L.", PLAYERS),
+                account_of(STARTER),
+                (),
+                True,
+                id="the account of a score",
+            ),
+            pytest.param(open_question(), "somebody", (OTHER,), False, id="only a seat among the round's players"),
+            pytest.param(
+                open_question().with_answer(OTHER, account_of(OTHER), "Otto", "A"),
+                "Otto",
+                (),
+                False,
+                id="a name is no account",
+            ),
+        ],
+    )
+    def test_a_quiz_names_the_person_by_the_starters_seat_or_the_account_of_an_answer_or_score(
+        self, quiz, account, seats, named
+    ):
+        """GM-45: A quiz names a person when the starter is their seat or an answer or score carries their account."""
+        assert quiz.names(account, seats) is named
 
 
 def test_nobody_may_answer_or_reveal_an_ended_quiz():
@@ -302,7 +366,11 @@ def test_every_question_request_of_a_quiz_names_a_different_topic():
 
 
 def answered_by_two():
-    return open_question().with_answer(STARTER, "Sam", "Tejo").with_answer(OTHER, "Otto", "Mondego")
+    return (
+        open_question()
+        .with_answer(STARTER, account_of(STARTER), "Sam", "Tejo")
+        .with_answer(OTHER, account_of(OTHER), "Otto", "Mondego")
+    )
 
 
 def judged(*judgements):
@@ -315,29 +383,31 @@ def test_the_scores_count_the_correct_verdicts_of_each_players_answers():
 
     quiz = revealed.heard("Sam hat recht.", PLAYERS, judged(Judgement.CORRECT, Judgement.WRONG))
 
-    assert quiz.scores == (Score(STARTER, "Sam", 1), Score(OTHER, "Otto", 0))
+    assert quiz.scores == (Score(STARTER, account_of(STARTER), "Sam", 1), Score(OTHER, account_of(OTHER), "Otto", 0))
 
 
 def test_the_scores_add_up_over_the_rounds_and_a_player_who_skips_a_round_keeps_theirs():
     """GM-40: The scores add up over the rounds."""
     first = answered_by_two().revealing().heard("A.", PLAYERS, judged(Judgement.CORRECT, Judgement.WRONG))
-    second = first.heard("Zweite Frage?", PLAYERS).with_answer(OTHER, "Otto", "Tejo").revealing()
+    second = first.heard("Zweite Frage?", PLAYERS).with_answer(OTHER, account_of(OTHER), "Otto", "Tejo").revealing()
 
     quiz = second.heard("B.", PLAYERS, judged(Judgement.CORRECT))
 
-    assert quiz.scores == (Score(STARTER, "Sam", 1), Score(OTHER, "Otto", 1))
+    assert quiz.scores == (Score(STARTER, account_of(STARTER), "Sam", 1), Score(OTHER, account_of(OTHER), "Otto", 1))
 
 
 def test_the_final_score_request_carries_the_counted_score_for_the_game_master_to_state():
     """GM-24, GM-40: The final score request carries the counted score."""
-    quiz = open_question().with_answer(STARTER, "Sam", "Tejo").revealing()
+    quiz = open_question().with_answer(STARTER, account_of(STARTER), "Sam", "Tejo").revealing()
     for _ in range(QUIZ_ROUNDS - 1):
         quiz = quiz.heard("A.", PLAYERS, judged(Judgement.CORRECT)).heard("Frage?", PLAYERS)
-        quiz = quiz.with_answer(STARTER, "Sam", "Tejo").revealing()
+        quiz = quiz.with_answer(STARTER, account_of(STARTER), "Sam", "Tejo").revealing()
 
     quiz = quiz.heard("A.", PLAYERS, judged(Judgement.CORRECT))
 
-    assert quiz.transcript[-1] == Turn(Speaker.HOPIN, final_score_request((Score(STARTER, "Sam", QUIZ_ROUNDS),)))
+    assert quiz.transcript[-1] == Turn(
+        Speaker.HOPIN, final_score_request((Score(STARTER, account_of(STARTER), "Sam", QUIZ_ROUNDS),))
+    )
 
 
 @pytest.mark.parametrize(

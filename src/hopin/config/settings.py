@@ -82,7 +82,7 @@ RealmGroup = Annotated[GroupPath, NoDecode, BeforeValidator(_group_path)]
 
 class RealmSettings(BaseSettings):
     """The names of HopIn's objects in the Keycloak realm, which the platform's Deployment hands every app under the
-    same `REALM_` keys; none has a default, and an empty value counts as missing."""
+    same `REALM_` keys; none has a default but the optional people client, and an empty value counts as missing."""
 
     model_config = SettingsConfigDict(env_prefix="REALM_", env_ignore_empty=True, hide_input_in_errors=True)
 
@@ -97,6 +97,8 @@ class RealmSettings(BaseSettings):
     # The group of agents' own accounts, admitted from any client, and the public client an agent signs in through.
     agent_group: RealmGroup
     mcp_client_id: str = Field(min_length=1)
+    # The client whose access token reaches the people routes; without it neither route exists.
+    people_client_id: str | None = Field(default=None, min_length=1)
 
     @model_validator(mode="after")
     def _require_the_admin_group_below_the_login_group(self) -> Self:

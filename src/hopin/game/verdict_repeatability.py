@@ -67,7 +67,7 @@ def reveal_transcript(case: RecordedCase) -> tuple[Turn, ...]:
     seats = [PeerId(f"seat-{number}") for number in range(len(case.answers))]
     quiz = Quiz.opening(seats[0], ("Allgemeinwissen",) * 5).heard(case.question, frozenset(seats))
     for seat, answer in zip(seats, case.answers, strict=True):
-        quiz = quiz.with_answer(seat, answer.name, answer.text)
+        quiz = quiz.with_answer(seat, seat, answer.name, answer.text)
     return quiz.revealing().transcript
 
 

@@ -15,7 +15,8 @@ from logline import REQUEST_EVENT, WEBSOCKET_EVENT
 from logline.testing import configured
 from starlette.requests import Request
 from starlette.websockets import WebSocketDisconnect
-from webauth.config import WebAuthConfig, installed_web_auth_config
+from webauth.admission import GroupPath
+from webauth.config import WebAuthConfig, WebAuthSettingError, installed_web_auth_config
 from webauth.dependencies import session_id_from_request
 from webauth.ports import AccountKind, StoreUnavailableError
 from webauth.postgres import SessionStoreError
@@ -42,7 +43,7 @@ from tests.support.forwarded_clients import (
 )
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import FIXTURE_SCRIPT_HASH, SIGN_IN_ICON, SIGN_IN_STYLESHEET, fixture_page_build
-from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
+from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import RecordingFeature, WitnessFeatureBuilder
 from tests.support.signed_in import cookie_header, handshake_headers, new_id_token, seed_member
 from tests.support.stores import InThreadIdentity, single_process_stores
@@ -115,6 +116,52 @@ class TestCreateApp:
                 shared_stores=shared_stores,
                 identity=single_process_stores(),
             )
+
+    @staticmethod
+    def start_with_login_group_outside_apps(sign_in_settings, realm):
+        realm = realm.model_copy(
+            update={"login_group": GroupPath("/teams/test"), "admin_group": GroupPath("/teams/test/admin")}
+        )
+        return create_app(
+            sign_in_settings().settings,
+            realm,
+            page_build=fixture_page_build(),
+            shared_stores=in_thread_stores(),
+            identity=single_process_stores(),
+        )
+
+    def test_a_login_group_that_is_no_app_group_ends_the_start_in_one_line_while_the_people_client_is_set(
+        self, sign_in_settings
+    ):
+        with pytest.raises(StartRefusedError) as refusal:
+            self.start_with_login_group_outside_apps(sign_in_settings, TEST_PEOPLE_REALM)
+
+        assert str(refusal.value) == (
+            "REALM_LOGIN_GROUP must be a group path /apps/<name> while REALM_PEOPLE_CLIENT_ID is set"
+        )
+
+    def test_a_people_refusal_of_another_setting_than_the_login_group_ends_the_start_unchanged(
+        self, sign_in_settings, monkeypatch
+    ):
+        def refuse_machine_paths(_app, *, holdings):
+            raise WebAuthSettingError("bearer.machine_paths", "must select both people routes")
+
+        monkeypatch.setattr("hopin.app.install_people_routes", refuse_machine_paths)
+
+        settings = sign_in_settings().settings
+        page_build = fixture_page_build()
+        shared_stores = in_thread_stores()
+        identity = single_process_stores()
+
+        with pytest.raises(WebAuthSettingError) as refusal:
+            create_app(
+                settings, TEST_PEOPLE_REALM, page_build=page_build, shared_stores=shared_stores, identity=identity
+            )
+
+        assert refusal.value.field == "bearer.machine_paths"
+
+    def test_a_login_group_that_is_no_app_group_starts_without_the_people_client(self, sign_in_settings):
+        assert isinstance(self.start_with_login_group_outside_apps(sign_in_settings, TEST_REALM), FastAPI)
 
     def test_does_not_start_with_two_call_features_serving_a_bearer_resource(self, sign_in_settings):
         class BearerFeature:

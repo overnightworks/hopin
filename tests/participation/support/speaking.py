@@ -268,10 +268,12 @@ def hold_report(held_frame, outcome, **fields):
 
 async def seats_stop(*seats, played_seconds=0.0):
     """Each seat reports for the holds it was told that its player holds: at `played_seconds` in the sound a hold names,
-    and as overtaken where a hold names none."""
+    as held after the end where the hold lets the sentence play out, and as overtaken where a hold names none."""
     for seat in seats:
         for frame in seat.frames(HELD):
-            if "voice_id" in frame:
+            if frame["plays_out"]:
+                report = hold_report(frame, HoldOutcome.HELD_AFTER_END)
+            elif "voice_id" in frame:
                 report = hold_report(frame, HoldOutcome.HELD, voice_id=frame["voice_id"], played_seconds=played_seconds)
             else:
                 report = hold_report(frame, HoldOutcome.OVERTAKEN)
