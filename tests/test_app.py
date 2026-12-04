@@ -16,7 +16,7 @@ from logline.testing import configured
 from starlette.requests import Request
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import GroupPath
-from webauth.config import WebAuthConfig, installed_web_auth_config
+from webauth.config import WebAuthConfig, WebAuthSettingError, installed_web_auth_config
 from webauth.dependencies import session_id_from_request
 from webauth.ports import AccountKind, StoreUnavailableError
 from webauth.postgres import SessionStoreError
@@ -139,6 +139,25 @@ class TestCreateApp:
         assert str(refusal.value) == (
             "REALM_LOGIN_GROUP must be a group path /apps/<name> while REALM_PEOPLE_CLIENT_ID is set"
         )
+
+    def test_a_people_refusal_of_another_setting_than_the_login_group_ends_the_start_unchanged(
+        self, sign_in_settings, monkeypatch
+    ):
+        def refuse_machine_paths(_app, *, holdings):
+            raise WebAuthSettingError("bearer.machine_paths", "must select both people routes")
+
+        monkeypatch.setattr("hopin.app.install_people_routes", refuse_machine_paths)
+
+        with pytest.raises(WebAuthSettingError) as refusal:
+            create_app(
+                sign_in_settings().settings,
+                TEST_PEOPLE_REALM,
+                page_build=fixture_page_build(),
+                shared_stores=in_thread_stores(),
+                identity=single_process_stores(),
+            )
+
+        assert refusal.value.field == "bearer.machine_paths"
 
     def test_a_login_group_that_is_no_app_group_starts_without_the_people_client(self, sign_in_settings):
         assert isinstance(self.start_with_login_group_outside_apps(sign_in_settings, TEST_REALM), FastAPI)

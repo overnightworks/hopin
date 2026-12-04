@@ -4,15 +4,29 @@ import pytest
 import pytest_asyncio
 
 from hopin.config.constants import RESUME_WINDOW_SECONDS, ErrorReason, RoomClosedReason, SignalType
+from hopin.signaling.features import PersonPart
+from hopin.signaling.handler import SignalingHandler
+from hopin.signaling.scheduler import InMemoryDeadlines
 from tests.signaling.support.browsers import Link, host_and_guest
 from tests.support.call_state import open_seat, take_agent_place
-from tests.support.signaling_fakes import account_named
+from tests.support.signaling_fakes import SocketAccountResolver, StagingFeature, account_named
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 
 @pytest_asyncio.fixture
 async def link(handler):
+    link = Link(handler)
+    yield link
+    await link.close_all()
+
+
+@pytest_asyncio.fixture
+async def staging_link(call_store, scheduler):
+    """A link to a handler whose only feature keeps a section in the room and has no hook for a person's data."""
+    handler = SignalingHandler(
+        call_store, SocketAccountResolver(), scheduler, InMemoryDeadlines(scheduler), (StagingFeature(),)
+    )
     link = Link(handler)
     yield link
     await link.close_all()
@@ -145,3 +159,13 @@ class TestEndingWhatAPersonHolds:
         await handler.erase("host")
 
         assert held(await handler.erase("host")) == (0, 0)
+
+    async def test_a_feature_without_a_hook_for_a_person_holds_nothing_of_them_in_a_room_with_its_section(
+        self, staging_link
+    ):
+        host = await staging_link.join("host")
+        await host.say({"type": "stage", "line": "kept"})
+
+        holdings = await staging_link.handler.erase("host")
+
+        assert holdings.features == PersonPart()
