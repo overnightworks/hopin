@@ -114,5 +114,5 @@ uncited = [
 "tests/support/signaling_fakes.py" = { helpers = 1 }
 "tests/test_app.py" = { twins = 1 }
 "tests/test_main.py" = { twins = 2 }
-"tests/test_people.py" = { twins = 1, helpers = 1 }
+"tests/test_people.py" = { helpers = 1 }
 "tests/test_rooms.py" = { helpers = 1 }
