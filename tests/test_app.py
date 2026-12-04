@@ -148,13 +148,14 @@ class TestCreateApp:
 
         monkeypatch.setattr("hopin.app.install_people_routes", refuse_machine_paths)
 
+        settings = sign_in_settings().settings
+        page_build = fixture_page_build()
+        shared_stores = in_thread_stores()
+        identity = single_process_stores()
+
         with pytest.raises(WebAuthSettingError) as refusal:
             create_app(
-                sign_in_settings().settings,
-                TEST_PEOPLE_REALM,
-                page_build=fixture_page_build(),
-                shared_stores=in_thread_stores(),
-                identity=single_process_stores(),
+                settings, TEST_PEOPLE_REALM, page_build=page_build, shared_stores=shared_stores, identity=identity
             )
 
         assert refusal.value.field == "bearer.machine_paths"
