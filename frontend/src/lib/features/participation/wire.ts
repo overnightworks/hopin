@@ -163,6 +163,7 @@ export type AgentHeldFrame = {
     type: PARTICIPATION_SIGNAL.AGENT_HELD;
     agent_id: string;
     hold_id: string;
+    plays_out: boolean;
     voice_id?: string;
 };
 

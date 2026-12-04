@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from hopin.participation.participants import DialedAgent
     from hopin.participation.places import Places
     from hopin.participation.shown_figures import ShownFigures
-    from hopin.participation.speaking import EndedHold, QueuedSentence, Renderer, Turn, VoicesOffered
+    from hopin.participation.speaking import AgentHold, EndedHold, QueuedSentence, Renderer, Turn, VoicesOffered
     from hopin.participation.speech_in_windows import SpeechInWindows
     from hopin.participation.vocabulary import FigureMood
     from hopin.participation.voice import VoiceStore
@@ -39,6 +39,10 @@ if TYPE_CHECKING:
     from hopin.signaling.transition import FeatureTransitions, RoomView, Transition
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
+
+
+def _held_frame(agent: DialedAgent, hold: AgentHold) -> AgentHeldFrame:
+    return AgentHeldFrame(agent.agent_id, hold.hold_id, hold.plays_out, hold.voice_id)
 
 
 def _log_announcement_failed(agent_id: str, error: BaseException) -> None:
@@ -166,7 +170,7 @@ class AgentSpeech:
     def tell_held(self, view: RoomView, transition: Transition, agent: DialedAgent, peer_id: PeerId) -> None:
         """Tell a seat that joined that the agent is held or stopping, if it is; it is not waited for."""
         if (hold := self._speaking.current_hold(agent)) is not None:
-            send_in_room(view, transition, [peer_id], AgentHeldFrame(agent.agent_id, hold.hold_id, hold.voice_id))
+            send_in_room(view, transition, [peer_id], _held_frame(agent, hold))
 
     def _turn(self, agent: DialedAgent, seat: PeerId, event: Turn, text: str) -> bool:
         """A person's turn reaches the agent's floor; when a hold arises with it, the agent is held, or stopping its
@@ -221,7 +225,7 @@ class AgentSpeech:
             hold = self._speaking.current_hold(agent)
             assert hold is not None  # noqa: S101 - nothing suspends between the hold's arising and its telling
             self._reports.told(agent.agent_id, hold.hold_id, view.members)
-            send_in_room(view, transition, view.members, AgentHeldFrame(agent.agent_id, hold.hold_id, hold.voice_id))
+            send_in_room(view, transition, view.members, _held_frame(agent, hold))
 
     def _is_held(self, agent: DialedAgent) -> bool:
         """Whether a hold stops or stands over the agent."""

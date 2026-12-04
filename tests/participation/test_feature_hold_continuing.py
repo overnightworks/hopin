@@ -73,12 +73,12 @@ class TestContinuingSpeaking:
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, "Eins", room_id=room_id)
-        await scheduler.advance(0.5)
+        await scheduler.advance(0.25)
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
         await scheduler.advance(100)
         await participation.continue_speaking(GUEST, room_id, "1")
 
-        await scheduler.advance(0.9)
+        await scheduler.advance(1.15)
         before_its_end = window_texts(participation, GUEST, room_id)
         await scheduler.advance(0.2)
 
