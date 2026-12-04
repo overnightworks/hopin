@@ -49,7 +49,7 @@ teardown() {
     while read -r pid; do
         kill "${pid}" 2>/dev/null || true
     done <"${pids_file}"
-    docker rm --force "${container}" "${redis_container}" >/dev/null 2>&1 || true
+    docker rm --force --volumes "${container}" "${redis_container}" >/dev/null 2>&1 || true
     local waited=0
     while [ "${waited}" -lt "${GRACE_SECONDS}" ] && [ -s "${pids_file}" ]; do
         local alive=0
@@ -128,7 +128,7 @@ docker run --quiet --detach --name "${container}" \
     "${image}" >/dev/null
 wait_for "Postgres" docker exec "${container}" pg_isready --username postgres
 postgres_port=$(docker port "${container}" 5432/tcp | head -n 1 | sed 's/.*://')
-docker run --quiet --detach --name "${redis_container}" --publish 127.0.0.1::6379 \
+docker run --quiet --detach --name "${redis_container}" --publish 127.0.0.1::6379 --tmpfs /data \
     "${redis_image}" redis-server --save '' --appendonly no >/dev/null
 wait_for "Redis" docker exec "${redis_container}" redis-cli ping
 redis_port=$(docker port "${redis_container}" 6379/tcp | head -n 1 | sed 's/.*://')
