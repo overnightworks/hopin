@@ -36,7 +36,7 @@ from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, next_token
 from tests.support.loopback_origin import Origin
 from tests.support.signaling_fakes import RecordingFeature, SocketAccountResolver, WitnessFeatureBuilder
-from tests.support.speech_origin import chunked_wav, offering, speaking
+from tests.support.speech_origin import event_stream, offering, speaking
 
 HOST = person_named("host")
 GUEST = person_named("guest")
@@ -454,7 +454,7 @@ async def call(link, participation):
 def speech_origin():
     origin = Origin()
     offering(origin, *VoiceId)
-    speaking(origin, chunked_wav(SOUND))
+    speaking(origin, event_stream(SOUND))
     yield origin
     origin.close()
 

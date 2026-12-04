@@ -4,7 +4,7 @@ import asyncio
 import json
 from dataclasses import dataclass
 
-from hopin.participation.speaking import RenderedSentence, SoundLength
+from hopin.participation.sentence_sound import RenderedSentence, SoundLength, WordEnd, WordMarks
 from hopin.participation.vocabulary import HoldOutcome, ParticipationSignal, VoiceFailure
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
@@ -20,10 +20,19 @@ LONG_MS = 60 * 60 * 1000
 HOLD_ENDED_EVENT = "agent_hold.ended"
 
 
-def a_sentence(wav=b"sound", duration_ms=SENTENCE_MS):
-    """A sentence whose whole sound is its first chunk and which then ends after `duration_ms`."""
+def word_marks(*ends):
+    """The marks of a voice sentence whose words end at these (code points, milliseconds); none given, those speech
+    could not prove."""
+    return WordMarks(tuple(WordEnd(*end) for end in ends) if ends else None)
+
+
+def a_sentence(wav=b"sound", duration_ms=SENTENCE_MS, marks=()):
+    """A sentence whose whole sound is its first chunk, then the `marks` of its voice sentences, and which ends after
+    `duration_ms`."""
 
     async def after_the_first_chunk():
+        for voice_sentence in marks:
+            yield voice_sentence
         yield SoundLength(duration_ms)
 
     return RenderedSentence(wav, after_the_first_chunk())
@@ -60,7 +69,7 @@ class StreamedSentence:
                 then, self._then = self._then, None
                 if then is not None:
                     then()
-                if not isinstance(piece, bytes):
+                if not isinstance(piece, bytes | WordMarks):
                     return
         finally:
             self._closed.set()
@@ -72,6 +81,9 @@ class StreamedSentence:
 
     async def chunk(self, wav):
         await self._arrive(wav)
+
+    async def marked(self, marks):
+        await self._arrive(marks)
 
     async def ends_after(self, duration_ms, *, then=None):
         await self._arrive(SoundLength(duration_ms), then)
@@ -90,9 +102,9 @@ class StreamedSentence:
             await self._taken.wait()
 
 
-def rendering(wav=b"sound", duration_ms=SENTENCE_MS):
+def rendering(wav=b"sound", duration_ms=SENTENCE_MS, marks=()):
     async def render(text, voice):
-        return a_sentence(wav, duration_ms)
+        return a_sentence(wav, duration_ms, marks)
 
     return render
 
@@ -266,17 +278,26 @@ def hold_report(held_frame, outcome, **fields):
     }
 
 
+async def seat_reports(seat, outcome, played_seconds=None):
+    """The seat reports for the newest hold it was told: at `played_seconds` in the sentence's sound, unless it
+    overtook the hold."""
+    frame = seat.frames(HELD)[-1]
+    fields = (
+        {} if outcome is HoldOutcome.OVERTAKEN else {"voice_id": frame["voice_id"], "played_seconds": played_seconds}
+    )
+    await seat.say(hold_report(frame, outcome, **fields))
+
+
 async def seats_stop(*seats, played_seconds=0.0):
     """Each seat reports for the holds it was told that its player holds: at `played_seconds` in the sound a hold names,
     as held after the end where the hold lets the sentence play out, and as overtaken where a hold names none."""
     for seat in seats:
         for frame in seat.frames(HELD):
-            if frame["plays_out"]:
-                report = hold_report(frame, HoldOutcome.HELD_AFTER_END)
-            elif "voice_id" in frame:
-                report = hold_report(frame, HoldOutcome.HELD, voice_id=frame["voice_id"], played_seconds=played_seconds)
-            else:
+            if "voice_id" not in frame:
                 report = hold_report(frame, HoldOutcome.OVERTAKEN)
+            else:
+                outcome = HoldOutcome.HELD_AFTER_END if frame["plays_out"] else HoldOutcome.HELD
+                report = hold_report(frame, outcome, voice_id=frame["voice_id"], played_seconds=played_seconds)
             await seat.say(report)
 
 
