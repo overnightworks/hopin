@@ -64,14 +64,14 @@ jobs:
       - name: Test with coverage
         env:
           COVERAGE_FILE: .coverage.unit
-        run: pytest -n auto -m "not e2e and not shared_stores and not live"
+        run: coverage run -m pytest -n auto -m "not e2e and not shared_stores and not live"
 
       - name: Upload the unit coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-unit
-          path: .coverage.unit
+          path: .coverage.unit.*
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -133,14 +133,14 @@ jobs:
           HOPIN_TEST_REDIS_URL: redis://localhost:6379
           HOPIN_TEST_POSTGRES_URL: postgresql://postgres:${{ github.run_id }}@localhost:5432/postgres
           COVERAGE_FILE: .coverage.shared-stores
-        run: pytest -n auto -m "shared_stores and not live"
+        run: coverage run -m pytest -n auto -m "shared_stores and not live"
 
       - name: Upload the shared-stores coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-shared-stores
-          path: .coverage.shared-stores
+          path: .coverage.shared-stores.*
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -214,14 +214,14 @@ jobs:
           HOPIN_E2E_SHARDS: ${{ strategy.job-total }}
           HOPIN_BROWSER_COVERAGE_DIR: ${{ runner.temp }}/browser-coverage-raw
         # pytest-random: browser flows share one server per shard and run in file order.
-        run: pytest -p no:randomly -n 2 -m "e2e and not live" --durations=20 --tracing retain-on-failure --screenshot only-on-failure --output test-results
+        run: coverage run -m pytest -p no:randomly -n 2 -m "e2e and not live" --durations=20 --tracing retain-on-failure --screenshot only-on-failure --output test-results
 
       - name: Upload the end-to-end coverage data
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-data-e2e-${{ strategy.job-index }}
-          path: .coverage.e2e-${{ strategy.job-index }}
+          path: .coverage.e2e-${{ strategy.job-index }}.*
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -337,15 +337,15 @@ jobs:
       - name: Judge the combined coverage
         run: |
           shard_files=(.coverage.*)
-          for required in .coverage.unit .coverage.shared-stores; do
-            test -e "${required}" || { echo "::error::${required} is missing"; exit 1; }
+          for required in .coverage.unit.\* .coverage.shared-stores.\*; do
+            compgen -G "${required}" > /dev/null || { echo "::error::${required} is missing"; exit 1; }
           done
           compgen -G ".coverage.e2e-*" > /dev/null || { echo "::error::no end-to-end coverage data arrived"; exit 1; }
           for shard_file in "${shard_files[@]}"; do
             test -s "${shard_file}" || { echo "::error::${shard_file} is empty"; exit 1; }
           done
           coverage combine "${shard_files[@]}"
-          coverage report --fail-under=100
+          coverage report
           coverage xml -o coverage.xml
 
       # Vitest's records stand for the files it reports; the browser's cover the rest. The script fails below 100 %.
@@ -392,6 +392,7 @@ jobs:
         env:
           FEATURE: ${{ matrix.feature }}
         run: |
+          # Spec: ST-10
           cp -a "${GITHUB_WORKSPACE}" "${COPY}"
           python3 scripts/remove_feature.py "${FEATURE}" "${COPY}"
 
@@ -430,7 +431,7 @@ jobs:
 
       - name: Run the unit tests
         working-directory: ${{ env.COPY }}
-        run: pytest -n auto -m "not e2e and not shared_stores and not live" --no-cov
+        run: pytest -n auto -m "not e2e and not shared_stores and not live"
 
       - name: Install Chromium
         working-directory: ${{ env.COPY }}
@@ -441,7 +442,7 @@ jobs:
         working-directory: ${{ env.COPY }}
         timeout-minutes: 5
         # pytest-workers: one module and one server, its tests share it, so -n would only add startups. # pytest-random: the call flow shares one server and runs in file order.
-        run: pytest -p no:randomly -m "e2e and not live" tests/e2e/test_call.py --no-cov
+        run: pytest -p no:randomly -m "e2e and not live" tests/e2e/test_call.py
 
   # The quality gate counts a matrix leg by its own name, so the one name it requires is this job: green only when
   # every leg is.
@@ -587,7 +588,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: overnightworks/quality/.github/workflows/gate.yml@2cadc6f59916cd585dbfb7e842824c77867fbf83 # v0.30.0
+    uses: overnightworks/quality/.github/workflows/gate.yml@e1c07a1a9fc3bec8c7b06276d99e9422dcff78bf # v0.31.0
     with:
       coverage-artifact: coverage
     secrets:
