@@ -673,9 +673,9 @@ class Speaking:
         """The sentence a stopping hold lets play to its end ended: its sound is released and the floor is told, but its
         line waits for the placement, which comes now if the seats reported before, else when they do or the report
         bound counted from now passes."""
-        length = sentence.ended.result()
-        assert isinstance(length, int)  # noqa: S101 - only a sentence whose stream finished whole is let finish
-        queue.played = length / MILLISECONDS_PER_SECOND
+        length_ms = sentence.stream_length_ms
+        assert length_ms is not None  # noqa: S101 - only a sentence whose stream finished whole is let finish
+        queue.played = length_ms / MILLISECONDS_PER_SECOND
         queue.resumed_at = None
         queue.played_out = True
         self._voices.release(sentence.voice.id)
