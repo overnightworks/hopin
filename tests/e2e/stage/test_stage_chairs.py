@@ -236,7 +236,7 @@ def test_a_chair_tile_shows_the_mute_mark_and_the_camera_off_state_and_no_name(
 
 
 def test_a_screen_share_splitting_the_stage_leaves_each_tile_at_its_chair(seated_call: SeatedCall) -> None:
-    """ST-28, CALL-226."""
+    """ST-28."""
     host, guest, _invite_link, _keys = seated_call(DESKTOP)
     expect_placed(host.locator(PLACED_OTHER))
     expect_tile_at_chair(host, OWN_TILE, 0)
