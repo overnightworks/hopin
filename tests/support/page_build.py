@@ -6,13 +6,8 @@ announcer's template, and the version file.
 """
 
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-from hopin.web.page_build import APP_LANGUAGES, PageBuild
 from hopin.words import SOURCE_LANGUAGE
-
-if TYPE_CHECKING:
-    from webauth.languages import AppLanguages
 
 FIXTURE_DIRECTORY = Path(__file__).parent / "page_build_fixture"
 SIGN_IN_PAGE_FILES = ("login.html", "login-failed.html", "no-access.html")
@@ -30,5 +25,6 @@ IMMUTABLE_FILE = "/_app/immutable/x.js"
 VERSION_FILE = "/_app/version.json"
 
 
-def fixture_page_build(languages: AppLanguages = APP_LANGUAGES) -> PageBuild:
-    return PageBuild.load(FIXTURE_DIRECTORY, languages)
+def fixture_page_build() -> Path:
+    """The build a test serves; `FIXTURE_DIRECTORY` is the name for reading one of its files."""
+    return FIXTURE_DIRECTORY

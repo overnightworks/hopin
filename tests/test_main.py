@@ -2,6 +2,7 @@ import importlib
 import pkgutil
 import shutil
 import socket
+from typing import TYPE_CHECKING
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,12 +16,15 @@ from hopin.config.constants import POLICY_VIOLATION_CLOSE_CODE, UVICORN_WEBSOCKE
 from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.main import SETTINGS_CLASSES, UvicornOptions, build_application, main, serve
 from hopin.participation.vocabulary import HEARING_PATH
-from hopin.web.page_build import SHELL_FILE
+from hopin.words import SOURCE_LANGUAGE
 from tests.support.dialed_call import METADATA_PATH
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import FIXTURE_DIRECTORY, fixture_page_build
 from tests.support.sign_in_settings import TEST_DATABASE_URL, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.stores import single_process_stores
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def all_subclasses(base: type) -> set[type]:
@@ -29,6 +33,26 @@ def all_subclasses(base: type) -> set[type]:
 
 
 pytestmark = pytest.mark.usefixtures("game_environment", "logging_restored")
+
+
+def missing_build(directory: Path) -> Path:
+    return directory
+
+
+def copied_fixture_build(directory: Path) -> Path:
+    shutil.copytree(FIXTURE_DIRECTORY, directory)
+    return directory
+
+
+def shell_that_is_not_utf8(directory: Path) -> Path:
+    (copied_fixture_build(directory) / "index.html").write_bytes(b"\xff")
+    return directory
+
+
+def sign_in_page_with_a_script(directory: Path) -> Path:
+    page = copied_fixture_build(directory) / SOURCE_LANGUAGE / "login.html"
+    page.write_text(page.read_text().replace("<h1>", "<script>window.x = 1;</script><h1>"))
+    return directory
 
 
 @pytest.fixture
@@ -146,17 +170,30 @@ class TestMain:
         assert expected_line in line
         assert "sentinel" not in line
 
-    def test_ends_a_missing_page_build_in_one_line_naming_the_build_command(
-        self, sign_in_settings, monkeypatch, tmp_path, capsys
+    @pytest.mark.parametrize(
+        ("break_the_build", "refused_file", "cause_fragment"),
+        [
+            pytest.param(missing_build, "index.html", "cannot be read", id="missing_build"),
+            pytest.param(shell_that_is_not_utf8, "index.html", "UTF-8", id="shell_that_is_not_utf8"),
+            pytest.param(
+                sign_in_page_with_a_script, f"{SOURCE_LANGUAGE}/login.html", "script", id="sign_in_page_with_a_script"
+            ),
+        ],
+    )
+    def test_ends_a_build_the_page_shell_refuses_in_one_line_naming_the_file_the_cause_and_the_build_command(
+        self, sign_in_settings, monkeypatch, tmp_path, capsys, break_the_build, refused_file, cause_fragment
     ):
         for name, value in sign_in_settings().environment.items():
             monkeypatch.setenv(name, value)
+        broken_build = break_the_build(tmp_path / "build")
 
         with pytest.raises(SystemExit) as refusal:
-            main(["serve"], build_directory=tmp_path / "build")
+            main(["serve"], build_directory=broken_build)
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
+        assert refused_file in line
+        assert cause_fragment in line
         assert "make frontend" in line
 
     def test_ends_a_start_on_a_database_that_does_not_answer_in_one_line_naming_the_setting(
@@ -176,14 +213,17 @@ class TestMain:
         assert "HOPIN_DATABASE_URL" in line
         assert url not in line
 
-    def test_keeps_the_traceback_of_an_error_it_does_not_know(self, sign_in_settings, monkeypatch, tmp_path):
+    def test_keeps_the_traceback_of_an_error_it_does_not_know(self, sign_in_settings, monkeypatch):
         for name, value in sign_in_settings().environment.items():
             monkeypatch.setenv(name, value)
-        shutil.copytree(FIXTURE_DIRECTORY, tmp_path, dirs_exist_ok=True)
-        (tmp_path / SHELL_FILE).write_bytes(b"\xff")
 
-        with pytest.raises(UnicodeDecodeError):
-            main(["serve"], build_directory=tmp_path)
+        def fail(*_arguments):
+            raise RuntimeError
+
+        monkeypatch.setattr("hopin.main.serve_on_migrated_database", fail)
+
+        with pytest.raises(RuntimeError):
+            main(["serve"], build_directory=FIXTURE_DIRECTORY)
 
     def test_reads_every_settings_class_the_server_composes(self):
         for module in pkgutil.walk_packages(hopin.__path__, "hopin."):

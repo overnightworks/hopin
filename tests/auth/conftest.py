@@ -8,6 +8,7 @@ from webauth.dependencies import ConnectionRefusal, admit_session, session_id_fr
 from webauth.policies import SecurityHeadersPolicy, default_content_security_policy
 from webauth.web_auth import WebAuthStores
 
+from hopin.app import load_pages
 from hopin.auth.sign_in import (
     IssuerTransports,
     build_sign_in_configs,
@@ -15,8 +16,7 @@ from hopin.auth.sign_in import (
     create_pages_router,
     words_logout_button_label,
 )
-from hopin.web.page_build import APP_LANGUAGES
-from hopin.web.request_language import RequestLanguage
+from hopin.web.request_language import APP_LANGUAGES, RequestLanguage
 from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import fixture_page_build
@@ -59,19 +59,19 @@ def make_harness(sign_in_settings) -> Callable[..., SignInHarness]:
         stores = stores_of(audit)
         accounts, sessions = stores.accounts, stores.sessions
         app = FastAPI()
-        page_build = fixture_page_build(languages)
         session_transaction = stores.session_transaction
         request_language = RequestLanguage(languages, session_transaction, configs.web_auth)
+        _, sign_in_pages = load_pages(fixture_page_build(), languages, request_language)
         web_auth = build_web_auth(
             configs,
             WebAuthStores(sign_in=stores.sign_in_transaction, sessions=session_transaction),
-            page_build,
+            sign_in_pages,
             request_language,
             SecurityHeadersPolicy(content_security_policy=default_content_security_policy()),
             transports,
             logout_button_label=logout_button_label,
         )
-        app.include_router(create_pages_router(page_build, request_language))
+        app.include_router(create_pages_router(sign_in_pages))
 
         @app.get(WHO_AM_I_PATH)
         def who_am_i(request: Request) -> dict[str, object]:

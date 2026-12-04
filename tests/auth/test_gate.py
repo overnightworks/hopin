@@ -4,7 +4,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import replace
 from datetime import timedelta
 from typing import TYPE_CHECKING
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import pytest
 import structlog.testing
@@ -17,7 +17,7 @@ from webauth.policies import SecurityHeadersPolicy, default_content_security_pol
 from webauth.ports import AccountEventKind
 from webauth.web_auth import WebAuthStores
 
-from hopin.app import create_app
+from hopin.app import create_app, load_pages
 from hopin.auth.gate import session_gate
 from hopin.auth.sign_in import SignInConfigs, build_sign_in_configs, build_web_auth
 from hopin.config.constants import (
@@ -29,7 +29,6 @@ from hopin.config.constants import (
     CALL_FEATURES_PATH,
     HEALTH_PATH,
     ICE_SERVERS_PATH,
-    IMMUTABLE_ASSET_CACHE_CONTROL,
     LOGIN_PATH,
     LOGOUT_PATH,
     NO_ACCESS_PATH,
@@ -37,7 +36,7 @@ from hopin.config.constants import (
     WEBSOCKET_PATH,
     SignalType,
 )
-from hopin.web.page_build import APP_LANGUAGES
+from hopin.web.request_language import APP_LANGUAGES
 from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import (
@@ -109,6 +108,7 @@ EXPECTED_CONTENT_SECURITY_POLICY = (
     "manifest-src 'self'; worker-src 'self'; frame-src 'none'; frame-ancestors 'none'; form-action 'self'"
 )
 IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable"
+ABSENT_FILE = "/_app/immutable/absent.js"
 SESSION_LIFETIME = timedelta(hours=12)
 
 
@@ -121,7 +121,8 @@ class Application:
         self.app = create_app(
             sign_in.settings,
             TEST_REALM,
-            page_build=fixture_page_build(languages),
+            page_build=fixture_page_build(),
+            languages=languages,
             shared_stores=in_thread_stores(),
             identity=self.stores,
             issuer_transports=self.issuer.transports,
@@ -214,21 +215,42 @@ class TestSignedOut:
     def test_the_sign_in_pages_and_their_stylesheets_are_public(self, application, path):
         assert application.get(path, **BROWSER_ACCEPT).status_code == 200
 
-    def test_the_built_sign_in_stylesheet_is_public_as_immutable_css(self, application):
-        response = application.get(SIGN_IN_STYLESHEET, **FETCH_ACCEPT)
+    @pytest.mark.parametrize("method", ["GET", "HEAD"])
+    @pytest.mark.parametrize(
+        ("path", "content_type"),
+        [
+            (SIGN_IN_STYLESHEET, "text/css; charset=utf-8"),
+            (SIGN_IN_FONT, "font/woff2"),
+            (SIGN_IN_ICON, "image/svg+xml"),
+        ],
+        ids=["stylesheet", "font", "icon"],
+    )
+    def test_a_file_a_sign_in_page_names_is_public_with_its_type_and_kept_a_year(
+        self, application, path, content_type, method
+    ):
+        response = application.request(method, path, None, **BROWSER_ACCEPT)
+
         assert (response.status_code, response.headers["content-type"], response.headers["cache-control"]) == (
             200,
-            "text/css; charset=utf-8",
-            IMMUTABLE_ASSET_CACHE_CONTROL,
+            content_type,
+            IMMUTABLE_CACHE_CONTROL,
         )
 
-    def test_a_font_the_sign_in_stylesheet_references_is_public_with_its_content_type(self, application):
-        response = application.get(SIGN_IN_FONT, **BROWSER_ACCEPT)
-        assert (response.status_code, response.headers["content-type"]) == (200, "font/woff2")
+    @pytest.mark.parametrize("path", ["/", "/c/abc", "/c/new"])
+    def test_the_sign_in_redirect_of_a_page_is_revalidated_every_time(self, application, path):
+        response = application.get(path, **BROWSER_ACCEPT)
 
-    def test_the_favicon_loads_signed_out_as_an_svg(self, application):
-        response = application.get(SIGN_IN_ICON, **BROWSER_ACCEPT)
-        assert (response.status_code, response.headers["content-type"]) == (200, "image/svg+xml")
+        assert (response.status_code, response.headers["cache-control"]) == (302, "no-cache")
+
+    @pytest.mark.parametrize("path", SIGN_IN_PAGES)
+    @pytest.mark.parametrize(("headers", "status"), [(FETCH_ACCEPT, 401), (BROWSER_ACCEPT, 302)], ids=["fetch", "form"])
+    def test_a_post_to_a_sign_in_page_is_gated_never_answered_by_its_route(self, application, path, headers, status):
+        response = application.request("POST", path, None, **SAME_ORIGIN_FORM_POST, **headers)
+
+        assert response.status_code == status
+        assert "cache-control" not in response.headers
+        if status == 302:
+            assert response.headers["location"] == f"/auth/start?next={quote(path, safe='')}"
 
     @pytest.mark.parametrize("path", LOOKALIKE_PATHS)
     def test_a_path_that_only_looks_like_a_public_path_is_gated(self, application, path):
@@ -274,6 +296,26 @@ class TestSignInPages:
         assert "location" not in response.headers
         assert response.content == (SIGN_IN_PAGES[path].read_bytes() if method == "GET" else b"")
         assert member is None or application.stores.sessions.load(member.session.id) is not None
+
+    @pytest.mark.parametrize("signed_in", [False, True])
+    @pytest.mark.parametrize("method", ["GET", "HEAD"])
+    @pytest.mark.parametrize("path", SIGN_IN_PAGES)
+    def test_the_page_names_its_language_carries_its_etag_and_is_revalidated(
+        self, application, path, method, signed_in
+    ):
+        member = application.seed() if signed_in else None
+
+        response = application.request(method, path, member, **BROWSER_ACCEPT, **{"accept-language": "en"})
+
+        assert (response.headers["content-language"], response.headers["cache-control"]) == ("en", "no-cache")
+        assert "etag" in response.headers
+
+    @pytest.mark.parametrize("path", SIGN_IN_PAGES)
+    def test_a_post_by_a_member_is_the_routes_405_and_no_page(self, application, path):
+        response = application.request("POST", path, application.seed(), **SAME_ORIGIN_FORM_POST, **FETCH_ACCEPT)
+
+        assert response.status_code == 405
+        assert "cache-control" not in response.headers
 
     @pytest.mark.parametrize("path", SIGN_IN_PAGES)
     def test_the_page_is_the_prerender_of_the_language_the_browser_asks_for_and_varies_by_it(self, application, path):
@@ -553,10 +595,16 @@ class TestSessionLifetime:
 
 
 class TestPageBuildAssets:
-    def test_a_signed_out_fetch_of_an_immutable_file_is_refused_and_stored_for_no_long_time(self, application):
-        response = application.get(IMMUTABLE_FILE, **FETCH_ACCEPT)
+    @pytest.mark.parametrize(
+        ("headers", "status"), [(FETCH_ACCEPT, 401), (BROWSER_ACCEPT, 302)], ids=["fetch", "navigation"]
+    )
+    @pytest.mark.parametrize("path", [IMMUTABLE_FILE, VERSION_FILE, ABSENT_FILE], ids=["immutable", "version", "miss"])
+    def test_a_signed_out_request_below_the_app_directory_is_gated_and_stored_for_no_long_time(
+        self, application, path, headers, status
+    ):
+        response = application.get(path, **headers)
 
-        assert response.status_code == 401
+        assert response.status_code == status
         assert "max-age" not in response.headers.get("cache-control", "")
 
     def test_a_signed_in_fetch_of_an_immutable_file_is_kept_a_year_by_the_browser_alone(self, application):
@@ -572,11 +620,10 @@ class TestPageBuildAssets:
 
         assert (response.status_code, response.headers["cache-control"]) == (304, IMMUTABLE_CACHE_CONTROL)
 
-    def test_a_signed_in_miss_below_the_immutable_directory_is_stored_for_no_long_time(self, application):
-        response = application.get("/_app/immutable/absent.js", application.seed(), **FETCH_ACCEPT)
+    def test_a_signed_in_miss_below_the_app_directory_is_a_404_that_is_never_stored(self, application):
+        response = application.get(ABSENT_FILE, application.seed(), **FETCH_ACCEPT)
 
-        assert response.status_code == 404
-        assert "max-age" not in response.headers.get("cache-control", "")
+        assert (response.status_code, response.headers["cache-control"]) == (404, "no-store")
 
     def test_the_version_file_is_revalidated_on_every_use(self, application):
         response = application.get(VERSION_FILE, application.seed(), **FETCH_ACCEPT)
@@ -590,16 +637,17 @@ class TestPageBuildAssets:
 
 
 def install_gate(app: FastAPI, sign_in: SignInSettings, configs: SignInConfigs, stores: InThreadIdentity) -> None:
+    _, sign_in_pages = load_pages(fixture_page_build(), APP_LANGUAGES, lambda _request: "de")
     web_auth = build_web_auth(
         configs,
         WebAuthStores(sign_in=stores.transaction, sessions=session_transaction_of(stores.sessions)),
-        fixture_page_build(),
+        sign_in_pages,
         lambda _request: "de",
         SecurityHeadersPolicy(
             content_security_policy=default_content_security_policy(), permissions_policy=PERMISSIONS_POLICY
         ),
         FakeIssuer(sign_in).transports,
-        gate=session_gate(frozenset()),
+        gate=session_gate(sign_in_pages.public_rule),
     )
     web_auth.install(app, bearer=None)
 

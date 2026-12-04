@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Protocol
 
 import structlog
 from fastapi import APIRouter, FastAPI
+from webauth.page_shell import PageShell, SignInPageAddresses
 from webauth.policies import (
     CacheControlRule,
     CspDirective,
@@ -29,6 +30,8 @@ from hopin.auth.sign_in import (
 )
 from hopin.config.constants import (
     HOLDER_ID_BYTES,
+    LOGIN_PATH,
+    NO_ACCESS_PATH,
     PERMISSIONS_POLICY,
     SESSION_SWEEP_SECONDS,
 )
@@ -45,17 +48,20 @@ from hopin.signaling.identity import SessionIdentityResolver
 from hopin.signaling.scheduler import AsyncioScheduler, Deadlines, InMemoryDeadlines, Scheduler, TimerHandle
 from hopin.web.call_features import create_call_features_router
 from hopin.web.ice_servers import create_ice_servers_router
-from hopin.web.request_language import RequestLanguage
+from hopin.web.request_language import APP_LANGUAGES, RequestLanguage
 from hopin.web.routes import create_router
 from hopin.web.turn_relay import TURN_OVER_HTTPS, TurnCredentialsPost, build_turn_relay
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Sequence
+    from pathlib import Path
 
     from starlette.routing import BaseRoute
     from webauth.config import WebAuthConfig
+    from webauth.languages import AppLanguages
     from webauth.middleware import BearerGate, ProtectedResource
     from webauth.oidc import OidcRelyingParty
+    from webauth.page_shell import BuiltSignInPages
     from webauth.ports import SessionTransaction
 
     from hopin.config.settings import RealmSettings, ServerSettings
@@ -63,7 +69,6 @@ if TYPE_CHECKING:
     from hopin.stores.identity import IdentityStores
     from hopin.stores.shared import SharedStores
     from hopin.web.ice_servers import TurnRelay
-    from hopin.web.page_build import PageBuild
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
@@ -106,7 +111,7 @@ class CallFeatureBuilder(Protocol):
         scheduler: Scheduler,
         deadlines: Deadlines,
         request_language: RequestLanguage,
-        page_build: PageBuild,
+        page_shell: PageShell,
         turn_relay: TurnRelay | None,
     ) -> BuiltCallFeature:
         """The feature, its router and its bearer resource; `turn_relay` is the TURN credential source, none with TURN
@@ -177,13 +182,13 @@ def _lifespan(
     return lifespan
 
 
-def _security_headers(page_build: PageBuild, call_features: Sequence[CallFeatureBuilder]) -> SecurityHeadersPolicy:
+def _security_headers(shell: PageShell, call_features: Sequence[CallFeatureBuilder]) -> SecurityHeadersPolicy:
     frame_sources = tuple(source for builder in call_features for source in builder.frame_sources)
     return SecurityHeadersPolicy(
         content_security_policy=default_content_security_policy(
-            page_build.script_hashes,
+            shell.script_hashes,
             added_sources={
-                CspDirective.STYLE_SRC: page_build.announcer_style_sources,
+                CspDirective.STYLE_SRC: shell.style_sources,
                 CspDirective.FRAME_SRC: frame_sources,
             },
         ),
@@ -220,23 +225,21 @@ def _include_routes(
     built_features: list[BuiltCallFeature],
     signaling_handler: SignalingHandler,
     identity: IdentityStores,
-    page_build: PageBuild,
-    request_language: RequestLanguage,
+    shell: PageShell,
+    sign_in_pages: BuiltSignInPages,
     shared_stores: SharedStores,
     turn_relay: TurnRelay | None,
     lease: ProcessLease,
 ) -> None:
     fixed_feature_routers, templated_feature_routers = _split_by_path_form(built_features)
     call_core_routers = [
-        create_router(
-            signaling_handler, page_build, request_language, lambda: lease.serving and shared_stores.answers()
-        ),
+        create_router(signaling_handler, shell, lambda: lease.serving and shared_stores.answers()),
         create_ice_servers_router(settings.stun_server, turn_relay),
         create_call_features_router(signaling_handler.features),
     ]
     for router in (*fixed_feature_routers, *call_core_routers, *templated_feature_routers):
         app.include_router(router)
-    app.include_router(create_pages_router(page_build, request_language))
+    app.include_router(create_pages_router(sign_in_pages))
     app.include_router(create_account_router(settings.oidc_issuer))
     app.include_router(create_people_router(identity, signaling_handler))
 
@@ -285,7 +288,7 @@ def _build_features(
     timers: Scheduler,
     deadlines: Deadlines,
     request_language: RequestLanguage,
-    page_build: PageBuild,
+    shell: PageShell,
     turn_relay: TurnRelay | None,
 ) -> list[BuiltCallFeature]:
     return [
@@ -296,17 +299,26 @@ def _build_features(
             scheduler=timers,
             deadlines=deadlines,
             request_language=request_language,
-            page_build=page_build,
+            page_shell=shell,
             turn_relay=turn_relay,
         )
         for builder in call_features
     ]
 
 
+def load_pages(
+    page_build: Path, languages: AppLanguages, request_language: RequestLanguage
+) -> tuple[PageShell, BuiltSignInPages]:
+    """The build's shell and its sign-in pages, read once; a build the page shell refuses ends the start."""
+    shell = PageShell.load(page_build, languages, language_of=request_language)
+    return shell, shell.load_sign_in_pages(SignInPageAddresses(signed_out=LOGIN_PATH, no_access=NO_ACCESS_PATH))
+
+
 def _assemble_app(
     settings: ServerSettings,
     *,
-    page_build: PageBuild,
+    page_build: Path,
+    languages: AppLanguages,
     shared_stores: SharedStores,
     sign_in_configs: SignInConfigs,
     identity: IdentityStores,
@@ -318,16 +330,17 @@ def _assemble_app(
     call_features: Sequence[CallFeatureBuilder],
 ) -> FastAPI:
     session_transaction = identity.session_transaction
-    request_language = RequestLanguage(page_build.languages, session_transaction, sign_in_configs.web_auth)
+    request_language = RequestLanguage(languages, session_transaction, sign_in_configs.web_auth)
+    shell, sign_in_pages = load_pages(page_build, languages, request_language)
     auth = build_web_auth(
         sign_in_configs,
         WebAuthStores(sign_in=identity.sign_in_transaction, sessions=session_transaction),
-        page_build,
+        sign_in_pages,
         request_language,
-        _security_headers(page_build, call_features),
+        _security_headers(shell, call_features),
         issuer_transports,
         monotonic_clock,
-        gate=session_gate(page_build.sign_in_assets),
+        gate=session_gate(sign_in_pages.public_rule),
     )
     built_features = _build_features(
         call_features,
@@ -337,7 +350,7 @@ def _assemble_app(
         timers,
         deadlines,
         request_language,
-        page_build,
+        shell,
         turn_relay,
     )
     bearer = _bearer_of(built_features)
@@ -350,12 +363,13 @@ def _assemble_app(
         built_features,
         signaling_handler,
         identity,
-        page_build,
-        request_language,
+        shell,
+        sign_in_pages,
         shared_stores,
         turn_relay,
         lease,
     )
+    app.routes.append(shell.asset_mount)
     app.state.settings = settings
     auth.install(app, bearer=bearer)
     return app
@@ -365,7 +379,8 @@ def create_app(
     settings: ServerSettings,
     realm: RealmSettings,
     *,
-    page_build: PageBuild,
+    page_build: Path,
+    languages: AppLanguages = APP_LANGUAGES,
     shared_stores: SharedStores,
     identity: IdentityStores,
     issuer_transports: IssuerTransports = ISSUER_OVER_HTTPS,
@@ -389,6 +404,7 @@ def create_app(
     return _assemble_app(
         settings,
         page_build=page_build,
+        languages=languages,
         shared_stores=shared_stores,
         sign_in_configs=sign_in_configs,
         identity=identity,

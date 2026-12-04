@@ -425,6 +425,7 @@ class TestRefusedLogin:
         response = harness.sign_in_through(browser, groups=groups)
         assert response.status_code == 303
         assert response.headers["location"] == NO_ACCESS_PATH
+        assert (response.content, response.headers["cache-control"]) == (b"", "no-store")
         assert_pending_login_cleared(harness, response)
         assert harness.who(browser) == {"user": None}
         assert harness.accounts.get(SUBJECT) is None

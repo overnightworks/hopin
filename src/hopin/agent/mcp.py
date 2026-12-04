@@ -96,6 +96,7 @@ if TYPE_CHECKING:
     from starlette.types import ASGIApp, Receive, Scope, Send
     from webauth.config import WebAuthConfig
     from webauth.oidc import OidcRelyingParty
+    from webauth.page_shell import PageShell
     from webauth.ports import SessionTransaction
 
     from hopin.agent.speech_settings import SpeechService
@@ -106,7 +107,6 @@ if TYPE_CHECKING:
     from hopin.signaling.features import TransitionFeature
     from hopin.signaling.scheduler import Deadlines, Scheduler
     from hopin.web.ice_servers import TurnRelay
-    from hopin.web.page_build import PageBuild
     from hopin.web.request_language import RequestLanguage
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
@@ -476,10 +476,10 @@ class ParticipationFeature:
         scheduler: Scheduler,
         deadlines: Deadlines,
         request_language: RequestLanguage,
-        page_build: PageBuild,
+        page_shell: PageShell,
         turn_relay: TurnRelay | None,
     ) -> BuiltParticipationFeature:
-        del request_language, page_build
+        del request_language, page_shell
         built = _BuiltParticipation(
             deadlines,
             auth_config.wall_clock,

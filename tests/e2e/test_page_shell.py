@@ -11,8 +11,6 @@ from playwright.sync_api import Page, expect
 
 from hopin.config.constants import (
     ACCOUNT_CONSOLE_PATH,
-    APP_ASSET_PATH,
-    IMMUTABLE_ASSET_DIRECTORY,
     LOGOUT_PATH,
 )
 from hopin.words import text
@@ -29,6 +27,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 pytestmark = pytest.mark.e2e
+
+# SvelteKit's layout of a build: the files whose names carry a content hash.
+IMMUTABLE_ASSETS = "/_app/immutable/assets/"
 
 HOPIN_STYLESHEET = Path(__file__).parents[2] / "frontend" / "src" / "lib" / "assets" / "hopin.css"
 KIT_STYLESHEET = Path(design.__file__).parent / "static" / "design.css"
@@ -76,7 +77,7 @@ def test_the_home_page_links_every_stylesheet_and_icon_from_the_builds_immutable
     assert home_inventory.stylesheets
     assert home_inventory.icons
     assert all(
-        urlsplit(href).path.startswith(f"{APP_ASSET_PATH}/{IMMUTABLE_ASSET_DIRECTORY}/assets/")
+        urlsplit(href).path.startswith(IMMUTABLE_ASSETS)
         for href in [*home_inventory.stylesheets, *home_inventory.icons]
     )
 

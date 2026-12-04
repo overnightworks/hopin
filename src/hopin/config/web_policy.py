@@ -14,13 +14,10 @@ installer. The limits webauth then enforces:
   is exempt, and there is no CSRF token or cookie.
 """
 
-import re
-
 from webauth.policies import PathRules
 from webauth.sign_in_routes import SignInPaths
 
 from hopin.config.constants import (
-    APP_ASSET_PATH,
     AUTH_CALLBACK_PATH,
     AUTH_START_PATH,
     BACKCHANNEL_LOGOUT_PATH,
@@ -28,10 +25,7 @@ from hopin.config.constants import (
     CALL_PATH,
     HEALTH_PATH,
     HOME_PATH,
-    IMMUTABLE_ASSET_DIRECTORY,
-    LOGIN_PATH,
     LOGOUT_PATH,
-    NO_ACCESS_PATH,
     PEOPLE_PATH,
 )
 
@@ -44,10 +38,9 @@ RATE_LIMIT_EXEMPT_PATH_RULES = PathRules(exact=frozenset({HEALTH_PATH}))
 
 PEOPLE_PATH_RULES = PathRules(prefixes=(f"{PEOPLE_PATH}/",))
 
-# The immutable files of the page build set their own header on success (routes.py): a rule here would also
-# stamp it onto the 401, 429 and 404 that the same path can answer. Every other build file is revalidated.
+# The page shell sets the cache rule of every page and build file it answers; these paths are the answers that are no
+# page: the gate's redirect and a start link's 303 and 404 under `/` and `/c/`, and the call features.
 NO_CACHE_PATH_RULES = PathRules(
-    exact=frozenset({HOME_PATH, LOGIN_PATH, NO_ACCESS_PATH, CALL_FEATURES_PATH}),
+    exact=frozenset({HOME_PATH, CALL_FEATURES_PATH}),
     prefixes=(f"{CALL_PATH}/",),
-    patterns=(re.compile(rf"^{APP_ASSET_PATH}/(?!{IMMUTABLE_ASSET_DIRECTORY}/)"),),
 )

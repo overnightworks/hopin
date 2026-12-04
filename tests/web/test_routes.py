@@ -7,21 +7,20 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from hopin.app import load_pages
 from hopin.config.constants import (
-    APP_ASSET_PATH,
     CALL_PATH,
     HEALTH_PATH,
     HOME_PATH,
-    IMMUTABLE_ASSET_CACHE_CONTROL,
-    IMMUTABLE_ASSET_DIRECTORY,
     START_LINK_PATH,
 )
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import AsyncioScheduler, InMemoryDeadlines
+from hopin.web.request_language import APP_LANGUAGES
 from hopin.web.routes import create_router
 from tests.support.call_state import host_room
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.page_build import SIGN_IN_PAGE_FILES, SOURCE_LANGUAGE_DIRECTORY, fixture_page_build
+from tests.support.page_build import FIXTURE_DIRECTORY, fixture_page_build
 from tests.support.page_inventory import (
     CSS_COMMENT,
     inventory_of,
@@ -29,6 +28,8 @@ from tests.support.page_inventory import (
 from tests.support.signaling_fakes import SocketAccountResolver
 
 pytestmark = pytest.mark.integration
+
+SHELL = (FIXTURE_DIRECTORY / "index.html").read_bytes()
 
 
 @pytest.fixture
@@ -39,11 +40,14 @@ def signaling_handler(call_store):
 
 
 @pytest.fixture
-def app(signaling_handler):
+def shell():
+    return load_pages(fixture_page_build(), APP_LANGUAGES, lambda _request: "de")[0]
+
+
+@pytest.fixture
+def app(signaling_handler, shell):
     application = FastAPI()
-    application.include_router(
-        create_router(signaling_handler, fixture_page_build(), lambda _request: "de", in_thread_stores().answers)
-    )
+    application.include_router(create_router(signaling_handler, shell, in_thread_stores().answers))
     return application
 
 
@@ -53,11 +57,9 @@ def client(app):
 
 
 class TestCreateRoutes:
-    def test_returns_four_routes_and_the_app_mount(self, signaling_handler):
-        router = create_router(
-            signaling_handler, fixture_page_build(), lambda _request: "de", in_thread_stores().answers
-        )
-        assert len(router.routes) == 5
+    def test_returns_four_routes(self, signaling_handler, shell):
+        router = create_router(signaling_handler, shell, in_thread_stores().answers)
+        assert len(router.routes) == 4
 
 
 class TestHealthEndpoint:
@@ -74,14 +76,9 @@ class TestHomePage:
         assert response.headers["content-type"].startswith("text/html")
 
     def test_answers_the_page_builds_shell_with_its_etag(self, client):
-        page_build = fixture_page_build()
-
         response = client.get(HOME_PATH)
 
-        assert (response.content, response.headers["etag"]) == (
-            page_build.shell.variants["de"].content,
-            page_build.shell.variants["de"].etag,
-        )
+        assert (response.content, "etag" in response.headers) == (SHELL, True)
 
 
 class TestCallPage:
@@ -98,13 +95,13 @@ class TestCallPage:
 
         response = await asyncio.to_thread(client.get, f"{CALL_PATH}/{room.room_id}")
 
-        assert response.content == fixture_page_build().shell.variants["de"].content
+        assert response.content == SHELL
 
     def test_answers_the_same_shell_for_an_address_that_never_had_a_call(self, client):
         """CALL-14: An address that never had a call answers the page."""
         response = client.get(f"{CALL_PATH}/nonexistent")
 
-        assert (response.status_code, response.content) == (200, fixture_page_build().shell.variants["de"].content)
+        assert (response.status_code, response.content) == (200, SHELL)
 
     def test_the_start_link_address_is_no_page_without_the_stage_that_answers_it(self, client):
         """ST-14."""
@@ -114,26 +111,6 @@ class TestCallPage:
     def test_the_retired_addresses_answer_404(self, client, path):
         """CALL-15: The retired addresses answer 404."""
         assert client.get(path).status_code == 404
-
-
-class TestAppAssets:
-    @pytest.mark.parametrize(("asset", "content_type"), [("immutable/x.js", "javascript"), ("version.json", "json")])
-    def test_serves_the_build_files_under_the_app_path(self, client, asset, content_type):
-        response = client.get(f"{APP_ASSET_PATH}/{asset}")
-        assert response.status_code == 200
-        assert content_type in response.headers["content-type"]
-
-    @pytest.mark.parametrize("page", SIGN_IN_PAGE_FILES)
-    def test_every_stylesheet_and_icon_a_sign_in_page_links_is_a_hashed_file_answered_immutable(self, client, page):
-        inventory = inventory_of((SOURCE_LANGUAGE_DIRECTORY / page).read_text())
-
-        linked = [*inventory.stylesheets, *inventory.icons]
-        assert inventory.stylesheets
-        assert inventory.icons
-        for href in linked:
-            response = client.get(href)
-            assert href.startswith(f"{APP_ASSET_PATH}/{IMMUTABLE_ASSET_DIRECTORY}/")
-            assert (response.status_code, response.headers["cache-control"]) == (200, IMMUTABLE_ASSET_CACHE_CONTROL)
 
 
 class TestHeadRequests:

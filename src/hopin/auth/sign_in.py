@@ -1,11 +1,10 @@
 import time
 from dataclasses import dataclass
-from http import HTTPStatus
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 import structlog
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Request
 from webauth.admission import AdmissionConfig
 from webauth.config import SessionLifetime, WebAuthConfig
 from webauth.https_client import fetch_key_set_over_https
@@ -13,7 +12,7 @@ from webauth.oidc import OidcClientConfig, TokenRequestPost
 from webauth.oidc_transport import post_token_request_over_https
 from webauth.policies import CsrfPolicy, RateLimitPolicy
 from webauth.proxies import TrustedProxies
-from webauth.sign_in_routes import LogoutPageText, RefusalPage, SignInRefusal
+from webauth.sign_in_routes import LogoutPageText
 from webauth.web_auth import IssuerCalls, OidcSignIn, SignInPages, WebAuth, WebAuthSettings, WebAuthStores
 
 from hopin.config.constants import (
@@ -27,7 +26,6 @@ from hopin.config.constants import (
 )
 from hopin.config.secret_files import StartRefusedError, read_secret_file
 from hopin.config.web_policy import RATE_LIMIT_EXEMPT_PATH_RULES, SIGN_IN_PATHS
-from hopin.web.page_build import built_page_response
 from hopin.words import text
 
 if TYPE_CHECKING:
@@ -36,11 +34,11 @@ if TYPE_CHECKING:
     from pydantic import SecretStr
     from webauth.jwt_verification import KeySetFetch
     from webauth.middleware import SessionGate
+    from webauth.page_shell import BuiltSignInPages
     from webauth.policies import SecurityHeadersPolicy
     from webauth.ports import AccountEvent, RateLimitBackend
 
     from hopin.config.settings import RealmSettings, ServerSettings
-    from hopin.web.page_build import PageBuild
     from hopin.words import Language
 
 OPENID_CONNECT_PATH = "/protocol/openid-connect"
@@ -157,7 +155,7 @@ def words_logout_button_label(language: str) -> str:
 def build_web_auth(
     sign_in_configs: SignInConfigs,
     stores: WebAuthStores,
-    page_build: PageBuild,
+    sign_in_pages: BuiltSignInPages,
     request_language: Callable[[Request], str],
     security_headers: SecurityHeadersPolicy,
     issuer_transports: IssuerTransports,
@@ -165,7 +163,8 @@ def build_web_auth(
     gate: SessionGate | None = None,
     logout_button_label: Callable[[str], str] = words_logout_button_label,
 ) -> WebAuth:
-    """HopIn's whole auth, built before its routes: the library serves the sign-in routes, the pages stay HopIn's."""
+    """HopIn's whole auth, built before its routes: the library serves the sign-in routes, the page shell the pages and
+    the answer to a refused sign-in."""
     return WebAuth.build(
         WebAuthSettings(
             config=sign_in_configs.web_auth,
@@ -180,7 +179,7 @@ def build_web_auth(
             keeps_id_token=True,
             groups=sign_in_configs.groups,
             pages=SignInPages(
-                refused=lambda request, refusal: _refusal_response(refusal, page_build, request_language(request)),
+                refused=sign_in_pages.refused,
                 logout_page_text=lambda request: _logout_page_text(request_language(request), logout_button_label),
                 ui_language=request_language,
             ),
@@ -200,21 +199,8 @@ def _logout_page_text(language: str, button_label_of: Callable[[str], str]) -> L
     return LogoutPageText(language=language, button_label=button_label_of(language))
 
 
-def create_pages_router(page_build: PageBuild, request_language: Callable[[Request], str]) -> APIRouter:
+def create_pages_router(sign_in_pages: BuiltSignInPages) -> APIRouter:
     router = APIRouter()
-
-    @router.api_route(LOGIN_PATH, methods=READ_METHODS)
-    def signed_out(request: Request) -> Response:
-        return built_page_response(page_build.signed_out, request_language(request))
-
-    @router.api_route(NO_ACCESS_PATH, methods=READ_METHODS)
-    def no_access(request: Request) -> Response:
-        return built_page_response(page_build.no_access, request_language(request))
-
+    router.add_api_route(LOGIN_PATH, sign_in_pages.signed_out, methods=READ_METHODS)
+    router.add_api_route(NO_ACCESS_PATH, sign_in_pages.no_access, methods=READ_METHODS)
     return router
-
-
-def _refusal_response(refusal: SignInRefusal, page_build: PageBuild, language: str) -> Response:
-    if refusal.page is RefusalPage.NO_ACCESS:
-        return Response(status_code=HTTPStatus.SEE_OTHER, headers={"location": NO_ACCESS_PATH})
-    return built_page_response(page_build.login_failed, language, status_code=HTTPStatus.FORBIDDEN)

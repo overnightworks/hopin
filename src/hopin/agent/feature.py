@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from webauth.config import WebAuthConfig
     from webauth.middleware import ProtectedResource
     from webauth.oidc import OidcRelyingParty
+    from webauth.page_shell import PageShell
     from webauth.ports import SessionTransaction
 
     from hopin.agent.backend import QuizBackend
@@ -23,7 +24,6 @@ if TYPE_CHECKING:
     from hopin.signaling.features import TransitionFeature
     from hopin.signaling.scheduler import Deadlines, Scheduler
     from hopin.web.ice_servers import TurnRelay
-    from hopin.web.page_build import PageBuild
     from hopin.web.request_language import RequestLanguage
 
 
@@ -69,10 +69,10 @@ class GameFeature:
         scheduler: Scheduler,
         deadlines: Deadlines,
         request_language: RequestLanguage,
-        page_build: PageBuild,
+        page_shell: PageShell,
         turn_relay: TurnRelay | None,
     ) -> BuiltGameFeature:
-        del scheduler, page_build, turn_relay
+        del scheduler, page_shell, turn_relay
         starter_person = StarterPerson(relying_party, session_transaction, auth_config, request_language)
         game = Game(
             deadlines=deadlines,
