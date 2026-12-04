@@ -5,7 +5,7 @@ and lists once. The windows of the account's own agent, and of every agent bound
 those seats, so only the windows of other people's agents count as something the others keep (`redact`).
 """
 
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 from webauth.ports import KindCount, OthersAction, OthersCount, Withheld, WithheldReason
 
@@ -70,14 +70,14 @@ def take_out(
     An agent with an account of its own stays joined and keeps speaking.
     """
     part = person_part(places, view, account, call_ends=call_ends)
-    if view.room_id is not None:
-        seats = view.seats_in(account)
-        for agent in places.joined_in(view.room_id):
-            if _held_under(agent.person, account) and _leaves_with_seats(agent.sponsor, seats):
-                end_speaking(agent)
-        for person, window in places.windows_in(view.room_id).items():
-            if window.remove_lines_of(account):
-                on_window_changed(person, view.room_id)
+    room_id = cast("str", view.room_id)  # a take-out runs on the transition of a room that exists
+    seats = view.seats_in(account)
+    for agent in places.joined_in(room_id):
+        if _held_under(agent.person, account) and _leaves_with_seats(agent.sponsor, seats):
+            end_speaking(agent)
+    for person, window in places.windows_in(room_id).items():
+        if window.remove_lines_of(account):
+            on_window_changed(person, room_id)
     return part
 
 
