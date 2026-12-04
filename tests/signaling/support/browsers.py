@@ -2,6 +2,7 @@ import asyncio
 from dataclasses import dataclass
 
 from hopin.config.constants import ErrorReason, SignalType
+from tests.support.browser_sockets import Sockets
 from tests.support.signaling_fakes import FakeSocket, account_named, disconnect_frame, text_frame
 
 SETTLE_TIMEOUT_SECONDS = 5
@@ -9,7 +10,7 @@ SETTLE_TIMEOUT_SECONDS = 5
 MISSING = object()
 
 
-class Browser:
+class Browser(Sockets):
     """One tab in a call: its sockets, the seat credentials it was handed and the frames it numbers."""
 
     def __init__(self, link, name):
@@ -20,10 +21,6 @@ class Browser:
         self.room_id = None
         self.token = None
         self.sent_count = 0
-
-    @property
-    def socket(self):
-        return self.sockets[-1]
 
     @property
     def received_seq(self):
@@ -115,13 +112,20 @@ class Hold:
     def __init__(self):
         self.entered = asyncio.Event()
         self.release = asyncio.Event()
+        self._holds = 0
+        self._counted = asyncio.Condition()
 
     async def hold(self):
-        self.entered.set()
+        async with self._counted:
+            self._holds += 1
+            self.entered.set()
+            self._counted.notify_all()
         await asyncio.wait_for(self.release.wait(), timeout=SETTLE_TIMEOUT_SECONDS)
 
-    async def reached(self):
-        await asyncio.wait_for(self.entered.wait(), timeout=SETTLE_TIMEOUT_SECONDS)
+    async def reached(self, holds=1):
+        """Wait until the server has been held `holds` times, a write that follows a held one counting too."""
+        async with self._counted:
+            await asyncio.wait_for(self._counted.wait_for(lambda: self._holds >= holds), timeout=SETTLE_TIMEOUT_SECONDS)
 
 
 class HeldClose(Hold):
@@ -208,14 +212,14 @@ def clear_sent(*browsers):
             socket.sent.clear()
 
 
-async def seat_in_room(link, room_manager, host, *guests):
+async def seat_in_room(link, call_store, host, *guests):
     """The host and guests joined into one room by real joins, with the join chatter forgotten."""
     browsers = {host: await link.join(host)}
     room_id = browsers[host].sockets[0].sent[0]["room_id"]
     for guest in guests:
         browsers[guest] = await link.join(guest, room_id)
     clear_sent(*browsers.values())
-    return room_manager.get_room(room_id), browsers
+    return (await call_store.get_room(room_id)), browsers
 
 
 async def deliver(browser, message):
