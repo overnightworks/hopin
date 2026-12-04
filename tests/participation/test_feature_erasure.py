@@ -311,7 +311,7 @@ class TestAnAgentWithAnAccountOfItsOwn:
         assert texts(participation, host) == ["olga line"]
         assert [line.text for line in participation.read_window(AGENT, room_of(host)).lines] == ["olga line"]
 
-    async def test_call_244_the_erased_agents_waiting_sentence_is_not_refused_while_its_place_stays(
+    async def test_call_244_the_erased_agents_waiting_sentence_starts_while_its_place_stays(
         self, handler, participation, owned_agent, scheduler
     ):
         """CALL-244: An agent with an account of its own that stays joined keeps speaking: its sentence waiting behind
