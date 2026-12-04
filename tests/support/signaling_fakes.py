@@ -401,4 +401,4 @@ class WitnessFeatureBuilder:
     frame_sources: tuple[str, ...] = ()
 
     def __call__(self, **_options):
-        return SimpleNamespace(feature=self.witness, router=APIRouter(), bearer_resource=None)
+        return SimpleNamespace(feature=self.witness, router=APIRouter(), bearer_resource=None, alive=lambda: True)

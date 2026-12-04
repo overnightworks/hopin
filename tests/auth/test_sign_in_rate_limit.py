@@ -12,6 +12,7 @@ from hopin.config.constants import (
     AUTH_CALLBACK_PATH,
     AUTH_START_PATH,
     BACKCHANNEL_LOGOUT_PATH,
+    HEALTH_LIVE_PATH,
     HEALTH_PATH,
     LOGIN_PATH,
     LOGOUT_PATH,
@@ -200,6 +201,7 @@ class TestExemptions:
         with exhausted_sign_in.client() as browser:
             assert exhausted_sign_in.post_malformed_logout_token(browser) == HTTPStatus.BAD_REQUEST
             assert browser.get(HEALTH_PATH).status_code == HTTPStatus.OK
+            assert browser.get(HEALTH_LIVE_PATH).status_code == HTTPStatus.OK
             assert browser.get("/", headers=BROWSER_ACCEPT).status_code == HTTPStatus.FOUND
 
     def test_the_exempt_paths_answer_after_the_default_budget_is_spent(self, exhausted_default):
@@ -207,6 +209,7 @@ class TestExemptions:
             assert browser.get(LOGIN_PATH).status_code == HTTPStatus.TOO_MANY_REQUESTS
             assert browser.get(AUTH_START_PATH).status_code == HTTPStatus.SEE_OTHER
             assert browser.get(HEALTH_PATH).status_code == HTTPStatus.OK
+            assert browser.get(HEALTH_LIVE_PATH).status_code == HTTPStatus.OK
             assert exhausted_default.post_malformed_logout_token(browser) != HTTPStatus.TOO_MANY_REQUESTS
 
     @pytest.mark.parametrize(
@@ -216,6 +219,8 @@ class TestExemptions:
             ("POST", f"{BACKCHANNEL_LOGOUT_PATH}x"),
             ("GET", f"{HEALTH_PATH}/"),
             ("GET", f"{HEALTH_PATH}x"),
+            ("GET", f"{HEALTH_LIVE_PATH}/"),
+            ("GET", f"{HEALTH_LIVE_PATH}x"),
         ],
     )
     def test_a_lookalike_of_an_exempt_path_spends_the_default_budget(self, exhausted_default, method, path):

@@ -5,7 +5,8 @@
 installer. The limits webauth then enforces:
 
 - Sign-in requests have their own budget and every other path another (webauth's default: 600 requests per 60
-  seconds per address); `/health` and the back-channel logout are exempt.
+  seconds per address); `/health`, `/health/live` and the back-channel
+  logout are exempt.
 - Request bodies are capped at webauth's default of 4 KiB.
 - A state-changing request is checked by its origin alone. webauth passes one marked `Sec-Fetch-Site: same-origin`, or
   one whose fetch site is absent or `same-site` and whose `Origin` names HopIn's host over https, on any port when
@@ -24,6 +25,7 @@ from hopin.config.constants import (
     BACKCHANNEL_LOGOUT_PATH,
     CALL_FEATURES_PATH,
     CALL_PATH,
+    HEALTH_LIVE_PATH,
     HEALTH_PATH,
     HOME_PATH,
     LOGOUT_PATH,
@@ -33,8 +35,8 @@ SIGN_IN_PATHS = SignInPaths(
     start=AUTH_START_PATH, callback=AUTH_CALLBACK_PATH, logout=LOGOUT_PATH, backchannel_logout=BACKCHANNEL_LOGOUT_PATH
 )
 RETURN_TO_QUERY_PARAMETER = SIGN_IN_PATHS.login_redirect.redirect_query_param
-# The health check is the edge's readiness probe.
-RATE_LIMIT_EXEMPT_PATH_RULES = PathRules(exact=frozenset({HEALTH_PATH}))
+# The health check is the edge's readiness probe and `/health/live` its liveness probe.
+RATE_LIMIT_EXEMPT_PATH_RULES = PathRules(exact=frozenset({HEALTH_PATH, HEALTH_LIVE_PATH}))
 
 PEOPLE_PATH_RULES = PathRules(prefixes=(PEOPLE_PATH_PREFIX,))
 

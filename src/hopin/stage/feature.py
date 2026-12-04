@@ -28,9 +28,10 @@ from hopin.stage.settings import (
 from hopin.stage.stage import Attachment, OpenCalls, RoomState
 from hopin.stage.start_link import create_start_link_router
 from hopin.stage.vocabulary import FEATURE_NAME, SIGNAL_TYPES, StageRefusal, StageSignal
+from hopin.web.routes import always_alive
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from fastapi import APIRouter
     from webauth.config import WebAuthConfig
@@ -200,6 +201,7 @@ class BuiltStageFeature:
     feature: TransitionFeature
     router: APIRouter
     bearer_resource: ProtectedResource | None = None
+    alive: Callable[[], bool] = always_alive
 
 
 @dataclass(frozen=True)

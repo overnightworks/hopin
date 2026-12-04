@@ -27,6 +27,7 @@ from hopin.config.constants import (
     AUTH_START_PATH,
     BACKCHANNEL_LOGOUT_PATH,
     CALL_FEATURES_PATH,
+    HEALTH_LIVE_PATH,
     HEALTH_PATH,
     ICE_SERVERS_PATH,
     LOGIN_PATH,
@@ -205,6 +206,9 @@ class TestSignedOut:
     def test_the_health_check_answers_only_its_status(self, application):
         assert application.get(HEALTH_PATH).json() == {"status": "ok"}
         assert application.client.head(HEALTH_PATH).status_code == 200
+
+    def test_the_liveness_check_is_public(self, application):
+        assert application.get(HEALTH_LIVE_PATH).json() == {"status": "ok"}
 
     def test_the_sign_in_start_is_public(self, application):
         response = application.get(AUTH_START_PATH, **BROWSER_ACCEPT)

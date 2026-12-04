@@ -14,6 +14,7 @@ CALL_PATH = "/c"
 # The one call address that is no room: the stage's start link; no room id equals its last segment.
 START_LINK_PATH = f"{CALL_PATH}/new"
 HEALTH_PATH = "/health"
+HEALTH_LIVE_PATH = "/health/live"
 ICE_SERVERS_PATH = "/api/ice-servers"
 CALL_FEATURES_PATH = "/api/call-features"
 ACCOUNT_PATH = "/api/account"

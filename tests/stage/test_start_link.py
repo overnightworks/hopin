@@ -43,7 +43,7 @@ class RoutedFeature:
         router.add_api_route(FIXED_FEATURE_PATH, lambda: "fixed")
         router.add_api_route(OVERLAPPING_FEATURE_PATH, lambda name: "overlapping")
         router.add_api_route(TEMPLATED_FEATURE_PATH, lambda name: "templated")
-        return SimpleNamespace(feature=RecordingFeature(), router=router, bearer_resource=None)
+        return SimpleNamespace(feature=RecordingFeature(), router=router, bearer_resource=None, alive=lambda: True)
 
 
 class World:
