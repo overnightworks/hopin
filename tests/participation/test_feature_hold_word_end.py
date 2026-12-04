@@ -10,12 +10,14 @@ from tests.participation.support.people import room_of
 from tests.participation.support.speaking import (
     GUEST,
     HELD,
+    LONG_SENTENCE_MS,
     StreamedSentence,
     hold_lines,
+    marked,
     rendering,
     seat_reports,
-    speak,
     standing,
+    talked_over_at,
     talks_over,
     word_marks,
 )
@@ -27,23 +29,21 @@ TEXT = "Hallo liebe Welt heute."
 # 1600 ms.
 WORDS = word_marks((5, 400), (11, 800), (16, 1200), (22, 1600))
 ENDS_MS = [400, 800, 1200, 1600]
-LONG_SENTENCE_MS = 4000
+PLAYED_SECONDS = 0.5
 PLAYING = (None, True)
 HELD_NOT_PLAYING = ("1", False)
 
 
-def marked(*voice_sentences, duration_ms=LONG_SENTENCE_MS):
-    return rendering(duration_ms=duration_ms, marks=voice_sentences)
-
-
-async def talked_over_at(participation, call, scheduler, seconds, render=None):
+async def talked_over(participation, call, scheduler, seconds=PLAYED_SECONDS, render=None):
     """The call's room where the agent played `TEXT` for `seconds` when the guest's voice lasted; no seat reported."""
-    host, guest, *_ = call
-    room_id = room_of(host)
-    await speak(participation, TEXT, room_id=room_id, render=marked(WORDS) if render is None else render)
-    await scheduler.advance(seconds)
-    await talks_over(participation, room_id, guest.peer_id)
-    return room_id
+    return await talked_over_at(
+        participation, call, scheduler, seconds, TEXT, marked(WORDS) if render is None else render
+    )
+
+
+def frames_of(seat):
+    """What the seat was told of each hold: whether the sentence plays out and the word ends it was given."""
+    return [(frame["plays_out"], frame["word_ends_ms"]) for frame in seat.frames(HELD)]
 
 
 async def heard_to_after(participation, call, room_id, reported_seconds):
@@ -59,26 +59,24 @@ class TestTheServerStopsAtTheNextWordEnd:
     ):
         """CALL-179, CALL-240, CALL-241."""
         host, guest, *_ = call
-        await talked_over_at(participation, call, scheduler, 0.5)
+        await talked_over(participation, call, scheduler)
 
-        assert [
-            (frame["plays_out"], frame["word_ends_ms"]) for seat in (host, guest) for frame in seat.frames(HELD)
-        ] == [(False, ENDS_MS)] * 2
+        assert [frames_of(seat) for seat in (host, guest)] == [[(False, ENDS_MS)]] * 2
 
     @pytest.mark.parametrize(
-        ("played_seconds", "reported_seconds", "heard_to"),
+        ("reported_seconds", "heard_to"),
         [
-            pytest.param(0.5, 0.8, 11, id="a seat that stopped at the word end"),
-            pytest.param(0.5, 0.83, 11, id="a seat that stopped just past the word end"),
-            pytest.param(0.5, 60, 11, id="a seat ahead is cut down to the word end"),
-            pytest.param(0.5, 0.5, 5, id="a seat behind the word end heard less"),
+            pytest.param(0.8, 11, id="a seat that stopped at the word end"),
+            pytest.param(0.83, 11, id="a seat that stopped just past the word end"),
+            pytest.param(60, 11, id="a seat ahead is cut down to the word end"),
+            pytest.param(0.5, 5, id="a seat behind the word end heard less"),
         ],
     )
     async def test_call_240_208_the_played_time_stands_at_the_next_word_end_after_the_time_played(
-        self, participation, call, scheduler, played_seconds, reported_seconds, heard_to
+        self, participation, call, scheduler, reported_seconds, heard_to
     ):
         """CALL-208, CALL-240."""
-        room_id = await talked_over_at(participation, call, scheduler, played_seconds)
+        room_id = await talked_over(participation, call, scheduler)
 
         assert await heard_to_after(participation, call, room_id, reported_seconds) == heard_to
 
@@ -86,8 +84,8 @@ class TestTheServerStopsAtTheNextWordEnd:
         self, participation, call, scheduler
     ):
         """CALL-182, CALL-240."""
-        room_id = await talked_over_at(participation, call, scheduler, 0.5)
-        word_end_seconds = 0.8 - 0.5
+        room_id = await talked_over(participation, call, scheduler)
+        word_end_seconds = 0.8 - PLAYED_SECONDS
         await scheduler.advance(word_end_seconds + HOLD_REPORT_BOUND_SECONDS - 0.1)
         before = standing(participation, room_id)
 
@@ -100,7 +98,7 @@ class TestTheServerStopsAtTheNextWordEnd:
     ):
         """CALL-240."""
         with configured("hopin"):
-            room_id = await talked_over_at(participation, call, scheduler, 0.5)
+            room_id = await talked_over(participation, call, scheduler)
 
             await participation.stop_speaking(GUEST, room_id)
 
@@ -133,21 +131,19 @@ class TestASentenceWithLittleOfItsWordsLeftPlaysToItsEnd:
     ):
         """CALL-226, CALL-240, CALL-241."""
         host, guest, *_ = call
-        await talked_over_at(participation, call, scheduler, played_seconds, render)
+        await talked_over(participation, call, scheduler, played_seconds, render)
 
-        assert [
-            (frame["plays_out"], frame["word_ends_ms"]) for seat in (host, guest) for frame in seat.frames(HELD)
-        ] == [(True, [])] * 2
+        assert [frames_of(seat) for seat in (host, guest)] == [[(True, [])]] * 2
 
     async def test_call_226_a_finished_stream_with_an_unmarked_voice_sentence_stops_at_a_known_end(
         self, participation, call, scheduler
     ):
         """CALL-226, CALL-240."""
         host, *_ = call
-        room_id = await talked_over_at(participation, call, scheduler, 0.5, marked(WORDS, word_marks()))
+        room_id = await talked_over(participation, call, scheduler, PLAYED_SECONDS, marked(WORDS, word_marks()))
 
         assert (
-            [(frame["plays_out"], frame["word_ends_ms"]) for frame in host.frames(HELD)],
+            frames_of(host),
             await heard_to_after(participation, call, room_id, 60),
         ) == ([(False, ENDS_MS)], 11)
 
@@ -162,11 +158,11 @@ class TestWhatTheMarksGiveWhileTheStreamIsUnfinishedOrUnmarked:
         streamed = StreamedSentence()
         await participation.speak(GUEST, room_id, TEXT, streamed.render)
         await streamed.marked(WORDS)
-        await scheduler.advance(0.5)
+        await scheduler.advance(PLAYED_SECONDS)
         await talks_over(participation, room_id, guest.peer_id)
 
         assert (
-            [(frame["plays_out"], frame["word_ends_ms"]) for frame in host.frames(HELD)],
+            frames_of(host),
             await heard_to_after(participation, call, room_id, 60),
         ) == ([(False, ENDS_MS)], 11)
 
@@ -182,10 +178,10 @@ class TestWhatTheMarksGiveWhileTheStreamIsUnfinishedOrUnmarked:
     ):
         """CALL-240, CALL-243."""
         host, *_ = call
-        room_id = await talked_over_at(participation, call, scheduler, 0.5, render)
+        room_id = await talked_over(participation, call, scheduler, PLAYED_SECONDS, render)
 
         assert (
-            [(frame["plays_out"], frame["word_ends_ms"]) for frame in host.frames(HELD)],
+            frames_of(host),
             participation.read_window(GUEST, room_id).interrupted,
             standing(participation, room_id),
         ) == ([(False, [])], None, PLAYING)

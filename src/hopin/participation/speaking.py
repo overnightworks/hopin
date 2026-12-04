@@ -113,9 +113,17 @@ class QueuedSentence:
     answer: asyncio.Future[SpeakResult] = field(repr=False, compare=False)
 
     @property
+    def stream_length_ms(self) -> int | None:
+        """How long its stream plays once it finished whole, none while it runs or after it broke off."""
+        if not self.ended.done():
+            return None
+        length = self.ended.result()
+        return None if isinstance(length, VoiceFailure) else length
+
+    @property
     def stream_finished(self) -> bool:
         """Whether its stream finished whole."""
-        return self.ended.done() and not isinstance(self.ended.result(), VoiceFailure)
+        return self.stream_length_ms is not None
 
 
 @dataclass(frozen=True)
@@ -212,9 +220,9 @@ class _Queue:
     def remainder(self, sentence: QueuedSentence, now: float) -> float | None:
         """The seconds the sentence has left at `now` by its finished stream, none while its stream is unfinished or
         broke off."""
-        if not sentence.ended.done() or isinstance(length := sentence.ended.result(), VoiceFailure):
+        if (length_ms := sentence.stream_length_ms) is None:
             return None
-        return length / MILLISECONDS_PER_SECOND - self.played_at(now)
+        return length_ms / MILLISECONDS_PER_SECOND - self.played_at(now)
 
     def play_out_seconds(self, sentence: QueuedSentence, now: float) -> float | None:
         """The seconds its finished stream still runs when a hold at `now` lets the sentence play to its end, none when
@@ -225,7 +233,7 @@ class _Queue:
         if length_left is None:
             return None
         played = self.played_at(now)
-        last_end_ms = sentence.marks.last_end_ms(sentence.text, finished=True)
+        last_end_ms = sentence.marks.last_end_ms(sentence.text, finished=sentence.stream_finished)
         spoken_left = length_left if last_end_ms is None else last_end_ms / MILLISECONDS_PER_SECOND - played
         next_is_last = last_end_ms is not None and last_end_ms == sentence.marks.next_end_ms(
             sentence.text, milliseconds(played)
@@ -448,8 +456,9 @@ class Speaking:
         its end is no longer timed, and no waiting sentence starts, until a continue lets them go on or a stop or a
         sentence that names the id drops them. The hold is placed at once when no sentence plays; else the agent is
         stopping until `place` or the report bound places it, and the floor states no hold until then. A sentence with
-        less than the stop bound left plays to its end first, its end timed from its finished stream, which is read
-        once, here, and keeps running meanwhile; any other stops at its next marked word end."""
+        less than the stop bound left, or whose next marked word end is its last's, plays to its end first, its end
+        timed from its finished stream, which is read once, here, and keeps running meanwhile; any other stops at its
+        next marked word end."""
         queue = self._queues[agent.agent_id]
         now = self._deadlines.now()
         self._deadlines.cancel(DeadlineKind.SENTENCE_END, agent.agent_id)

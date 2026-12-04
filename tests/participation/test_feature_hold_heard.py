@@ -11,15 +11,18 @@ from tests.participation.support.speaking import (
     CONTINUED,
     GUEST,
     HELD,
+    LONG_SENTENCE_MS,
     SENTENCE_MS,
     STOP,
     VOICE,
     StreamedSentence,
     hold_id,
+    marked,
     rendering,
     seat_reports,
     sounds,
     speak,
+    talked_over_at,
     talks_over,
     voice_ids,
     window_texts,
@@ -32,7 +35,6 @@ TEXT = "Hallo liebe Welt."
 HEARD_WORDS = "Hallo liebe"
 # "Hallo" ends at 5 code points and 400 ms, "liebe" at 11 and 800 ms, "Welt" at 16 and 2000 ms.
 WORDS = word_marks((5, 400), (11, 800), (16, 2000))
-LONG_SENTENCE_MS = 4000
 PLAYED_SECONDS = 0.5
 # The server stops the sound at the next word end after the time played: the end of "liebe".
 STOPPED_AT_SECONDS = 0.8
@@ -42,19 +44,13 @@ HELD_AT = (HoldOutcome.HELD, STOPPED_AT_SECONDS)
 OVERTAKEN = (HoldOutcome.OVERTAKEN, None)
 
 
-def marked(*voice_sentences):
-    return rendering(duration_ms=LONG_SENTENCE_MS, marks=voice_sentences)
-
-
 async def held_over(participation, call, scheduler, reports, render=None, text=TEXT):
     """The call's room where the agent played `text` for a second when the guest started speaking, and the host and the
     guest then reported what `reports` give: an outcome and the seconds their player had played."""
-    host, guest, *_ = call
-    room_id = room_of(host)
-    await speak(participation, text, room_id=room_id, render=marked(WORDS) if render is None else render)
-    await scheduler.advance(PLAYED_SECONDS)
-    await talks_over(participation, room_id, guest.peer_id)
-    for seat, (outcome, seconds) in zip((host, guest), reports, strict=True):
+    room_id = await talked_over_at(
+        participation, call, scheduler, PLAYED_SECONDS, text, marked(WORDS) if render is None else render
+    )
+    for seat, (outcome, seconds) in zip(call[:2], reports, strict=True):
         await seat_reports(seat, outcome, seconds)
     return room_id
 
