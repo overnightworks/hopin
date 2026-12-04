@@ -5,7 +5,7 @@ agent's decision, at participation's real feature and the agents library's real 
 import asyncio
 
 import pytest
-from agents.member import ContinueSpeakingRefusal, SpeakRefusal, StopSpeakingRefusal, WentOn
+from agents.member import ContinueSpeakingRefusal, SpeakRefusal, StopSpeakingRefusal
 from logline.testing import configured
 
 from hopin.agent.hearing import MemberHearingRecord
@@ -168,7 +168,7 @@ class TestAWordlessHoldGoesOn:
 
         await turn_ends(participation, room_id, guest.peer_id)
 
-        assert window_changes == [(None, WentOn(id="1"))]
+        assert window_changes == [(("1", True), None), (None, "1")]
 
     async def test_call_247_every_seat_is_told_the_agent_continues_and_no_stop_in_between(self, participation, call):
         """CALL-247."""
@@ -224,7 +224,7 @@ class TestAWordlessHoldGoesOn:
         await settled()
 
         assert window_changes[0] == (("1", True), None)
-        assert window_changes[-1] == (None, WentOn(id="1"))
+        assert window_changes[-1] == (None, "1")
 
     async def test_call_247_another_person_the_agent_hears_who_still_speaks_keeps_the_hold(
         self, participation, call, member_hearing
@@ -239,7 +239,7 @@ class TestAWordlessHoldGoesOn:
         while_the_other_speaks = (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id))
         await turn_ends(participation, room_id, host.peer_id)
 
-        assert (while_the_other_speaks, went_on_of(participation, room_id)) == (("1", None), WentOn(id="1"))
+        assert (while_the_other_speaks, went_on_of(participation, room_id)) == (("1", None), "1")
 
     async def test_call_247_a_person_who_began_before_the_agent_spoke_and_has_not_lasted_still_speaks(
         self, participation, call, member_hearing
@@ -256,7 +256,7 @@ class TestAWordlessHoldGoesOn:
         while_the_other_speaks = (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id))
         await turn_ends(participation, room_id, host.peer_id)
 
-        assert (while_the_other_speaks, went_on_of(participation, room_id)) == (("1", None), WentOn(id="1"))
+        assert (while_the_other_speaks, went_on_of(participation, room_id)) == (("1", None), "1")
 
     async def test_call_247_a_hold_placed_between_sentences_goes_on_and_starts_the_queue(self, participation, call):
         """CALL-247."""
@@ -279,7 +279,7 @@ class TestAWordlessHoldGoesOn:
         assert (answered, len(voice_ids(host)), went_on_of(participation, room_id)) == (
             SpeakStarted.SPOKEN,
             1,
-            WentOn(id="1"),
+            "1",
         )
 
     async def test_call_247_a_voice_failure_during_the_hold_does_not_keep_the_queue_from_playing(
@@ -302,7 +302,7 @@ class TestAWordlessHoldGoesOn:
     async def test_call_211_212_the_hold_ends_as_went_on_and_the_line_carries_its_id(self, participation, call, capsys):
         """CALL-211, CALL-212."""
         _, guest, *_ = call
-        with configured():
+        with configured("hopin"):
             room_id = await hold_of_a_playing_sentence(participation, call)
 
             await turn_ends(participation, room_id, guest.peer_id)
@@ -328,7 +328,7 @@ class TestTheHoldThatWentOn:
 
         await turn_ends(participation, room_id, guest.peer_id)
 
-        assert (with_a_word, went_on_of(participation, room_id)) == (("2", WentOn(id="1")), WentOn(id="3"))
+        assert (with_a_word, went_on_of(participation, room_id)) == (("2", "1"), "3")
 
     async def test_call_248_went_on_stays_across_a_pause(self, participation, call):
         """CALL-248."""
@@ -338,7 +338,7 @@ class TestTheHoldThatWentOn:
 
         await guest.drop()
 
-        assert went_on_of(participation, room_id) == WentOn(id="1")
+        assert went_on_of(participation, room_id) == "1"
 
     async def test_call_248_a_new_generation_carries_none(self, participation, call):
         """CALL-248."""
@@ -396,7 +396,7 @@ class TestTheHoldThatWentOn:
         window = window_of(participation, room_id)
         assert (hold_id(window), window.went_on, [len(seat.frames(HELD)) for seat in (host, guest)]) == (
             "2",
-            WentOn(id="1"),
+            "1",
             [2, 2],
         )
 
@@ -405,7 +405,7 @@ class TestAHoldThatEndsAnotherWay:
     @pytest.mark.parametrize("ends", ["the agent leaves", "the sponsor pauses"])
     async def test_call_249_the_end_of_a_wordless_hold_sets_no_went_on(self, participation, call, ends):
         """CALL-249, CALL-200."""
-        _, guest, *_ = call
+        host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
 
         if ends == "the sponsor pauses":
@@ -415,7 +415,7 @@ class TestAHoldThatEndsAnotherWay:
         await settled()
 
         window = window_of(participation, room_id)
-        assert (window.interrupted, window.went_on) == (None, None)
+        assert (window is None or (window.interrupted, window.went_on) == (None, None), continues(host)) == (True, [])
 
     async def test_call_249_a_go_on_that_finds_no_queue_does_nothing(self, participation, call):
         """CALL-249."""

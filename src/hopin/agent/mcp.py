@@ -39,6 +39,7 @@ from agents.member import (
     StandingState,
     TalkedOver,
     VoiceState,
+    WentOn,
     place_ref_from_window_uri,
     place_window_uri,
 )
@@ -359,6 +360,7 @@ def _window_of(window: WindowRead) -> PlaceWindow:
         ),
         talked_over=None if window.talked_over is None else _talked_over_of(window.talked_over),
         interrupted=window.interrupted,
+        went_on=None if window.went_on is None else WentOn(id=window.went_on),
         voice_state=None if window.voice is None else VoiceState(window.voice.value),
     )
 

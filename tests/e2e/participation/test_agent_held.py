@@ -6,7 +6,16 @@ import time
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, HoldPlace, HoldPoint, Interrupted, Spoken
+from agents.member import (
+    CONTINUE_SPEAKING_TOOL,
+    STOP_SPEAKING_TOOL,
+    HoldPlace,
+    HoldPoint,
+    Interrupted,
+    PlaceWindow,
+    Spoken,
+    WentOn,
+)
 from playwright.sync_api import Page, expect
 from speech_client.wire import VoiceId, Word
 
@@ -70,8 +79,11 @@ def e2e_server(holding_server: RunningServer) -> RunningServer:
 
 
 def held_in_the_sentence(hold: str, heard_to: int | None = None) -> Interrupted:
-    """The hold the window states over the agent's first sentence, `heard_to` how far every seat heard it."""
-    return Interrupted(id=hold, place=HoldPlace(at=HoldPoint.IN_SENTENCE, sentence=HELD_SENTENCE, heard_to=heard_to))
+    """The hold the window states over the agent's first sentence, `heard_to` how far every seat heard it, wordless as
+    long as the sponsor says none."""
+    return Interrupted(
+        id=hold, place=HoldPlace(at=HoldPoint.IN_SENTENCE, sentence=HELD_SENTENCE, heard_to=heard_to), wordless=True
+    )
 
 
 def marked_words(*ends_in_seconds: float) -> tuple[Word, ...]:
@@ -140,6 +152,10 @@ class HeldAgent:
     def sponsor_finishes_speaking(self) -> None:
         self.session.say(completed("Ich bin fertig"))
         until(self.speaker.scene.owner, lambda: self.speaker.window().talked_over is None, "the end of the turn")
+
+    def sponsor_coughs(self) -> None:
+        """The sponsor's turn ends with no word in it: the service's transcript of the sound is empty."""
+        self.session.say(completed(""))
 
     def speak(self, text: str, interrupted: str | None = None) -> SpeakAnswer | SpeakRefusal:
         return self.speaker.scene.agent.speak(self.speaker.room, text, interrupted)
@@ -255,7 +271,7 @@ def test_a_sentence_talked_over_in_its_last_second_is_not_cut_and_the_hold_stand
         near_its_end.speaker.scene.owner,
         lambda: (
             near_its_end.speaker.window().interrupted
-            == Interrupted(id="1", place=HoldPlace(at=HoldPoint.BETWEEN_SENTENCES))
+            == Interrupted(id="1", place=HoldPlace(at=HoldPoint.BETWEEN_SENTENCES), wordless=True)
         ),
         "the hold between sentences",
     )
@@ -360,15 +376,14 @@ def test_while_held_a_stop_with_the_hold_ends_silent_and_a_later_speak_sounds(he
     assert (window.interrupted is not None, silent) == (False, [[SENTENCE_SECONDS]] * len(held.everyone))
 
 
-def continue_and_check_the_same_sound_goes_on(
-    held: HeldAgent, after_the_continue: Callable[[Page], None] = lambda person: None
+def check_the_same_sound_goes_on(
+    held: HeldAgent, window: PlaceWindow, after_it: Callable[[Page], None] = lambda person: None
 ) -> None:
-    continued = held.call(CONTINUE_SPEAKING_TOOL, interrupted="1")
-    window = held.speaker.window()
-
+    """The hold of `window`, read as it ended, is gone, and the held sound goes on where it paused in every browser,
+    plays to its end, its whole line enters uncut and the second sentence plays after it."""
     for person in held.everyone:
         expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
-        after_the_continue(person)
+        after_it(person)
     until(
         held.speaker.scene.owner,
         lambda: [line.text for line in held.speaker.window().entries] == [HELD_SENTENCE],
@@ -377,13 +392,22 @@ def continue_and_check_the_same_sound_goes_on(
     for person in held.everyone:
         person.wait_for_function("() => window.soundsStarted.length === 2", timeout=PLAYBACK_WAIT_MILLISECONDS)
     entries = held.speaker.window().entries
-    assert continued == {"continued": True}
     assert (window.interrupted is not None, [(line.text, line.cut) for line in entries]) == (
         (False, [(HELD_SENTENCE, False)])
     )
     assert held.second_answer.result(REQUEST_SECONDS) == Spoken(spoken=True)
     assert [held.sounds_started(person) for person in held.everyone] == [[SENTENCE_SECONDS] * 2] * len(held.everyone)
     assert [person.evaluate("() => window.soundsStopped") for person in held.everyone] == [0] * len(held.everyone)
+
+
+def continue_and_check_the_same_sound_goes_on(
+    held: HeldAgent, after_the_continue: Callable[[Page], None] = lambda person: None
+) -> None:
+    continued = held.call(CONTINUE_SPEAKING_TOOL, interrupted="1")
+    window = held.speaker.window()
+
+    check_the_same_sound_goes_on(held, window, after_the_continue)
+    assert continued == {"continued": True}
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
@@ -488,3 +512,27 @@ def test_a_stop_over_a_sentence_every_seat_held_at_a_word_end_of_enters_the_line
         {"cut": HELD_SENTENCE[:TWO_WORDS_HEARD]},
         [(HELD_SENTENCE[:TWO_WORDS_HEARD], True)],
     )
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_a_hold_through_whose_talk_over_no_word_was_heard_goes_on_with_the_same_sound_in_every_browser(
+    held: HeldAgent,
+) -> None:
+    """CALL-246, CALL-247, CALL-248: When the sponsor's voice that held the agent ends with no word in it, the same
+    sound goes on where it paused in every browser with no tool call of the agent, the window says `went_on` with the
+    hold's id in place of the hold, and the second sentence plays after it."""
+    for person in held.everyone:
+        person.wait_for_function("() => window.contextsSuspended > 0", timeout=PLAYBACK_WAIT_MILLISECONDS)
+    wordless = held.speaker.window()
+
+    held.sponsor_coughs()
+    until(
+        held.speaker.scene.owner,
+        lambda: held.speaker.window().went_on == WentOn(id="1"),
+        "the hold that went on by itself",
+    )
+
+    assert wordless.interrupted == held_in_the_sentence("1")
+    check_the_same_sound_goes_on(held, held.speaker.window())
+    for person in held.everyone:
+        assert person.evaluate("() => window.contextsResumed") > 0

@@ -1,6 +1,7 @@
 """The window of a call's chat one joined agent reads: the lines said in its room since it joined, bounded, the
-record of people talking over the agent's sentence and the ids of the holds that record opens; whether the agent is
-held and plays is its speaking's state, which a read takes from its caller.
+record of people talking over the agent's sentence, the ids of the holds that record opens and the id of the latest
+hold that went on by itself; whether the agent is held and plays is its speaking's state, which a read takes from its
+caller.
 
 Plain state with no clock and no I/O. It lives and dies with the agent's place and keeps no history beyond its
 bounds.
@@ -94,6 +95,7 @@ class WindowRead:
     talked_over: WindowTalkedOver | None = None
     voice: WindowVoice | None = None
     interrupted: Interrupted | None = None
+    went_on: str | None = None
 
 
 def utf8_length(text: str) -> int | None:
@@ -117,6 +119,7 @@ class ChatWindow:
         self._began_over: set[str] = set()
         self._lasted: set[str] = set()
         self._hold_count = 0
+        self._went_on: str | None = None
         self._voice: WindowVoice | None = None
 
     def append(
@@ -206,6 +209,11 @@ class ChatWindow:
         self._hold_count += 1
         return str(self._hold_count)
 
+    def hold_went_on(self, hold_id: str) -> None:
+        """The hold `hold_id` ended by itself, no word of its talk-over having been heard: the window states it until a
+        later hold that went on replaces it, and its generation's end clears it."""
+        self._went_on = hold_id
+
     def hear_partial(self, speaker: str, text: str) -> bool:
         """The words the speaker has said so far; say whether the record changed. Text that does not encode as UTF-8
         is not taken."""
@@ -262,6 +270,7 @@ class ChatWindow:
             talked_over,
             self._voice,
             interrupted,
+            self._went_on,
         )
 
 

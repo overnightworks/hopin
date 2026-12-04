@@ -18,7 +18,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 import structlog
-from agents.floor import Drop, HoldEnding, PlayOn, Start
+from agents.floor import Drop, HoldEnding, HoldStep, PlayOn, Start
 from agents.member import (
     ContinueSpeakingRefusal,
     DroppedSpeaking,
@@ -152,6 +152,15 @@ class Turn(StrEnum):
     WORDS = "words"
     LINE = "line"
     ENDED = "ended"
+
+
+class HoldChange(StrEnum):
+    """What a person's turn did to the hold over an agent: nothing, a hold arose, or the first word of the hold's
+    talk-over was heard, which ends the hold being wordless."""
+
+    NONE = "none"
+    ARISEN = "arisen"
+    WORDS_HEARD = "words_heard"
 
 
 class Speaking:
@@ -298,7 +307,17 @@ class Speaking:
         queue = self._queues.get(agent.agent_id)
         if queue is None or (hold_id := queue.floor.hold_id) is None:
             return None
-        return Interrupted(id=hold_id, place=queue.floor.place)
+        return Interrupted(id=hold_id, place=queue.floor.place, wordless=queue.floor.wordless)
+
+    def is_wordless(self, agent: DialedAgent) -> bool:
+        """Whether a placed hold stands over the agent and no word of its talk-over was heard."""
+        queue = self._queues.get(agent.agent_id)
+        return queue is not None and queue.floor.wordless
+
+    def may_go_on(self, agent: DialedAgent, hold_id: str) -> bool:
+        """Whether the hold `hold_id` stands, wordless, and the floor knows nobody who speaks."""
+        queue = self._queues.get(agent.agent_id)
+        return queue is not None and queue.floor.hold_id == hold_id and queue.floor.may_go_on
 
     def plays(self, agent: DialedAgent) -> bool:
         """Whether a sentence of the agent plays now: not one that waits, is held or is still being rendered."""
@@ -343,7 +362,11 @@ class Speaking:
         now = self._deadlines.now()
         self._deadlines.cancel(DeadlineKind.SENTENCE_END, agent.agent_id)
         queue.hold_timer = StepTimer(
-            "agent_hold.ended", _STEPS, room_ref=room_reference(agent.room_id), agent_id=agent.agent_id
+            "agent_hold.ended",
+            _STEPS,
+            room_ref=room_reference(agent.room_id),
+            agent_id=agent.agent_id,
+            hold_id=hold_id,
         )
         if (started := queue.started) is None:
             queue.freeze(now)
@@ -415,8 +438,31 @@ class Speaking:
         steps = queue.floor.continue_speaking(interrupted)
         if isinstance(steps, ContinueSpeakingRefusal):
             return steps
+        return self._held_goes_on(agent, queue, interrupted, HoldEnd.CONTINUED, steps, heard_to)
+
+    def go_on(self, agent: DialedAgent, hold_id: str) -> QueuedSentence | None:
+        """End the wordless hold `hold_id`, which stands (`may_go_on`), as a continue does: the sentence to play again
+        from its start, none when the held rest plays on or nothing was held."""
+        queue = self._queues[agent.agent_id]
+        heard_to = queue.floor.place.heard_to
+        steps = queue.floor.end_hold(HoldEnding.WENT_ON)
+        queue.floor.answer_goes_on()
+        return self._held_goes_on(agent, queue, hold_id, HoldEnd.WENT_ON, steps, heard_to)
+
+    def _held_goes_on(
+        self,
+        agent: DialedAgent,
+        queue: SpeakingQueue,
+        hold_id: str,
+        ending: HoldEnd,
+        steps: tuple[HoldStep[WaitingSentence], ...],
+        heard_to: int | None,
+    ) -> QueuedSentence | None:
+        """The hold `hold_id` ended with `ending` and the floor's `steps`: the held sentence that had started plays on,
+        its end timed from the time it has played, then the queue; one that no seat heard a word of (`heard_to` 0) is
+        answered, to play again from its start."""
         resumed = spoken(next((step.sentence for step in steps if isinstance(step, PlayOn)), None))
-        self._hold_over(agent, queue, interrupted, HoldEnd.CONTINUED, started=resumed is not None)
+        self._hold_over(agent, queue, hold_id, ending, started=resumed is not None)
         if resumed is None:
             if queue.floor.waiting:
                 self._in_own_turn(agent, self._advance(agent, queue))
