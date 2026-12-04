@@ -1,7 +1,0 @@
-claim_id = "af18eb3663f343238f8a721e02c366a8"
-agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
-role = "builder"
-base = "3c09021c485134731488d1b9fe1e9a36f2a0facd"
-branch = "fix/standing-signal-recorder"
-scope = ["tests/participation/conftest.py", "tests/participation/test_feature_invitation.py"]
-opened_commit = "5ebb0e8607be3a337bcf96fbb3fb055dbafd3b64"
