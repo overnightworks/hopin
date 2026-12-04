@@ -506,7 +506,7 @@ class Participation(TransitionFeature):
     def person_part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
         return person_lines.person_part(self._places, view, account, call_ends=call_ends)
 
-    def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - the windows are not a section, so the transition carries nothing
+    def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - the windows are no section and the transition carries nothing
         return person_lines.take_out(
             self._places, view, account, self._on_window_changed, self._agent_speech.end, call_ends=call_ends
         )
