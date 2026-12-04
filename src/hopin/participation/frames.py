@@ -100,6 +100,8 @@ class AgentHeldFrame(WireFrame):
     TYPE: ClassVar[ParticipationSignal] = ParticipationSignal.AGENT_HELD
 
     agent_id: str
+    hold_id: str
+    voice_id: str | None = None
 
 
 @dataclass(frozen=True)

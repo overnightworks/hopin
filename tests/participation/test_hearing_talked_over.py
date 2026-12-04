@@ -9,7 +9,8 @@ from speech_client.realtime_wire import SpeechStarted, TranscriptDelta
 from speech_client.wire import VoiceId
 
 from hopin.agent.speech_settings import SpeechService
-from hopin.participation.vocabulary import ParticipationSignal
+from hopin.participation.vocabulary import HoldOutcome, ParticipationSignal
+from tests.participation.support.speaking import hold_report
 from tests.participation.support.speaking_scene import refusal_of
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
@@ -65,6 +66,13 @@ def lasts(session):
         session.say(event)
 
 
+def seat_stops(scene):
+    """Each seat of the call reports that its player holds the sound of the hold it was told."""
+    for seat in (scene.owner, scene.member):
+        held = seat.frame_of_type(ParticipationSignal.AGENT_HELD.value)
+        seat.send(hold_report(held, HoldOutcome.HELD, voice_id=held["voice_id"], played_seconds=0.0))
+
+
 def partial_of(scene, text):
     return lambda window: "talked_over" in window and window["talked_over"]["speech"][0]["text"] == text
 
@@ -73,7 +81,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
     def test_call_54_a_voice_that_ends_before_the_bound_holds_nothing_opens_no_record_and_enters_only_as_its_line(
         self, agent_speaking, fake_speech
     ):
-        """CALL-54 and CALL-69."""
+        """CALL-54 and CALL-69, CALL-172."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.next_session()
@@ -92,7 +100,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
     def test_call_69_the_final_of_an_earlier_item_arriving_after_a_later_start_does_not_cost_the_lasting_voice_its_hold(
         self, agent_speaking, fake_speech
     ):
-        """CALL-54 and CALL-69."""
+        """CALL-54 and CALL-69, CALL-104, CALL-172."""
         starts, lasts_event = a_voice_that_lasts(item_id=LATER_ITEM, started_ms=900)
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
@@ -101,7 +109,8 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
             session.say(starts)
             session.say(completed("Hm"))
             session.say(lasts_event)
-            window = window_when(agent_speaking, lambda read: "talked_over" in read)
+            seat_stops(agent_speaking)
+            window = window_when(agent_speaking, lambda read: "interrupted" in read)
             session.hang_up()
             closed_with(socket)
 
@@ -145,8 +154,8 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
 
         name = agent_speaking.owner_account.username
         assert (started["talked_over"], heard["talked_over"]) == (
-            {"id": "1", "playing": False, "speech": [{"name": name, "text": ""}]},
-            {"id": "1", "playing": False, "speech": [{"name": name, "text": "Moment"}]},
+            {"id": "1", "playing": True, "speech": [{"name": name, "text": ""}]},
+            {"id": "1", "playing": True, "speech": [{"name": name, "text": "Moment"}]},
         )
 
     def test_call_54_the_finished_line_replaces_the_partial_and_the_record_is_gone_with_the_turn(
@@ -167,7 +176,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         assert ("talked_over" in window, [entry["text"] for entry in window["entries"]]) == (False, ["Moment bitte"])
 
     def test_call_54_a_turn_without_words_removes_the_record(self, agent_speaking, fake_speech):
-        """CALL-54."""
+        """CALL-54, CALL-105."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.next_session()
@@ -183,7 +192,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
     def test_call_54_the_end_of_the_hop_removes_the_record_of_a_turn_that_never_ended(
         self, agent_speaking, fake_speech
     ):
-        """CALL-54."""
+        """CALL-54, CALL-105."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.next_session()
@@ -194,7 +203,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
 
         assert "talked_over" not in agent_speaking.window()
 
-    def test_call_69_the_agent_is_held_in_the_change_that_opens_the_record_and_its_sentence_never_ends_by_itself(
+    def test_call_69_the_agent_is_held_once_its_seat_stopped_the_sound_and_its_sentence_never_ends_by_itself(
         self, agent_speaking, fake_speech
     ):
         """CALL-69."""
@@ -202,13 +211,16 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
             socket.send_bytes(SOUND)
             session = fake_speech.next_session()
             lasts(session)
-            started = window_when(agent_speaking, lambda window: "talked_over" in window)
+            stopping = window_when(agent_speaking, lambda window: "talked_over" in window)
+            seat_stops(agent_speaking)
+            started = window_when(agent_speaking, lambda window: "interrupted" in window)
 
             agent_speaking.call.pass_time(SENTENCE_SECONDS)
             window = agent_speaking.window()
             session.hang_up()
             closed_with(socket)
 
+        assert ("interrupted" in stopping, stopping["talked_over"]["playing"]) == (False, True)
         assert (started["interrupted"], window["interrupted"], window["entries"]) == (
             {"id": "1", "place": IN_THE_SENTENCE},
             {"id": "1", "place": IN_THE_SENTENCE},
@@ -223,6 +235,7 @@ def held_agent(agent_speaking, fake_speech):
         socket.send_bytes(SOUND)
         session = fake_speech.next_session()
         lasts(session)
+        seat_stops(agent_speaking)
         window_when(agent_speaking, lambda window: "interrupted" in window)
         session.hang_up()
         closed_with(socket)
@@ -235,11 +248,11 @@ class TestTheAgentDecidesWhileHeld:
         [pytest.param(None, "held", id="no id"), pytest.param("9", "not_interrupted", id="a stale id")],
     )
     def test_call_69_a_speak_that_names_no_hold_or_a_stale_one_is_refused(self, held_agent, interrupted, refusal):
-        """CALL-69."""
+        """CALL-69, CALL-191."""
         assert refusal_of(speak(held_agent, seconds=None, interrupted=interrupted)) == (True, {"refused": refusal})
 
     def test_call_69_a_stop_with_a_stale_hold_is_refused_not_interrupted_and_the_hold_stands(self, held_agent):
-        """CALL-69."""
+        """CALL-69, CALL-195."""
         refused = call_in(held_agent, tool=STOP_SPEAKING_TOOL, interrupted="9")
 
         assert (refusal_of(refused), held_agent.window()["interrupted"]) == (
@@ -250,7 +263,7 @@ class TestTheAgentDecidesWhileHeld:
     def test_call_69_a_stop_with_the_hold_answers_the_cut_text_and_the_window_leaves_the_hold_with_the_cut_line(
         self, held_agent
     ):
-        """CALL-69."""
+        """CALL-69, CALL-198."""
         stopped = call_in(held_agent, tool=STOP_SPEAKING_TOOL, interrupted="1")
 
         window = held_agent.window()
@@ -267,7 +280,7 @@ class TestTheAgentDecidesWhileHeld:
 
 class TestTheAgentContinuesWhileHeld:
     def test_call_70_a_continue_with_the_hold_answers_continued_and_the_window_leaves_the_hold(self, held_agent):
-        """CALL-70."""
+        """CALL-70, CALL-213."""
         continued = call_in(held_agent, tool=CONTINUE_SPEAKING_TOOL, interrupted="1")
 
         window = held_agent.window()
@@ -278,7 +291,7 @@ class TestTheAgentContinuesWhileHeld:
         )
 
     def test_call_70_a_continue_with_a_stale_hold_is_refused_not_interrupted_and_the_hold_stands(self, held_agent):
-        """CALL-70."""
+        """CALL-70, CALL-215."""
         refused = call_in(held_agent, tool=CONTINUE_SPEAKING_TOOL, interrupted="9")
 
         assert (refusal_of(refused), held_agent.window()["interrupted"]) == (
@@ -287,7 +300,7 @@ class TestTheAgentContinuesWhileHeld:
         )
 
     def test_call_70_a_continue_at_a_place_the_agent_does_not_hold_is_not_active(self, held_agent):
-        """CALL-70."""
+        """CALL-70, CALL-216."""
         refused = call_in(held_agent, "no-such-room", tool=CONTINUE_SPEAKING_TOOL, interrupted="1")
 
         assert refusal_of(refused) == (True, {"refused": "not_active"})

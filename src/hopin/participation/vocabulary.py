@@ -8,6 +8,8 @@ FEATURE_NAME = "participation"
 FIGURE_MODULE = "figure"
 AGENT_NAME_MAX_CHARACTERS = 32
 SENTENCES_WAITING_PER_AGENT = 10
+# How long a hold that stops a playing sentence waits for the seats to report that their sound stopped.
+HOLD_REPORT_BOUND_SECONDS = 1
 # How often the speech service is asked whether a voice is back while a window states its voice unavailable.
 VOICE_RECOVERY_SECONDS = 5
 # The speak line's reason when the voice has nothing to ask a speech service with.
@@ -174,6 +176,15 @@ class HoldEnd(StrEnum):
     STOPPED = "stopped"
     ANSWERED = "answered"
     ENDED = "ended"
+
+
+class HoldOutcome(StrEnum):
+    """What a seat reports of the hold on its player, the outcomes of the speech package's `Player.pauseAt`: the sound
+    holds at a place, it ended before and the player holds after it, or no hold came."""
+
+    HELD = "held"
+    HELD_AFTER_END = "held_after_end"
+    OVERTAKEN = "overtaken"
 
 
 class SpeakStarted(StrEnum):

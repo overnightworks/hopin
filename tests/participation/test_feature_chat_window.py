@@ -69,7 +69,7 @@ class TestWhatTheWindowHolds:
         assert lines_of(participation, host) == (WindowLine(1, LineKind.AGENT, AGENT_NAME, "Hello all", own=False),)
 
     async def test_call_54_a_line_said_before_the_join_is_absent(self, link, participation):
-        """CALL-54: A joined agent reads the lines said after its join only."""
+        """CALL-54, CALL-88: A joined agent reads the lines said after its join only."""
         host, guest = await host_and_guest(link)
         await host.say(chat("before"))
 
@@ -89,7 +89,7 @@ class TestWhatTheWindowHolds:
         assert [line.text for line in lines_of(participation, guest)] == ["while away"]
 
     async def test_call_54_a_rejoin_is_a_new_window_numbered_from_one(self, link, participation):
-        """CALL-54: A new join is a new generation, and its lines count from seq 1."""
+        """CALL-54, CALL-87: A new join is a new generation, and its lines count from seq 1."""
         host, guest = await host_and_guest(link)
         first = await dial(participation, guest)
         await host.say(chat("one"))
@@ -119,7 +119,8 @@ class TestTheBound:
     async def test_call_54_the_oldest_lines_go_first_and_the_start_moves_with_them(
         self, link, participation, texts, starts_at, held
     ):
-        """CALL-54: A window holds at most the 100 newest lines and 256 KiB of their text; older lines go first."""
+        """CALL-54, CALL-86: A window holds at most the 100 newest lines and 256 KiB of their text; older lines go
+        first."""
         host, guest = await host_and_guest(link)
         await dial(participation, guest)
 
@@ -234,7 +235,8 @@ class TestTheEnd:
         ],
     )
     async def test_call_54_a_window_goes_with_its_place(self, link, participation, end):
-        """CALL-54: A window goes with its place: leave, removal, the sponsor leaving, the room's end, shutdown."""
+        """CALL-54, CALL-90: A window goes with its place: leave, removal, the sponsor leaving, the room's end,
+        shutdown."""
         host, guest = await host_and_guest(link)
         await dial(participation, guest)
         await host.say(chat("hello"))

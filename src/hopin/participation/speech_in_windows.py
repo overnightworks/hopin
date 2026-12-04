@@ -292,21 +292,23 @@ class SpeechInWindows:
     async def voice_lasted(self, room_id: str, seat: PeerId, opens: Callable[[DialedAgent], bool]) -> list[DialedAgent]:
         """A person's voice has lasted the bound: each agent that hears the seat is talked over, a new record opening
         only when `opens` says a sentence of the agent plays or waits or it is held now and the turn began over it. The
-        agents a hold arose over."""
+        agents a hold arose over, which nothing suspends before the caller tells them."""
+        hearers = self._hearing.hearers(room_id, seat)
+        name = await self._name_of(seat) if hearers else ""
         arisen: list[DialedAgent] = []
-        for person in self._hearing.hearers(room_id, seat):
+        for person in hearers:
             window = self._places.window_of(person, room_id)
             assert window is not None  # noqa: S101 - only a joined agent hears
             agent = self._agent_of(person, room_id)
-            if window.voice_lasted(seat, await self._name_of(seat), opens=opens(agent)):
+            if window.voice_lasted(seat, name, opens=opens(agent)):
                 self._on_window_changed(person, room_id)
             if self._turn(agent, seat, Turn.LASTED, ""):
                 arisen.append(agent)
         return arisen
 
-    def hold_ended(self, agent: DialedAgent) -> None:
-        """The hold over the agent ended: its window changed, which now says that it is not held and whether the held
-        sentence plays on."""
+    def hold_changed(self, agent: DialedAgent) -> None:
+        """The hold over the agent was placed or ended: its window changed, which now says whether it is held and
+        whether its sentence plays."""
         if self._places.window_of(agent.person, agent.room_id) is not None:
             self._on_window_changed(agent.person, agent.room_id)
 

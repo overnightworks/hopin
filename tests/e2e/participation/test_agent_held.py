@@ -137,6 +137,18 @@ FREEZE_CONTEXT_CLOCKS = """
 """
 
 
+# A page that withholds its `agent_hold_played` reports, as a seat that went away or fails would.
+WITHHOLD_HOLD_REPORTS = """
+() => {
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+        if (typeof data === 'string' && JSON.parse(data).type === 'agent_hold_played') return;
+        return send.call(this, data);
+    };
+}
+"""
+
+
 @pytest.fixture
 def speaking(speaker: Speaker, speech_service: FakeSpeech) -> HeldAgent:
     """The call whose agent plays its first sentence and has a second waiting, the sponsor silent."""
@@ -170,7 +182,8 @@ def held_in_the_pausing_ramp(speaker: Speaker, speech_service: FakeSpeech) -> He
 def test_a_person_whose_voice_lasts_pauses_the_agents_sound_in_every_browser_and_nothing_more_sounds(
     held: HeldAgent,
 ) -> None:
-    """CALL-69: When the sponsor's voice lasts the bound while the agent's first sentence plays and a second waits, its
+    """CALL-69, CALL-180: When the sponsor's voice lasts the bound while the agent's first sentence plays and a second
+    waits, its
     sound pauses in every browser and its tile shows present, the window shows the hold with the sentence it stopped
     in and `talked_over.playing` false in one read, and the second sentence never sounds and never answers without the
     agent's decision."""
@@ -190,10 +203,37 @@ def test_a_person_whose_voice_lasts_pauses_the_agents_sound_in_every_browser_and
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_a_hold_is_placed_only_once_the_seats_reported_or_the_report_bound_passed(speaking: HeldAgent) -> None:
+    """CALL-69, CALL-182: When the sponsor's voice lasts the bound while the agent's sentence plays, every browser stops
+    the
+    sound at once, and with no browser reporting, the window shows no hold and `talked_over.playing` true until the
+    report bound passes, then the hold in the sentence and `playing` false."""
+    for person in speaking.everyone:
+        person.evaluate(WITHHOLD_HOLD_REPORTS)
+    for event in a_voice_that_lasts():
+        speaking.session.say(event)
+    for person in speaking.everyone:
+        person.wait_for_function("() => window.contextsSuspended > 0", timeout=PLAYBACK_WAIT_MILLISECONDS)
+    stopping = speaking.speaker.window()
+
+    until(
+        speaking.speaker.scene.owner,
+        lambda: speaking.speaker.window().interrupted == held_in_the_sentence("1"),
+        "the hold placed at the report bound",
+    )
+    placed = speaking.speaker.window()
+
+    assert stopping.talked_over is not None
+    assert placed.talked_over is not None
+    assert (stopping.interrupted, stopping.talked_over.playing, placed.talked_over.playing) == (None, True, False)
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_a_voice_that_ends_before_the_bound_pauses_no_browser_and_the_second_sentence_sounds(
     speaking: HeldAgent,
 ) -> None:
-    """CALL-69: A sponsor's voice that ends before it has lasted the bound holds no agent: no browser's sound pauses,
+    """CALL-69, CALL-172: A sponsor's voice that ends before it has lasted the bound holds no agent: no browser's sound
+    pauses,
     the window states no hold and no record, the sound's line enters, and the second sentence sounds after the first."""
     speaking.sponsor_says_a_short_sound("Ja")
 
@@ -207,7 +247,8 @@ def test_a_voice_that_ends_before_the_bound_pauses_no_browser_and_the_second_sen
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_while_held_a_speak_with_the_hold_plays_after_the_cut_line(held: HeldAgent) -> None:
-    """CALL-69: A `speak` with the hold's id drops the held rest, plays at once in every browser and enters its line
+    """CALL-69, CALL-197: A `speak` with the hold's id drops the held rest, plays at once in every browser and enters
+    its line
     after the cut line of the held sentence."""
     answered = held.speak(ANSWERING_SENTENCE, interrupted="1")
 
@@ -224,7 +265,8 @@ def test_while_held_a_speak_with_the_hold_plays_after_the_cut_line(held: HeldAge
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_while_held_a_stop_with_the_hold_ends_silent_and_a_later_speak_sounds(held: HeldAgent) -> None:
-    """CALL-69 and CALL-70: A `stop_speaking` with the hold's id ends it silent in every browser and answers the text
+    """CALL-69 and CALL-70, CALL-193: A `stop_speaking` with the hold's id ends it silent in every browser and answers
+    the text
     of the cut sentence, the second sentence never sounds, and a `speak` after it sounds in every browser, which a
     player left paused would not do."""
     stopped = held.call(STOP_SPEAKING_TOOL, interrupted="1")
@@ -270,7 +312,8 @@ def continue_and_check_the_same_sound_goes_on(
 def test_while_held_a_continue_goes_on_with_the_same_sound_in_every_browser_and_the_queue_plays_after_it(
     held: HeldAgent,
 ) -> None:
-    """CALL-70: A `continue_speaking` with the hold's id answers continued, the window drops `interrupted` in that
+    """CALL-70, CALL-214: A `continue_speaking` with the hold's id answers continued, the window drops `interrupted` in
+    that
     change, the same sound goes on where it paused in every browser and plays to its end, its whole line enters
     uncut, and the second sentence plays after it."""
     for person in held.everyone:
@@ -300,7 +343,8 @@ def test_a_continue_during_the_pausing_ramp_goes_on_with_the_same_sound_and_the_
 def test_a_person_whose_voice_lasts_afresh_after_a_continue_holds_the_agent_again_under_a_new_id(
     held: HeldAgent,
 ) -> None:
-    """CALL-70: After a `continue_speaking`, a person whose voice lasts the bound afresh holds the agent again, with a
+    """CALL-70, CALL-222: After a `continue_speaking`, a person whose voice lasts the bound afresh holds the agent
+    again, with a
     new id, and its sound pauses in every browser again."""
     held.call(CONTINUE_SPEAKING_TOOL, interrupted="1")
     for person in held.everyone:
@@ -317,7 +361,8 @@ def test_a_person_whose_voice_lasts_afresh_after_a_continue_holds_the_agent_agai
 def test_every_seat_of_a_held_agent_reports_where_its_player_stood_once(
     held: HeldAgent, server_logs: list[dict[str, Any]]
 ) -> None:
-    """CALL-69: every browser whose player paused for the hold sends one report of the sentence's voice and its played
+    """CALL-69, CALL-202: every browser whose player paused for the hold sends one report of the sentence's voice and
+    its played
     seconds, which the hold's line counts once for each seat when the hold ends."""
     for person in held.everyone:
         person.wait_for_function("() => window.contextsSuspended > 0", timeout=PLAYBACK_WAIT_MILLISECONDS)

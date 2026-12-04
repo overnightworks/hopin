@@ -23,7 +23,7 @@ class TestAnEndWhileTheSentenceRenders:
     async def test_call_60_an_agent_removed_and_dialed_in_again_meanwhile_is_not_spoken_for(
         self, participation, call, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-152."""
         host, guest, mozart, _ = call
 
         async def render_while_replaced(sentence, voice):
@@ -39,7 +39,7 @@ class TestAnEndWhileTheSentenceRenders:
     async def test_call_60_an_agent_paused_and_resumed_meanwhile_does_not_speak_the_sentence(
         self, participation, call, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-152."""
         host, guest, *_ = call
 
         async def render_while_paused(sentence, voice):
@@ -51,6 +51,29 @@ class TestAnEndWhileTheSentenceRenders:
         await scheduler.advance(10)
 
         assert (refused, host.frames(VOICE, LINE)) == (AgentRefusal.GONE, [])
+
+    async def test_call_60_an_end_does_not_cancel_a_render_and_the_speak_answers_when_the_render_returns(
+        self, participation, call
+    ):
+        """CALL-60, CALL-155."""
+        host, *_ = call
+        room_id = room_of(host)
+        rendering = asyncio.Event()
+        returns = asyncio.Event()
+
+        async def render_until_released(sentence, voice):
+            rendering.set()
+            await returns.wait()
+            return a_sentence(b"sound", SENTENCE_MS)
+
+        speaking = asyncio.create_task(participation.speak(GUEST, room_id, "Guten Tag", render_until_released))
+        await rendering.wait()
+
+        await participation.leave(GUEST, room_id)
+        answered_by_the_end, _ = await asyncio.wait({speaking}, timeout=0)
+        returns.set()
+
+        assert (answered_by_the_end, await speaking) == (set(), AgentRefusal.GONE)
 
 
 async def removed_by_its_sponsor(participation, guest, mozart, room_id):
@@ -66,7 +89,7 @@ class TestAnEndWhileTheSentenceIsAnnounced:
     async def test_call_60_a_removal_or_a_stop_while_the_line_is_sent_gives_no_seat_the_voice(
         self, participation, call, end
     ):
-        """CALL-60."""
+        """CALL-60, CALL-152."""
         host, guest, mozart, _ = call
         held = HeldWrite(host.socket, first_only=True)
         speaking = asyncio.create_task(speak(participation, room_id=room_of(host)))

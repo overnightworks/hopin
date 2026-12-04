@@ -40,7 +40,8 @@ def test_call_54_an_agent_with_an_account_of_its_own_is_woken_by_a_line_and_read
     member_of: Callable[[Page], Any],
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-54: A joined agent is woken by a line said after its join and reads it in its window, its own marked."""
+    """CALL-54, CALL-85: A joined agent is woken by a line said after its join and reads it in its window, its own
+    marked."""
     scene = scene_of(form_factor)
     agent = scene.agent
     room = room_of_link(scene.link)
@@ -72,7 +73,7 @@ def test_call_54_a_persons_own_agent_is_woken_by_a_line_and_reads_it(
     own_agent_of: Callable[[str], OwnAgent],
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-54: A person's own agent listens to its window's URI, is woken by a line and reads it."""
+    """CALL-54, CALL-85, CALL-92: A person's own agent listens to its window's URI, is woken by a line and reads it."""
     host, guest, link = open_call(open_person, e2e_server.base_url, page_errors, form_factor)
     room = room_of_link(link)
     agent = own_agent_of(member_of(host).account.id)

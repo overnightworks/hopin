@@ -66,7 +66,7 @@ class TestASentenceThatPlaysWhileItRenders:
     async def test_call_60_the_speaker_is_answered_and_every_seat_is_told_the_voice_at_the_first_chunk(
         self, call, streaming, voices
     ):
-        """CALL-60."""
+        """CALL-60, CALL-115, CALL-116."""
         host, guest, *_ = call
 
         assert (streaming.answer, [len(voice_ids(seat)) for seat in (host, guest)]) == (SpeakStarted.SPOKEN, [1, 1])
@@ -75,7 +75,7 @@ class TestASentenceThatPlaysWhileItRenders:
     async def test_call_60_a_sentence_ends_when_its_length_has_run_out_since_its_first_chunk_whenever_it_was_told(
         self, streaming, behind, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-118."""
         await scheduler.advance(1)
         await streaming.streamed.ends_after(1500)
         done = [await answers_so_far(scheduler, 0.499, behind), await answers_so_far(scheduler, 0.001, behind)]
@@ -85,7 +85,7 @@ class TestASentenceThatPlaysWhileItRenders:
     async def test_call_60_the_next_sentence_is_told_only_after_the_one_that_still_renders_has_ended(
         self, call, streaming, behind, scheduler
     ):
-        """CALL-60."""
+        """CALL-60, CALL-121."""
         host, *_ = call
 
         await scheduler.advance(LONG_MS / 1000)
@@ -181,7 +181,7 @@ class TestASentenceThatPlaysWhileItRenders:
     async def test_call_60_an_end_of_the_agent_answers_a_written_sentence_waiting_behind_its_sound_as_gone(
         self, participation, room_id
     ):
-        """CALL-60."""
+        """CALL-60, CALL-153."""
         await speak(participation, room_id=room_id)
         written = await waiting_to_speak(participation, "Zwei", render=renders_failing, room_id=room_id)
 
@@ -209,7 +209,7 @@ class TestASentenceThatPlaysWhileItRenders:
         )
 
     async def test_call_60_a_stop_ends_the_rendering_of_the_cut_sentence(self, participation, streaming):
-        """CALL-60."""
+        """CALL-60, CALL-129."""
         await participation.stop_speaking(GUEST, streaming.room_id)
         await streaming.streamed.until_closed()
 
@@ -218,7 +218,7 @@ class TestASentenceThatPlaysWhileItRenders:
     async def test_call_60_an_end_of_the_agent_ends_the_rendering_of_its_sentences(
         self, participation, streaming, room_id
     ):
-        """CALL-60."""
+        """CALL-60, CALL-152."""
         waiting = StreamedSentence()
         await waiting_to_speak(participation, room_id=room_id, render=waiting.render)
 

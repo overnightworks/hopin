@@ -86,7 +86,7 @@ class TestWhenTheSentenceCannotBeSpoken:
     def test_call_60_a_sentence_one_character_over_the_bound_is_too_long_and_nobody_is_called(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-132."""
         dialed = speak(joined_agent, "x" * (SPEAK_MAX_CHARACTERS + 1))
 
         assert (refusal_of(dialed), speech_requests(speech_origin)) == ((True, {"refused": "too_long"}), [])
@@ -195,7 +195,7 @@ class TestASentenceWithNoText:
     def test_call_60_a_blank_one_is_unavailable_with_no_text_logged_and_nobody_is_called(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-133."""
         place = PlaceRef(kind=CALL_KIND, id=joined_agent.owner.room_id).model_dump()
         arguments = {"place": place, "text": "   "}
 
@@ -213,7 +213,7 @@ class TestAPersonsOwnAgent:
     def test_call_60_it_has_no_token_held_and_its_speak_is_unavailable_and_nobody_is_called(
         self, joined_agent, speech_origin
     ):
-        """CALL-60."""
+        """CALL-60, CALL-109."""
         call = joined_agent.call
         token = call.token(joined_agent.member_account)
         call.call(token, JOIN_CALL, join_arguments(joined_agent.member))
@@ -244,7 +244,7 @@ class TestEveryEndAtTheRoute:
     def test_call_60_a_lease_that_runs_out_drops_the_sound_and_the_next_speak_is_not_active(
         self, joined_agent, speech_origin, speaking_behind
     ):
-        """CALL-60."""
+        """CALL-60, CALL-151."""
         speaking(speech_origin, chunked_wav(silent_wav(LEASE_SECONDS + 1)))
         speak(joined_agent, seconds=LEASE_SECONDS + 1)
         waiting = speaking_behind()
@@ -265,7 +265,7 @@ class TestEveryEndAtTheRoute:
 
 class TestNothingLeaks:
     def test_call_60_no_frame_to_a_seat_and_no_route_answer_carries_a_token(self, joined_agent):
-        """CALL-60."""
+        """CALL-60, CALL-156."""
         speak(joined_agent)
         answers = []
         for seat in (joined_agent.owner, joined_agent.member):

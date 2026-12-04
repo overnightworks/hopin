@@ -73,7 +73,8 @@ def test_an_agents_sentences_sound_once_each_in_order_in_every_browser_and_its_t
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_an_agents_sentence_sounds_in_every_browser_while_speech_is_still_rendering_it(speaker: Speaker) -> None:
-    """CALL-60: A sentence starts when its first chunk arrives: `speak` answers and every browser plays and shows the
+    """CALL-60, CALL-159, CALL-160: A sentence starts when its first chunk arrives: `speak` answers and every browser
+    plays and shows the
     tile speaking while speech has rendered only the first half, and the sound goes on when the rest
     arrives, also after the first half has played out, until the tile shows present again."""
     everyone = speaker.scene.everyone
@@ -181,7 +182,8 @@ def test_both_agents_of_one_seat_speak_each_through_its_own_player_and_its_own_t
     second_own_account_agent: OwnAccountAgent,
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-60: Two agents of one seat speak at once: each sound plays in its own player in every browser, and each
+    """CALL-60, CALL-167: Two agents of one seat speak at once: each sound plays in its own player in every browser, and
+    each
     tile shows speaking apart from the other's. The players start together, so the order of their starts is open."""
     speaker = Speaker(scene_of(form_factor), speech_origin, other=second_own_account_agent)
     first, second = speaker.scene.agent, second_own_account_agent
@@ -236,7 +238,8 @@ def test_the_recording_counts_the_chunks_of_one_player_as_one_sound_whatever_ano
 def test_a_stop_cuts_the_sentence_and_drops_the_queue_in_every_browser_and_the_agent_speaks_again(
     speaker: Speaker,
 ) -> None:
-    """CALL-60: `stop_speaking` ends the sound that plays in every browser at once and its tile shows present again,
+    """CALL-60, CALL-145: `stop_speaking` ends the sound that plays in every browser at once and its tile shows present
+    again,
     the sentence waiting behind it never sounds and answers stopped, and the agent's next sentence sounds."""
     everyone = speaker.scene.everyone
     speaker.speak(LONGER_SOUND_SECONDS)

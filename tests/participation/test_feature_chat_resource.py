@@ -79,7 +79,7 @@ class TestReadingAWindow:
     def test_call_54_a_read_holds_the_lines_said_after_the_join_with_their_names_and_own_marks(
         self, dialed_call, own_agent
     ):
-        """CALL-54: The read answers the window with seq, kind, name, text and own."""
+        """CALL-54, CALL-87: The read answers the window with seq, kind, name, text and own."""
         _, token, seat = own_agent
         other = dialed_call.seat(dialed_call.member()[1], seat.room_id)
         said(other, seat, "hello")
@@ -94,7 +94,7 @@ class TestReadingAWindow:
         assert window["starts_at"] == 1
 
     def test_call_54_a_line_that_cannot_be_read_takes_no_seq_and_the_read_still_answers(self, dialed_call, own_agent):
-        """CALL-54: An empty line or one that does not encode as UTF-8 is not held and takes no seq."""
+        """CALL-54, CALL-89: An empty line or one that does not encode as UTF-8 is not held and takes no seq."""
         _, token, seat = own_agent
         other = dialed_call.seat(dialed_call.member()[1], seat.room_id)
         said(other, seat, f"broken {LONE_SURROGATE}")
@@ -136,7 +136,7 @@ class TestWhatIsNotReadable:
         assert is_unknown_resource(joined.call.window(joined.token, joined.owner.room_id))
 
     def test_call_54_the_sponsor_of_an_agent_with_an_account_of_its_own_reads_nothing_through_it(self, scene):
-        """CALL-54: A place belongs to the person whose agent it is, never to the person who sponsors it."""
+        """CALL-54, CALL-91: A place belongs to the person whose agent it is, never to the person who sponsors it."""
         account = scene.owner_account
         own_token = scene.call.token(account)
         scene.call.call(own_token, JOIN_CALL, join_arguments(scene.owner))
