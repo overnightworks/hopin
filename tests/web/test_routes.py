@@ -46,9 +46,14 @@ def shell():
 
 
 @pytest.fixture
-def app(signaling_handler, shell):
+def alive():
+    return True
+
+
+@pytest.fixture
+def app(signaling_handler, shell, alive):
     application = FastAPI()
-    application.include_router(create_router(signaling_handler, shell, in_thread_stores().answers, lambda: True))
+    application.include_router(create_router(signaling_handler, shell, in_thread_stores().answers, lambda: alive))
     return application
 
 
@@ -76,11 +81,8 @@ class TestLivenessEndpoint:
         [(True, (200, {"status": "ok"})), (False, (503, {"status": "unavailable"}))],
         ids=["answers_ok_while_alive", "answers_unavailable_while_not_alive"],
     )
-    def test_answers_by_the_liveness_it_is_given(self, signaling_handler, shell, alive, expected):
-        application = FastAPI()
-        application.include_router(create_router(signaling_handler, shell, in_thread_stores().answers, lambda: alive))
-
-        response = TestClient(application).get(HEALTH_LIVE_PATH)
+    def test_answers_by_the_liveness_it_is_given(self, client, alive, expected):
+        response = client.get(HEALTH_LIVE_PATH)
 
         assert (response.status_code, response.json()) == expected
 
