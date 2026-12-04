@@ -15,8 +15,8 @@ from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS, OwnAccou
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
-    chunked_wav,
-    chunked_wav_in_two,
+    event_stream,
+    event_stream_in_two,
     refusal_answer,
     silent_wav,
     speaking,
@@ -131,7 +131,7 @@ class Speaker:
         self, seconds: float, text: str = "Guten Tag", agent: OwnAccountAgent | None = None
     ) -> Future[SpeakAnswer | SpeakRefusal]:
         """Say a sentence and return at once with its answer to come when it starts, behind the ones before it."""
-        speaking(self.speech_origin, chunked_wav(silent_wav(seconds)))
+        speaking(self.speech_origin, event_stream(silent_wav(seconds)))
         return (self.scene.agent if agent is None else agent).speak_unawaited(self.room, text)
 
     def speak_while_speech_pauses(self, seconds: float, text: str = "Guten Tag") -> Future[SpeakAnswer | SpeakRefusal]:
@@ -145,7 +145,7 @@ class Speaker:
     def _speak_with_second_half(
         self, seconds: float, text: str, later_body: Callable[[bytes], bytes]
     ) -> Future[SpeakAnswer | SpeakRefusal]:
-        first, rest = chunked_wav_in_two(silent_wav(seconds))
+        first, rest = event_stream_in_two(silent_wav(seconds))
         self.speech_origin.serve(SPEECH_PATH, first, later=later_body(rest))
         return self.scene.agent.speak_unawaited(self.room, text)
 

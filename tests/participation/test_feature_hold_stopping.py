@@ -343,7 +343,7 @@ class TestTheReportsOfTheSeats:
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
 
         for seat, outcome in ((host, outcome_of_host), (guest, outcome_of_guest)):
-            fields = {"voice_id": "another", "played_seconds": 0} if outcome is HoldOutcome.HELD else {}
+            fields = {} if outcome is HoldOutcome.OVERTAKEN else {"voice_id": "another", "played_seconds": 0}
             await seat.say(hold_report(seat.frames(HELD)[0], outcome, **fields))
 
         assert standing(participation, room_id) == HELD_NOT_PLAYING
@@ -357,6 +357,13 @@ class TestTheReportsOfTheSeats:
             pytest.param({"outcome": "held", "played_seconds": None}, id="a held outcome with no played seconds"),
             pytest.param({"outcome": "held", "voice_id": None}, id="a held outcome with no voice"),
             pytest.param({"outcome": "held", "played_seconds": -1}, id="a held outcome with negative seconds"),
+            pytest.param(
+                {"outcome": "held_after_end", "played_seconds": None},
+                id="a held after the end outcome with no played seconds",
+            ),
+            pytest.param(
+                {"outcome": "held_after_end", "voice_id": None}, id="a held after the end outcome with no voice"
+            ),
             pytest.param(
                 {"hold_id": None, "outcome": None, "played_seconds": 0.1},
                 id="the old shape without hold id and outcome",

@@ -46,7 +46,7 @@ from tests.support.log_lines import captured_lines
 from tests.support.loopback_origin import http_response
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
-    chunked_wav,
+    event_stream,
     header_of,
     offering,
     refusal_answer,
@@ -188,7 +188,7 @@ class TestSpeaking:
         self, joined_agent, speech_origin
     ):
         """CALL-60, CALL-117."""
-        speaking(speech_origin, chunked_wav(with_data_size(SOUND, STREAMING_DATA_SIZE)))
+        speaking(speech_origin, event_stream(with_data_size(SOUND, STREAMING_DATA_SIZE)))
 
         dialed = speak(joined_agent)
 

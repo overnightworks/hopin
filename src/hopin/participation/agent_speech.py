@@ -17,7 +17,8 @@ from hopin.participation.frames import (
     AgentVoiceFrame,
 )
 from hopin.participation.hold_reports import HoldReports
-from hopin.participation.speaking import Speaking, SpeakResult, StopResult, milliseconds
+from hopin.participation.sentence_sound import milliseconds
+from hopin.participation.speaking import Speaking, SpeakResult, StopResult
 from hopin.participation.telling import send_in_room, voices_of
 from hopin.participation.text import clean_line, one_line
 from hopin.participation.vocabulary import SpeakFailure
@@ -125,11 +126,16 @@ class AgentSpeech:
 
     async def continue_speaking(self, agent: DialedAgent, interrupted: str) -> ContinueSpeakingRefusal | None:
         """End the hold `interrupted` names: the agent's held sentence goes on in every seat where it paused, then its
-        queue; the refusal, or nothing when it goes on."""
-        refusal = self._speaking.continue_speaking(agent, interrupted)
-        if refusal is None:
+        queue, or, when no seat heard a word of it, plays again from its start in every seat; the refusal, or nothing
+        when it goes on."""
+        outcome = self._speaking.continue_speaking(agent, interrupted)
+        if isinstance(outcome, ContinueSpeakingRefusal):
+            return outcome
+        if outcome is None:
             await self._tell_room(agent, AgentContinuedFrame(agent.agent_id), None)
-        return refusal
+        else:
+            await self._transitions.apply(agent.room_id, partial(self._tell_replay, agent, outcome))
+        return None
 
     def person_started(self, room_id: str, seat: PeerId) -> None:
         """A person starts speaking: each agent that hears the seat notes whether the turn began while it speaks or is
@@ -219,6 +225,15 @@ class AgentSpeech:
         hold.timer.add(**self._reports.counts(agent.agent_id, hold.id))
         hold.timer.end()
         self._reports.clear(agent.agent_id, hold.id)
+
+    def _tell_replay(
+        self, agent: DialedAgent, sentence: QueuedSentence, view: RoomView, transition: Transition
+    ) -> None:
+        """Tell every seat that the agent's sound ends and then its voice again, so the held sentence plays from its
+        start, in one transition."""
+        send_in_room(view, transition, view.members, AgentStopFrame(agent.agent_id), voices_of(agent))
+        voice = AgentVoiceFrame(agent.agent_id, sentence.voice.id, sentence.mood)
+        send_in_room(view, transition, view.members, voice, voices_of(agent))
 
     def _tell_held_all(self, agents: list[DialedAgent], view: RoomView, transition: Transition) -> None:
         for agent in agents:

@@ -35,7 +35,7 @@ from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
     NOT_A_WAV,
-    chunked_wav,
+    event_stream,
     failures_in,
     not_chunked_answer,
     refusal_answer,
@@ -73,11 +73,11 @@ SPEECH_FAILS = [
 """A speech service that fails before any sound."""
 
 STREAM_BREAKS = [
-    pytest.param(chunked_wav(SOUND, terminated=False), "cut", id="cut"),
-    pytest.param(chunked_wav(SOUND + bytes(SPEAK_MAX_BYTES)), "over_cap", id="over-cap"),
-    pytest.param(chunked_wav(NOT_A_WAV), "malformed", id="unreadable-sound"),
-    pytest.param(chunked_wav(with_sample_rate(SOUND, 0)), "malformed", id="zero-sample-rate"),
-    pytest.param(chunked_wav(silent_wav(0)), UNREADABLE, id="no-sound-at-all"),
+    pytest.param(event_stream(SOUND, terminated=False), "cut", id="cut"),
+    pytest.param(event_stream(SOUND, bytes(SPEAK_MAX_BYTES)), "over_cap", id="over-cap"),
+    pytest.param(event_stream(NOT_A_WAV), "malformed", id="unreadable-sound"),
+    pytest.param(event_stream(with_sample_rate(SOUND, 0)), "malformed", id="zero-sample-rate"),
+    pytest.param(event_stream(silent_wav(0)), UNREADABLE, id="no-sound-at-all"),
 ]
 """A speech service whose stream breaks off after the sound began."""
 
@@ -245,7 +245,7 @@ class TestEveryEndAtTheRoute:
         self, joined_agent, speech_origin, speaking_behind
     ):
         """CALL-60, CALL-151."""
-        speaking(speech_origin, chunked_wav(silent_wav(LEASE_SECONDS + 1)))
+        speaking(speech_origin, event_stream(silent_wav(LEASE_SECONDS + 1)))
         speak(joined_agent, seconds=LEASE_SECONDS + 1)
         waiting = speaking_behind()
         waiting_before = still_waiting(joined_agent, waiting)

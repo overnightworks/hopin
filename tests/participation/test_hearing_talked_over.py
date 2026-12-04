@@ -6,7 +6,7 @@ import time
 import pytest
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 from speech_client.realtime_wire import SpeechStarted, TranscriptDelta
-from speech_client.wire import VoiceId
+from speech_client.wire import VoiceId, Word
 
 from hopin.agent.speech_settings import SpeechService
 from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS, HoldOutcome, ParticipationSignal
@@ -17,7 +17,7 @@ from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
 from tests.support.fake_speech import ITEM, WAIT_SECONDS, a_sentence, a_voice_that_lasts, completed
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.loopback_origin import Origin
-from tests.support.speech_origin import AUDIENCE_SCOPE, chunked_wav, offering, silent_wav, speaking
+from tests.support.speech_origin import AUDIENCE_SCOPE, event_stream, offering, silent_wav, speaking
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 
@@ -26,13 +26,20 @@ POLL_SECONDS = 0.005
 LATER_ITEM = "item_two"
 IN_THE_SENTENCE = {"at": "in_sentence", "sentence": TEXT}
 LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
+HEARD_FIRST_WORD_SECONDS = 0.4  # after the first word ends and before the second, with more left than the stop bound
 
 
 @pytest.fixture
-def speech_origin():
+def sentence_words():
+    """The words speech proves for the agent's sentence: none, as a voice that marks nothing."""
+    return
+
+
+@pytest.fixture
+def speech_origin(sentence_words):
     origin = Origin()
     offering(origin, *VoiceId)
-    speaking(origin, chunked_wav(silent_wav(SENTENCE_SECONDS)))
+    speaking(origin, event_stream(silent_wav(SENTENCE_SECONDS), words=sentence_words))
     yield origin
     origin.close()
 
@@ -67,14 +74,12 @@ def lasts(session):
         session.say(event)
 
 
-def seat_stops(scene):
-    """Each seat of the call reports that its player holds the sound of the hold it was told."""
+def seat_stops(scene, played_seconds=0.0):
+    """Each seat of the call reports that its player holds the sound of the hold it was told, `played_seconds` in."""
     for seat in (scene.owner, scene.member):
         held = seat.frame_of_type(ParticipationSignal.AGENT_HELD.value)
-        if held["plays_out"]:
-            seat.send(hold_report(held, HoldOutcome.HELD_AFTER_END))
-        else:
-            seat.send(hold_report(held, HoldOutcome.HELD, voice_id=held["voice_id"], played_seconds=0.0))
+        outcome = HoldOutcome.HELD_AFTER_END if held["plays_out"] else HoldOutcome.HELD
+        seat.send(hold_report(held, outcome, voice_id=held["voice_id"], played_seconds=played_seconds))
 
 
 def partial_of(scene, text):
@@ -278,6 +283,59 @@ class TestAPersonTalksOverTheEndOfASentenceThroughTheRoute:
             (False, {"dropped": True}),
             False,
             [(TEXT, False)],
+        )
+
+
+class TestTheAgentIsToldHowFarEverySeatHeard:
+    @pytest.fixture
+    def sentence_words(self):
+        # "Ein geheimer Satz": the first word ends at 3 code points, the second at 12.
+        return (
+            Word(text="Ein", start_char=0, end_char=3, start=0.0, end=0.3),
+            Word(text="geheimer", start_char=4, end_char=12, start=0.4, end=0.8),
+            Word(text="Satz", start_char=13, end_char=17, start=0.9, end=1.2),
+        )
+
+    @pytest.fixture
+    def talked_over_after(self, agent_speaking, fake_speech):
+        """Seconds the sentence played and the seats reported, then the window once the hold is placed."""
+
+        def talked_over(played_seconds):
+            agent_speaking.call.pass_time(played_seconds)
+            with hop(agent_speaking) as socket:
+                socket.send_bytes(SOUND)
+                session = fake_speech.next_session()
+                lasts(session)
+                seat_stops(agent_speaking, played_seconds)
+                window_when(agent_speaking, lambda window: "interrupted" in window)
+                session.hang_up()
+                closed_with(socket)
+            return agent_speaking
+
+        return talked_over
+
+    def test_call_176_234_the_window_states_the_end_of_the_last_word_the_seats_heard(self, talked_over_after):
+        scene = talked_over_after(HEARD_FIRST_WORD_SECONDS)
+
+        assert scene.window()["interrupted"]["place"] == {**IN_THE_SENTENCE, "heard_to": 3}
+
+    def test_call_194_239_a_sentence_no_seat_heard_a_word_of_states_0_and_a_stop_answers_dropped(
+        self, talked_over_after
+    ):
+        scene = talked_over_after(0.1)
+
+        stopped = call_in(scene, tool=STOP_SPEAKING_TOOL, interrupted="1")
+
+        assert (scene.window()["entries"], (stopped.is_error, stopped.outcome)) == ([], (False, {"dropped": True}))
+
+    def test_call_194_a_stop_over_a_heard_part_answers_it_and_enters_it_cut(self, talked_over_after):
+        scene = talked_over_after(HEARD_FIRST_WORD_SECONDS)
+
+        stopped = call_in(scene, tool=STOP_SPEAKING_TOOL, interrupted="1")
+
+        assert ((stopped.is_error, stopped.outcome), [(e["text"], e["cut"]) for e in scene.window()["entries"]]) == (
+            (False, {"cut": "Ein"}),
+            [("Ein", True)],
         )
 
 
