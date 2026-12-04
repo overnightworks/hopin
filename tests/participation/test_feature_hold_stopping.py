@@ -23,6 +23,7 @@ from tests.participation.support.speaking import (
     STOP,
     VOICE,
     StreamedSentence,
+    announced_since,
     hold_id,
     hold_lines,
     hold_of_a_playing_sentence,
@@ -270,8 +271,10 @@ class TestWhileTheAgentIsStopping:
         host, guest, *_ = call
         with configured("hopin"):
             room_id = await hold_of_a_playing_sentence(participation, call, seats=())
+            known = asyncio.all_tasks()
 
             await guest.drop()
+            await announced_since(known)
             await scheduler.advance(2 * HOLD_REPORT_BOUND_SECONDS)
 
         [line] = hold_lines(capsys)
