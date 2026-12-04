@@ -6,7 +6,6 @@ from collections import Counter
 import pytest
 import pytest_asyncio
 
-from hopin.config.constants import SignalType
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import ParticipationSignal, SpeakStarted
 from tests.participation.support.hearing_scene import heard
@@ -20,10 +19,11 @@ from tests.participation.support.own_accounts import (
 )
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import LONG, SENTENCE_MS, speak, waiting_to_speak
+from tests.participation.support.windows import chat, dial, said, window_of
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.issuer import build_issuer
-from tests.support.people_export import ask, counted, erase, people_token, read_archive
+from tests.support.people_export import ask, erase, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.signaling_fakes import StagingFeature, WitnessFeatureBuilder
 
@@ -33,20 +33,15 @@ OWNER = "olga"
 ADD_ADDER = {OWNER: frozenset({AGENT_ADDERS_GROUP})}
 
 
-def chat(text):
-    return {"type": ParticipationSignal.LINE_FOR_AGENTS.value, "text": text}
-
-
-async def dial(participation, browser, name="Claude"):
-    return await participation.dial_in(person_named(browser.name), room_of(browser), name)
-
-
-def window_of(participation, browser):
-    return participation.read_window(person_named(browser.name), room_of(browser))
-
-
 def texts(participation, browser):
     return [line.text for line in window_of(participation, browser).lines]
+
+
+def counted(holdings):
+    """The chat kinds an erasure counted, by word: the lines, and the windows that held them as redact."""
+    lines = {kind.kind: kind.count for kind in holdings.features.kinds}
+    redacted = {(other.kind, other.action.value): other.count for other in holdings.features.affects_others}
+    return lines, redacted
 
 
 def lines_listed(holdings):
@@ -339,13 +334,6 @@ def adding_call(sign_in_settings):
         yield call
 
 
-def said_by(member, owner, text):
-    """The member's line for the agents, once the server has taken it: the owner hears the media state sent after it."""
-    member.send(chat(text))
-    member.send({"type": SignalType.MEDIA_STATE.value, "audio": True, "video": True})
-    owner.frame_of_type(SignalType.MEDIA_STATE.value)
-
-
 def counts_of(answer):
     return (
         {kind["kind"]: kind["count"] for kind in answer["kinds"]},
@@ -360,7 +348,7 @@ class TestARoomThatHoldsASectionToo:
         owner.send({"type": "stage", "line": "kept"})
         owner.frame_of_type("staged")
         for text in ("first", "second"):
-            said_by(member, owner, text)
+            said(member, owner, text)
         subject = joined_agent.member_account.id
         token = people_token(call.issuer)
 

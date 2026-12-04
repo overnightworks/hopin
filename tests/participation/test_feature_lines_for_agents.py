@@ -9,6 +9,7 @@ from hopin.config.constants import LINE_LIMITS
 from hopin.participation.chat_window import LineKind
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.people import person_named, room_of
+from tests.participation.support.windows import chat, dial
 from tests.signaling.support.browsers import host_and_guest
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -16,17 +17,9 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 SMILEY = "\N{GRINNING FACE}"
 
 
-def line_for_agents(text):
-    return {"type": ParticipationSignal.LINE_FOR_AGENTS.value, "text": text}
-
-
 def texts_of(participation, browser):
     window = participation.read_window(person_named(browser.name), room_of(browser))
     return [line.text for line in window.lines]
-
-
-async def dial(participation, browser):
-    return await participation.dial_in(person_named(browser.name), room_of(browser), "Claude")
 
 
 class TestWhereTheLineGoes:
@@ -37,7 +30,7 @@ class TestWhereTheLineGoes:
         await dial(participation, guest)
         heard_before = (len(host.socket.sent), len(guest.socket.sent))
 
-        await host.say(line_for_agents("hello"))
+        await host.say(chat("hello"))
 
         window = participation.read_window(person_named("guest"), room_of(host))
         assert [(line.kind, line.name, line.text) for line in window.lines] == [(LineKind.PERSON, "host", "hello")]
@@ -50,7 +43,7 @@ class TestWhereTheLineGoes:
         await participation.leave(person_named("guest"), room_of(host))
         heard_before = (len(host.socket.sent), len(guest.socket.sent))
 
-        await host.say(line_for_agents("still shown on the page"))
+        await host.say(chat("still shown on the page"))
 
         assert participation.read_window(person_named("guest"), room_of(host)) is None
         assert heard_before == (len(host.socket.sent), len(guest.socket.sent))
@@ -61,7 +54,7 @@ class TestWhereTheLineGoes:
         host, guest = await host_and_guest(link)
         heard_before = (len(host.socket.sent), len(guest.socket.sent))
 
-        await host.say(line_for_agents("nobody reads this"))
+        await host.say(chat("nobody reads this"))
 
         assert window_changes == []
         assert heard_before == (len(host.socket.sent), len(guest.socket.sent))
@@ -81,7 +74,7 @@ class TestWhatTheServerDrops:
         host, guest = await host_and_guest(link)
         await dial(participation, guest)
 
-        await host.say(line_for_agents(text))
+        await host.say(chat(text))
 
         assert texts_of(participation, guest) == []
 
@@ -96,7 +89,7 @@ class TestWhatTheServerDrops:
         host, guest = await host_and_guest(link)
         await dial(participation, guest)
 
-        await host.say(line_for_agents(text))
+        await host.say(chat(text))
 
         assert texts_of(participation, guest) == [text]
 
@@ -105,10 +98,10 @@ class TestWhatTheServerDrops:
         await dial(participation, guest)
 
         for number in range(LINE_LIMITS.burst_lines + 1):
-            await host.say(line_for_agents(f"line {number}"))
+            await host.say(chat(f"line {number}"))
         held_at_once = texts_of(participation, guest)
         await scheduler.advance(1 / LINE_LIMITS.lines_per_second)
-        await host.say(line_for_agents("after the refill"))
+        await host.say(chat("after the refill"))
 
         assert held_at_once == [f"line {number}" for number in range(LINE_LIMITS.burst_lines)]
         assert texts_of(participation, guest)[-1] == "after the refill"
@@ -117,10 +110,10 @@ class TestWhatTheServerDrops:
         host, guest = await host_and_guest(link)
         await dial(participation, host)
         for number in range(LINE_LIMITS.burst_lines):
-            await guest.say(line_for_agents(f"guest {number}"))
+            await guest.say(chat(f"guest {number}"))
 
-        await host.say(line_for_agents("host"))
-        await guest.say(line_for_agents("one too many"))
+        await host.say(chat("host"))
+        await guest.say(chat("one too many"))
 
         assert texts_of(participation, host)[-1] == "host"
         assert "one too many" not in texts_of(participation, host)

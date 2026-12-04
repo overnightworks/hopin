@@ -49,15 +49,6 @@ def withheld_counts(export):
     return {entry["kind"]: entry["count"] for entry in export["withheld"]}
 
 
-def counted(holdings):
-    """What an erasure counted of a feature: its kinds and what the others keep, as words and numbers."""
-    features = holdings.features
-    return (
-        {kind.kind: kind.count for kind in features.kinds},
-        {(other.kind, other.action.value): other.count for other in features.affects_others},
-    )
-
-
 def read_archive(content):
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         return archive.namelist(), json.loads(archive.read("export.json"))

@@ -9,6 +9,7 @@ from hopin.participation.chat_window import LineKind, WindowLine
 from hopin.participation.vocabulary import ParticipationSignal
 from hopin.rooms.reference import room_reference
 from tests.participation.support.people import person_named, room_of
+from tests.participation.support.windows import window_of
 from tests.signaling.support.browsers import HeldWrite, host_and_guest
 from tests.support.log_lines import captured_lines
 
@@ -30,10 +31,6 @@ async def dial(participation, browser, name=AGENT_NAME):
 def said_in_the_windows(participation, browser, text):
     """A person's line put into the windows directly, for a text and a count the page's limits never let through."""
     participation.speech.line_said(room_of(browser), LineKind.PERSON, browser.name, text, account=browser.name)
-
-
-def window_of(participation, browser):
-    return participation.read_window(person_named(browser.name), room_of(browser))
 
 
 def lines_of(participation, browser):
