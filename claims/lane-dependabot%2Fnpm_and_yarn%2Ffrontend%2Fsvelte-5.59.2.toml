@@ -1,5 +1,5 @@
 claim_id = "73094aecf7b34a5dbb86f932fe5f66ce"
-agent = "Claude e545699d-3992-41a3-822c-926cda536960"
+agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
 role = "builder"
 base = "95b16c6a3eb083b2cb811c520c872c7a1fe5c530"
 branch = "dependabot/npm_and_yarn/frontend/svelte-5.59.2"
