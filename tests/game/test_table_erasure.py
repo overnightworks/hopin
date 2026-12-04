@@ -183,6 +183,23 @@ class TestWhatTheCensusAndTheExportHoldOfAQuiz:
 
         assert dict(holdings.features.data) == {"quizzes": [{"call_id": host.room_id, "answer": None, "correct": 2}]}
 
+    async def test_the_export_lists_the_later_answer_when_two_seats_of_one_person_answer_the_same_round(
+        self, link, handler, game_master
+    ):
+        """A person who holds two seats among a round's players is exported with the answer they gave last."""
+        host, guest = await call_of(link, "host", "guest")
+        second_seat = await link.join("guest", host.room_id)
+        game_master.answer_next(Line("Frage?"), Line("Lissabon."))
+        await open_a_question([host, guest, second_seat], host)
+        await guest.say(answer("Porto"))
+        await sent(host, answer_count(1, 3))
+        await second_seat.say(answer("Faro"))
+        await sent(host, answer_count(2, 3))
+
+        holdings = await handler.holdings_of("guest")
+
+        assert dict(holdings.features.data) == {"quizzes": [{"call_id": host.room_id, "answer": "Faro", "correct": 0}]}
+
     async def test_the_export_lists_a_quiz_of_each_call_a_person_sits_in(self, link, handler, game_master):
         """The export drops no quiz of a person who sits in two calls."""
         first_host, first_guest = await call_of(link, "host", "guest")
