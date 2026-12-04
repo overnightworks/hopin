@@ -10,6 +10,8 @@ AGENT_NAME_MAX_CHARACTERS = 32
 SENTENCES_WAITING_PER_AGENT = 10
 # How long a hold that stops a playing sentence waits for the seats to report that their sound stopped.
 HOLD_REPORT_BOUND_SECONDS = 1
+# A hold lets the playing sentence play to its end when less than this much of it remains.
+HOLD_STOP_BOUND_SECONDS = 1
 # How often the speech service is asked whether a voice is back while a window states its voice unavailable.
 VOICE_RECOVERY_SECONDS = 5
 # The speak line's reason when the voice has nothing to ask a speech service with.

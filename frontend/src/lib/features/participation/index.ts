@@ -38,7 +38,7 @@ async function holdAndReport(
     voices: AgentVoices,
     frame: ParticipationFrameByType[PARTICIPATION_SIGNAL.AGENT_HELD],
 ) {
-    const outcome = await voices.hold(frame.agent_id, frame.voice_id);
+    const outcome = await voices.hold(frame.agent_id, frame.voice_id, frame.plays_out);
     core.send({
         type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
         agent_id: frame.agent_id,

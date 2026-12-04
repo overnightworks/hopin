@@ -28,8 +28,18 @@ describe("an agent's voice", () => {
     }
 
     // The server's hold, which the seat answers once its player settled the hold.
-    async function held(page: Awaited<ReturnType<typeof pageWithAgents>>, agentId: string, voiceId?: string) {
-        page.emit(PARTICIPATION_SIGNAL.AGENT_HELD, { agent_id: agentId, hold_id: "7", voice_id: voiceId });
+    async function held(
+        page: Awaited<ReturnType<typeof pageWithAgents>>,
+        agentId: string,
+        voiceId?: string,
+        playsOut = false,
+    ) {
+        page.emit(PARTICIPATION_SIGNAL.AGENT_HELD, {
+            agent_id: agentId,
+            hold_id: "7",
+            plays_out: playsOut,
+            voice_id: voiceId,
+        });
         await Promise.resolve();
         await Promise.resolve();
     }
@@ -175,6 +185,23 @@ describe("an agent's voice", () => {
 
         expect(page.sent).toEqual([
             { type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED, agent_id: "a1", hold_id: "7", outcome: "held_after_end" },
+        ]);
+    });
+
+    it("CALL-166, CALL-225: shows the tile speaking until the sound of a sentence that plays out ends, then present, and reports held after the end with the hold id", async () => {
+        const page = await pageWithAgents("a1");
+        page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
+        const [sound] = page.players.created[0]?.sounds ?? [];
+        await sound?.start();
+
+        await held(page, "a1", "first", true);
+        const whileTheSoundPlays = [tileActivities(page), [...page.sent]];
+        await sound?.end({ kind: "played", playedSeconds: 1 });
+
+        expect([whileTheSoundPlays, tileActivities(page), page.sent]).toEqual([
+            [[AGENT_ACTIVITY.SPEAKING], []],
+            [AGENT_ACTIVITY.PRESENT],
+            [{ type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED, agent_id: "a1", hold_id: "7", outcome: "held_after_end" }],
         ]);
     });
 

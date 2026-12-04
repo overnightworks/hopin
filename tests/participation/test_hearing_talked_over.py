@@ -9,7 +9,7 @@ from speech_client.realtime_wire import SpeechStarted, TranscriptDelta
 from speech_client.wire import VoiceId
 
 from hopin.agent.speech_settings import SpeechService
-from hopin.participation.vocabulary import HoldOutcome, ParticipationSignal
+from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS, HoldOutcome, ParticipationSignal
 from tests.participation.support.speaking import hold_report
 from tests.participation.support.speaking_scene import refusal_of
 from tests.participation.support.tool_calls import call_in
@@ -25,6 +25,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 POLL_SECONDS = 0.005
 LATER_ITEM = "item_two"
 IN_THE_SENTENCE = {"at": "in_sentence", "sentence": TEXT}
+LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
 
 
 @pytest.fixture
@@ -70,7 +71,10 @@ def seat_stops(scene):
     """Each seat of the call reports that its player holds the sound of the hold it was told."""
     for seat in (scene.owner, scene.member):
         held = seat.frame_of_type(ParticipationSignal.AGENT_HELD.value)
-        seat.send(hold_report(held, HoldOutcome.HELD, voice_id=held["voice_id"], played_seconds=0.0))
+        if held["plays_out"]:
+            seat.send(hold_report(held, HoldOutcome.HELD_AFTER_END))
+        else:
+            seat.send(hold_report(held, HoldOutcome.HELD, voice_id=held["voice_id"], played_seconds=0.0))
 
 
 def partial_of(scene, text):
@@ -225,6 +229,55 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
             {"id": "1", "place": IN_THE_SENTENCE},
             {"id": "1", "place": IN_THE_SENTENCE},
             [],
+        )
+
+
+class TestAPersonTalksOverTheEndOfASentenceThroughTheRoute:
+    @pytest.fixture
+    def played_out_agent(self, agent_speaking, fake_speech):
+        """The scene whose agent was talked over in the last second of its sentence, the seats stopped and the sentence
+        ended before the placement."""
+        agent_speaking.call.pass_time(SENTENCE_SECONDS - LEFT_AT_THE_HOLD_SECONDS)
+        with hop(agent_speaking) as socket:
+            socket.send_bytes(SOUND)
+            session = fake_speech.next_session()
+            lasts(session)
+            window_when(agent_speaking, lambda window: "talked_over" in window)
+            session.hang_up()
+            closed_with(socket)
+        return agent_speaking
+
+    def test_call_227_the_played_out_sentence_enters_whole_in_the_change_that_places_the_hold_between_sentences(
+        self, played_out_agent
+    ):
+        """CALL-227."""
+        seat_stops(played_out_agent)
+        stopping = played_out_agent.window()
+
+        played_out_agent.call.pass_time(LEFT_AT_THE_HOLD_SECONDS)
+        window = window_when(played_out_agent, lambda read: "interrupted" in read)
+
+        assert ("interrupted" in stopping, stopping["entries"]) == (False, [])
+        assert (window["interrupted"], [(e["text"], e.get("cut", False)) for e in window["entries"]]) == (
+            {"id": "1", "place": {"at": "between_sentences"}},
+            [(TEXT, False)],
+        )
+
+    def test_call_228_a_stop_after_the_end_answers_dropped_and_enters_the_whole_line(self, played_out_agent):
+        """CALL-228."""
+        played_out_agent.call.pass_time(LEFT_AT_THE_HOLD_SECONDS)
+
+        stopped = call_in(played_out_agent, tool=STOP_SPEAKING_TOOL)
+
+        window = played_out_agent.window()
+        assert (
+            (stopped.is_error, stopped.outcome),
+            "interrupted" in window,
+            [(e["text"], e.get("cut", False)) for e in window["entries"]],
+        ) == (
+            (False, {"dropped": True}),
+            False,
+            [(TEXT, False)],
         )
 
 

@@ -8,8 +8,8 @@ export type PlayerFactory = () => Player;
 export interface AgentVoices {
     /** Queues the voice of the route's id, spoken with `mood`, behind the agent's earlier ones; the agent's first voice creates its player. */
     play(agentId: string, voiceId: string, mood?: FIGURE_MOOD): void;
-    /** Holds the agent's player at once where the sound of the route's `voiceId` is, which also holds the sounds that arrive meanwhile, and reports the agent silent until `resume`. Answers how the hold went: where the sound stood, that the sound had ended and the player holds after it, or `overtaken` when no hold came: the player has no sound of that voice here (none was handed over, the agent was stopped or muted since, the sound ended before a later one ended, or `voiceId` is absent), so it holds the sounds that start later and sets the pause. */
-    hold(agentId: string, voiceId: string | undefined): Promise<Held>;
+    /** Holds the agent's player at once where the sound of the route's `voiceId` is, which also holds the sounds that arrive meanwhile, and reports the agent silent until `resume`. When the sentence `playsOut` the sound ends on this browser's own clock first and the player holds before any next sound, the agent counting as speaking until that end and paused after it, unless a stop, a mute, a resume or a close came first. Answers how the hold went: where the sound stood, that the sound had ended and the player holds after it, or `overtaken` when no hold came: the player has no sound of that voice here (none was handed over, the agent was stopped or muted since, the sound ended before a later one ended, or `voiceId` is absent), so it holds the sounds that start later and sets the pause. */
+    hold(agentId: string, voiceId: string | undefined, playsOut: boolean): Promise<Held>;
     /** Lets the agent's player go on from where it paused, and reports the agent speaking again when a sound plays. */
     resume(agentId: string): void;
     /** Ends the agent's playing sound at once and drops its waiting ones, ends a pause, and reports the agent silent; later sounds play. */
@@ -79,14 +79,31 @@ function clearHold(held: AgentPlayer) {
     held.lastEnded = undefined;
 }
 
-// The player holds at once, where the sound of `voiceId` is; a player that has no such sound holds the sounds that start later instead. The agent counts as paused from the call, not from its settling, so a sound that starts inside the ramp is not shown; a resume, a stop or a mute that overtakes the hold ends the pause.
+// The player lets the sound end and holds before the next one; the agent counts as paused once that hold has settled, unless a stop, a mute, a resume or a close overtook it, which already ended the pause.
+async function holdAfterEnd(
+    report: SentenceReport,
+    agentId: string,
+    held: AgentPlayer,
+    playback: Playback,
+): Promise<Held> {
+    const outcome = await held.player.pauseAt(playback, Infinity);
+    if (outcome.kind !== "overtaken") {
+        held.paused = true;
+        show(report, agentId, held);
+    }
+    return outcome;
+}
+
+// The player holds at once, where the sound of `voiceId` is, or after its end when it `playsOut`; a player that has no such sound holds the sounds that start later instead. The agent counts as paused from the call, not from its settling, so a sound that starts inside the ramp is not shown; a resume, a stop or a mute that overtakes the hold ends the pause.
 function holdPlayer(
     report: SentenceReport,
     agentId: string,
     held: AgentPlayer,
     voiceId: string | undefined,
+    playsOut: boolean,
 ): Promise<Held> {
     const playback = voiceId === undefined ? undefined : held.playbacks.get(voiceId);
+    if (playback !== undefined && playsOut) return holdAfterEnd(report, agentId, held, playback);
     held.paused = true;
     show(report, agentId, held);
     if (playback === undefined) {
@@ -135,7 +152,7 @@ export function createAgentVoices(createPlayer: PlayerFactory, report: SentenceR
             const playback = held.player.play(`${VOICE_PATH}/${voiceId}`);
             void follow(report, agentId, held, { playback, voiceId, mood });
         },
-        hold: (agentId, voiceId) => holdPlayer(report, agentId, playerOf(agentId), voiceId),
+        hold: (agentId, voiceId, playsOut) => holdPlayer(report, agentId, playerOf(agentId), voiceId, playsOut),
         resume(agentId) {
             const held = players.get(agentId);
             if (held === undefined) return;

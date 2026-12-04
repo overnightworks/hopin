@@ -2,6 +2,7 @@
 ends sooner holds nothing, and the agent goes on or ends silent, through a speech service that hears the sponsor's
 microphone and speaks the agent's sentences on one origin."""
 
+import time
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -9,6 +10,7 @@ from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL, HoldPlace,
 from playwright.sync_api import Page, expect
 from speech_client.wire import VoiceId
 
+from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS
 from tests.e2e.support.dialed_agent import AGENT_HEARING_SWITCH, AGENT_TILE, REQUEST_SECONDS, call_place
 from tests.e2e.support.hearing_hops import open_person, settle, until  # noqa: F401 - the fixture is used by name
 from tests.e2e.support.people import FORM_FACTORS
@@ -28,6 +30,10 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.e2e
 
 SENTENCE_SECONDS = 4.0
+# A sentence the hold finds with this much of it left is let finish: half the stop bound, which leaves as much on each
+# side for the lasting voice's latency and a runner's jitter.
+LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
+FINISHING_SENTENCE_SECONDS = 3.0
 HELD_SENTENCE = "Guten Tag"
 ANSWERING_SENTENCE = "Moment, ich höre"
 PLAYBACK_WAIT_MILLISECONDS = 15_000
@@ -72,21 +78,34 @@ class HeldAgent:
     """The call of three people whose agent plays a first of two sentences and waits to play the second, while its
     sponsor's hop to the speech service is open and the sponsor speaks."""
 
-    def __init__(self, speaker: Speaker, speech_service: FakeSpeech) -> None:
+    def __init__(
+        self, speaker: Speaker, speech_service: FakeSpeech, sentence_seconds: float = SENTENCE_SECONDS
+    ) -> None:
+        self.sentence_seconds = sentence_seconds
         self.speaker = speaker
         self.everyone = speaker.scene.everyone
         sessions_before = len(speech_service.sessions)
         speaker.scene.owner.locator(AGENT_HEARING_SWITCH).click()
         self.session: Session = speech_service.next_session(sessions_before + 1)
         self.session.wait_for_audio(1)
-        speaker.speak(SENTENCE_SECONDS, HELD_SENTENCE)
-        self.second_answer = speaker.speak_behind(SENTENCE_SECONDS, "Zweiter Satz")
+        speaker.speak(sentence_seconds, HELD_SENTENCE)
+        self.started_at = time.monotonic()
+        self.second_answer = speaker.speak_behind(sentence_seconds, "Zweiter Satz")
         for person in self.everyone:
             expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
 
-    def sponsor_voice_lasts(self, item_id: str = ITEM, hold: str = "1") -> None:
+    def sponsor_voice_lasts_in_the_last_second(self) -> None:
+        """The sponsor's voice lasts when about half the stop bound of the first sentence is left on the server's clock,
+        timed from the answer of its `speak`, which the server gives as the sentence starts."""
+        time.sleep(max(0.0, self.started_at + self.sentence_seconds - LEFT_AT_THE_HOLD_SECONDS - time.monotonic()))
+        self._voice_lasts(ITEM)
+
+    def _voice_lasts(self, item_id: str) -> None:
         for event in a_voice_that_lasts(item_id=item_id):
             self.session.say(event)
+
+    def sponsor_voice_lasts(self, item_id: str = ITEM, hold: str = "1") -> None:
+        self._voice_lasts(item_id)
         until(
             self.speaker.scene.owner,
             lambda: self.speaker.window().interrupted == held_in_the_sentence(hold),
@@ -156,6 +175,13 @@ def speaking(speaker: Speaker, speech_service: FakeSpeech) -> HeldAgent:
 
 
 @pytest.fixture
+def near_its_end(speaker: Speaker, speech_service: FakeSpeech) -> HeldAgent:
+    """The call whose agent plays a first sentence of which a lasting voice will find its last second, and has a second
+    waiting."""
+    return HeldAgent(speaker, speech_service, FINISHING_SENTENCE_SECONDS)
+
+
+@pytest.fixture
 def held(speaking: HeldAgent) -> HeldAgent:
     speaking.sponsor_voice_lasts()
     return speaking
@@ -200,6 +226,43 @@ def test_a_person_whose_voice_lasts_pauses_the_agents_sound_in_every_browser_and
     held.speaker.scene.owner.wait_for_timeout(int(SENTENCE_SECONDS * 1000))
     assert [held.sounds_started(person) for person in held.everyone] == [[SENTENCE_SECONDS]] * len(held.everyone)
     assert not held.second_answer.done()
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_a_sentence_talked_over_in_its_last_second_is_not_cut_and_the_hold_stands_once_it_ended(
+    near_its_end: HeldAgent,
+) -> None:
+    """CALL-69, CALL-180, CALL-225, CALL-227: When the sponsor's voice lasts the bound with less than the stop bound of
+    the agent's first sentence left, no browser cuts its sound, the second sentence never sounds, the window shows no
+    hold until the sentence has ended and then the hold between sentences, and the whole line enters uncut."""
+    near_its_end.sponsor_voice_lasts_in_the_last_second()
+    until(
+        near_its_end.speaker.scene.owner,
+        lambda: (
+            near_its_end.speaker.window().interrupted
+            == Interrupted(id="1", place=HoldPlace(at=HoldPoint.BETWEEN_SENTENCES))
+        ),
+        "the hold between sentences",
+    )
+    window = near_its_end.speaker.window()
+    for person in near_its_end.everyone:
+        person.wait_for_function("() => window.contextsSuspended > 0", timeout=PLAYBACK_WAIT_MILLISECONDS)
+        expect(person.locator(AGENT_TILE)).not_to_have_class(SPEAKING_TILE)
+    settle(near_its_end.speaker.scene.owner)
+    near_its_end.speaker.scene.owner.wait_for_timeout(int(HOLD_STOP_BOUND_SECONDS * 1000))
+
+    assert window.talked_over is not None
+    assert (window.talked_over.playing, [(line.text, line.cut) for line in window.entries]) == (
+        False,
+        [(HELD_SENTENCE, False)],
+    )
+    assert [near_its_end.sounds_started(person) for person in near_its_end.everyone] == [
+        [FINISHING_SENTENCE_SECONDS]
+    ] * len(near_its_end.everyone)
+    assert [person.evaluate("() => window.soundsStopped") for person in near_its_end.everyone] == [0] * len(
+        near_its_end.everyone
+    )
+    assert not near_its_end.second_answer.done()
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
