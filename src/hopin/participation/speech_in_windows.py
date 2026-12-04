@@ -385,11 +385,8 @@ class SpeechInWindows:
                 self._on_window_changed(person, room_id)
 
     def may_go_on(self, agent: DialedAgent) -> bool:
-        """Whether nobody speaks over the agent now: no record of people talking over it stands and no person it hears
-        has a turn that stands, whenever that turn began."""
-        window = self._places.window_of(agent.person, agent.room_id)
-        if window is None or window.has_record:
-            return False
+        """Whether nobody speaks over the agent now: no person it hears has a turn that stands, whenever that turn
+        began; a record of people talking over it stands only while such a turn does."""
         seats = self._speaking_seats.get(agent.room_id, ())
         return not any(agent.person in self._hearing.hearers(agent.room_id, seat) for seat in seats)
 
