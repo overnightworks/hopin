@@ -224,7 +224,7 @@ Ruled by the operator:
   - CALL-239: A held sentence with `heard_to` 0 enters no window when a stop, a `speak` with the hold's id, a voice failure, a pause or an end drops it; played again from its start, it enters whole at its end.
   - CALL-240: Failing CALL-226, HopIn stops the sentence at its next marked word end after its played time on the server's clock, keeping that end as its played time, or at once without one; the last word's end lets it play out.
   - CALL-243: Until the sentence's stream has finished, its remainder is unknown, and it stops as CALL-240 says.
-  - CALL-245: A hold's talk-over is every person of a record that stands while the agent is Stopping or held in that hold; a word is a letter or a digit in such a person's partial or in a line they say while the hold stands.
+  - CALL-245: A hold's talk-over is every person of a record standing while the agent is Stopping or held in it; a word is a letter or digit in their partial or in a line they say meanwhile.
   - CALL-246: While no word was heard, `interrupted` carries `wordless: true`; it leaves in the change that hears the first word and never returns for that id. A word heard while the agent is Stopping leaves it never wordless.
 - CALL-70: A held agent (CALL-69) goes on with `continue_speaking(place, interrupted)`, which the agents library declares: with the standing hold's id it ends the hold and answers `ContinuedSpeaking`; a wordless hold goes on by itself (CALL-247).
   - CALL-213: In the same window change `interrupted` leaves the window and `talked_over.playing` turns true when the held sentence still stands.
