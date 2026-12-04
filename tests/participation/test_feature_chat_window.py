@@ -29,7 +29,7 @@ async def dial(participation, browser, name=AGENT_NAME):
 
 def said_in_the_windows(participation, browser, text):
     """A person's line put into the windows directly, for a text and a count the page's limits never let through."""
-    participation.speech.line_said(room_of(browser), LineKind.PERSON, browser.name, text, sayer=None)
+    participation.speech.line_said(room_of(browser), LineKind.PERSON, browser.name, text, account=browser.name)
 
 
 def window_of(participation, browser):

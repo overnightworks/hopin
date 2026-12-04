@@ -93,6 +93,18 @@ class TestReadingAWindow:
         ]
         assert window["starts_at"] == 1
 
+    def test_call_244_a_read_carries_no_account_of_any_speaker(self, dialed_call, own_agent):
+        """CALL-244: No account reaches an agent: the window's read names the speakers by their shown names only."""
+        owner, token, seat = own_agent
+        other_account, other_login = dialed_call.member()
+        other = dialed_call.seat(other_login, seat.room_id)
+        said(other, seat, "hello")
+        dialed_call.call(token, SAY, {"room": seat.room_id, "text": "hi back"})
+
+        answer = dialed_call.window(token, seat.room_id)
+
+        assert (owner.id in json.dumps(answer), other_account.id in json.dumps(answer)) == (False, False)
+
     def test_call_54_a_line_that_cannot_be_read_takes_no_seq_and_the_read_still_answers(self, dialed_call, own_agent):
         """CALL-54, CALL-89: An empty line or one that does not encode as UTF-8 is not held and takes no seq."""
         _, token, seat = own_agent

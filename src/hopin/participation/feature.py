@@ -7,13 +7,12 @@ import structlog
 from agents.calling import AcceptRefused, Ended, OpenInvitation, after_send_away, check_accept, check_decline, expired
 from agents.member import ContinueSpeakingRefusal, DeclineInvitationRefusal
 
-from hopin.errors import InvalidMessageError
+from hopin.participation import person_lines
 from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
 from hopin.participation.figures import Figure, FigureSource, judge_figure
 from hopin.participation.frames import AgentInvitationEndedFrame, AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
-from hopin.participation.line_budget import full_budget, spent_on_a_line
 from hopin.participation.live_agents import LiveAgents
 from hopin.participation.memberships import Membership, SeatViews
 from hopin.participation.offers import Offers
@@ -63,6 +62,7 @@ if TYPE_CHECKING:
     from hopin.participation.places import Place
     from hopin.participation.speaking import Renderer, SpeakResult, StopResult, VoicesOffered
     from hopin.participation.voice import VoiceStore
+    from hopin.signaling.features import PersonPart
     from hopin.signaling.frames import ForeignFrame
     from hopin.signaling.replay import Supersedes
     from hopin.signaling.scheduler import Deadlines
@@ -113,7 +113,9 @@ class Participation(TransitionFeature):
         self._places = Places()
         self._seat_views = SeatViews()
         self._offers = Offers(self._places, listens_to_standing, self._is_working, self._seat_views)
-        self.speech = SpeechInWindows(self._places, hearing, self._name_of, on_window_changed, deadlines)
+        self.speech = SpeechInWindows(
+            self._places, hearing, self._seat_views, self._seat_view, on_window_changed, deadlines
+        )
         self.figures = ShownFigures(self._places, deadlines, self._active_agent, self._tell, self._recipients)
         self._agent_speech = AgentSpeech(
             voices, deadlines, self._places, self.speech, self.figures, self._write_line, self._tell_room
@@ -408,7 +410,7 @@ class Participation(TransitionFeature):
             case ParticipationSignal.AGENT_ADD:
                 self._offers.on_add(self._live, peer_id, frame, view, transition)
             case ParticipationSignal.LINE_FOR_AGENTS:
-                self._on_line_for_agents(peer_id, frame, view)
+                self.speech.person_line(peer_id, frame, view)
             case ParticipationSignal.AGENT_HEARING if self._hearing.enabled:
                 self._switches.on_frame(peer_id, frame, view, transition)
             case ParticipationSignal.AGENT_SEEING:
@@ -435,23 +437,6 @@ class Participation(TransitionFeature):
             self.figures.tell_turn_state(agent, peer_id, transition)
             self._agent_speech.tell_held(view, transition, agent, peer_id)
         self._offer(view, transition)
-
-    def _on_line_for_agents(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
-        """Add a person's line to the window of every agent joined in the sender's room, under the name the call shows;
-        a line beyond the limits, or one nobody reads, is dropped."""
-        text = frame.data.get("text")
-        if not isinstance(text, str):
-            raise InvalidMessageError("A line for agents needs its text")
-        line = clean_line(text)
-        if line is None or view.room_id is None:
-            return
-        seat = self._seat_views.of(peer_id, view.room_id)
-        now = self._deadlines.now()
-        budget = spent_on_a_line(seat.line_budget or full_budget(now), now)
-        if budget is None:
-            return
-        seat.line_budget = budget
-        self.speech.line_said(view.room_id, LineKind.PERSON, view.name_of(peer_id), line, sayer=None)
 
     def seat_changed(self, view: RoomView, peer_id: PeerId, change: Change) -> None:
         """A seat that left its room takes its places out in a change of that room and holds its agents for
@@ -514,6 +499,15 @@ class Participation(TransitionFeature):
                 [invitation.inviter],
                 AgentInvitationEndedFrame(invitation.agent_key, invitation.name, invitation.outcome),
             )
+
+    def rooms_kept(self) -> tuple[str, ...]:
+        return self._places.rooms_with_windows()
+
+    def person_part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
+        return person_lines.person_part(self._places, view, account, call_ends=call_ends)
+
+    def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - the windows are not a section, so the transition carries nothing
+        return person_lines.take_out(self._places, view, account, self._on_window_changed, call_ends=call_ends)
 
     def room_ended(self, room_id: str) -> None:
         """Drop the room's places and seats; the room's seats hear the end itself."""
@@ -723,7 +717,7 @@ class Participation(TransitionFeature):
 
     async def _write_line(self, agent: DialedAgent, line: str) -> None:
         """Show the agent's written line to every joined agent's window and every seat in its room."""
-        self.speech.line_said(agent.room_id, LineKind.AGENT, agent.name, line, sayer=agent.person)
+        self.speech.line_said(agent.room_id, LineKind.AGENT, agent.name, line, account=agent.person.subject)
         await self._tell(
             agent.room_id, await self._recipients(agent.room_id), AgentLineFrame(agent.agent_id, agent.name, line)
         )
@@ -754,9 +748,9 @@ class Participation(TransitionFeature):
     def _is_working(self, key: str) -> bool:
         return self._transitions.is_working(key)
 
-    async def _name_of(self, seat: PeerId) -> str:
-        """The name the call shows for a seat that sits in a room."""
-        return (await self._transitions.seat_view(seat)).name_of(seat)
+    async def _seat_view(self, seat: PeerId) -> RoomView:
+        """The view of the room a seat sits in, which names the seat and its account."""
+        return await self._transitions.seat_view(seat)
 
     async def _recipients(self, room_id: str) -> list[PeerId]:
         """The room's seats now, none once the room has ended."""

@@ -179,9 +179,13 @@ class Places:
         """The rooms where the person holds a window."""
         return tuple(room_id for (holder, room_id) in self._windows if holder == person)
 
-    def windows_in(self, room_id: str) -> dict[Person, ChatWindow]:
-        """The window of every agent joined in the room, by the person whose agent it is."""
+    def windows_in(self, room_id: str | None) -> dict[Person, ChatWindow]:
+        """The window of every agent joined in the room, by the person whose agent it is; none for no room."""
         return {person: window for (person, held_room), window in self._windows.items() if held_room == room_id}
+
+    def rooms_with_windows(self) -> tuple[str, ...]:
+        """The rooms where an agent is joined, in the order their first window was made."""
+        return tuple(dict.fromkeys(room_id for _, room_id in self._windows))
 
     def entries(self) -> list[tuple[Person, str, Place]]:
         return [(person, room_id, place) for (person, room_id), place in self._places.items()]
