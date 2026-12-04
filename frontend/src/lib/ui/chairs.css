@@ -6,6 +6,10 @@
     flex: none;
     pointer-events: none;
 }
+/* The camera-off panel's own layer would lie over the frame, hiding what the app's page draws at the chair's edge. */
+.stage[data-surface] .tile.placed .vid {
+    z-index: auto;
+}
 .tile.placed::after,
 .tile.placed.speaking::before {
     display: none;

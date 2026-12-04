@@ -62,6 +62,16 @@ TILE_LAYER_RULES = f"""{OWN_TILE} {{ background: rgb{TILE_LAYER_COLOR} !importan
 HIDE_STUB_CONTENT = """(body) => body.querySelectorAll(":scope > :not(#backdrop)").forEach((element) => {
     element.style.visibility = "hidden";
 })"""
+# A plate the app's page draws across a chair's lower edge, over the tile.
+PLATE_COLOR = (255, 128, 0)
+PLATE_HEIGHT = 24
+DRAW_PLATE = """(body, [box, height, color]) => {
+    const plate = document.createElement("div");
+    plate.id = "plate";
+    plate.style.cssText = `position: fixed; left: ${box.x + box.w / 4}px; top: ${box.y + box.h - height / 2}px; ` +
+        `width: ${box.w / 2}px; height: ${height}px; background: rgb(${color.join(",")});`;
+    body.append(plate);
+}"""
 ELEMENT_AT_POINT = "([x, y]) => document.elementFromPoint(x, y)?.tagName"
 
 
@@ -233,6 +243,28 @@ def test_a_chair_tile_shows_the_mute_mark_and_the_camera_off_state_and_no_name(
     expect(other.locator(".vid.off:not(.hidden)")).to_be_visible(timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
     expect(host.locator(OWN_TILE).locator(MUTE_MARK)).to_be_visible()
     expect(host.locator(OWN_TILE).locator(".name")).to_have_text("", use_inner_text=True)
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_a_chair_tile_whose_camera_is_off_stays_under_what_the_apps_page_draws_at_the_chair(
+    seated_call: SeatedCall, form_factor: dict[str, Any]
+) -> None:
+    """CALL-225."""
+    host, guest, _invite_link, _keys = seated_call(form_factor)
+    guest.click("#videoBtn")
+    expect(host.locator(PLACED_OTHER).locator(".vid.off:not(.hidden)")).to_be_visible(
+        timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS
+    )
+    chair = chairs_of(host)[1]["box"]
+    stub_body = host.frame_locator(FRAME).locator("body")
+    stub_body.evaluate(HIDE_STUB_CONTENT)
+    stub_body.evaluate(DRAW_PLATE, [chair, PLATE_HEIGHT, PLATE_COLOR])
+    frame = host.locator(FRAME).bounding_box()
+    assert frame is not None
+
+    on_the_plate = pixel_at(host, frame["x"] + chair["x"] + chair["w"] / 2, frame["y"] + chair["y"] + chair["h"] - 6)
+
+    assert on_the_plate == PLATE_COLOR
 
 
 def test_a_screen_share_splitting_the_stage_leaves_each_tile_at_its_chair(seated_call: SeatedCall) -> None:
