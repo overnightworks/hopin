@@ -1,5 +1,6 @@
 import logging
 import socket
+from contextlib import ExitStack
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -50,6 +51,13 @@ if TYPE_CHECKING:
 @pytest.fixture
 def sign_in_settings(tmp_path: Path) -> Callable[..., SignInSettings]:
     return partial(build_sign_in_settings, tmp_path)
+
+
+@pytest.fixture
+def open_sockets() -> Iterator[ExitStack]:
+    """The websockets a test opened, closed when it ends."""
+    with ExitStack() as sockets:
+        yield sockets
 
 
 @pytest.fixture

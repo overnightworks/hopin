@@ -1,6 +1,5 @@
 import json
 import secrets
-from contextlib import ExitStack
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,12 +59,6 @@ def anna_in_a_started_quiz(client, issuer, config, stores, open_sockets):
     room_id = socket.receive_json()["room_id"]
     socket.send_json({"type": GameSignal.GAME_START.value, "seq": 1})
     return room_id, [socket.receive_json() for _ in range(3)]
-
-
-@pytest.fixture
-def open_sockets():
-    with ExitStack() as sockets:
-        yield sockets
 
 
 class TestExportAfterAGame:

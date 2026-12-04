@@ -16,7 +16,6 @@ from webauth.config import installed_web_auth_config
 from webauth.ports import AccountKind
 from webauth.sessions import new_session_id
 
-from hopin.agent.feature import GameFeature
 from hopin.agent.tools import JOIN_CALL
 from hopin.app import create_app
 from hopin.config.constants import (
@@ -26,9 +25,7 @@ from hopin.config.constants import (
     RoomClosedReason,
     SignalType,
 )
-from hopin.participation.voice import VoiceStore
 from hopin.people import HopinHoldings
-from tests.game.support.fake_agent_backend import FakeAgentBackend
 from tests.support.dialed_call import join_arguments, serving_dialed_call
 from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
@@ -73,10 +70,9 @@ def issuer(sign_in_settings):
 
 @pytest.fixture
 def app_with(sign_in_settings, issuer, stores, wall_clock, redis_server):
-    """Builds the app over the test's issuer and stores, with the game as the call's one feature unless told else."""
+    """Builds the app over the test's issuer and stores, with no call feature."""
 
-    def build(realm=TEST_PEOPLE_REALM, call_features=None):
-        features = (GameFeature(FakeAgentBackend(), VoiceStore()),) if call_features is None else call_features
+    def build(realm=TEST_PEOPLE_REALM):
         return create_app(
             sign_in_settings().settings,
             realm,
@@ -85,7 +81,6 @@ def app_with(sign_in_settings, issuer, stores, wall_clock, redis_server):
             issuer_transports=issuer.transports,
             identity=stores,
             wall_clock=wall_clock,
-            call_features=features,
         )
 
     return build
@@ -144,12 +139,6 @@ def an_older_session(stores, anna, refresh_token, id_token):
 
 
 @pytest.fixture
-def open_sockets():
-    with ExitStack() as sockets:
-        yield sockets
-
-
-@pytest.fixture
 def call_of(client, open_sockets):
     """Seats the host and then the guest in one call, with every frame of the joining read; returns both sockets."""
 
@@ -194,11 +183,9 @@ def erasure_body(subject, *, dry_run=False, account=0, sessions=0, seats=0, call
             {"kind": "session", "count": sessions},
             {"kind": "account", "count": account},
             {"kind": "seat", "count": seats},
-            {"kind": "quiz_part", "count": 0},
         ],
         "affects_others": [
             {"kind": "call", "count": calls, "action": "end"},
-            {"kind": "quiz", "count": 0, "action": "end"},
         ],
     }
 
@@ -242,7 +229,7 @@ class TestWhoMayCall:
 
     def test_the_routes_answer_without_any_call_feature_serving_a_resource(self, app_with, stores, issuer, person):
         person("anna")
-        with served(app_with(call_features=())) as client:
+        with served(app_with()) as client:
             answer = erase(client, "anna", people_token(issuer))
 
         assert (answer.status_code, stores.account_of("anna")) == (200, None)
