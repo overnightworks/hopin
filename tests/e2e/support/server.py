@@ -27,7 +27,7 @@ from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import AsyncioScheduler
 from tests.support.fake_issuer import FakeIssuer
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.sign_in_settings import TEST_REALM, build_sign_in_settings
+from tests.support.sign_in_settings import TEST_ISSUER, TEST_REALM, build_sign_in_settings
 from tests.support.stores import InThreadIdentity, single_process_stores
 
 if TYPE_CHECKING:
@@ -158,7 +158,7 @@ class LoopbackSignIn:
 
 
 def loopback_sign_in(
-    directory: Path, public_host: str = LOOPBACK_HOST, *, oidc_issuer: str | None = None
+    directory: Path, public_host: str = LOOPBACK_HOST, *, oidc_issuer: str = TEST_ISSUER
 ) -> LoopbackSignIn:
     """The sign-in of a HopIn that listens on a free loopback port and is reached as `public_host`, which must
     resolve to the loopback address; `oidc_issuer` names the issuer other apps know the same people by."""
@@ -170,7 +170,7 @@ def loopback_sign_in(
         port=port,
         public_origin=f"https://{public_host}:{port}",
         trusted_proxies=LOOPBACK_HOST,
-        **({} if oidc_issuer is None else {"oidc_issuer": oidc_issuer}),
+        oidc_issuer=oidc_issuer,
     )
     return LoopbackSignIn(
         listener, public_host, sign_in, single_process_stores(), FakeIssuer(sign_in), in_thread_stores()

@@ -3,8 +3,8 @@ to the scratch directory, then serves until it is stopped.
 
     HOPIN_STAGE_APPS=<registry> python -m tests.e2e.support.drive_hopin <scratch directory> <issuer URL>
 
-The first four people are the drive issuer's accounts, under their subjects and its issuer URL, so Skat and HopIn
-key them alike.
+Ada, Ben, Cleo and Dora are the drive issuer's member, second member, third member and outsider, under their
+subjects and its issuer URL, so Skat and HopIn key them alike.
 """
 
 import json
@@ -27,7 +27,8 @@ from tests.support.signed_in import seed_member
 
 HOST = "hopin.drive.localhost"
 PEOPLE = ("ada", "ben", "cleo", "dora", "emil", "fina")
-SUBJECTS = {name: subject for name, (subject, _, _) in zip(PEOPLE, ACCOUNTS.values(), strict=False)}
+ACCOUNT_OF = {"ada": "member", "ben": "second-member", "cleo": "third-member", "dora": "outsider"}
+SUBJECTS = {name: ACCOUNTS[account][0] for name, account in ACCOUNT_OF.items()}
 
 
 def serve(directory: Path, issuer: str) -> None:

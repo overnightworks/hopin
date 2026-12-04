@@ -52,9 +52,9 @@ def skat_realm_environment() -> dict[str, str]:
         "REALM_CLIENT_ID": TEST_REALM.client_id,
         "REALM_LOGIN_GROUP": LOGIN_GROUP,
         "REALM_MCP_GROUP": f"{LOGIN_GROUP}/mcp",
-        "REALM_MCP_SCOPE": "mcp-skat",
-        "REALM_AGENT_GROUP": "/agents",
-        "REALM_MCP_CLIENT_ID": "skat-agents",
+        "REALM_MCP_SCOPE": TEST_REALM.mcp_scope,
+        "REALM_AGENT_GROUP": str(TEST_REALM.agent_group),
+        "REALM_MCP_CLIENT_ID": TEST_REALM.mcp_client_id,
     }
 
 
