@@ -100,9 +100,7 @@ class LiveAgents:
     def forgetting(self, account: str) -> Forgotten:
         """The registry without the account's own registration and the registrations that name it as owner."""
         gone = tuple(
-            agent
-            for agent in self.by_person.values()
-            if agent.is_held_under(account) or agent.is_owned_by(account)
+            agent for agent in self.by_person.values() if agent.is_held_under(account) or agent.is_owned_by(account)
         )
         remaining = {person: agent for person, agent in self.by_person.items() if agent not in gone}
         return Forgotten(LiveAgents(remaining, self.registrations), gone)
