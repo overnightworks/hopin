@@ -1,5 +1,5 @@
 claim_id = "b52935355a444af9a8b8f629b4b194e2"
-agent = "Claude e545699d-3992-41a3-822c-926cda536960"
+agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
 role = "builder"
 base = "e27ad08df48534d7771813817a5af318214e2d99"
 branch = "claude/issue-1225-the-stage-carries-skat-s-seats-and-place"
