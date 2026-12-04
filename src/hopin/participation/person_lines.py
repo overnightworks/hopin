@@ -65,8 +65,9 @@ def take_out(
 ) -> PersonPart:
     """Take every line said under the account out of the room's windows, tell the agent of each window that lost one,
     and answer what `person_part` read before. The agents held under the account that leave with its seats stop
-    speaking first, so the sentence they cut enters the windows before the lines leave them; an agent that is told of
-    the cut line is told again when it leaves. An agent with an account of its own stays joined and keeps speaking.
+    speaking first, so the sentence they cut enters the windows before the lines leave them; the cut line enters every
+    other window and leaves it again in the same take-out, so each of those agents is told twice.
+    An agent with an account of its own stays joined and keeps speaking.
     """
     part = person_part(places, view, account, call_ends=call_ends)
     if view.room_id is not None:
