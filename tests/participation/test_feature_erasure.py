@@ -2,14 +2,12 @@
 lists them in the export and takes them out, at participation's real feature and the real handler."""
 
 from collections import Counter
-from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
 
 from hopin.config.constants import SignalType
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
-from hopin.participation.speaking import SentenceEnd
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.hearing_scene import heard
 from tests.participation.support.own_accounts import (
@@ -21,10 +19,11 @@ from tests.participation.support.own_accounts import (
     offers_sent_to,
 )
 from tests.participation.support.people import person_named, room_of
+from tests.participation.support.speaking import SENTENCE_MS, speak
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.fake_issuer import FakeIssuer
-from tests.support.people_export import ask, erase, people_token, read_archive
+from tests.support.people_export import ask, counted, erase, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.signaling_fakes import StagingFeature, WitnessFeatureBuilder
 
@@ -50,15 +49,6 @@ def texts(participation, browser):
     return [line.text for line in window_of(participation, browser).lines]
 
 
-def counted(holdings):
-    """What an erasure counted of the windows: the kinds and what the others keep, as words and numbers."""
-    features = holdings.features
-    return (
-        {kind.kind: kind.count for kind in features.kinds},
-        {(other.kind, other.action.value): other.count for other in features.affects_others},
-    )
-
-
 def lines_listed(holdings):
     """The export's `chat_lines` as (text, kind, spoken), in the order they stand."""
     return [(entry["text"], entry["kind"], entry["spoken"]) for entry in holdings.features.data.get("chat_lines", ())]
@@ -70,11 +60,6 @@ def withheld_of(holdings):
 
 def the_persons_lines(count, windows=0):
     return {"chat_line": count}, {("chat_window", "redact"): windows}
-
-
-def a_sentence_said_by(participation, agent, text):
-    """A sentence of the agent that played to its end, as the agent's speaking reports it."""
-    participation.speech.sentence_ended(agent, SimpleNamespace(text=text), SentenceEnd.PLAYED)
 
 
 @pytest.fixture(autouse=True)
@@ -163,16 +148,17 @@ class TestTheLinesOfAPersonInOtherPeoplesWindows:
 @pytest.mark.asyncio
 class TestTheAgentsOfThePerson:
     async def test_call_244_the_persons_own_agents_lines_are_the_persons_in_every_window(
-        self, link, handler, participation
+        self, link, handler, participation, scheduler
     ):
         """CALL-244: Its written lines and spoken sentences, and the person's own, count under chat_line, leave its own
         window and every other, and are listed with kind agent; the person's lines are not its own."""
         host, guest = await host_and_guest(link)
-        mozart = await dial(participation, guest, "Mozart")
+        await dial(participation, guest, "Mozart")
         await dial(participation, host, "Salieri")
         await guest.say(chat("written"))
         await participation.say(person_named("guest"), room_of(guest), "agent writes")
-        a_sentence_said_by(participation, mozart, "agent speaks")
+        await speak(participation, "agent speaks", who=person_named("guest"), room_id=room_of(guest))
+        await scheduler.advance(SENTENCE_MS / 1000)
         await heard(participation, guest.peer_id, "person speaks")
         await host.say(chat("host line"))
         written_by_the_person = window_of(participation, guest).lines[0]

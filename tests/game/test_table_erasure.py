@@ -21,17 +21,9 @@ from tests.game.support.table_world import (
     start_and_hold,
     thinking,
 )
+from tests.support.people_export import counted
 
 pytestmark = pytest.mark.asyncio
-
-
-def counted(holdings):
-    """The quiz kinds an erasure counted, as words and numbers."""
-    features = holdings.features
-    return (
-        {kind.kind: kind.count for kind in features.kinds},
-        {(other.kind, other.action.value): other.count for other in features.affects_others},
-    )
 
 
 def withheld_of(holdings):
