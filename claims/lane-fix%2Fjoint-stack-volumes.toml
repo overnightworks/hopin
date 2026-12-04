@@ -1,0 +1,7 @@
+claim_id = "0abdb7de60ff4aa89854543369c01d46"
+agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
+role = "builder"
+base = "e570f2557110ec19aeea6281871e3be22e1b3917"
+branch = "fix/joint-stack-volumes"
+scope = ["scripts/skat_joint_stack.sh"]
+opened_commit = "47ae6bb978454c9caf7d0c09e5c4eba0c6a9ef25"
