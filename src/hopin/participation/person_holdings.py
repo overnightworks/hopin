@@ -37,7 +37,7 @@ WINDOW_KIND: Final = "chat_window"
 LINES_DATA_KEY: Final = "chat_lines"
 PLACE_KIND: Final = "agent_place"
 REGISTRATION_KIND: Final = "agent_registration"
-TOKEN_KIND: Final = "hearing_token"
+HEARING_KIND: Final = "hearing_token"
 OWNER_KIND: Final = "agent_owner"
 
 
@@ -85,7 +85,7 @@ class PersonHoldings:
             live = self._leases.agents
             kinds += [
                 KindCount(REGISTRATION_KIND, live.registered_as(account)),
-                KindCount(TOKEN_KIND, int(self._held_hearing.holds(account))),
+                KindCount(HEARING_KIND, int(self._held_hearing.holds(account))),
             ]
             affects_others.append(OthersCount(OWNER_KIND, live.owned_by(account), OthersAction.REDACT))
         return PersonPart(
