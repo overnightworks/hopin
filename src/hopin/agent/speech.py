@@ -6,7 +6,6 @@ from logline import StepTimer
 
 from hopin.agent.backend import StarterRefusedError
 from hopin.agent.speaking import SPEECH_STREAM, LanguageUnavailableError, SpeechRenderer, spoken_language_of
-from hopin.game.voice import VOICE_DEADLINE_CUT
 from hopin.participation.vocabulary import VoiceFailure
 
 if TYPE_CHECKING:
@@ -35,16 +34,21 @@ class SpeechVoice:
         self._renderer = SpeechRenderer(service, deadline_seconds, cap_bytes, relying_party, SPEECH_STREAM)
         self._starter_person = starter_person
 
-    async def speak(self, starter: HTTPConnection, text: str) -> bytes | None:
+    async def speak(self, starter: HTTPConnection, text: str, cut: asyncio.Event) -> bytes | None:
         async with StepTimer("game_voice.ended", _STEPS) as step:
+            speaking = asyncio.create_task(self._wav(starter, text, step))
+            cutting = asyncio.create_task(cut.wait())
             try:
-                return await self._wav(starter, text, step)
-            except asyncio.CancelledError as cancelled:  # NOSONAR(S7497) the deadline's cut is answered, not raised
-                if cancelled.args != (VOICE_DEADLINE_CUT,):
-                    raise
-                # The table's deadline cut the call; the step ends refused, which a propagated cancel cannot.
+                await asyncio.wait({speaking, cutting}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                cutting.cancel()
+                speaking.cancel()
+                # A cancelled call has closed its connection when this one ends.
+                await asyncio.wait({speaking})
+            if speaking.cancelled():
                 step.refuse(VoiceFailure.PAST_DEADLINE.value)
                 return None
+            return speaking.result()
 
     async def _wav(self, starter: HTTPConnection, text: str, step: StepTimer) -> bytes | None:
         tag = await self._starter_person.language_of(starter)

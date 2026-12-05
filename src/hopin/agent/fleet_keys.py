@@ -13,14 +13,17 @@ class FleetKeyedSettings(BaseSettings):
     # The location of each such field, as a refusal reports it, and the key it is read from.
     environment_keys: ClassVar[Mapping[tuple[str, ...], str]] = {}
 
-    # pydantic passes the other sources by keyword, and only the environment source is replaced.
+    # pydantic passes every source by keyword, and only the environment source is replaced.
     @classmethod
-    def settings_customise_sources(  # type: ignore[override]
+    def settings_customise_sources(
         cls,
         settings_cls: type[BaseSettings],
         init_settings: PydanticBaseSettingsSource,
-        **_other_sources: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
+        del env_settings, dotenv_settings, file_secret_settings
         return (init_settings, _FleetKeyEnvironmentSource(settings_cls, cls.environment_keys))
 
 

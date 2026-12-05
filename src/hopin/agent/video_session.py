@@ -37,6 +37,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketExce
 
 from hopin.agent.hearing_token import exchange_step
 from hopin.agent.workload_token import workload_token
+from hopin.narrowing import held
 from hopin.participation.vocabulary import VideoFailure
 from hopin.web.ice_servers import TurnRelayFailure, issued_relay_servers
 
@@ -153,8 +154,7 @@ async def open_connection(
         raise
     else:
         # The connection keeps the upgrade's request, whose headers carry both tokens; the session holds them nowhere.
-        assert connection.request is not None  # noqa: S101 - the handshake that just answered set it
-        connection.request.headers.clear()
+        held(connection.request, "the upgrade's request").headers.clear()
         return connection
     if connection is not None:
         await connection.close()
