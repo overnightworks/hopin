@@ -88,6 +88,10 @@ class BuiltCallFeature(Protocol):
     def bearer_resource(self) -> ProtectedResource | None:
         """The resource a bearer token reaches, with the gate admitting it, when the feature serves one."""
 
+    @property
+    def alive(self) -> Callable[[], bool]:
+        """Whether the feature's own machinery still works; false asks the platform to restart the process."""
+
 
 class CallFeatureBuilder(Protocol):
     """Builds an optional call feature on the app's own sign-in, scheduler, deadlines and request language; `main`
@@ -228,7 +232,12 @@ def _include_routes(
 ) -> None:
     fixed_feature_routers, templated_feature_routers = _split_by_path_form(built_features)
     call_core_routers = [
-        create_router(signaling_handler, shell, lambda: lease.serving and shared_stores.answers()),
+        create_router(
+            signaling_handler,
+            shell,
+            lambda: lease.serving and shared_stores.answers(),
+            lambda: all(built.alive() for built in built_features),
+        ),
         create_ice_servers_router(settings.stun_server, turn_relay),
         create_call_features_router(signaling_handler.features),
     ]

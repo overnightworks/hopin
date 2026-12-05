@@ -11,8 +11,11 @@ from hopin.agent.speech_settings import SpeechSettings
 from hopin.game.quiz import QUIZ_ROUNDS, QUIZ_TOPICS
 from hopin.game.table import Game
 from hopin.game.vocabulary import VOICE_DEADLINE_SECONDS, VOICE_MAX_BYTES
+from hopin.web.routes import always_alive
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from webauth.config import WebAuthConfig
     from webauth.middleware import ProtectedResource
     from webauth.oidc import OidcRelyingParty
@@ -39,6 +42,7 @@ class BuiltGameFeature:
     feature: TransitionFeature
     router: APIRouter
     bearer_resource: ProtectedResource | None = None
+    alive: Callable[[], bool] = always_alive
 
 
 @dataclass(frozen=True)

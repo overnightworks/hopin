@@ -257,6 +257,7 @@ class BuiltParticipationFeature:
     feature: TransitionFeature
     router: APIRouter
     bearer_resource: ProtectedResource
+    alive: Callable[[], bool]
 
 
 def _log_offers_recompute_failed(error: BaseException) -> None:
@@ -538,7 +539,7 @@ class ParticipationFeature:
         _add_file_routes(router, stores, built.current)
         self._add_voice_route(router, built.current)
         self._add_hearing_route(router, built.current, relying_party, scheduler, hearing_tokens)
-        return BuiltParticipationFeature(built.participation, router, self._resource())
+        return BuiltParticipationFeature(built.participation, router, self._resource(), lambda: not built.changes.dead)
 
     def _store_of(self, kind: ServedFileKind) -> FigureStore:
         """The store of one kind of file, with its byte bound, cache and step line."""

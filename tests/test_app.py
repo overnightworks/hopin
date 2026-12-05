@@ -28,6 +28,7 @@ from hopin.config.constants import (
     AUTH_CALLBACK_PATH,
     AUTH_START_PATH,
     CALL_FEATURES_PATH,
+    HEALTH_LIVE_PATH,
     HEALTH_PATH,
     SESSION_SWEEP_SECONDS,
     WEBSOCKET_PATH,
@@ -304,6 +305,7 @@ class TestCreateApp:
         )
         with TestClient(app) as client:
             assert client.get("/health").status_code == 200
+            assert client.get(HEALTH_LIVE_PATH).status_code == 200
 
     def test_serves_the_configured_stun_server_as_ice_servers(self, sign_in_settings):
         settings = sign_in_settings(stun_server="stun:stun.example.test:3478").settings
