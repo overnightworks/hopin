@@ -1,13 +1,17 @@
 import pytest
 from agents.member import Interrupted
 
-from hopin.participation.chat_window import ChatWindow, LineKind
+from hopin.participation.chat_window import TEXT_BYTES_PER_WINDOW, ChatWindow, LineKind, Saying
 
 SURROGATE = "\ud800"
 
 
 def read(window, *, interrupted=None, playing=False):
     return window.read(interrupted=interrupted, playing=playing)
+
+
+def saying(text, *, account="ada", kind=LineKind.PERSON, spoken=False, number=1):
+    return Saying(number, account, "call", text, kind, spoken)
 
 
 class TestAdmission:
@@ -24,10 +28,69 @@ class TestAdmission:
         """CALL-54, CALL-89: An empty line, or one that does not encode as UTF-8, is not held and takes no seq."""
         window = ChatWindow("generation")
 
-        added = window.append(LineKind.PERSON, name, text, own=False)
-        window.append(LineKind.PERSON, "Ada", "fine", own=False)
+        added = window.append(saying(text), name, own=False)
+        window.append(saying("fine"), "Ada", own=False)
 
         assert (added, [line.seq for line in read(window).lines]) == (False, [1])
+
+
+class TestTakingAnAccountsLinesOut:
+    def test_call_244_exactly_the_accounts_lines_go_and_the_others_keep_their_seq(self):
+        """CALL-244: Every other line keeps its `seq`, and the window keeps its generation and its newest `seq`."""
+        window = ChatWindow("generation")
+        for text, account in [("one", "ada"), ("two", "bob"), ("three", "ada"), ("four", "bob")]:
+            window.append(saying(text, account=account), account, own=False)
+
+        counted = len(window.sayings_of("ada"))
+        removed = window.remove_lines_of("ada")
+        again = window.remove_lines_of("ada")
+
+        window_read = read(window)
+        assert (counted, [entry.text for entry in removed], again) == (2, ["one", "three"], ())
+        assert [(line.seq, line.text) for line in window_read.lines] == [(2, "two"), (4, "four")]
+        assert (window_read.generation, window_read.starts_at, window.last_seq) == ("generation", 2, 4)
+
+    def test_call_244_a_window_holding_only_the_accounts_lines_starts_at_the_next_seq(self):
+        """CALL-86, CALL-244: A window emptied of the account's lines reads as one that lost its lines to the bound."""
+        window = ChatWindow("generation")
+        window.append(saying("one"), "Ada", own=False)
+
+        window.remove_lines_of("ada")
+
+        window_read = read(window)
+        assert (window_read.lines, window_read.starts_at) == ((), 2)
+
+    def test_call_244_the_bytes_of_the_removed_lines_are_free_for_the_text_bound(self):
+        """CALL-244: The text bound counts only the lines still held."""
+        window = ChatWindow("generation")
+        big = "a" * (TEXT_BYTES_PER_WINDOW // 4)
+        window.append(saying("kept", account="bob"), "Bob", own=False)
+        for _ in range(3):
+            window.append(saying(big), "Ada", own=False)
+        window.remove_lines_of("ada")
+
+        for _ in range(3):
+            window.append(saying(big, account="bob"), "Bob", own=False)
+
+        assert [line.text for line in read(window).lines] == ["kept", big, big, big]
+
+    def test_call_244_the_lines_of_other_accounts_are_counted_apart(self):
+        """CALL-244: A window counts the lines that another account said."""
+        window = ChatWindow("generation")
+        for account in ("ada", "bob", "cyd"):
+            window.append(saying("hello", account=account), account, own=False)
+
+        assert window.count_of_others("ada") == 2
+
+    def test_call_244_of_two_speakers_with_one_name_only_the_accounts_lines_go(self):
+        """CALL-244: A line is found by the account in its saying, never by its name."""
+        window = ChatWindow("generation")
+        window.append(saying("mine", account="ada"), "Sam", own=False)
+        window.append(saying("theirs", account="bob"), "Sam", own=False)
+
+        window.remove_lines_of("ada")
+
+        assert [(line.name, line.text) for line in read(window).lines] == [("Sam", "theirs")]
 
 
 def talked_over(window, *, playing=False):
@@ -155,14 +218,14 @@ class TestTheHold:
     def test_call_69_a_cut_line_is_marked_cut(self):
         window = ChatWindow("generation")
 
-        window.append(LineKind.AGENT, "Mozart", "Guten", own=True, spoken=True, cut=True)
+        window.append(saying("Guten", kind=LineKind.AGENT, spoken=True), "Mozart", own=True, cut=True)
 
         assert read(window).lines[0].cut is True
 
     def test_call_60_a_line_that_continues_into_the_speakers_next_sentence_is_marked_continues(self):
         window = ChatWindow("generation")
 
-        window.append(LineKind.AGENT, "Mozart", "Guten", own=True, spoken=True, continues=True)
-        window.append(LineKind.AGENT, "Mozart", "Tag", own=True, spoken=True)
+        window.append(saying("Guten", kind=LineKind.AGENT, spoken=True), "Mozart", own=True, continues=True)
+        window.append(saying("Tag", kind=LineKind.AGENT, spoken=True), "Mozart", own=True)
 
         assert [line.continues for line in read(window).lines] == [True, False]

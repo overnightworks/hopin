@@ -34,13 +34,13 @@ afterEach(() => {
 });
 
 describe("the sponsor's seeing switch on an agent's tile", () => {
-    it("CALL-62: shows no switch until the server's record arrives, which only the sponsor gets", async () => {
+    it("CALL-304: shows no switch until the server's record arrives, which only the sponsor gets", async () => {
         const page = await pageWithAgent();
 
         expect(seeingOf(page)).toBeUndefined();
     });
 
-    it("CALL-62: sends the new value on a press and shows what the server answers, never its own flip", async () => {
+    it("CALL-300: sends the new value on a press and shows what the server answers, never its own flip", async () => {
         const page = await pageWithAgent();
         page.emit(PARTICIPATION_SIGNAL.AGENT_SEEING, { agent_id: "a1", on: false });
 
@@ -55,7 +55,7 @@ describe("the sponsor's seeing switch on an agent's tile", () => {
         ]);
     });
 
-    it("CALL-62: leaves the hearing switch as it is", async () => {
+    it("CALL-303: leaves the hearing switch as it is", async () => {
         const page = await pageWithAgent();
         page.emit(PARTICIPATION_SIGNAL.AGENT_HEARING, { agent_id: "a1", on: true });
 
@@ -64,7 +64,7 @@ describe("the sponsor's seeing switch on an agent's tile", () => {
         expect([page.tiles.get("agent-a1")?.hearing?.on, seeingOf(page)?.on]).toEqual([true, false]);
     });
 
-    it("CALL-62: keeps the switch when the agent's tile is announced again", async () => {
+    it("CALL-304: keeps the switch when the agent's tile is announced again", async () => {
         const page = await pageWithAgent();
         page.emit(PARTICIPATION_SIGNAL.AGENT_SEEING, { agent_id: "a1", on: true });
 
@@ -73,7 +73,7 @@ describe("the sponsor's seeing switch on an agent's tile", () => {
         expect(seeingOf(page)?.on).toBe(true);
     });
 
-    it("CALL-62: ignores a record for an agent it does not show", async () => {
+    it("CALL-304: ignores a record for an agent it does not show", async () => {
         const page = await pageWithAgent();
 
         page.emit(PARTICIPATION_SIGNAL.AGENT_SEEING, { agent_id: "another", on: true });

@@ -8,7 +8,7 @@ from hopin.signaling.features import PersonPart
 from hopin.signaling.handler import SignalingHandler
 from tests.signaling.support.browsers import Link, host_and_guest
 from tests.support.call_state import open_seat, take_agent_place
-from tests.support.signaling_fakes import SocketAccountResolver, StagingFeature, account_named
+from tests.support.signaling_fakes import ReachedFeature, SocketAccountResolver, StagingFeature, account_named
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -166,3 +166,46 @@ class TestEndingWhatAPersonHolds:
         holdings = await staging_link.handler.erase("host")
 
         assert holdings.features == PersonPart()
+
+
+@pytest_asyncio.fixture
+async def reached():
+    return ReachedFeature()
+
+
+@pytest_asyncio.fixture
+async def reached_link(call_store, scheduler, deadlines, reached):
+    """A link to a handler whose only feature records how the call core reaches it for a person."""
+    handler = SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines, (reached,))
+    link = Link(handler)
+    yield link
+    await link.close_all()
+
+
+class TestWhatAFeatureIsAskedFor:
+    async def test_a_feature_forgets_the_account_after_its_seats_have_gone_and_a_dry_run_never_asks(
+        self, reached_link, reached
+    ):
+        await host_and_guest(reached_link)
+
+        await reached_link.handler.holdings_of("guest")
+        asked_by_a_dry_run = list(reached.forgotten)
+        await reached_link.handler.erase("guest")
+
+        assert (asked_by_a_dry_run, reached.forgotten) == ([], [("guest", 1)])
+
+    async def test_a_room_that_ended_after_the_room_list_is_read_as_the_view_of_no_room_once_per_run(
+        self, reached_link, reached
+    ):
+        host, _ = await host_and_guest(reached_link)
+        reached.rooms = ("ended-room", host.room_id)
+
+        await reached_link.handler.holdings_of("guest")
+        read_by_a_dry_run = list(reached.reached)
+        reached.reached.clear()
+        await reached_link.handler.erase("guest")
+
+        assert (read_by_a_dry_run, reached.reached) == (
+            [("person_part", None), ("person_part", host.room_id)],
+            [("person_part", None), ("take_out", host.room_id)],
+        )

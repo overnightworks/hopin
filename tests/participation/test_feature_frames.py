@@ -50,7 +50,7 @@ class TestASwitchOfASense:
     async def test_call_57_62_a_seat_that_does_not_sponsor_the_agent_is_refused_and_the_switch_stays(
         self, member_hearing, call, signal, sense, starts_on
     ):
-        """CALL-57 and CALL-62: Only the agent's sponsor has its switch; any other seat, the host included, is
+        """CALL-57, CALL-62 and CALL-302: Only the agent's sponsor has its switch; any other seat, the host included, is
         refused."""
         host, guest, agent, _host_agent = call
 
@@ -63,7 +63,7 @@ class TestASwitchOfASense:
 
     @pytest.mark.parametrize("signal", [HEARING, SEEING], ids=["hearing", "seeing"])
     async def test_call_57_62_a_switch_of_an_agent_that_is_not_joined_there_is_refused_as_gone(self, call, signal):
-        """CALL-57 and CALL-62: A switch frame for an agent that holds no joined place in the seat's room is refused as
+        """CALL-57 and CALL-302: A switch frame for an agent that holds no joined place in the seat's room is refused as
         gone."""
         host, _guest, _agent, _host_agent = call
 
@@ -75,7 +75,7 @@ class TestASwitchOfASense:
     async def test_call_57_62_a_switch_after_the_agent_left_is_refused_and_records_nothing(
         self, participation, member_hearing, call, signal, sense
     ):
-        """CALL-57 and CALL-62: A switch frame for an agent that has left is refused and records nothing."""
+        """CALL-57 and CALL-302: A switch frame for an agent that has left is refused and records nothing."""
         host, guest, agent, _host_agent = call
         await participation.leave(GUEST, room_of(host))
 
@@ -113,7 +113,7 @@ class TestAFrameWithoutItsFields:
     async def test_call_57_62_63_a_frame_that_names_no_agent_or_request_in_its_form_is_an_invalid_message(
         self, call, signal, data
     ):
-        """CALL-57, CALL-62 and CALL-63: A switch names the agent by its id and says on or off as a boolean; a look's
+        """CALL-57, CALL-302 and CALL-63: A switch names the agent by its id and says on or off as a boolean; a look's
         answer names its request, and a part its index, the count of parts and its data."""
         _host, guest, _agent, _host_agent = call
 

@@ -1,13 +1,15 @@
 """The places agents hold in calls: an open invitation or a joined tile, one per agent and room.
 
 A joined agent's place holds its chat window and the times of its recent lines and looks, which go with the place.
+An epoch outlives its place until the room ends or an erasure of the account drops it.
 
 The table is pure state with no clock and no I/O; the calling standard (`agents.calling`) decides when an invitation
 ends and a send-away and the table writes the row it returns. A send-away writes the row `after_send_away` returns,
 which has raised the epoch of its (agent, room), so an invitation made before it is stale. An agent that leaves without
 being sent away (its own leave, the end of its lease, its owner's departure) raises the epoch by the app's own rule
 (CALLING-13), in `take_out`. An invitation's expiry, decline or an owner's leaving leaves the epoch as it is: a new
-invitation is a new id.
+invitation is a new id, so dropping an epoch (an erasure of the account does) lets no older accept or decline through:
+both compare the invitation's id.
 """
 
 import json
@@ -81,8 +83,15 @@ class PlaceStanding:
     invitation: InvitationStanding | None = None
 
 
+def _is_under(key: PlaceKey, account: str, room_id: str | None) -> bool:
+    """Whether the (agent, room) is held under the account: its subject, and in the room when one is named."""
+    person, held_room = key
+    return person.is_held_under(account) and room_id in (None, held_room)
+
+
 class Places:
-    """One place per (agent, room), and an epoch per (agent, room) that only rises while the room lives."""
+    """One place per (agent, room), and an epoch per (agent, room) that only rises while the room lives, until an
+    erasure of the account drops it."""
 
     def __init__(self) -> None:
         self._places: dict[PlaceKey, Place] = {}
@@ -179,9 +188,28 @@ class Places:
         """The rooms where the person holds a window."""
         return tuple(room_id for (holder, room_id) in self._windows if holder == person)
 
-    def windows_in(self, room_id: str) -> dict[Person, ChatWindow]:
-        """The window of every agent joined in the room, by the person whose agent it is."""
+    def windows_in(self, room_id: str | None) -> dict[Person, ChatWindow]:
+        """The window of every agent joined in the room, by the person whose agent it is; none for no room."""
         return {person: window for (person, held_room), window in self._windows.items() if held_room == room_id}
+
+    def rooms_held(self) -> tuple[str, ...]:
+        """The rooms where an agent holds a place, an epoch or a window, each once, places first."""
+        return tuple(dict.fromkeys(room_id for _, room_id in (*self._places, *self._epochs, *self._windows)))
+
+    def places_under(self, account: str, room_id: str | None = None) -> list[PlaceKey]:
+        """The places held under the account, in the room when one is named."""
+        return [key for key in self._places if _is_under(key, account, room_id)]
+
+    def rows_under(self, account: str, room_id: str) -> int:
+        """How many agents held under the account have a place or an epoch in the room."""
+        return len({key for key in (*self._places, *self._epochs) if _is_under(key, account, room_id)})
+
+    def drop_epochs_of(self, account: str, room_id: str | None = None) -> list[PlaceKey]:
+        """Drop the epochs of the agents held under the account, in the room when one is named; the keys dropped."""
+        dropped = [key for key in self._epochs if _is_under(key, account, room_id)]
+        for key in dropped:
+            del self._epochs[key]
+        return dropped
 
     def entries(self) -> list[tuple[Person, str, Place]]:
         return [(person, room_id, place) for (person, room_id), place in self._places.items()]

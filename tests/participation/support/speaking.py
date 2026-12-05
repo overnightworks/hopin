@@ -12,6 +12,7 @@ from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
 GUEST = person_named("guest")
 HOST = person_named("host")
 SENTENCE_MS = 1500
+LONG_SENTENCE_MS = 4000
 STOP = ParticipationSignal.AGENT_STOP
 VOICE = ParticipationSignal.AGENT_VOICE
 HELD = ParticipationSignal.AGENT_HELD
@@ -107,6 +108,11 @@ def rendering(wav=b"sound", duration_ms=SENTENCE_MS, marks=()):
         return a_sentence(wav, duration_ms, marks)
 
     return render
+
+
+def marked(*voice_sentences, duration_ms=LONG_SENTENCE_MS):
+    """A rendering whose voice sentences carry these marks and which ends after `duration_ms`."""
+    return rendering(duration_ms=duration_ms, marks=voice_sentences)
 
 
 class Watch:
@@ -307,6 +313,35 @@ async def talks_over(participation, room_id, seat, *, seats=()):
     participation.person_started(room_id, seat)
     await participation.voice_lasted(room_id, seat)
     await seats_stop(*seats)
+
+
+async def talked_over_at(participation, call, scheduler, seconds, text, render):
+    """The call's room where the agent played `text` rendered by `render` for `seconds` when the guest's voice lasted;
+    no seat reported."""
+    host, guest, *_ = call
+    room_id = room_of(host)
+    await speak(participation, text, room_id=room_id, render=render)
+    await scheduler.advance(seconds)
+    await talks_over(participation, room_id, guest.peer_id)
+    return room_id
+
+
+async def settled():
+    """Let the steps the feature runs in turns of their own, such as a hold's going on, run."""
+    for _ in range(20):
+        await asyncio.sleep(0)
+
+
+async def turn_ends(participation, room_id, seat):
+    """The person's turn ends with no word heard in it, and the steps it started have run."""
+    participation.speech.turn_ended(room_id, seat)
+    await settled()
+
+
+def ends_a_turn_with_a_word(participation, room_id, seat):
+    """The person says a word, then their turn ends: a hold their talk-over stands in goes on only by a decision."""
+    participation.speech.words_heard(room_id, seat, "Moment")
+    participation.speech.turn_ended(room_id, seat)
 
 
 def hold_lines(capsys):

@@ -7,7 +7,16 @@ from hopin.errors import InvalidMessageError
 from hopin.rooms.reference import room_reference
 from hopin.signaling.features import TransitionFeature
 from hopin.signaling.transition import Section
-from hopin.stage.frames import AppEntry, AppsFrame, AttachedTableFrame, EmptyTableFrame, RefusedFrame
+from hopin.stage.frames import (
+    AppEntry,
+    AppsFrame,
+    AttachedTableFrame,
+    EmptyTableFrame,
+    KeysFrame,
+    RefusedFrame,
+    SeatKey,
+)
+from hopin.stage.person_key import person_key
 from hopin.stage.settings import (
     LinkedContext,
     StageApp,
@@ -16,12 +25,13 @@ from hopin.stage.settings import (
     linked_context,
     named_context,
 )
-from hopin.stage.stage import OpenCalls, RoomState
+from hopin.stage.stage import Attachment, OpenCalls, RoomState
 from hopin.stage.start_link import create_start_link_router
 from hopin.stage.vocabulary import FEATURE_NAME, SIGNAL_TYPES, StageRefusal, StageSignal
+from hopin.web.routes import always_alive
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from fastapi import APIRouter
     from webauth.config import WebAuthConfig
@@ -46,11 +56,13 @@ class StageTransitions(TransitionFeature):
     """The table each call shows on its stage: any seat attaches one of a registered app's while none is shown, its
     opener or the host removes it, and anyone does once the opener has left for good. Every seat is sent the registered
     apps and the room's whole state. The first call to attach a table is the open call that shows it, which the start
-    link sends a member to. `stage.attached` and `stage.detached` carry the room reference and the attachment number; a
-    table id or link is never logged."""
+    link sends a member to. While a table is attached, every seat is sent the person key of each seat in the room for
+    it, again on each join and leave. `stage.attached` and `stage.detached` carry the room reference and the attachment
+    number; a table id, link or key is never logged."""
 
-    def __init__(self, apps: Sequence[StageApp]) -> None:
+    def __init__(self, apps: Sequence[StageApp], issuer: str) -> None:
         self._apps = tuple(apps)
+        self._issuer = issuer
         self._open_calls = OpenCalls()
         self._handlers = {
             StageSignal.STAGE_ATTACH.value: self._on_attach,
@@ -87,6 +99,7 @@ class StageTransitions(TransitionFeature):
         """Tell a seat that just joined which apps it may show and what its room shows, also when that is nothing."""
         transition.send(peer_id, AppsFrame([AppEntry(app.name, app.title) for app in self._apps]).to_json())
         transition.send(peer_id, _table_frame(_state_of(view)).to_json())
+        self._tell_keys(view, _state_of(view), transition)
 
     def seat_left(self, view: RoomView, peer_id: PeerId, transition: Transition) -> None:
         """A seat gone for good no longer opens the table it brought; tell the room's seats the table's state."""
@@ -96,6 +109,7 @@ class StageTransitions(TransitionFeature):
         state = state.without_opener(peer_id)
         transition.put(STAGE, state)
         _tell_room(view, state, transition)
+        self._tell_keys(view, state, transition)
 
     def _on_attach(self, view: RoomView, peer_id: PeerId, frame: ForeignFrame, transition: Transition) -> None:
         requested = self._requested_table(frame)
@@ -115,6 +129,23 @@ class StageTransitions(TransitionFeature):
         transition.put(STAGE, attached)
         self._open_calls.attached(requested.app.name, requested.context, room_id)
         _tell_room(view, attached, transition)
+        self._tell_keys(view, attached, transition)
+
+    def _tell_keys(self, view: RoomView, state: RoomState, transition: Transition) -> None:
+        """Send every seat the keys of the room's seats while a table is attached."""
+        held = state.attachment
+        if held is None:
+            return
+        keys = self._keys_frame(view, held).to_json()
+        for member in view.members:
+            transition.send(member, keys)
+
+    def _keys_frame(self, view: RoomView, held: Attachment) -> KeysFrame:
+        seats = [
+            SeatKey(member, person_key(held.app, self._issuer, view.accounts[member], held.table))
+            for member in view.members
+        ]
+        return KeysFrame(held.number, seats)
 
     def _requested_table(self, frame: ForeignFrame) -> LinkedContext | None:
         """The table an attach names, by a pasted link or by an app and a key, or nothing when it names none of a
@@ -170,6 +201,7 @@ class BuiltStageFeature:
     feature: TransitionFeature
     router: APIRouter
     bearer_resource: ProtectedResource | None = None
+    alive: Callable[[], bool] = always_alive
 
 
 @dataclass(frozen=True)
@@ -200,8 +232,8 @@ class StageFeature:
         page_shell: PageShell,
         turn_relay: TurnRelay | None,
     ) -> BuiltStageFeature:
-        del relying_party, session_transaction, auth_config, scheduler, deadlines, request_language, turn_relay
-        transitions = StageTransitions(self.apps)
+        del session_transaction, auth_config, scheduler, deadlines, request_language, turn_relay
+        transitions = StageTransitions(self.apps, relying_party.issuer)
         router = create_start_link_router(self.apps, transitions.room_showing, page_shell)
         return BuiltStageFeature(transitions, router)
 

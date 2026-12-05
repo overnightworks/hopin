@@ -1,0 +1,154 @@
+"""The queue of one agent's sentences: the sentences that wait, play or are held and the floor of the agents library
+(`agents.floor`) that orders and holds them, with the time the playing sentence has played."""
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, cast
+
+from agents.floor import AfterAnEnding, Floor, cut_line
+from agents.member import SpeakRefusal
+
+from hopin.participation.sentence_sound import MILLISECONDS_PER_SECOND, SoundMarks, milliseconds
+from hopin.participation.vocabulary import (
+    HOLD_STOP_BOUND_SECONDS,
+    AgentRefusal,
+    FigureMood,
+    SpeakFallback,
+    SpeakStarted,
+    VoiceFailure,
+)
+
+if TYPE_CHECKING:
+    import asyncio
+
+    from logline import StepTimer
+
+    from hopin.participation.participants import DialedAgent
+    from hopin.participation.voice import StoredVoice
+
+
+type SpeakResult = SpeakStarted | AgentRefusal | SpeakRefusal | SpeakFallback
+"""That a sentence started to play, that it was written instead, or why it never is said."""
+
+
+@dataclass(frozen=True)
+class QueuedSentence:
+    """A sentence that waits or plays: its text, the mood its agent's figure shows while it plays, its sound's place in
+    the store, which grows while `filling` reads the renderer's stream, how long it plays or why its stream broke off
+    once that is known (`ended`), the word marks that stream gathered, and its speaker's answer, which is that it
+    started, or why it never does."""
+
+    text: str
+    mood: FigureMood | None
+    voice: StoredVoice
+    marks: SoundMarks = field(repr=False, compare=False)
+    ended: asyncio.Future[int | VoiceFailure] = field(repr=False, compare=False)
+    filling: asyncio.Task[None] = field(repr=False, compare=False)
+    answer: asyncio.Future[SpeakResult] = field(repr=False, compare=False)
+
+    @property
+    def stream_length_ms(self) -> int | None:
+        """How long its stream plays once it finished whole, none while it runs or after it broke off."""
+        if not self.ended.done():
+            return None
+        length = self.ended.result()
+        return None if isinstance(length, VoiceFailure) else length
+
+    @property
+    def stream_finished(self) -> bool:
+        """Whether its stream finished whole."""
+        return self.stream_length_ms is not None
+
+
+@dataclass(frozen=True)
+class WrittenSentence:
+    """A sentence whose voice failed: it waits for its turn like a spoken one and is then written as a line."""
+
+    text: str
+    answer: asyncio.Future[SpeakResult] = field(repr=False, compare=False)
+
+
+type WaitingSentence = QueuedSentence | WrittenSentence
+
+
+def _floor() -> Floor[WaitingSentence]:
+    """A person who is still speaking when a hold ends has begun before it, so they do not hold the agent again."""
+    return Floor(after_an_ending=AfterAnEnding.BEGAN_BEFORE)
+
+
+def spoken(sentence: WaitingSentence | None) -> QueuedSentence | None:
+    """The sentence as the spoken one it is: a written sentence ends at its start, so one that plays or is held was
+    voiced."""
+    return cast("QueuedSentence | None", sentence)
+
+
+@dataclass
+class SpeakingQueue:
+    """One agent's sentences, kept from its first one until its speaking ends; the queue itself names that span. Its
+    `floor` orders them and holds them. The playing or held sentence has played `played` seconds in the runs before the
+    one that began at `resumed_at`, which none does while it is held. `hold_timer` is the step of the `agent_hold.ended`
+    line of the hold that stands, which the end of the hold hands on. `stopping` is the id of a hold that arose over a
+    playing sentence and is not placed yet: the floor states no id until it is. `finishing` is the sentence such a hold
+    lets play to its end, `played_out` says its end came, and `reported` that the seats reported before it did."""
+
+    agent: DialedAgent
+    floor: Floor[WaitingSentence] = field(default_factory=_floor)
+    hold_timer: StepTimer | None = None
+    played: float = 0.0
+    resumed_at: float | None = None
+    stopping: str | None = None
+    finishing: QueuedSentence | None = None
+    played_out: bool = False
+    reported: bool = False
+
+    @property
+    def hold_id(self) -> str | None:
+        """The id of the hold that stops or stands over the queue, none while it is not held."""
+        return self.floor.hold_id if self.stopping is None else self.stopping
+
+    def played_at(self, now: float) -> float:
+        """The seconds the playing sentence has played at `now`, on the clock of the deadlines."""
+        return self.played if self.resumed_at is None else self.played + now - self.resumed_at
+
+    def freeze(self, now: float, *, at: float | None = None) -> None:
+        """The playing sentence stops running: it keeps the seconds it has played at `now`, or `at` when its sound is
+        due to stop there."""
+        self.played = self.played_at(now) if at is None else at
+        self.resumed_at = None
+
+    def remainder(self, sentence: QueuedSentence, now: float) -> float | None:
+        """The seconds the sentence has left at `now` by its finished stream, none while its stream is unfinished or
+        broke off."""
+        if (length_ms := sentence.stream_length_ms) is None:
+            return None
+        return length_ms / MILLISECONDS_PER_SECOND - self.played_at(now)
+
+    def play_out_seconds(self, sentence: QueuedSentence, now: float) -> float | None:
+        """The seconds its finished stream still runs when a hold at `now` lets the sentence play to its end, none when
+        the hold stops it. It plays out when less than the stop bound remains to its last word's end, or to its stream's
+        end while that word is not known, and when its next marked word end is its last word's; an unfinished stream
+        leaves the remainder unknown, so it stops."""
+        length_left = self.remainder(sentence, now)
+        if length_left is None:
+            return None
+        played = self.played_at(now)
+        last_end_ms = sentence.marks.last_end_ms(sentence.text, finished=sentence.stream_finished)
+        spoken_left = length_left if last_end_ms is None else last_end_ms / MILLISECONDS_PER_SECOND - played
+        next_is_last = last_end_ms is not None and last_end_ms == sentence.marks.next_end_ms(
+            sentence.text, milliseconds(played)
+        )
+        return length_left if spoken_left < HOLD_STOP_BOUND_SECONDS or next_is_last else None
+
+    @property
+    def started(self) -> QueuedSentence | None:
+        """The sentence that started and has not ended, the held one while a hold stands."""
+        return spoken(self.floor.playing)
+
+    def plays(self, sentence: QueuedSentence) -> bool:
+        """Whether the sentence plays now: it started and no hold keeps it or stops it."""
+        return self.floor.playing is sentence and not self.floor.holding
+
+    def line_of(self, sentence: QueuedSentence) -> str | None:
+        """The line the sentence yields when it ends cut: the part every seat heard while a placed hold keeps it, none
+        when no seat heard a word, the whole text otherwise."""
+        placed = self.floor.holding and self.stopping is None and self.floor.playing is sentence
+        return cut_line(self.floor.place) if placed else sentence.text

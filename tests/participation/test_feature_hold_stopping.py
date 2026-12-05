@@ -24,6 +24,7 @@ from tests.participation.support.speaking import (
     VOICE,
     StreamedSentence,
     announced_since,
+    ends_a_turn_with_a_word,
     hold_id,
     hold_lines,
     hold_of_a_playing_sentence,
@@ -221,7 +222,7 @@ class TestWhileTheAgentIsStopping:
         """CALL-69."""
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
-        participation.speech.turn_ended(room_id, guest.peer_id)
+        ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
 
         await talks_over(participation, room_id, guest.peer_id)
         await seats_stop(host, guest)

@@ -86,7 +86,9 @@ select = [
     "PT",     # flake8-pytest-style
     "TID",    # flake8-tidy-imports
 ]
-ignore = []
+# B027 reads an empty method of an abstract base class as a forgotten abstractmethod; the call features' port
+# (hopin.signaling.features) offers optional hooks that are no-ops on purpose.
+ignore = ["B027"]
 # quality owns S and T20; its noqa lines would read as unused here
 external = ["S", "T20"]
 

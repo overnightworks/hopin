@@ -172,9 +172,11 @@ class LookRefusal(StrEnum):
 
 class HoldEnd(StrEnum):
     """How a hold ended: the agent continued (`continue_speaking`), stopped (`stop_speaking`) or answered with a speak
-    that names the hold, or the agent's own end, which is its removal, leave, pause, lease end or call end."""
+    that names the hold, the call went on by itself because no word of its talk-over was heard, or the agent's own end,
+    which is its removal, leave, pause, lease end or call end."""
 
     CONTINUED = "continued"
+    WENT_ON = "went_on"
     STOPPED = "stopped"
     ANSWERED = "answered"
     ENDED = "ended"

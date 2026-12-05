@@ -24,11 +24,8 @@
 [function_lines."frontend/src/lib/features/participation/page.fixture.ts"]
 "installedParticipation" = 154
 
-[function_lines."frontend/src/lib/features/stage/index.test.ts"]
-"installedStage" = 75
-
 [function_lines."frontend/src/lib/features/stage/index.ts"]
-"install" = 75
+"install" = 63
 
 [function_lines."frontend/src/lib/ui/pip.ts"]
 "pictureInPicture" = 68
@@ -65,15 +62,11 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/participation/support/speaking.py" = { helpers = 1 }
 "tests/participation/support/speaking_scene.py" = { helpers = 2 }
 "tests/participation/test_feature_adding.py" = { helpers = 1 }
-"tests/participation/test_feature_chat_resource.py" = { helpers = 1 }
-"tests/participation/test_feature_chat_window.py" = { helpers = 1 }
 "tests/participation/test_feature_dial_in.py" = { helpers = 1 }
 "tests/participation/test_feature_figure.py" = { helpers = 1 }
 "tests/participation/test_feature_frames.py" = { helpers = 2 }
-"tests/participation/test_feature_hearing.py" = { helpers = 1 }
 "tests/participation/test_feature_invitation.py" = { helpers = 1 }
 "tests/participation/test_feature_lease_timer.py" = { helpers = 2 }
-"tests/participation/test_feature_lines_for_agents.py" = { helpers = 1 }
 "tests/participation/test_feature_look.py" = { helpers = 1 }
 "tests/participation/test_feature_persona_room.py" = { helpers = 1 }
 "tests/participation/test_feature_removal.py" = { helpers = 1 }

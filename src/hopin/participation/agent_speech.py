@@ -18,7 +18,7 @@ from hopin.participation.frames import (
 )
 from hopin.participation.hold_reports import HoldReports
 from hopin.participation.sentence_sound import milliseconds
-from hopin.participation.speaking import Speaking, SpeakResult, StopResult
+from hopin.participation.speaking import HoldChange, Speaking, StopResult, Turn
 from hopin.participation.telling import send_in_room, voices_of
 from hopin.participation.text import clean_line, one_line
 from hopin.participation.vocabulary import SpeakFailure
@@ -30,7 +30,8 @@ if TYPE_CHECKING:
     from hopin.participation.participants import DialedAgent
     from hopin.participation.places import Places
     from hopin.participation.shown_figures import ShownFigures
-    from hopin.participation.speaking import AgentHold, EndedHold, QueuedSentence, Renderer, Turn, VoicesOffered
+    from hopin.participation.speaking import AgentHold, EndedHold, Renderer, VoicesOffered
+    from hopin.participation.speaking_queue import QueuedSentence, SpeakResult
     from hopin.participation.speech_in_windows import SpeechInWindows
     from hopin.participation.vocabulary import FigureMood
     from hopin.participation.voice import VoiceStore
@@ -49,7 +50,7 @@ def _tell_voice(agent: DialedAgent, sentence: QueuedSentence, view: RoomView, tr
 
 
 def _held_frame(agent: DialedAgent, hold: AgentHold) -> AgentHeldFrame:
-    return AgentHeldFrame(agent.agent_id, hold.hold_id, hold.plays_out, hold.voice_id)
+    return AgentHeldFrame(agent.agent_id, hold.hold_id, hold.plays_out, list(hold.word_ends_ms), hold.voice_id)
 
 
 def _log_announcement_failed(agent_id: str, error: BaseException) -> None:
@@ -83,7 +84,7 @@ class AgentSpeech:
             speech.sentence_ended,
             write_line,
             self._hold_ended,
-            speech.hold_changed,
+            self._hold_placed,
             self._sound_ended,
             self._in_own_turn,
         )
@@ -137,10 +138,7 @@ class AgentSpeech:
         outcome = self._speaking.continue_speaking(agent, interrupted)
         if isinstance(outcome, ContinueSpeakingRefusal):
             return outcome
-        if outcome is None:
-            await self._tell_room(agent, AgentContinuedFrame(agent.agent_id), None)
-        else:
-            await self._transitions.apply(agent.room_id, partial(self._tell_replay, agent, outcome))
+        await self._tell_the_sound_goes_on(agent, outcome)
         return None
 
     def person_started(self, room_id: str, seat: PeerId) -> None:
@@ -184,15 +182,48 @@ class AgentSpeech:
         if (hold := self._speaking.current_hold(agent)) is not None:
             send_in_room(view, transition, [peer_id], _held_frame(agent, hold))
 
-    def _turn(self, agent: DialedAgent, seat: PeerId, event: Turn, text: str) -> bool:
+    def _turn(self, agent: DialedAgent, seat: PeerId, event: Turn, text: str) -> HoldChange:
         """A person's turn reaches the agent's floor; when a hold arises with it, the agent is held, or stopping its
-        playing sentence, under the next id of its window."""
-        if not self._speaking.turn(agent, seat, event, text):
-            return False
+        playing sentence, under the next id of its window. A turn's end, or a line that ends one, may leave a wordless
+        hold with nobody speaking, which then goes on."""
+        was_wordless = self._speaking.is_wordless(agent)
+        arisen = self._speaking.turn(agent, seat, event, text)
+        if arisen:
+            window = self._places.window_of(agent.person, agent.room_id)
+            assert window is not None  # noqa: S101 - only a joined agent hears
+            self._speaking.hold(agent, window.new_hold_id())
+            return HoldChange.ARISEN
+        if event in {Turn.LINE, Turn.ENDED}:
+            self._go_on_once_nobody_speaks(agent)
+        return HoldChange.WORDS_HEARD if was_wordless and not self._speaking.is_wordless(agent) else HoldChange.NONE
+
+    def _hold_placed(self, agent: DialedAgent) -> None:
+        """The hold that was stopping the agent's sentence is placed: its window follows, and a wordless hold nobody
+        speaks over goes on in a change of its own after that."""
+        self._speech.hold_changed(agent)
+        self._go_on_once_nobody_speaks(agent)
+
+    def _go_on_once_nobody_speaks(self, agent: DialedAgent) -> None:
+        """Start, in a turn of its own, the going on of the wordless hold over the agent, when one stands."""
+        hold = self._speaking.hold_of(agent)
+        if hold is not None and hold.wordless:
+            self._in_own_turn(agent, self._go_on(agent, hold.id))
+
+    async def _go_on(self, agent: DialedAgent, hold_id: str) -> None:
+        """The wordless hold goes on by itself when it still stands and nobody the agent hears speaks, as a continue
+        would end it, and the window says which hold went on. Nothing awaits between the check and the end."""
         window = self._places.window_of(agent.person, agent.room_id)
-        assert window is not None  # noqa: S101 - only a joined agent hears
-        self._speaking.hold(agent, window.new_hold_id())
-        return True
+        if window is None or not self._speaking.may_go_on(agent, hold_id) or not self._speech.may_go_on(agent):
+            return
+        window.hold_went_on(hold_id)
+        await self._tell_the_sound_goes_on(agent, self._speaking.go_on(agent, hold_id))
+
+    async def _tell_the_sound_goes_on(self, agent: DialedAgent, replay: QueuedSentence | None) -> None:
+        """Tell every seat that the held sentence plays on, or, with a `replay`, that it plays again from its start."""
+        if replay is None:
+            await self._tell_room(agent, AgentContinuedFrame(agent.agent_id), None)
+        else:
+            await self._transitions.apply(agent.room_id, partial(self._tell_replay, agent, replay))
 
     async def _stop_sound(self, agent: DialedAgent) -> None:
         """Tell every seat that the agent's sound ends, which also ends a pause of its player."""

@@ -86,6 +86,13 @@ def partial_of(scene, text):
     return lambda window: "talked_over" in window and window["talked_over"]["speech"][0]["text"] == text
 
 
+def says_a_word(scene, session):
+    """The person says a word in the turn that talks over the agent, which the window shows as their partial, so no
+    hold of that talk-over goes on by itself."""
+    session.say(TranscriptDelta(item_id=ITEM, delta="Moment"))
+    window_when(scene, partial_of(scene, "Moment"))
+
+
 class TestAPersonTalksOverTheAgentThroughTheRoute:
     def test_call_54_a_voice_that_ends_before_the_bound_holds_nothing_opens_no_record_and_enters_only_as_its_line(
         self, agent_speaking, fake_speech
@@ -124,7 +131,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
             closed_with(socket)
 
         assert (window["interrupted"], [entry["text"] for entry in window["entries"]]) == (
-            {"id": "1", "place": IN_THE_SENTENCE},
+            {"id": "1", "place": IN_THE_SENTENCE, "wordless": True},
             ["Hm"],
         )
 
@@ -231,9 +238,30 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
 
         assert ("interrupted" in stopping, stopping["talked_over"]["playing"]) == (False, True)
         assert (started["interrupted"], window["interrupted"], window["entries"]) == (
-            {"id": "1", "place": IN_THE_SENTENCE},
-            {"id": "1", "place": IN_THE_SENTENCE},
+            {"id": "1", "place": IN_THE_SENTENCE, "wordless": True},
+            {"id": "1", "place": IN_THE_SENTENCE, "wordless": True},
             [],
+        )
+
+    def test_call_246_248_a_hold_no_word_was_said_in_goes_on_by_itself_when_the_turn_ends(
+        self, agent_speaking, fake_speech
+    ):
+        """CALL-246, CALL-247, CALL-248."""
+        with hop(agent_speaking) as socket:
+            socket.send_bytes(SOUND)
+            session = fake_speech.next_session()
+            lasts(session)
+            seat_stops(agent_speaking)
+            held = window_when(agent_speaking, lambda window: "interrupted" in window)
+            session.say(completed(""))
+            went_on = window_when(agent_speaking, lambda window: "went_on" in window)
+            session.hang_up()
+            closed_with(socket)
+
+        assert (held["interrupted"]["wordless"], "interrupted" in went_on, went_on["went_on"]) == (
+            True,
+            False,
+            {"id": "1"},
         )
 
 
@@ -248,6 +276,7 @@ class TestAPersonTalksOverTheEndOfASentenceThroughTheRoute:
             session = fake_speech.next_session()
             lasts(session)
             window_when(agent_speaking, lambda window: "talked_over" in window)
+            says_a_word(agent_speaking, session)
             session.hang_up()
             closed_with(socket)
         return agent_speaking
@@ -289,11 +318,11 @@ class TestAPersonTalksOverTheEndOfASentenceThroughTheRoute:
 class TestTheAgentIsToldHowFarEverySeatHeard:
     @pytest.fixture
     def sentence_words(self):
-        # "Ein geheimer Satz": the first word ends at 3 code points, the second at 12.
+        # "Ein geheimer Satz": the first word ends at 3 code points, the second at 12; the last ends with the sound.
         return (
             Word(text="Ein", start_char=0, end_char=3, start=0.0, end=0.3),
             Word(text="geheimer", start_char=4, end_char=12, start=0.4, end=0.8),
-            Word(text="Satz", start_char=13, end_char=17, start=0.9, end=1.2),
+            Word(text="Satz", start_char=13, end_char=17, start=0.9, end=1.5),
         )
 
     @pytest.fixture
@@ -306,6 +335,7 @@ class TestTheAgentIsToldHowFarEverySeatHeard:
                 socket.send_bytes(SOUND)
                 session = fake_speech.next_session()
                 lasts(session)
+                says_a_word(agent_speaking, session)
                 seat_stops(agent_speaking, played_seconds)
                 window_when(agent_speaking, lambda window: "interrupted" in window)
                 session.hang_up()
@@ -349,6 +379,7 @@ def held_agent(agent_speaking, fake_speech):
         socket.send_bytes(SOUND)
         session = fake_speech.next_session()
         lasts(session)
+        says_a_word(agent_speaking, session)
         seat_stops(agent_speaking)
         window_when(agent_speaking, lambda window: "interrupted" in window)
         session.hang_up()

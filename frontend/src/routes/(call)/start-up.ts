@@ -89,6 +89,7 @@ const FEATURE_CORE: FeatureCore<never> = Object.freeze({
     speakAgentFigure: stageModule.speakAgentFigure,
     thinkAgentFigure: stageModule.thinkAgentFigure,
     showStage: stageModule.showStage,
+    placeTiles: stageModule.placeTiles,
     onMicrophone,
     takePicture,
     onCallEnded: (hook: () => void) => {

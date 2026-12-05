@@ -1,6 +1,7 @@
 """The window of a call's chat one joined agent reads: the lines said in its room since it joined, bounded, the
-record of people talking over the agent's sentence and the ids of the holds that record opens; whether the agent is
-held and plays is its speaking's state, which a read takes from its caller.
+record of people talking over the agent's sentence, the ids of the holds that record opens and the id of the latest
+hold that went on by itself; whether the agent is held and plays is its speaking's state, which a read takes from its
+caller.
 
 Plain state with no clock and no I/O. It lives and dies with the agent's place and keeps no history beyond its
 bounds.
@@ -9,10 +10,9 @@ bounds.
 from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
-if TYPE_CHECKING:
-    from agents.member import Interrupted
+from agents.member import Interrupted, WentOn
 
 LINES_PER_WINDOW: Final = 100
 TEXT_BYTES_PER_WINDOW: Final = 256 * 1024
@@ -48,6 +48,25 @@ class WindowLine:
 
 
 @dataclass(frozen=True)
+class Saying:
+    """One line as it was said, which every window it entered holds a copy of: `account` is the account of the token
+    that said it, `call_id` the call, `kind` and `spoken` as the line has them, and `number` the order in which the
+    process made its sayings. The account never reaches an agent, only the window holds it."""
+
+    number: int
+    account: str
+    call_id: str
+    text: str
+    kind: LineKind
+    spoken: bool
+
+    def is_own_to(self, holder: str) -> bool:
+        """Whether the window of the agent held under the account `holder` marks the line own: an agent's line said
+        under that account."""
+        return self.kind is LineKind.AGENT and self.account == holder
+
+
+@dataclass(frozen=True)
 class WindowPartial:
     """What one person has said so far in a turn that has not ended; `text` is empty until a word is heard."""
 
@@ -75,6 +94,7 @@ class WindowRead:
     talked_over: WindowTalkedOver | None = None
     voice: WindowVoice | None = None
     interrupted: Interrupted | None = None
+    went_on: WentOn | None = None
 
 
 def utf8_length(text: str) -> int | None:
@@ -90,7 +110,7 @@ class ChatWindow:
 
     def __init__(self, generation: str) -> None:
         self._generation = generation
-        self._lines: deque[tuple[WindowLine, int]] = deque()
+        self._lines: deque[tuple[WindowLine, int, Saying]] = deque()
         self._text_bytes = 0
         self._next_seq = 1
         self._talked_over: _TalkedOver | None = None
@@ -98,34 +118,51 @@ class ChatWindow:
         self._began_over: set[str] = set()
         self._lasted: set[str] = set()
         self._hold_count = 0
+        self._went_on: str | None = None
         self._voice: WindowVoice | None = None
 
     def append(
         self,
-        kind: LineKind,
+        saying: Saying,
         name: str,
-        text: str,
         *,
         own: bool,
-        spoken: bool = False,
         cut: bool = False,
         continues: bool = False,
         traceparent: str | None = None,
     ) -> bool:
-        """Add the line and evict the oldest past the bounds; say whether it was added. A line whose name or text is
-        empty or does not encode as UTF-8 is refused and takes no `seq`. `spoken` marks a sentence heard aloud, `cut`
-        one that was cut before its end, `continues` a spoken one whose speaker's next sentence already waits to play,
-        and `traceparent` names the trace the line entered in."""
-        size = utf8_length(text)
+        """Add the saying's line under the name and evict the oldest past the bounds; say whether it was added. A line
+        whose name or text is empty or does not encode as UTF-8 is refused and takes no `seq`. `cut` marks a spoken
+        sentence that was cut before its end, `continues` a spoken one whose speaker's next sentence already waits to
+        play, and `traceparent` names the trace the line entered in."""
+        size = utf8_length(saying.text)
         if size is None or utf8_length(name) is None:
             return False
-        line = WindowLine(self._next_seq, kind, name, text, own, spoken, cut, continues, traceparent)
-        self._lines.append((line, size))
+        line = WindowLine(
+            self._next_seq, saying.kind, name, saying.text, own, saying.spoken, cut, continues, traceparent
+        )
+        self._lines.append((line, size, saying))
         self._next_seq += 1
         self._text_bytes += size
         while len(self._lines) > LINES_PER_WINDOW or self._text_bytes > TEXT_BYTES_PER_WINDOW:
             self._text_bytes -= self._lines.popleft()[1]
         return True
+
+    def sayings_of(self, account: str) -> tuple[Saying, ...]:
+        """The sayings of the account the window holds, oldest first."""
+        return tuple(saying for _, _, saying in self._lines if saying.account == account)
+
+    def count_of_others(self, account: str) -> int:
+        """How many lines the window holds that another account said."""
+        return sum(saying.account != account for _, _, saying in self._lines)
+
+    def remove_lines_of(self, account: str) -> tuple[Saying, ...]:
+        """Take every line the account said out of the window and answer them, oldest first. The others keep their
+        `seq`, and the window keeps its generation and its newest `seq`."""
+        removed = self.sayings_of(account)
+        self._lines = deque(entry for entry in self._lines if entry[2].account != account)
+        self._text_bytes = sum(size for _, size, _ in self._lines)
+        return removed
 
     @property
     def last_seq(self) -> int:
@@ -170,6 +207,11 @@ class ChatWindow:
         """The id of a hold that arises: the window's own, which never repeats within its generation."""
         self._hold_count += 1
         return str(self._hold_count)
+
+    def hold_went_on(self, hold_id: str) -> None:
+        """The hold `hold_id` ended by itself, no word of its talk-over having been heard: the window states it until a
+        later hold that went on replaces it, and its generation's end clears it."""
+        self._went_on = hold_id
 
     def hear_partial(self, speaker: str, text: str) -> bool:
         """The words the speaker has said so far; say whether the record changed. Text that does not encode as UTF-8
@@ -217,7 +259,7 @@ class ChatWindow:
     def read(self, *, interrupted: Interrupted | None, playing: bool) -> WindowRead:
         """The window, saying the agent is held as `interrupted` does and whether a sentence of it `playing`, which its
         speaking knows."""
-        lines = tuple(line for line, _ in self._lines)
+        lines = tuple(line for line, _, _ in self._lines)
         record = self._talked_over
         talked_over = None if record is None else WindowTalkedOver(record.id, playing, tuple(record.partials.values()))
         return WindowRead(
@@ -227,6 +269,7 @@ class ChatWindow:
             talked_over,
             self._voice,
             interrupted,
+            None if self._went_on is None else WentOn(id=self._went_on),
         )
 
 

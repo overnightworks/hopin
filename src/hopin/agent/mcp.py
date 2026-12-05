@@ -103,6 +103,7 @@ if TYPE_CHECKING:
     from hopin.agent.video_settings import VideoService
     from hopin.config.settings import RealmSettings
     from hopin.participation.chat_window import WindowRead, WindowTalkedOver
+    from hopin.participation.held_hearing import HeldHearing
     from hopin.participation.places import PlaceStanding
     from hopin.signaling.features import TransitionFeature
     from hopin.signaling.scheduler import Deadlines, Scheduler
@@ -138,6 +139,7 @@ class _BuiltParticipation:
     hears: bool
     voices: VoiceStore
     places: PlaceStore
+    hearing_tokens: HeldHearing
     changes: ResourceChanges = field(init=False)
     participation: Participation = field(init=False)
     # Who listens to the standing, as the place store last said; empty while it cannot say, so no agent is offered.
@@ -160,6 +162,7 @@ class _BuiltParticipation:
             self.figure_sources,
             Hearing(MemberHearingRecord(MemberHearing(now=self.deadlines.now)), enabled=self.hears),
             self.voices,
+            self.hearing_tokens,
         )
 
     async def _groups_of(self, connection: HTTPConnection) -> frozenset[str] | None:
@@ -254,6 +257,7 @@ class BuiltParticipationFeature:
     feature: TransitionFeature
     router: APIRouter
     bearer_resource: ProtectedResource
+    alive: Callable[[], bool]
 
 
 def _log_offers_recompute_failed(error: BaseException) -> None:
@@ -286,6 +290,20 @@ def _own_account_of(scope: Scope) -> OwnAccount | None:
 
 def _caller_of(request: PersonRequest) -> Caller:
     return Caller(Person(request.principal.iss, request.principal.sub), _own_account_of(request.scope))
+
+
+@dataclass(frozen=True)
+class _HeldHearingOf:
+    """The hearing tokens of one issuer's accounts, as participation reads and drops them by subject."""
+
+    issuer: str
+    tokens: HearingTokens
+
+    def holds(self, account: str) -> bool:
+        return self.tokens.held(Person(self.issuer, account)) is not None
+
+    def forget(self, account: str) -> None:
+        self.tokens.forget(Person(self.issuer, account))
 
 
 @dataclass(frozen=True)
@@ -359,6 +377,7 @@ def _window_of(window: WindowRead) -> PlaceWindow:
         ),
         talked_over=None if window.talked_over is None else _talked_over_of(window.talked_over),
         interrupted=window.interrupted,
+        went_on=window.went_on,
         voice_state=None if window.voice is None else VoiceState(window.voice.value),
     )
 
@@ -480,6 +499,7 @@ class ParticipationFeature:
         turn_relay: TurnRelay | None,
     ) -> BuiltParticipationFeature:
         del request_language, page_shell
+        hearing_tokens = self._hearing_tokens(deadlines, scheduler, auth_config)
         built = _BuiltParticipation(
             deadlines,
             auth_config.wall_clock,
@@ -488,8 +508,8 @@ class ParticipationFeature:
             hears=self.hearing is not None,
             voices=self.voices,
             places=RedisPlaceStore(self.redis, key_prefix=REDIS_FAMILY_PREFIX),
+            hearing_tokens=_HeldHearingOf(relying_party.issuer, hearing_tokens),
         )
-        hearing_tokens = self._hearing_tokens(deadlines, scheduler, auth_config)
         voice = self._voice(relying_party, hearing_tokens)
         stores = {kind: self._store_of(kind) for kind in SERVED_FILE_KINDS}
         opening = self._opening(relying_party, turn_relay, built, scheduler, auth_config)
@@ -519,7 +539,7 @@ class ParticipationFeature:
         _add_file_routes(router, stores, built.current)
         self._add_voice_route(router, built.current)
         self._add_hearing_route(router, built.current, relying_party, scheduler, hearing_tokens)
-        return BuiltParticipationFeature(built.participation, router, self._resource())
+        return BuiltParticipationFeature(built.participation, router, self._resource(), lambda: not built.changes.dead)
 
     def _store_of(self, kind: ServedFileKind) -> FigureStore:
         """The store of one kind of file, with its byte bound, cache and step line."""

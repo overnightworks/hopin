@@ -50,8 +50,8 @@ class TestTheDefault:
 
     @pytest.mark.parametrize("hears", [True, False], ids=["hearing_on", "hearing_off"])
     async def test_call_62_the_switch_starts_off_whether_or_not_the_agent_hears(self, member_hearing, call, hears):
-        """CALL-62: Seeing is its own sense: the setting that lets agents hear neither starts the switch on nor takes
-        it away."""
+        """CALL-62, CALL-303: Seeing is its own sense: the setting that lets agents hear neither starts the switch on
+        nor takes it away."""
         host, guest, agent, _host_agent = call
         assert seeing_frames(guest) == [(agent.agent_id, False)]
 
@@ -64,7 +64,7 @@ class TestTheDefault:
 class TestTheSwitch:
     @pytest.mark.parametrize("on", [True, False], ids=["on", "off_again"])
     async def test_call_62_the_sponsor_switches_the_agent_and_is_answered_with_the_record(self, call, on):
-        """CALL-62: A switch frame from the sponsor sets the switch and is answered with the server's record."""
+        """CALL-300: A switch frame from the sponsor sets the switch and is answered with the server's record."""
         _host, guest, agent, _host_agent = call
         await guest.say(switch(agent.agent_id, on=True))
 
@@ -73,7 +73,7 @@ class TestTheSwitch:
         assert seeing_frames(guest)[-1] == (agent.agent_id, on)
 
     async def test_call_62_the_seeing_switch_leaves_the_hearing_switch_as_it_is(self, hearing_state, call):
-        """CALL-62: One switch never moves the other."""
+        """CALL-303: One switch never moves the other."""
         _host, guest, agent, _host_agent = call
         before = hearing_state(guest)
 
@@ -103,7 +103,7 @@ class TestTheEnds:
         ],
     )
     async def test_call_62_every_exit_path_ends_seeing_at_once(self, participation, member_hearing, call, end):
-        """CALL-62: Leave, removal, the sponsor's leaving, the call's end and shutdown each end the switch."""
+        """CALL-301: Leave, removal, the sponsor's leaving, the call's end and shutdown each end the switch."""
         host, guest, agent, _host_agent = call
         await guest.say(switch(agent.agent_id, on=True))
 
@@ -112,7 +112,7 @@ class TestTheEnds:
         assert seers(member_hearing, room_of(host), guest.peer_id) == set()
 
     async def test_call_62_a_rejoined_agent_starts_off_again(self, participation, call):
-        """CALL-62: A switch turned on does not outlive the agent's leave: its next join starts off."""
+        """CALL-301: A switch turned on does not outlive the agent's leave: its next join starts off."""
         host, guest, agent, _host_agent = call
         await guest.say(switch(agent.agent_id, on=True))
         await participation.leave(GUEST, room_of(host))

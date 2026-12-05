@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from hopin.app import load_pages
 from hopin.config.constants import (
     CALL_PATH,
+    HEALTH_LIVE_PATH,
     HEALTH_PATH,
     HOME_PATH,
     START_LINK_PATH,
@@ -45,9 +46,14 @@ def shell():
 
 
 @pytest.fixture
-def app(signaling_handler, shell):
+def alive():
+    return True
+
+
+@pytest.fixture
+def app(signaling_handler, shell, alive):
     application = FastAPI()
-    application.include_router(create_router(signaling_handler, shell, in_thread_stores().answers))
+    application.include_router(create_router(signaling_handler, shell, in_thread_stores().answers, lambda: alive))
     return application
 
 
@@ -57,9 +63,9 @@ def client(app):
 
 
 class TestCreateRoutes:
-    def test_returns_four_routes(self, signaling_handler, shell):
-        router = create_router(signaling_handler, shell, in_thread_stores().answers)
-        assert len(router.routes) == 4
+    def test_returns_five_routes(self, signaling_handler, shell):
+        router = create_router(signaling_handler, shell, in_thread_stores().answers, lambda: True)
+        assert len(router.routes) == 5
 
 
 class TestHealthEndpoint:
@@ -67,6 +73,19 @@ class TestHealthEndpoint:
         response = client.get(HEALTH_PATH)
         assert response.status_code == 200
         assert response.json() == {"status": "ok"}
+
+
+class TestLivenessEndpoint:
+    @pytest.mark.parametrize(
+        ("alive", "status", "body"),
+        [(True, 200, {"status": "ok"}), (False, 503, {"status": "unavailable"})],
+        ids=["answers_ok_while_alive", "answers_unavailable_while_not_alive"],
+    )
+    def test_answers_by_the_liveness_it_is_given(self, client, alive, status, body):
+        response = client.get(HEALTH_LIVE_PATH)
+
+        assert response.status_code == status
+        assert response.json() == body
 
 
 class TestHomePage:

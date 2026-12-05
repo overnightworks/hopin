@@ -39,8 +39,9 @@ mkdir -p "${scratch}"
 chmod 700 "${scratch}"
 pids_file="${scratch}/pids"
 : >"${pids_file}"
-container="hopin-joint-postgres-$$"
-redis_container="hopin-joint-redis-$$"
+suffix="$$-${RANDOM}${RANDOM}" # probe-run starts a pid namespace, so the pid alone repeats across drives
+container="hopin-joint-postgres-${suffix}"
+redis_container="hopin-joint-redis-${suffix}"
 
 teardown() {
     trap - EXIT TERM
@@ -48,7 +49,7 @@ teardown() {
     while read -r pid; do
         kill "${pid}" 2>/dev/null || true
     done <"${pids_file}"
-    docker rm --force "${container}" "${redis_container}" >/dev/null 2>&1 || true
+    docker rm --force --volumes "${container}" "${redis_container}" >/dev/null 2>&1 || true
     local waited=0
     while [ "${waited}" -lt "${GRACE_SECONDS}" ] && [ -s "${pids_file}" ]; do
         local alive=0
@@ -127,22 +128,28 @@ docker run --quiet --detach --name "${container}" \
     "${image}" >/dev/null
 wait_for "Postgres" docker exec "${container}" pg_isready --username postgres
 postgres_port=$(docker port "${container}" 5432/tcp | head -n 1 | sed 's/.*://')
-docker run --quiet --detach --name "${redis_container}" --publish 127.0.0.1::6379 \
+docker run --quiet --detach --name "${redis_container}" --publish 127.0.0.1::6379 --tmpfs /data \
     "${redis_image}" redis-server --save '' --appendonly no >/dev/null
 wait_for "Redis" docker exec "${redis_container}" redis-cli ping
 redis_port=$(docker port "${redis_container}" 6379/tcp | head -n 1 | sed 's/.*://')
 
 rm -f "${scratch}/hopin-people.json"
 stage_apps=$(SKAT_ORIGIN="${skat_origin}" python3 -c 'import json, os; print(json.dumps([{"name": "skat", "title": "Skat", "origin": os.environ["SKAT_ORIGIN"], "frame_path": "/t/{context}"}]))')
-start hopin env PYTHONPATH="${hopin}" HOPIN_STAGE_APPS="${stage_apps}" "${hopin_python}" -m tests.e2e.support.drive_hopin "${scratch}"
+start hopin env PYTHONPATH="${hopin}" HOPIN_STAGE_APPS="${stage_apps}" "${hopin_python}" -m tests.e2e.support.drive_hopin "${scratch}" "${issuer_url}"
 wait_for "HopIn" test -s "${scratch}/hopin-people.json"
 hopin_origin=$("${hopin_python}" -c 'import json, sys; print(json.load(open(sys.argv[1]))["baseUrl"])' "${scratch}/hopin-people.json")
 
 start issuer env PYTHONPATH="${hopin}" "${hopin_python}" -m tests.e2e.support.drive_issuer \
     --port "${issuer_port}" --certificate "${drive_ca}" --key "${drive_key}" --issuer "${issuer_url}" \
-    --client-id skat --client-secret-file "${scratch}/skat-client-secret"
+    --client-secret-file "${scratch}/skat-client-secret"
 
+mapfile -t realm_environment < <(PYTHONPATH="${hopin}" "${hopin_python}" -c '
+from tests.e2e.support.drive_issuer import skat_realm_environment
+
+print("\n".join(f"{name}={value}" for name, value in skat_realm_environment().items()))
+')
 skat_environment=(
+    "${realm_environment[@]}"
     SKAT_DATABASE_URL="postgresql://postgres@127.0.0.1:${postgres_port}/postgres"
     SKAT_DATABASE_PASSWORD_FILE="${scratch}/skat-database-password"
     SKAT_REDIS_URL="redis://127.0.0.1:${redis_port}/0"

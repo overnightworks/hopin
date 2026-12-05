@@ -124,7 +124,7 @@ def wait_for_sentence(seat: Seat, agent: OwnAccountAgent, text: str) -> None:
 def test_a_seat_brings_both_of_its_owners_agents_and_each_hears_only_while_its_own_switch_is_on(
     seat_of: Callable[..., Seat],
 ) -> None:
-    """CALL-51, CALL-57: The owner's seat holds both agents of the owner in one call, each tile in every browser;
+    """CALL-51, CALL-287: The owner's seat holds both agents of the owner in one call, each tile in every browser;
     with both switches on the sound reaches both, with one off only the other, and with both off the owner's browser
     sends nothing."""
     seat = seat_of()
@@ -160,7 +160,7 @@ def test_a_seat_brings_both_of_its_owners_agents_and_each_hears_only_while_its_o
 def test_an_owner_adds_both_of_their_agents_from_their_own_seat_and_both_hear_at_once(
     seat_of: Callable[..., Seat],
 ) -> None:
-    """CALL-51, CALL-57: After the first agent joined, the owner's seat still offers the second, which they add too;
+    """CALL-51, CALL-284: After the first agent joined, the owner's seat still offers the second, which they add too;
     every browser shows both tiles, and as the owner added them the sound reaches both with no switch pressed."""
     seat = seat_of(owner_adds=True)
     for person in seat.scene.everyone:
@@ -176,7 +176,7 @@ def test_an_owner_adds_both_of_their_agents_from_their_own_seat_and_both_hear_at
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_the_other_agent_keeps_hearing_when_one_leaves(seat_of: Callable[..., Seat]) -> None:
-    """CALL-57: When one of the two agents leaves, the other keeps hearing the owner."""
+    """CALL-290: When one of the two agents leaves, the other keeps hearing the owner."""
     seat = seat_of()
     seat.switch(seat.first, on=True)
     seat.switch(seat.second, on=True)

@@ -54,6 +54,15 @@ def read_archive(content):
         return archive.namelist(), json.loads(archive.read("export.json"))
 
 
+def counted(holdings):
+    """What an erasure counted of the features: their kinds and what the others keep, as words and numbers."""
+    features = holdings.features
+    return (
+        {kind.kind: kind.count for kind in features.kinds},
+        {(other.kind, other.action.value): other.count for other in features.affects_others},
+    )
+
+
 def ask(client, subject, token=None, *, method="GET", headers=None):
     return client.request(
         method, export_path(subject), headers={**({} if token is None else bearer(token)), **(headers or {})}
