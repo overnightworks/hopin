@@ -3,17 +3,14 @@ import socket
 from http import HTTPStatus
 
 import pytest
-from fastapi.testclient import TestClient
 from logline.testing import configured
 
 from hopin.agent.mcp import PLACE_SUBSCRIPTION_TIMED_OUT_EVENT, ParticipationFeature
-from hopin.app import create_app
 from hopin.config.constants import HEALTH_PATH, LOGIN_PATH
 from hopin.stores.redis import connect_shared_stores
+from tests.support.app_client import app_client
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.page_build import fixture_page_build
-from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
-from tests.support.stores import single_process_stores
+from tests.support.sign_in_settings import TEST_REALM
 
 pytestmark = pytest.mark.integration
 
@@ -30,26 +27,21 @@ def unreachable_redis_url() -> str:
 
 
 @pytest.fixture
-def served_without_redis(sign_in_settings, unreachable_redis_url) -> TestClient:
-    app = create_app(
-        sign_in_settings().settings,
-        TEST_REALM,
-        page_build=fixture_page_build(),
+def served_without_redis(sign_in_settings, unreachable_redis_url):
+    return app_client(
+        sign_in_settings,
         shared_stores=connect_shared_stores(unreachable_redis_url),
-        identity=single_process_stores(),
+        raise_server_exceptions=False,
     )
-    return TestClient(app, base_url=TEST_PUBLIC_ORIGIN, raise_server_exceptions=False)
 
 
 @pytest.fixture
-def started_without_subscription(sign_in_settings, unreachable_redis_url) -> TestClient:
+def started_without_subscription(sign_in_settings, unreachable_redis_url):
     """A start whose agents' place subscription never comes up while the call state is served, entered as the
     `TestClient` it returns."""
     settings = sign_in_settings().settings
-    app = create_app(
-        settings,
-        TEST_REALM,
-        page_build=fixture_page_build(),
+    return app_client(
+        sign_in_settings,
         shared_stores=in_thread_stores(),
         call_features=(
             ParticipationFeature(
@@ -59,9 +51,7 @@ def started_without_subscription(sign_in_settings, unreachable_redis_url) -> Tes
                 subscription_wait_seconds=SHORT_SUBSCRIPTION_WAIT_SECONDS,
             ),
         ),
-        identity=single_process_stores(),
     )
-    return TestClient(app, base_url=TEST_PUBLIC_ORIGIN)
 
 
 class TestRedisDown:

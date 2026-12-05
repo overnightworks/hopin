@@ -2,7 +2,8 @@ import pytest
 
 from hopin.stage.feature import StageFeature
 from hopin.stage.settings import StageApp
-from tests.stage.support.stage_client import stage_client
+from tests.support.app_client import app_client
+from tests.support.in_thread_stores import in_thread_stores
 
 pytestmark = pytest.mark.integration
 
@@ -11,7 +12,8 @@ CHESS = StageApp(name="chess", title="Schach", origin="https://chess.example", f
 
 
 def content_security_policy(sign_in_settings, call_features):
-    return stage_client(sign_in_settings, call_features).get("/health").headers["content-security-policy"]
+    client = app_client(sign_in_settings, shared_stores=in_thread_stores(), call_features=call_features)
+    return client.get("/health").headers["content-security-policy"]
 
 
 def test_the_page_may_frame_exactly_the_origin_of_every_registered_app(sign_in_settings):
