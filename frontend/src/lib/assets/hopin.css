@@ -139,11 +139,6 @@ textarea {
     opacity: 1;
     background: var(--busy-stage);
 }
-/* Old-surface shape until the chat (20) and leave dialog (21) rows
-   delete their selectors; the last one removes this rule. */
-.btn-primary,
-.btn-danger,
-.btn-secondary,
 .chat-close {
     padding: 0.6rem 1.2rem;
     border: none;
@@ -158,23 +153,8 @@ textarea {
     align-items: center;
     gap: 0.4rem;
 }
-.btn-primary:hover,
-.btn-danger:hover,
-.btn-secondary:hover,
 .chat-close:hover {
     opacity: 0.85;
-}
-.btn-primary {
-    background: #4f46e5;
-    color: #fff;
-}
-.btn-danger {
-    background: #dc2626;
-    color: #fff;
-}
-.btn-secondary {
-    background: #374151;
-    color: #fff;
 }
 .status {
     padding: 0.3rem 0.6rem;
@@ -217,11 +197,6 @@ textarea {
 .confirm-box p {
     margin-bottom: 1rem;
     font-size: 1rem;
-}
-.confirm-box .btn-row {
-    display: flex;
-    gap: 0.75rem;
-    justify-content: center;
 }
 .chat-panel {
     width: 320px;
@@ -358,12 +333,6 @@ textarea {
     border-radius: 6px;
 }
 @media (max-width: 600px) {
-    .btn-primary,
-    .btn-danger,
-    .btn-secondary {
-        padding: 0.5rem 0.8rem;
-        font-size: 0.8rem;
-    }
     .chat-panel {
         width: 100%;
         position: absolute;
@@ -589,177 +558,6 @@ textarea {
     box-shadow: inset 0 0 0 3px var(--accent-stage);
     animation: speak var(--motion-ring) ease-in-out infinite;
 }
-.tile.agent .ai-badge {
-    border: 1.5px solid var(--accent-stage);
-    border-radius: 999px;
-    padding: 0 5px;
-    font-size: 0.6rem;
-    line-height: 13px;
-    font-weight: 750;
-    letter-spacing: 0.04em;
-}
-.tile.agent .sponsor {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-weight: 500;
-    opacity: 0.8;
-}
-.tile.agent .sponsor::before {
-    content: "\00b7\00a0";
-}
-/* A stated turn state may take a second line, so its word is never cut; the pill alone takes the stage's muted ink. */
-.tile.agent .name.stated {
-    height: auto;
-    min-height: 28px;
-    padding-block: 5px;
-    flex-wrap: wrap;
-    border-radius: 16px;
-}
-.tile.agent .name.stated .turn-state {
-    color: color-mix(in srgb, var(--on-stage) 80%, transparent);
-}
-/* The kit's chip takes the stage accent: the app's own accent is dark in the light theme and would sink into the glass
-   over a dark video. Its narrowest look is the icon and the switch with the label shortened away, 81px: 15px of padding,
-   the 16px icon, two 8px gaps and the 34px switch. */
-.hear-set {
-    --accent: var(--accent-stage);
-    --hear-narrowest: 81px;
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    z-index: 7;
-    min-width: var(--hear-narrowest);
-    max-width: calc(100% - 16px);
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-}
-/* The mark of a look: an eye in a glass disc ringed in the stage accent, over the agent's avatar, calm because it
-   shows one moment and not a state. */
-.look-mark {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    z-index: 6;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    transform: translate(-50%, -50%);
-    border-radius: 50%;
-    color: var(--accent-stage);
-    background: rgba(12, 14, 17, 0.55);
-    box-shadow: inset 0 0 0 2px var(--accent-stage);
-    pointer-events: none;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-}
-.look-mark .icon {
-    width: 24px;
-    height: 24px;
-}
-/* On a narrow tile (Tiles.svelte decides) every chip is the kit's compact one, its track alone, in a corner: the hearing
-   chip lower right, the see chip upper left and the listen chip lower left beside the see chip, upper left on a tile
-   without one. */
-.listen-slot {
-    display: contents;
-}
-/* The see chip wraps below the listen chip rather than squeezing its label away on a tile too narrow for both; a strip
-   tile beside a shown surface has no height for a third row, so its row stays one. */
-.hear-row {
-    display: flex;
-    flex-wrap: wrap;
-    max-width: 100%;
-    gap: 4px;
-}
-.stage[data-surface] .hear-row {
-    flex-wrap: nowrap;
-}
-.hear-set.narrow,
-.hear-set.narrow .hear-row {
-    display: contents;
-}
-.tile .hear-set.narrow .compact {
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    z-index: 7;
-}
-.tile .hear-set.narrow .listen-slot.beside-consents .compact {
-    top: auto;
-    bottom: 2px;
-}
-.tile .hear-set.narrow > .compact {
-    top: auto;
-    left: auto;
-    right: 2px;
-    bottom: 2px;
-}
-/* Under a coarse pointer the kit gives each chip a margin (8px above and below, 9px beside the compact one) that is part
-   of its 44px target. The offsets give that margin back, so the drawn chips keep their place; the narrow tile is too
-   small for two whole targets, so they overlap a little and are clipped by the tile, each centre in its own part. On a
-   sponsor's tile the see chip is above the hearing chip, which is above the listen chip (with hearing off, the see chip
-   above the listen chip), and the hearing chip's target is cut at its track's left edge, so the three each keep a part
-   of at least 24 by 24 px. */
-@media (any-pointer: coarse) {
-    .hear-set:not(.narrow) {
-        top: 0;
-    }
-    .tile .hear-set.narrow .compact {
-        top: -6px;
-        left: -7px;
-    }
-    .tile .hear-set.narrow .listen-slot.beside-consents .compact {
-        top: auto;
-        bottom: -6px;
-        z-index: 6;
-    }
-    .tile .hear-set.narrow > .compact {
-        top: auto;
-        left: auto;
-        right: -7px;
-        bottom: -6px;
-        clip-path: inset(-8px -9px -8px 0);
-    }
-}
-.tile.agent .av {
-    color: var(--accent-stage);
-    background: var(--stage-2);
-    box-shadow: inset 0 0 0 2px var(--accent-stage);
-}
-.agent-activity {
-    position: absolute;
-    left: 50%;
-    top: calc(50% + clamp(22px, 15cqmin, 56px) + 14px);
-    display: flex;
-    gap: 5px;
-    transform: translateX(-50%);
-}
-.agent-activity i {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--accent-stage);
-}
-.tile.agent.activity-thinking .agent-activity i {
-    background: var(--busy-stage);
-    animation: speak var(--motion-think) ease-in-out infinite;
-}
-.tile.agent.activity-thinking .agent-activity i:nth-child(2) {
-    animation-delay: -0.3s;
-}
-.tile.agent.activity-thinking .agent-activity i:nth-child(3) {
-    animation-delay: -0.6s;
-}
-.tile.agent.activity-waiting .agent-activity i {
-    background: transparent;
-    box-shadow: inset 0 0 0 1.5px var(--accent-stage);
-}
-.tile.agent.activity-speaking .agent-activity {
-    display: none;
-}
 @keyframes speak {
     0%,
     100% {
@@ -769,33 +567,14 @@ textarea {
         opacity: 0.45;
     }
 }
-.figure-canvas {
-    position: absolute;
-    inset: 0;
-    display: block;
-}
-.vid.off[data-figure="drawn"] {
-    background: radial-gradient(ellipse 70% 80% at 50% 38%, var(--stage-3), var(--stage-2) 75%);
-}
-.vid[data-figure="drawn"] .av {
-    display: none;
-}
-.tile.agent.activity-present .vid[data-figure="drawn"] .agent-activity {
-    display: none;
-}
-.vid[data-figure="loading"] .av::after {
-    content: "";
-    position: absolute;
-    inset: -9px;
-    border-radius: 50%;
-    border: 2.5px solid transparent;
-    border-top-color: var(--accent-stage);
-    animation: figure-ring var(--motion-ring) linear infinite;
-}
-@keyframes figure-ring {
-    to {
-        transform: rotate(360deg);
-    }
+/* A stated turn state may take a second line, so its word is never cut. The rule stays here: it ties in specificity with
+   the narrow-view .name rules below, which set min-height too and must keep winning. */
+.tile.agent .name.stated {
+    height: auto;
+    min-height: 28px;
+    padding-block: 5px;
+    flex-wrap: wrap;
+    border-radius: 16px;
 }
 @media (max-width: 600px) {
     .stage[data-count="1"]:not([data-surface]) .grid,

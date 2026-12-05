@@ -113,9 +113,9 @@
 <div id="leaveConfirm" class={["confirm-overlay", !leaveDialog.isOpen && "hidden"]}>
     <div class="confirm-box">
         <p>{words["call.leaveQuestion"]}</p>
-        <div class="btn-row">
-            <button id="leaveCancel" class="btn-secondary" onclick={cancelLeave}>{words["call.leaveCancelButton"]}</button>
-            <button id="leaveYes" class="btn-danger" onclick={confirmLeave}>{words["call.leaveConfirmButton"]}</button>
+        <div>
+            <button id="leaveCancel" class="button button-stage" onclick={cancelLeave}>{words["call.leaveCancelButton"]}</button>
+            <button id="leaveYes" class="button button-primary" onclick={confirmLeave}>{words["call.leaveConfirmButton"]}</button>
         </div>
     </div>
 </div>
@@ -265,8 +265,8 @@
         <div class="chat-input-row">
             <input id="chatInput" type="text" placeholder={words["chat.inputPlaceholder"]} autocomplete="off" aria-label={words["chat.inputLabel"]} bind:value={chat.draft} onkeydown={sendOnEnter} {@attach chatInput}>
             <input id="chatFile" type="file" hidden onchange={filePicked} {@attach chatFileInput}>
-            <button id="chatAttach" class="btn-secondary" type="button" aria-label={words["chat.attachButton"]} onclick={pickFile}><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button>
-            <button id="chatSend" class="btn-primary" onclick={sendChatMessage}>{words["chat.sendButton"]}</button>
+            <button id="chatAttach" class="button button-stage" type="button" aria-label={words["chat.attachButton"]} onclick={pickFile}><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button>
+            <button id="chatSend" class="button button-primary" onclick={sendChatMessage}>{words["chat.sendButton"]}</button>
         </div>
     </div>
 </main>
