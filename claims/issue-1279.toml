@@ -1,8 +1,0 @@
-claim_id = "0a17ad8539af4401a78ef6c063afca20"
-agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
-role = "builder"
-base = "04c8cc059c8a9514ace5ee095051088502fbf161"
-branch = "claude/issue-1279-call-rules-split-into-short-rules"
-scope = ["docs/call.md", "frontend/src/lib/features/participation", "frontend/src/lib/ui/stage-media.test.ts", "tests/e2e/participation", "tests/e2e/stage/test_stage_agent_hearing.py", "tests/participation"]
-opened_commit = "703a7c3aa4d0c5c2f4007a02e27c78bd1d8aa266"
-whole_reason = "Four long rules split into short ones in one file, and their citations move with them across the server, browser and page tests that prove each part."
