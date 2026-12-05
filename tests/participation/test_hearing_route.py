@@ -25,7 +25,7 @@ from tests.participation.support.hearing_scene import (
     lose_the_held_token,
     switch_off,
 )
-from tests.participation.support.scene_ends import lease_ends, leaves, shuts_down
+from tests.participation.support.scene_ends import lease_ends, leaves, sent_away, shuts_down
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
 from tests.support.dialed_call import join_arguments
 from tests.support.fake_speech import Refusal, a_sentence, completed, failing, refused_with
@@ -473,10 +473,6 @@ def _send_from_the_loop(socket, frame):
     socket._receive_tx.send_nowait({"type": "websocket.receive", "bytes": frame})  # noqa: SLF001 - no public way in
 
 
-def _remove(scene):
-    scene.owner.send({"type": ParticipationSignal.AGENT_REMOVE.value, "agent_id": scene.agent_id})
-
-
 def _seat_parks(scene):
     scene.owner.drop()
 
@@ -491,7 +487,7 @@ def _call_ends(scene):
 
 EVERY_END = pytest.mark.parametrize(
     "end",
-    [switch_off, _remove, leaves, lease_ends, _seat_parks, _seat_leaves, _call_ends, shuts_down],
+    [switch_off, sent_away, leaves, lease_ends, _seat_parks, _seat_leaves, _call_ends, shuts_down],
     ids=["switch_off", "removal", "leave", "lease_end", "park", "seat_leaves", "call_end", "shutdown"],
 )
 

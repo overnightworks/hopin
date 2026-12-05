@@ -303,10 +303,8 @@ class TestAVoiceThatFails:
             (Outcome.OK, room_reference(host.socket.sent[0]["room_id"]))
         }
 
-    async def test_a_voice_past_its_deadline_is_cancelled_and_the_quiz_goes_on(
-        self, link, game_master, voice, scheduler
-    ):
-        """GM-34: A voice past its deadline is cancelled and the quiz goes on."""
+    async def test_a_voice_past_its_deadline_is_cut_and_the_quiz_goes_on(self, link, game_master, voice, scheduler):
+        """GM-34: A voice past its deadline is cut, not cancelled, and the quiz goes on."""
         host, guest = await call_of(link, "host", "guest")
         game_master.answer_next(Line("Frage?"), Line(REVEAL_LINE), Line("Zweite?"))
         voice.hold("Frage?")
@@ -319,7 +317,7 @@ class TestAVoiceThatFails:
         await host.say(REVEAL)
         await sent_to_all([host, guest], answering(host, 2))
 
-        assert (spoken.cancelled, spoken.cut_by_deadline) == (True, True)
+        assert (spoken.cut_by_deadline, spoken.cancelled) == (True, False)
         assert shown(guest)[:6] == [*asked(host, "Frage?"), {"type": VOICE_TYPE}, thinking(host), line(REVEAL_LINE)]
 
 

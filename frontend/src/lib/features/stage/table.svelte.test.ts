@@ -212,6 +212,7 @@ function keysOf(attachment: number, ...participantIds: string[]): StageFrameByTy
             participant_id: participantId,
             key: `key-of-${participantId}`,
         })),
+        agents: [],
     };
 }
 

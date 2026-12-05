@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 import structlog
 
 from hopin.config.constants import RESUME_WINDOW_SECONDS
+from hopin.rooms.models import TakenPlace
 from hopin.signaling.call_store import (
     Commit,
     Edit,
@@ -87,6 +88,9 @@ class RoomView:
     """The seats another process generation holds, whose work that process runs."""
     has_free_place: bool = False
     """Whether the room has a place left for another joined agent."""
+    agent_accounts: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    """The subject of the account of each joined agent that has one of its own, by agent id, in the order the agents
+    took their places; a person's own agent is not listed."""
     sections: Mapping[str, object] = field(default_factory=lambda: MappingProxyType({}))
 
     def room_of(self, peer_id: PeerId) -> str | None:
@@ -137,16 +141,17 @@ class Change:
     acting: PeerId | None = None
     dispatched: list[Work] = field(default_factory=list)
     stopped: list[str] = field(default_factory=list)
-    seated_agents: list[str] = field(default_factory=list)
+    seated_agents: list[TakenPlace] = field(default_factory=list)
     released_agents: list[str] = field(default_factory=list)
     in_rooms: list[tuple[str, Callable[[RoomView, Change], None]]] = field(default_factory=list)
 
     def put[State](self, section: Section[State], state: State) -> None:
         self.puts[section.name] = state
 
-    def take_agent_place(self, agent_id: str) -> None:
-        """Seat the joined agent among the room's people; the view must have a free place for it."""
-        self.seated_agents.append(agent_id)
+    def take_agent_place(self, agent_id: str, account: str | None) -> None:
+        """Seat the joined agent among the room's people, with the subject of the account it has of its own, none for a
+        person's own agent; the view must have a free place for it."""
+        self.seated_agents.append(TakenPlace(agent_id, account))
 
     def release_agent_place(self, agent_id: str) -> None:
         """Free the agent's place; a room that has ended holds none."""
@@ -256,11 +261,13 @@ class Calls:
         deadlines: Deadlines,
         on_room_ended: Callable[[str], None],
         on_seat_changed: Callable[[PeerId], Awaitable[None]],
+        on_places_changed: Callable[[str], None],
     ) -> None:
         self._store = store
         self._deadlines = deadlines
         self._on_room_ended = on_room_ended
         self._on_seat_changed = on_seat_changed
+        self._on_places_changed = on_places_changed
         self._seats = Seats(store)
         self._sections: dict[str, dict[str, object]] = {}
         self._unwritten_seqs: dict[PeerId, tuple[int, asyncio.Task[object] | None]] = {}
@@ -297,6 +304,7 @@ class Calls:
                 peer_id for peer_id in members if records[peer_id].generation != self._store.generation
             ),
             has_free_place=room.has_free_place_for_agent(self._store.place_limit),
+            agent_accounts=MappingProxyType(room.agent_accounts),
             sections=MappingProxyType(dict(self._sections.get(room.room_id, {}))),
         )
 
@@ -348,7 +356,12 @@ class Calls:
         self._attach_sockets(change)
         for edit in edits:
             await self._follow(edit, resumed_from_park)
+        self._tell_places_changed(view, change)
         return woken
+
+    def _tell_places_changed(self, view: RoomView, change: Change) -> None:
+        if view.room_id is not None and (change.seated_agents or change.released_agents):
+            self._on_places_changed(view.room_id)
 
     async def _parked_before_takeover(self, edits: Sequence[Edit]) -> dict[PeerId, bool]:
         return {

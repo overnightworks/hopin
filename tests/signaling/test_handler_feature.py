@@ -19,9 +19,11 @@ from tests.signaling.support.browsers import (
     SETTLE_TIMEOUT_SECONDS,
     HeldWrite,
     Link,
+    commit_places,
     fill_server_log,
     host_and_guest,
     note_for,
+    places_told,
     resume_holding_the_first_replayed_frame,
 )
 from tests.support.call_state import call_store_over
@@ -415,8 +417,71 @@ class TestSeveralFeatures:
         ] * 2
 
 
+def logged_errors(logs):
+    return [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"]
+
+
 def staged_lines(browser):
     return [frame["line"] for frame in browser.socket.sent if frame["type"] == "staged"]
+
+
+@pytest.mark.asyncio
+class TestAgentPlacesChanged:
+    async def test_a_place_taken_is_heard_by_every_feature_on_the_view_after_it_and_its_frames_reach_the_seats(
+        self, link_with
+    ):
+        link = link_with({"name": "first"}, {"name": "second"})
+        host, guest = await host_and_guest(link)
+
+        await commit_places(link, host.room_id, take=[("own-account-agent", "agent-account"), ("persons-agent", None)])
+        await guest.socket.wait_until(lambda: len(places_told(guest)) == 2)
+
+        assert [feature.feature.placed for feature in link.handler.features] == [
+            [(host.room_id, {"own-account-agent": "agent-account"})]
+        ] * 2
+        told = [places_told(host), places_told(guest)]
+
+        assert told == [[["agent-account"]] * 2] * 2
+
+    async def test_a_place_freed_is_heard_on_the_view_without_it(self, link_with):
+        link = link_with({})
+        host, _guest = await host_and_guest(link)
+        await commit_places(link, host.room_id, take=[("agent", "agent-account")])
+        await host.socket.wait_until(lambda: len(places_told(host)) == 1)
+
+        await commit_places(link, host.room_id, release=["agent"])
+        await host.socket.wait_until(lambda: len(places_told(host)) == 2)
+
+        assert link.handler.features[0].feature.placed == [
+            (host.room_id, {"agent": "agent-account"}),
+            (host.room_id, {}),
+        ]
+
+    async def test_a_commit_that_takes_or_frees_no_place_is_not_heard(self, link_with):
+        link = link_with({"handles": frozenset({FOREIGN_TYPE}), **DECLARES_FOREIGN_TYPE})
+        host, guest = await host_and_guest(link)
+        await host.say({"type": FOREIGN_TYPE})
+        await guest.drop(1000)
+
+        await commit_places(link, host.room_id, take=[("agent", "agent-account")])
+        await host.socket.wait_until(lambda: ["agent-account"] in places_told(host))
+
+        assert link.handler.features[0].feature.placed == [(host.room_id, {"agent": "agent-account"})]
+
+    async def test_a_feature_whose_step_on_the_places_raised_is_logged_by_its_type_and_the_others_still_tell_the_seats(
+        self, link_with
+    ):
+        link = link_with({"name": "failing", "fails_on_places": True}, {"name": "telling"})
+        host, _guest = await host_and_guest(link)
+
+        with structlog.testing.capture_logs() as logs:
+            await commit_places(link, host.room_id, take=[("agent", "agent-account")])
+            # The turn after the failing one tells the seats, so its frame arrives after the failure was logged.
+            await host.socket.wait_until(lambda: len(places_told(host)) == 1)
+
+        assert logged_errors(logs) == [("agent_places_changed.failed", "RuntimeError")]
+        assert "agent-account" not in str(logs)
+        assert places_told(host) == [["agent-account"]]
 
 
 @pytest.mark.asyncio
@@ -447,9 +512,7 @@ class TestTransitions:
             await host.say({"type": "work", "key": "failing"})
         await host.say({"type": "stop", "key": "failing"})
 
-        assert [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"] == [
-            ("feature_work.failed", "RuntimeError")
-        ]
+        assert logged_errors(logs) == [("feature_work.failed", "RuntimeError")]
         assert working_feature.stop_asked == []
 
     async def test_a_work_whose_frame_is_over_the_stored_cap_commits_nothing_and_fails_loud_with_no_socket_closed(
@@ -463,9 +526,7 @@ class TestTransitions:
             await host.say({"type": "work", "key": "oversized"})
             await host.say({"type": "stop", "key": "oversized"})
 
-        assert [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"] == [
-            ("feature_work.failed", "CommitRefusedError")
-        ]
+        assert logged_errors(logs) == [("feature_work.failed", "CommitRefusedError")]
         assert heard_before == (len(host.socket.sent), len(guest.socket.sent))
         assert (host.socket.closed_with, guest.socket.closed_with) == (None, None)
 

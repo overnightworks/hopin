@@ -12,7 +12,7 @@ from webauth_testing import ABSENT
 
 from hopin.agent.backend import QUIZ_AGENT_FILE, VERDICT_TOOL
 from hopin.game.quiz import Judgement, Speaker, Turn, Verdict
-from hopin.game.table import Line, Refused
+from hopin.game.table import BusyRefused, Line, Refused
 from hopin.game.vocabulary import GameRefusal
 from tests.game.support.fake_agent_backend import (
     CallsATool,
@@ -42,7 +42,7 @@ TURN_ENDED = "game_master_turn.ended"
 GROUPS_READ = "group_read.ended"
 PARTIAL_BY_ENDING = [
     pytest.param(Rejects(RejectionCode.NOT_ENABLED), Refused(GameRefusal.NO_ACCESS), id="refused-not-enabled"),
-    pytest.param(Rejects(RejectionCode.BUSY, retry_after_s=9), Refused(GameRefusal.BUSY, 9), id="refused-busy"),
+    pytest.param(Rejects(RejectionCode.BUSY, retry_after_s=9), BusyRefused(9), id="refused-busy"),
     pytest.param(Fails(), Refused(GameRefusal.UNAVAILABLE), id="failed"),
 ]
 NO_ACCESS_CODES = [RejectionCode.NOT_ENABLED, RejectionCode.FORBIDDEN]
@@ -244,7 +244,7 @@ class TestEndings:
 
         outcome = await world.game_master.ask(starter, OPENING)
 
-        assert outcome == Refused(GameRefusal.BUSY, retry_after_seconds=expected_wait)
+        assert outcome == BusyRefused(expected_wait)
 
     @pytest.mark.parametrize("code", list(FailureCode))
     async def test_a_failed_turn_is_unavailable_whatever_its_code_and_logs_that_code(self, world, code):

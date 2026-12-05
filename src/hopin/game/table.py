@@ -12,7 +12,7 @@ import logging
 import secrets
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final, Literal, Protocol
 
 import structlog
 from logline import StepTimer
@@ -26,6 +26,7 @@ from hopin.game.frames import (
     GameFrame,
     IdlePhaseFrame,
     LineFrame,
+    OtherRefusal,
     QuizPhaseFrame,
     RefusedFrame,
     ScoreEntry,
@@ -43,7 +44,8 @@ from hopin.game.vocabulary import (
     GameRefusal,
     GameSignal,
 )
-from hopin.game.voice import GAME_SPEAKER, GAME_VOICES_KEPT, VOICE_DEADLINE_CUT
+from hopin.game.voice import GAME_SPEAKER, GAME_VOICES_KEPT
+from hopin.narrowing import held
 from hopin.rooms.reference import room_reference
 from hopin.signaling.features import PersonPart, TransitionFeature
 from hopin.signaling.replay import Supersedes
@@ -87,17 +89,20 @@ class Line:
 
 @dataclass(frozen=True)
 class Refused:
-    """Why there is no line; a busy refusal carries the seconds to wait and no other refusal does."""
+    """Why there is no line, a refusal that carries no wait."""
 
-    reason: GameRefusal
-    retry_after_seconds: int | None = None
-
-    def __post_init__(self) -> None:
-        if (self.reason is GameRefusal.BUSY) != (self.retry_after_seconds is not None):
-            raise ValueError(f"a {self.reason.value} refusal carries seconds to wait exactly when it is busy")
+    reason: OtherRefusal
 
 
-type GameOutcome = Line | Refused
+@dataclass(frozen=True)
+class BusyRefused:
+    """No line because the game master is busy, for the seconds to wait."""
+
+    retry_after_seconds: int
+    reason: Literal[GameRefusal.BUSY] = field(default=GameRefusal.BUSY, init=False)
+
+
+type GameOutcome = Line | Refused | BusyRefused
 
 
 class GameMaster(Protocol):
@@ -124,11 +129,12 @@ def _log_count_write_broke(error: BaseException) -> None:
     logger.error("game_answer_count.failed", error_type=type(error).__name__)
 
 
-def _refusal_frame(refusal: Refused) -> BusyRefusedFrame | RefusedFrame:
-    if refusal.reason is GameRefusal.BUSY:
-        assert refusal.retry_after_seconds is not None  # noqa: S101 - Refused's constructor guarantees the wait
-        return BusyRefusedFrame(refusal.reason, refusal.retry_after_seconds)
-    return RefusedFrame(refusal.reason)
+def _refusal_frame(refusal: Refused | BusyRefused) -> BusyRefusedFrame | RefusedFrame:
+    match refusal:
+        case BusyRefused(retry_after_seconds=wait):
+            return BusyRefusedFrame(refusal.reason, wait)
+        case _:
+            return RefusedFrame(refusal.reason)
 
 
 @dataclass(frozen=True)
@@ -180,13 +186,14 @@ class _Delivery:
 
 @dataclass(eq=False)
 class _LiveRun:
-    """A run's work on this process: its calls, which its deadlines and a stop cancel, and its end, which the room's
-    next run waits for."""
+    """A run's work on this process: its calls, which a stop cancels, the ask's deadline cancels and the voice's
+    deadline cuts, and its end, which the room's next run waits for."""
 
     ended: asyncio.Event = field(default_factory=asyncio.Event)
     stopped: bool = False
     ask: asyncio.Task[GameOutcome] | None = None
     voice: asyncio.Task[bytes | None] | None = None
+    voice_cut: asyncio.Event = field(default_factory=asyncio.Event)
 
     def stop(self) -> None:
         self.stopped = True
@@ -390,7 +397,7 @@ class Game(TransitionFeature):
                 if reason is not None:
                     step.refuse(reason)
                 if live.voice is not None and not delivery.ended:
-                    await self._send_voice(room, work.key, live, delivery.recipients)
+                    await self._send_voice(room, work.key, live, live.voice, delivery.recipients)
                 if delivery.chained is not None:
                     await room.apply(partial(self._chain, work.key, live, delivery.chained))
         finally:
@@ -414,7 +421,7 @@ class Game(TransitionFeature):
     def _start_voice(self, key: str, live: _LiveRun, starter: HTTPConnection | None, outcome: GameOutcome) -> None:
         """Start making the line's voice on its own deadline as the line is delivered; the line never waits for it."""
         if starter is not None and self._voice is not None and isinstance(outcome, Line) and not live.stopped:
-            live.voice = asyncio.create_task(self._voice.speak(starter, outcome.text))
+            live.voice = asyncio.create_task(self._voice.speak(starter, outcome.text, live.voice_cut))
             self._deadlines.set(DeadlineKind.GAME_VOICE, key, VOICE_DEADLINE_SECONDS)
 
     def _settle(
@@ -466,16 +473,22 @@ class Game(TransitionFeature):
         _send_each(transition, recipients, line)
         return quiz
 
-    async def _send_voice(self, room: WorkRoom, key: str, live: _LiveRun, recipients: tuple[PeerId, ...]) -> None:
+    async def _send_voice(
+        self,
+        room: WorkRoom,
+        key: str,
+        live: _LiveRun,
+        voice: asyncio.Task[bytes | None],
+        recipients: tuple[PeerId, ...],
+    ) -> None:
         """Wait for the line's voice, then send its one frame, made or empty, to the line's recipients still seated
         while the run is live."""
-        assert live.voice is not None  # noqa: S101 - only a run whose voice started sends it
         with StepTimer("voice_wait.ended", _STEPS, room_ref=room_reference(room.room_id)):
-            await asyncio.wait({live.voice})
+            await asyncio.wait({voice})
         self._deadlines.cancel(DeadlineKind.GAME_VOICE, key)
         if live.stopped:
             return
-        frame = self._voice_frame(room.room_id, _voice_of(live.voice))
+        frame = self._voice_frame(room.room_id, _voice_of(voice))
         await room.apply(partial(_send_voice_frame, frame, recipients))
 
     def _voice_frame(self, room_id: str, wav: bytes | None) -> VoiceFrame | SilentVoiceFrame:
@@ -502,14 +515,10 @@ class Game(TransitionFeature):
 
     async def _expire_run(self, key: str) -> None:  # NOSONAR(S7503) the deadlines await it
         # A run cancels its deadline before its work ends, so a due deadline finds its call.
-        ask = self._live[key].ask
-        assert ask is not None  # noqa: S101 - the run's deadline is set with its call
-        ask.cancel()
+        held(self._live[key].ask, "the ask a run's deadline was set with").cancel()
 
     async def _expire_voice(self, key: str) -> None:  # NOSONAR(S7503) the deadlines await it
-        voice = self._live[key].voice
-        assert voice is not None  # noqa: S101 - the voice's deadline is set with it and cancelled before it goes
-        voice.cancel(VOICE_DEADLINE_CUT)
+        self._live[key].voice_cut.set()
 
 
 def _table_of(view: RoomView) -> _Table:
@@ -603,8 +612,7 @@ def _refusal_reason(ended: bool, outcome: GameOutcome) -> str | None:
 
 
 def _voice_of(voice: asyncio.Task[bytes | None]) -> bytes | None:
-    if voice.cancelled():
-        return None
+    # Only a stop cancels a voice, and a stopped run sends none, so the task here is finished or failed.
     error = voice.exception()
     if error is not None:
         # The port raises nothing but cancellation; anything else is logged by its type, never its text.

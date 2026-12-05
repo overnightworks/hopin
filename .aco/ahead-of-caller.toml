@@ -1,0 +1,4 @@
+[[code]]
+path = "src/hopin/stage/frames.py"
+item = "#1280"
+reason = "KeysFrame.agents reaches the page, which reads no agent's key until #1280's lane 2 places the agent's tile."

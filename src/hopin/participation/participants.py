@@ -66,5 +66,10 @@ class DialedAgent:
     voices: tuple[str, ...] = ()
     owner: str | None = None
 
+    @property
+    def account(self) -> str | None:
+        """The subject of the agent's own account, none for a person's own agent, which has none."""
+        return None if self.owner is None else self.person.subject
+
 
 type DialOutcome = DialedAgent | AgentRefusal

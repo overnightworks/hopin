@@ -2,8 +2,6 @@ import asyncio
 from collections import deque
 from dataclasses import dataclass, field
 
-from hopin.game.voice import VOICE_DEADLINE_CUT
-
 DEFAULT_WAV = b"RIFF-the-fake-voice"
 
 
@@ -45,21 +43,29 @@ class FakeVoice:
         for held in self._holds.values():
             held.release.set()
 
-    async def speak(self, starter, text):
+    async def speak(self, starter, text, cut):
         call = SpeakCall(starter, text)
         self.calls.append(call)
         held = self._holds.get(text)
         try:
             if held is not None:
                 held.started.set()
-                await held.release.wait()
+                released = asyncio.create_task(held.release.wait())
+                cutting = asyncio.create_task(cut.wait())
+                try:
+                    await asyncio.wait({released, cutting}, return_when=asyncio.FIRST_COMPLETED)
+                finally:
+                    released.cancel()
+                    cutting.cancel()
+                if cut.is_set():
+                    call.cut_by_deadline = True
+                    return None
             answer = self._answers.popleft() if self._answers else DEFAULT_WAV
             if isinstance(answer, BaseException):
                 raise answer
             return answer
-        except asyncio.CancelledError as cancelled:
+        except asyncio.CancelledError:
             call.cancelled = True
-            call.cut_by_deadline = cancelled.args == (VOICE_DEADLINE_CUT,)
             raise
         finally:
             call.finished = True

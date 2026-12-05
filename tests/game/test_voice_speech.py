@@ -17,7 +17,6 @@ from speech_client.wire import (
 from hopin.agent.speech import SpeechVoice
 from hopin.agent.speech_settings import SpeechService
 from hopin.game.vocabulary import VOICE_DEADLINE_SECONDS, VOICE_MAX_BYTES
-from hopin.game.voice import VOICE_DEADLINE_CUT
 from tests.game.support.world import OFFERING_GERMAN_AND_ENGLISH, build_world
 from tests.support.log_lines import captured_lines
 from tests.support.loopback_origin import ARRIVAL_CAP_SECONDS, Origin
@@ -90,7 +89,7 @@ class TestSpeaking:
         world.issuer.workload_answer_members["access_token"] = workload
         starter, _ = world.starter()
 
-        wav = await voice_of(world, origin).speak(starter, TEXT)
+        wav = await voice_of(world, origin).speak(starter, TEXT, asyncio.Event())
 
         [request] = origin.requests
         assert wav == SPOKEN_WAV
@@ -107,7 +106,7 @@ class TestSpeaking:
         speaking(origin, chunked_wav(SPOKEN_WAV))
         starter, _ = world.starter()
 
-        await voice_of(world, origin).speak(starter, TEXT)
+        await voice_of(world, origin).speak(starter, TEXT, asyncio.Event())
 
         assert world.grant_types() == ["refresh_token", "client_credentials"]
         workload_grant = world.issuer.requests[1]
@@ -120,7 +119,7 @@ class TestSpeaking:
         trace_id = secrets.token_hex(16)
 
         with configured("hopin"), unit_trace(f"00-{trace_id}-{secrets.token_hex(8)}-01"):
-            await voice_of(world, origin).speak(starter, TEXT)
+            await voice_of(world, origin).speak(starter, TEXT, asyncio.Event())
 
         [request] = origin.requests
         assert header_of(request, TRACEPARENT_HEADER).split("-")[1] == trace_id
@@ -134,7 +133,7 @@ class TestTheLanguageOfALine:
         speaking(origin, chunked_wav(SPOKEN_WAV))
         starter, _ = world.starter()
 
-        wav = await voice_of(world, origin, voice_name=voice_name).speak(starter, TEXT)
+        wav = await voice_of(world, origin, voice_name=voice_name).speak(starter, TEXT, asyncio.Event())
 
         [request] = origin.requests
         assert (wav, spoken_request(request).language) == (SPOKEN_WAV, Language.DE)
@@ -146,7 +145,7 @@ class TestTheLanguageOfALine:
         speaking(origin, chunked_wav(SPOKEN_WAV))
         starter, _ = world.starter(account_language=account_language)
 
-        wav = await voice_of(world, origin, voice_name=VoiceId.RYAN).speak(starter, TEXT)
+        wav = await voice_of(world, origin, voice_name=VoiceId.RYAN).speak(starter, TEXT, asyncio.Event())
 
         [request] = origin.requests
         assert (wav, spoken_request(request).language) == (SPOKEN_WAV, spoken)
@@ -160,7 +159,7 @@ class TestTheLanguageOfALine:
         starter, _ = world.starter(account_language="en")
 
         with captured_lines() as logs:
-            wav = await voice_of(world, origin, voice_name=VoiceId.THORSTEN).speak(starter, TEXT)
+            wav = await voice_of(world, origin, voice_name=VoiceId.THORSTEN).speak(starter, TEXT, asyncio.Event())
 
         assert (wav, failures_of(logs), world.grant_types(), origin.requests) == (
             None,
@@ -180,7 +179,7 @@ class TestWithoutAVoice:
         starter, _ = world.starter()
 
         with captured_lines() as logs:
-            wav = await voice_of(world, origin).speak(starter, TEXT)
+            wav = await voice_of(world, origin).speak(starter, TEXT, asyncio.Event())
 
         assert (wav, failures_of(logs)) == (None, [logged])
 
@@ -192,7 +191,7 @@ class TestWithoutAVoice:
         starter, _ = world.starter()
 
         with captured_lines() as logs:
-            wav = await voice.speak(starter, TEXT)
+            wav = await voice.speak(starter, TEXT, asyncio.Event())
 
         assert (wav, failures_of(logs)) == (None, ["unreachable"])
 
@@ -202,7 +201,7 @@ class TestWithoutAVoice:
         starter, _ = world.starter()
 
         with captured_lines() as logs:
-            wav = await voice_of(world, origin, deadline_seconds=0.2).speak(starter, TEXT)
+            wav = await voice_of(world, origin, deadline_seconds=0.2).speak(starter, TEXT, asyncio.Event())
 
         assert (wav, failures_of(logs)) == (None, ["past_deadline"])
 
@@ -214,9 +213,10 @@ class TestWithoutAVoice:
         starter, _ = world.starter()
 
         with captured_lines() as logs:
-            call = asyncio.create_task(voice_of(world, origin).speak(starter, TEXT))
+            cut = asyncio.Event()
+            call = asyncio.create_task(voice_of(world, origin).speak(starter, TEXT, cut))
             assert await asyncio.to_thread(origin.received[SPEECH_PATH].wait, ARRIVAL_CAP_SECONDS)
-            call.cancel(VOICE_DEADLINE_CUT)
+            cut.set()
             wav = await call
 
         ended = [line for line in logs if line["event"] == "game_voice.ended"]
@@ -233,7 +233,7 @@ class TestWithoutAVoice:
         starter, _ = world.starter()
 
         with captured_lines() as logs:
-            call = asyncio.create_task(voice_of(world, origin).speak(starter, TEXT))
+            call = asyncio.create_task(voice_of(world, origin).speak(starter, TEXT, asyncio.Event()))
             assert await asyncio.to_thread(origin.received[SPEECH_PATH].wait, ARRIVAL_CAP_SECONDS)
             call.cancel()
             with pytest.raises(asyncio.CancelledError):
@@ -249,7 +249,7 @@ class TestWithoutAVoice:
         starter, _ = world.starter(with_refresh_token=False)
 
         with captured_lines() as logs:
-            wav = await voice_of(world, origin).speak(starter, TEXT)
+            wav = await voice_of(world, origin).speak(starter, TEXT, asyncio.Event())
 
         assert (wav, failures_of(logs), world.grant_types(), origin.requests) == (
             None,
@@ -265,7 +265,7 @@ class TestWithoutAVoice:
         starter, _ = world.starter()
 
         with captured_lines() as logs:
-            wav = await voice_of(world, origin).speak(starter, TEXT)
+            wav = await voice_of(world, origin).speak(starter, TEXT, asyncio.Event())
 
         assert (wav, failures_of(logs), workload_refusals_of(logs), origin.requests) == (
             None,
@@ -280,7 +280,7 @@ class TestWithoutAVoice:
         starter, _ = world.starter()
 
         with captured_lines() as logs:
-            wav = await voice_of(world, origin).speak(starter, "…!?")
+            wav = await voice_of(world, origin).speak(starter, "…!?", asyncio.Event())
 
         assert (wav, failures_of(logs), origin.requests) == (None, ["input_refused"], [])
 
@@ -290,9 +290,9 @@ class TestWithoutAVoice:
         starter, _ = world.starter()
 
         with captured_lines() as logs:
-            await voice_of(world, origin).speak(starter, TEXT)
+            await voice_of(world, origin).speak(starter, TEXT, asyncio.Event())
             speaking(origin, refusal_answer(RefusalCode.FORBIDDEN))
-            await voice_of(world, origin).speak(starter, TEXT)
+            await voice_of(world, origin).speak(starter, TEXT, asyncio.Event())
 
         secrets_seen = [
             TEXT,
