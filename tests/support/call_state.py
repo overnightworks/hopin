@@ -1,6 +1,7 @@
 """A call store over the Redis of a test, under a process lease of its own; each store over a server is a process."""
 
 import asyncio
+import json
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -11,7 +12,8 @@ from fakeredis import FakeAsyncRedis, FakeServer
 from redis.asyncio import Redis
 from tandem import Hold
 
-from hopin.rooms.models import Account, Room, SeatRecord, hash_token
+from hopin.rooms.models import Account, Room, SeatRecord, TakenPlace, hash_token
+from hopin.signaling.call_format import room_key
 from hopin.signaling.call_store import (
     CallStore,
     Commit,
@@ -146,5 +148,13 @@ async def end_room(store: CallStore, room_id: str) -> None:
     await store.commit(Commit(edits=(RoomEnded(room_id, ()),)))
 
 
-async def take_agent_place(store: CallStore, room_id: str, agent_id: str) -> None:
-    await store.commit(Commit(room_id=room_id, places_taken=(agent_id,)))
+async def take_agent_place(store: CallStore, room_id: str, agent_id: str, account: str | None = None) -> None:
+    await store.commit(Commit(room_id=room_id, places_taken=(TakenPlace(agent_id, account),)))
+
+
+async def strip_agent_accounts(server: FakeServer | str, room_id: str) -> None:
+    """Rewrite the room's record as a release that kept no agent's account stored it."""
+    redis = redis_client(server)
+    stored = json.loads(await redis.hget(room_key(room_id), "d"))
+    del stored["agent_accounts"]
+    await redis.hset(room_key(room_id), "d", json.dumps(stored))

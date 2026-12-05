@@ -2,8 +2,9 @@ import asyncio
 from dataclasses import dataclass
 
 from hopin.config.constants import ErrorReason, SignalType
+from hopin.signaling.transition import Change
 from tests.support.browser_sockets import Sockets
-from tests.support.signaling_fakes import FakeSocket, account_named, disconnect_frame, text_frame
+from tests.support.signaling_fakes import PLACES_TOLD, FakeSocket, account_named, disconnect_frame, text_frame
 
 SETTLE_TIMEOUT_SECONDS = 5
 
@@ -160,6 +161,18 @@ class HeldWrite(Hold):
         socket.send_text = hold_and_send
 
 
+async def commit_places(link, room_id, *, take=(), release=()):
+    """Commit a change that takes and frees agent places in the room, as a lapse's release does."""
+    calls = link.handler.calls
+    change = Change()
+    for agent_id, account in take:
+        change.take_agent_place(agent_id, account)
+    for agent_id in release:
+        change.release_agent_place(agent_id)
+    async with calls.action(room_id):
+        await calls.commit(await calls.load(room_id), change)
+
+
 async def host_and_guest(link):
     host = await link.join("host")
     guest = await link.join("guest", host.socket.sent[0]["room_id"])
@@ -187,6 +200,11 @@ async def resume_holding_the_first_replayed_frame(link, browser):
     browser.sockets.append(socket)
     socket.push(text_frame(browser.resume_frame()))
     return held
+
+
+def places_told(browser):
+    """The agents' accounts each `places_told` frame the browser was sent lists."""
+    return [frame["accounts"] for socket in browser.sockets for frame in socket.sent if frame["type"] == PLACES_TOLD]
 
 
 def note_for(browser, text):

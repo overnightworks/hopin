@@ -3,6 +3,7 @@ import pytest
 from hopin.stage.feature import StageTransitions
 from hopin.stage.person_key import person_key
 from hopin.stage.vocabulary import StageSignal
+from tests.signaling.support.browsers import commit_places
 from tests.stage.support.attaching import attach, detach, host_opener_and_guest, keys_of, tables
 from tests.stage.support.tables import CHESS, ISSUER, SKAT, TABLE_ID
 
@@ -32,6 +33,7 @@ class TestKeysReachEveryMember:
                 "type": StageSignal.STAGE_KEYS.value,
                 "attachment": attachment,
                 "seats": keyed_seats(host, opener, guest),
+                "agents": [],
             }
 
     async def test_a_keys_frame_names_the_attachment_and_never_the_rooms_revision(self, link):
@@ -95,6 +97,27 @@ class TestKeysReachEveryMember:
         late = await link.join("late", host.room_id)
 
         assert (len(keys_of(host)), keys_of(late)) == (before, [])
+
+
+AGENT_ID = "own-account-agent"
+
+
+def agent_listed():
+    """The agents a keys frame lists while the one agent of an account of its own is in the room."""
+    return [{"agent_id": AGENT_ID, "key": seat_key("agent-account")}]
+
+
+@pytest.mark.asyncio
+class TestAgentKeys:
+    async def test_an_attach_lists_an_own_account_agents_key_and_a_persons_own_agent_has_none(self, link):
+        """ST-29."""
+        host, opener, guest = await host_opener_and_guest(link)
+        await commit_places(link, host.room_id, take=[(AGENT_ID, "agent-account"), ("persons-agent", None)])
+
+        await attach(opener)
+
+        for member in (host, opener, guest):
+            assert keys_of(member)[-1]["agents"] == agent_listed()
 
 
 @pytest.mark.asyncio

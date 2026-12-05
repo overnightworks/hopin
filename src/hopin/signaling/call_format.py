@@ -172,6 +172,7 @@ def encode_room(room: Room) -> str:
             else [room.grace.host_peer_id, room.grace.deadline, room.grace.generation],
             "participants": [[p.participant_id, p.account.id, p.account.name] for p in room.participants],
             "places": [[place.agent_id, place.generation] for place in room.places],
+            "agent_accounts": room.agent_accounts,
             "departures": [[d.peer_id, d.name, list(d.remaining), d.host_left, d.generation] for d in room.departures],
         }
     )
@@ -180,13 +181,16 @@ def encode_room(room: Room) -> str:
 def decode_room(room_id: str, version: int, data: bytes | str) -> Room:
     stored = json.loads(data)
     grace = stored["grace"]
+    accounts = stored.get("agent_accounts", {})
     return Room(
         room_id=room_id,
         host=Account(*stored["host"]),
         locked=stored["locked"],
         grace=None if grace is None else HostGrace(*grace),
         participants=tuple(Participant(pid, Account(aid, name)) for pid, aid, name in stored["participants"]),
-        places=tuple(AgentPlace(*place) for place in stored["places"]),
+        places=tuple(
+            AgentPlace(agent_id, generation, accounts.get(agent_id)) for agent_id, generation in stored["places"]
+        ),
         departures=tuple(Departure(room_id, p, n, tuple(r), left, g) for p, n, r, left, g in stored["departures"]),
         version=version,
     )

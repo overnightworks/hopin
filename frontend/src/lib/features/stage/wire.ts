@@ -25,6 +25,11 @@ export interface SeatKey {
     key: string;
 }
 
+export interface AgentKey {
+    agent_id: string;
+    key: string;
+}
+
 export type AppsFrame = {
     type: STAGE_SIGNAL.STAGE_APPS;
     apps: AppEntry[];
@@ -54,6 +59,7 @@ export type KeysFrame = {
     type: STAGE_SIGNAL.STAGE_KEYS;
     attachment: number;
     seats: SeatKey[];
+    agents: AgentKey[];
 };
 
 export type RefusedFrame = {

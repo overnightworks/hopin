@@ -49,6 +49,7 @@ from hopin.rooms.models import (
     Participant,
     Room,
     SeatRecord,
+    TakenPlace,
 )
 from hopin.signaling.call_format import (
     COMMIT_SCRIPT,
@@ -269,7 +270,7 @@ class Commit:
     edits: tuple[Edit, ...] = ()
     frames: tuple[Outbound, ...] = ()
     room_id: str | None = None
-    places_taken: tuple[str, ...] = ()
+    places_taken: tuple[TakenPlace, ...] = ()
     places_released: tuple[str, ...] = ()
     acting: PeerId | None = None
     received: Mapping[PeerId, int] = field(default_factory=dict)
@@ -384,9 +385,10 @@ class _Draft:
             if self._request.places_taken:  # pragma: no cover - a hook keeps places in its room
                 raise ValueError("A transition of no room keeps no state")
             return
-        for agent_id in self._request.places_taken:
+        for taken in self._request.places_taken:
             room = await self.required_room(room_id)
-            self.rooms[room_id] = room.with_agent(AgentPlace(agent_id, self._generation), self._store.place_limit)
+            place = AgentPlace(taken.agent_id, self._generation, taken.account)
+            self.rooms[room_id] = room.with_agent(place, self._store.place_limit)
         for agent_id in self._request.places_released:
             holding = await self.room(room_id)
             if holding is not None:
