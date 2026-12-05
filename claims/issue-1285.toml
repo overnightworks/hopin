@@ -1,0 +1,8 @@
+claim_id = "f8e09e297cc74cfcbbf8552912e45ac3"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "3788533b82274c9f83f6aaf072247e86f5ec179f"
+branch = "claude/issue-1285-switch-corners-on-narrow-tiles"
+scope = ["docs/call.md", "frontend/src/lib/assets/hopin.css", "frontend/src/lib/ui/Tiles.svelte", "frontend/src/lib/ui/stage-compact-chips.svelte.test.ts", "frontend/src/lib/ui/stage.svelte.ts", "tests/e2e/participation/test_agent_voice_mute.py", "tests/e2e/stage/test_stage_agent_hearing.py"]
+opened_commit = "4359dd791914246d68a4211385b66a0aefb21919"
+whole_reason = "One placement fix, its dead full-chip branch and the browser tests that pin every corner rule move together."
