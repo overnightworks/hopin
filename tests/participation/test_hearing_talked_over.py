@@ -293,7 +293,7 @@ class TestAPersonTalksOverTheEndOfASentenceThroughTheRoute:
 
         assert ("interrupted" in stopping, stopping["entries"]) == (False, [])
         assert (window["interrupted"], [(e["text"], e.get("cut", False)) for e in window["entries"]]) == (
-            {"id": "1", "place": {"at": "between_sentences"}},
+            {"id": "1", "place": {"at": "between_sentences"}, "worded_changes": 1},
             [(TEXT, False)],
         )
 
@@ -402,7 +402,7 @@ class TestTheAgentDecidesWhileHeld:
 
         assert (refusal_of(refused), held_agent.window()["interrupted"]) == (
             (True, {"refused": "not_interrupted"}),
-            {"id": "1", "place": IN_THE_SENTENCE},
+            {"id": "1", "place": IN_THE_SENTENCE, "worded_changes": 1},
         )
 
     def test_call_69_a_stop_with_the_hold_answers_the_cut_text_and_the_window_leaves_the_hold_with_the_cut_line(
@@ -441,7 +441,7 @@ class TestTheAgentContinuesWhileHeld:
 
         assert (refusal_of(refused), held_agent.window()["interrupted"]) == (
             (True, {"refused": "not_interrupted"}),
-            {"id": "1", "place": IN_THE_SENTENCE},
+            {"id": "1", "place": IN_THE_SENTENCE, "worded_changes": 1},
         )
 
     def test_call_70_a_continue_at_a_place_the_agent_does_not_hold_is_not_active(self, held_agent):

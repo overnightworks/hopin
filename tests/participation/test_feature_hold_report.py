@@ -12,7 +12,6 @@ from hopin.participation.vocabulary import (
     HOLD_REPORT_BOUND_SECONDS,
     HoldEnd,
     HoldOutcome,
-    NamedHold,
     ParticipationSignal,
     VoiceFailure,
 )
@@ -21,6 +20,7 @@ from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     LONG,
     StreamedSentence,
+    continues_after_the_talk_over,
     hold_lines,
     hold_report,
     speak,
@@ -53,14 +53,14 @@ async def held_after_playing(participation, call, scheduler):
     return room_id, voice_ids(host)[0]
 
 
-async def line_of_the_hold_continued(participation, room_id, capsys):
-    await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+async def line_of_the_hold_continued(participation, room_id, capsys, seat):
+    """The line of the hold the agent continued once the person at `seat`, who talked over it, ended their turn."""
+    await continues_after_the_talk_over(participation, room_id, seat)
     [line] = hold_lines(capsys)
     return line
 
 
 async def a_second_hold_stopped(participation, room_id, guest, scheduler):
-    participation.speech.turn_ended(room_id, guest.peer_id)
     await talks_over(participation, room_id, guest.peer_id)
     await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
     await participation.stop_speaking(GUEST, room_id, "2")
@@ -88,7 +88,7 @@ class TestTheServerChecksTheReport:
             room_id, voice_id = await held_after_playing(participation, call, scheduler)
 
             await host.say(report(mozart, voice_id, played_seconds))
-            line = await line_of_the_hold_continued(participation, room_id, capsys)
+            line = await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
 
         assert (host.frames(SignalType.ERROR)[-1]["reason"], line["seat_report_count"]) == (
             ErrorReason.INVALID_MESSAGE.value,
@@ -118,7 +118,7 @@ class TestTheServerChecksTheReport:
 
             await host.say(report(mozart, voice_id, seconds))
             sent_after = [len(socket.sent) for socket in host.sockets]
-            line = await line_of_the_hold_continued(participation, room_id, capsys)
+            line = await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
 
         assert (sent_after, line["seat_report_count"]) == (sent_before, 1)
 
@@ -132,7 +132,7 @@ class TestTheServerChecksTheReport:
             room_id, voice_id = await held_after_playing(participation, call, scheduler)
 
             await host.say(report(mozart, voice_id, 9, outcome=outcome))
-            line = await line_of_the_hold_continued(participation, room_id, capsys)
+            line = await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
 
         assert (line["seat_played_min_ms"], line["seat_report_cut_count"]) == (500, 1)
 
@@ -143,7 +143,7 @@ class TestTheServerChecksTheReport:
             room_id, voice_id = await held_after_playing(participation, call, scheduler)
 
             await host.say(report(mozart, voice_id, 0.25))
-            line = await line_of_the_hold_continued(participation, room_id, capsys)
+            line = await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
 
         assert (line["seat_played_min_ms"], line["seat_report_cut_count"]) == (250, 0)
 
@@ -157,7 +157,7 @@ class TestTheServerChecksTheReport:
 
             await host.say(report(mozart, voice_id, 0.4))
             await guest.say(report(mozart, voice_id, 0.1))
-            line = await line_of_the_hold_continued(participation, room_id, capsys)
+            line = await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
 
         assert (line["seat_report_count"], line["seat_played_min_ms"]) == (2, 100)
 
@@ -171,7 +171,7 @@ class TestTheServerChecksTheReport:
 
             await host.say(report(mozart, voice_id, 0.4))
             await host.say(report(mozart, voice_id, 0.1))
-            line = await line_of_the_hold_continued(participation, room_id, capsys)
+            line = await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
 
         assert (line["seat_report_count"], line["seat_played_min_ms"]) == (1, 400)
 
@@ -188,7 +188,7 @@ class TestTheServerChecksTheReport:
 
             await host.say(message)
             sent_after = [len(socket.sent) for socket in host.sockets]
-            line = await line_of_the_hold_continued(participation, room_id, capsys)
+            line = await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
 
         assert (sent_after, line["seat_report_count"]) == (sent_before, 0)
 
@@ -201,7 +201,7 @@ class TestTheServerChecksTheReport:
             room_id, _ = await held_after_playing(participation, call, scheduler)
 
             await host.say(report(mozart, "another", 0.1))
-            line = await line_of_the_hold_continued(participation, room_id, capsys)
+            line = await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
 
         assert (line["seat_report_count"], "seat_played_min_ms" in line) == (1, False)
 
@@ -214,7 +214,7 @@ class TestTheServerChecksTheReport:
             room_id, voice_id = await held_after_playing(participation, call, scheduler)
 
             await host.say(report(salieri, voice_id, 0.1))
-            line = await line_of_the_hold_continued(participation, room_id, capsys)
+            line = await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
 
         assert (line["seat_report_count"], host.frames(SignalType.ERROR)) == (0, [])
 
@@ -225,7 +225,7 @@ class TestTheServerChecksTheReport:
         host, guest, mozart, _ = call
         with configured("hopin"):
             room_id, voice_id = await held_after_playing(participation, call, scheduler)
-            await line_of_the_hold_continued(participation, room_id, capsys)
+            await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
             await host.say(report(mozart, voice_id, 0.1))
 
             await a_second_hold_stopped(participation, room_id, guest, scheduler)
@@ -281,7 +281,9 @@ class TestAHoldWritesOneLineWhenItEnds:
         [
             pytest.param(
                 HoldEnd.CONTINUED,
-                lambda participation, room_id, guest: participation.continue_speaking(GUEST, room_id, NamedHold("1")),
+                lambda participation, room_id, guest: continues_after_the_talk_over(
+                    participation, room_id, guest.peer_id
+                ),
                 id="a continue",
             ),
             pytest.param(
@@ -291,7 +293,9 @@ class TestAHoldWritesOneLineWhenItEnds:
             ),
             pytest.param(
                 HoldEnd.ANSWERED,
-                lambda participation, room_id, guest: speak(participation, "Zwei", room_id=room_id, interrupted="1"),
+                lambda participation, room_id, guest: speak(
+                    participation, "Zwei", room_id=room_id, interrupted="1", after=guest.peer_id
+                ),
                 id="a speak that names the hold",
             ),
             pytest.param(HoldEnd.ENDED, lambda participation, room_id, guest: guest.drop(), id="the agent's end"),
@@ -340,7 +344,7 @@ class TestAHoldWritesOneLineWhenItEnds:
         with configured("hopin"):
             room_id, _ = await held_after_playing(participation, call, scheduler)
 
-            line = await line_of_the_hold_continued(participation, room_id, capsys)
+            line = await line_of_the_hold_continued(participation, room_id, capsys, call[1].peer_id)
 
         assert ("seat_played_min_ms" in line, line["seat_report_count"]) == (False, 0)
 
@@ -350,7 +354,7 @@ class TestAHoldWritesOneLineWhenItEnds:
         """CALL-69, CALL-211."""
         with configured("hopin"):
             room_id, _ = await held_after_playing(participation, call, scheduler)
-            await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+            await continues_after_the_talk_over(participation, room_id, call[1].peer_id)
             await a_second_hold_stopped(participation, room_id, call[1], scheduler)
 
         assert [line["reason"] for line in hold_lines(capsys)] == [HoldEnd.CONTINUED, HoldEnd.STOPPED]

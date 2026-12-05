@@ -36,6 +36,7 @@ from tests.participation.support.speaking import (
     VOICE,
     StreamedSentence,
     announced_since,
+    continues_after_the_talk_over,
     ends_a_turn_with_a_word,
     hold_id,
     hold_of_a_playing_sentence,
@@ -284,11 +285,11 @@ class TestASpeakWhileHeld:
         self, participation, call
     ):
         """CALL-69, CALL-196, CALL-246."""
-        host, *_ = call
+        host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, "Eins")
         voice_before = voice_ids(host)
 
-        answered = await speak(participation, "Zwei", room_id=room_id, interrupted="1")
+        answered = await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=guest.peer_id)
 
         assert (
             answered,
@@ -308,7 +309,7 @@ class TestASpeakWhileHeld:
             await waiting_to_speak(participation, room_id=room_id, render=LONG)
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
-        answered = await speak(participation, "Zwei", room_id=room_id, interrupted="1")
+        answered = await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=guest.peer_id)
 
         assert answered == SpeakStarted.SPOKEN
 
@@ -316,7 +317,7 @@ class TestASpeakWhileHeld:
         """CALL-69, CALL-196."""
         room_id, waiting = await hold_with_a_sentence_waiting(participation, call)
 
-        await speak(participation, "Drei", room_id=room_id, interrupted="1")
+        await speak(participation, "Drei", room_id=room_id, interrupted="1", after=call[1].peer_id)
 
         assert await waiting == SpeakRefusal.STOPPED
 
@@ -593,16 +594,18 @@ class TestEveryDropAfterAHoldEndsTheSoundBeforeAnyNewVoice:
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
 
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
+        await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=guest.peer_id)
 
         assert [sounds(seat) for seat in (host, guest)] == [[VOICE.value, HELD.value, STOP.value, VOICE.value]] * 2
 
     async def test_call_70_a_speak_with_the_hold_whose_voice_failed_still_ends_the_sound(self, participation, call):
         """CALL-70."""
-        host, *_ = call
+        host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
 
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1", render=renders_failing)
+        await speak(
+            participation, "Zwei", room_id=room_id, interrupted="1", render=renders_failing, after=guest.peer_id
+        )
 
         assert sounds(host) == [VOICE.value, HELD.value, STOP.value]
 
@@ -633,6 +636,6 @@ class TestASeatThatJoinsDuringAHold:
         room_id = await hold_of_a_playing_sentence(participation, call)
 
         late = await link.join("late", room_id)
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        await continues_after_the_talk_over(participation, room_id, call[1].peer_id)
 
         assert sounds(late) == [HELD.value, CONTINUED.value]

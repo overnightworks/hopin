@@ -48,7 +48,7 @@ from hopin.participation.speaking_queue import (
     WrittenSentence,
     spoken,
 )
-from hopin.participation.stopping import EmptyAudience, Stopping
+from hopin.participation.stopping import EmptyAudience, Stopping, StoppingCallbacks
 from hopin.participation.vocabulary import (
     SENTENCES_WAITING_PER_AGENT,
     AgentRefusal,
@@ -183,7 +183,7 @@ class Speaking:
     ) -> None:
         self._voices = voices
         self._deadlines = deadlines
-        self._stopping = Stopping(deadlines, self._sized, ended, hold_placed)
+        self._stopping = Stopping(deadlines, StoppingCallbacks(self._sized, ended, hold_placed))
         deadlines.register(DeadlineKind.SENTENCE_END, self._played)
         deadlines.register(DeadlineKind.HOLD_REPORTS, self._report_bound_passed)
         self._start = start
@@ -469,15 +469,17 @@ class Speaking:
         hold is over, and the seats are told as for the choice."""
         queue.waiting_call = None
         steps = queue.floor.play_choice()
-        replay = self._carry_out_choice(agent, queue, call.hold_id, call.ending, steps)
+        # The held rest is timed only once no hold stands (`_sized`).
         queue.floor.answer_goes_on()
         if isinstance(call, WaitingContinue):
+            replay = self._carry_out_choice(agent, queue, call.hold_id, call.ending, steps)
             _resolve(call.answer, None)
             self._in_own_turn(agent, self._choice_played(agent, replay))
             return
+        self._sound_ended(agent)
+        self._carry_out_choice(agent, queue, call.hold_id, call.ending, steps)
         if call.ending is HoldEnding.SAID_THEN_CONTINUED:
             queue.floor.reply_ended()
-        self._sound_ended(agent)
 
     def _carry_out_choice(
         self,

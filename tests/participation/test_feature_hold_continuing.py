@@ -22,10 +22,12 @@ from tests.participation.support.speaking import (
     StreamedSentence,
     announced_since,
     continues,
+    continues_after_the_talk_over,
     hold_of_a_playing_sentence,
     hold_with_a_sentence_waiting,
     holds,
     rendering,
+    settled,
     sounds,
     speak,
     standing,
@@ -46,12 +48,12 @@ class TestContinuingSpeaking:
         room_id = await hold_of_a_playing_sentence(participation, call)
         window_changes.clear()
 
-        continued = await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        continued = await continues_after_the_talk_over(participation, room_id, call[1].peer_id)
 
-        assert (continued, standing(participation, room_id), window_changes) == (
+        assert (continued, standing(participation, room_id), set(window_changes)) == (
             None,
-            (None, True),
-            [(GUEST, room_id)],
+            (None, None),
+            {(GUEST, room_id)},
         )
 
     async def test_call_70_every_seat_is_told_the_hold_then_the_continue_and_no_stop_in_between(
@@ -61,7 +63,7 @@ class TestContinuingSpeaking:
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
 
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
 
         assert [(sounds(seat), continues(seat)) for seat in (host, guest)] == [
             ([VOICE.value, HELD.value, CONTINUED.value], [mozart.agent_id])
@@ -77,7 +79,7 @@ class TestContinuingSpeaking:
         await scheduler.advance(0.25)
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
         await scheduler.advance(100)
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
 
         await scheduler.advance(1.15)
         before_its_end = window_texts(participation, GUEST, room_id)
@@ -99,7 +101,7 @@ class TestContinuingSpeaking:
         if streamed_at == "during the hold":
             await streamed.ends_after(SENTENCE_MS)
         await scheduler.advance(100)
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
         if streamed_at == "after the continue":
             await streamed.ends_after(SENTENCE_MS)
 
@@ -111,9 +113,9 @@ class TestContinuingSpeaking:
 
     async def test_call_70_the_queue_plays_after_the_continued_sentence(self, participation, call, scheduler):
         """CALL-70, CALL-214."""
-        host, *_ = call
+        host, guest, *_ = call
         room_id, waiting = await hold_with_a_sentence_waiting(participation, call, "Eins", "Zwei", render=rendering())
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
         before_its_end = (waiting.done(), len(voice_ids(host)))
 
         await scheduler.advance(2 * SENTENCE_MS / 1000)
@@ -136,7 +138,7 @@ class TestContinuingSpeaking:
         rendered.set()
         await announced_since(known)
 
-        continued = await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        continued = await continues_after_the_talk_over(participation, room_id, guest.peer_id)
         answered = await rendering_sentence
         await announced_since(known)
 
@@ -144,7 +146,7 @@ class TestContinuingSpeaking:
             None,
             SpeakStarted.SPOKEN,
             1,
-            (None, True),
+            (None, None),
         )
 
     async def test_call_70_a_continue_while_the_only_sentence_still_renders_ends_the_hold_and_it_plays_when_rendered(
@@ -160,13 +162,13 @@ class TestContinuingSpeaking:
         await entered.wait()
         await talks_over(participation, room_id, guest.peer_id)
 
-        continued = await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        continued = await continues_after_the_talk_over(participation, room_id, guest.peer_id)
         rendered.set()
 
         assert (continued, await rendering_sentence, standing(participation, room_id)) == (
             None,
             SpeakStarted.SPOKEN,
-            (None, True),
+            (None, None),
         )
 
     @pytest.mark.parametrize("interrupted", ["0", "2", "x"])
@@ -203,14 +205,14 @@ class TestContinuingSpeaking:
         self, participation, call
     ):
         """CALL-70, CALL-197."""
-        host, *_ = call
+        host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
         rendered, entered = asyncio.Event(), asyncio.Event()
         speaking_over = asyncio.create_task(
             participation.speak(GUEST, room_id, "Zwei", still_rendering(rendered, entered), interrupted=NamedHold("1"))
         )
         await entered.wait()
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
 
         rendered.set()
 
@@ -227,15 +229,28 @@ class TestContinuingSpeaking:
 
         assert refused == AgentRefusal.GONE
 
-    async def test_call_70_a_person_who_is_already_speaking_does_not_hold_the_agent_again(self, participation, call):
-        """CALL-70, CALL-221."""
-        host, guest, *_ = call
+    async def test_call_70_a_continue_while_the_talk_over_speaks_waits_and_their_words_hold_no_new_hold(
+        self, participation, call
+    ):
+        """CALL-70, CALL-221, CALL-253, CALL-263."""
+        host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        continuing = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
+        await settled()
 
         participation.speech.words_heard(room_id, guest.peer_id, "weiter")
+        waiting = (continuing.done(), standing(participation, room_id), holds(host), continues(host))
+        participation.speech.turn_ended(room_id, guest.peer_id)
+        answered = await continuing
+        await settled()
 
-        assert (standing(participation, room_id), holds(host)) == ((None, True), [call[2].agent_id])
+        assert (waiting, answered, standing(participation, room_id), holds(host), continues(host)) == (
+            (False, ("1", False), [mozart.agent_id], []),
+            None,
+            (None, None),
+            [mozart.agent_id],
+            [mozart.agent_id],
+        )
 
     async def test_call_70_a_person_who_starts_afresh_holds_the_agent_again_under_a_new_id_and_every_seat_hears_it(
         self, participation, call
@@ -243,8 +258,7 @@ class TestContinuingSpeaking:
         """CALL-70, CALL-201, CALL-222."""
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
-        participation.speech.turn_ended(room_id, guest.peer_id)
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
 
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
@@ -257,11 +271,10 @@ class TestContinuingSpeaking:
         """CALL-70, CALL-222."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
-        participation.speech.turn_ended(room_id, guest.peer_id)
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         stale = await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
-        continued = await participation.continue_speaking(GUEST, room_id, NamedHold("2"))
+        continued = await continues_after_the_talk_over(participation, room_id, guest.peer_id, "2")
 
         assert (stale, continued, len(continues(host))) == (ContinueSpeakingRefusal.NOT_INTERRUPTED, None, 2)

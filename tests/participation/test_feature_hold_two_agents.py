@@ -18,7 +18,9 @@ from tests.participation.support.speaking import (
     STOP,
     VOICE,
     announced_since,
+    ends_a_turn_with_a_word,
     rendering,
+    settled,
     sounds,
     speak,
     talks_over,
@@ -80,12 +82,15 @@ class TestTwoAgentsHearingOneSeat:
         known = asyncio.all_tasks()  # sounds[1:] leaves out the voice of the sentence that played before the hold
         await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
 
-        answers = [
-            await participation.speak(person, room_id, "Neu", rendering(), interrupted=NamedHold("1"))
+        speaking = [
+            asyncio.create_task(participation.speak(person, room_id, "Neu", rendering(), interrupted=NamedHold("1")))
             for person in (HOST, GUEST)
         ]
         held.release.set()
         await starting
+        await settled()
+        ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+        answers = await asyncio.gather(*speaking)
         await announced_since(known)
 
         assert (answers, [sounds(guest, agent)[1:] for agent in (mozart, salieri)]) == (
@@ -108,8 +113,12 @@ class TestTwoAgentsHearingOneSeat:
         await asyncio.sleep(0)
         held.release.set()
         await starting
+        await settled()
+        ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+        answers = await asyncio.gather(*continuing)
+        await settled()
 
-        assert (await asyncio.gather(*continuing), [sounds(guest, agent)[1:] for agent in (mozart, salieri)]) == (
+        assert (answers, [sounds(guest, agent)[1:] for agent in (mozart, salieri)]) == (
             [None, None],
             [[HELD.value, CONTINUED.value]] * 2,
         )

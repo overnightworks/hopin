@@ -1,5 +1,5 @@
 import pytest
-from agents.member import Interrupted
+from agents.member import HoldPlace, HoldPoint, Interrupted
 
 from hopin.participation.chat_window import TEXT_BYTES_PER_WINDOW, ChatWindow, LineKind, Saying
 
@@ -211,9 +211,11 @@ class TestTheHold:
     def test_call_69_a_read_says_the_hold_its_reader_gives_whether_or_not_a_record_stands(self):
         window = ChatWindow("generation")
 
-        window_read = read(window, interrupted=Interrupted(id="1"))
+        held = Interrupted(id="1", place=HoldPlace(at=HoldPoint.BETWEEN_SENTENCES))
 
-        assert (window_read.interrupted, window_read.talked_over) == (Interrupted(id="1"), None)
+        window_read = read(window, interrupted=held)
+
+        assert (window_read.interrupted, window_read.talked_over) == (held, None)
 
     def test_call_69_a_cut_line_is_marked_cut(self):
         window = ChatWindow("generation")

@@ -5,7 +5,7 @@ participation's real feature and the agents library's real floor."""
 import pytest
 from agents.member import DroppedSpeaking, HoldPoint
 
-from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, HoldOutcome, NamedHold, VoiceFailure
+from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, HoldOutcome, VoiceFailure
 from tests.participation.support.people import room_of
 from tests.participation.support.speaking import (
     CONTINUED,
@@ -16,6 +16,7 @@ from tests.participation.support.speaking import (
     STOP,
     VOICE,
     StreamedSentence,
+    continues_after_the_talk_over,
     hold_id,
     marked,
     rendering,
@@ -239,7 +240,7 @@ class TestEveryEndOfAHeldSentenceEntersTheHeardPart:
         """CALL-197, CALL-198, CALL-239."""
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word)
 
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
+        await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=call[1].peer_id)
         await scheduler.advance(2 * SENTENCE_MS / 1000)
 
         assert window_texts(participation, GUEST, room_id) == [*line, ("Zwei", True, False)]
@@ -287,10 +288,10 @@ class TestAContinueOverAHeldSentence:
         self, participation, call, scheduler
     ):
         """CALL-214, CALL-217, CALL-218."""
-        host, *_ = call
+        host, guest, *_ = call
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word=True)
 
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
         await scheduler.advance(LONG_SENTENCE_MS / 1000 - STOPPED_AT_SECONDS - 0.1)
         before_its_end = window_texts(participation, GUEST, room_id)
         await scheduler.advance(0.2)
@@ -305,10 +306,10 @@ class TestAContinueOverAHeldSentence:
         self, participation, call, scheduler
     ):
         """CALL-214, CALL-217, CALL-218, CALL-238."""
-        host, *_ = call
+        host, guest, *_ = call
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word=False)
 
-        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
         await scheduler.advance(LONG_SENTENCE_MS / 1000 - 0.1)
         before_its_end = window_texts(participation, GUEST, room_id)
         await scheduler.advance(0.2)

@@ -5,6 +5,7 @@ floor holds the agent and states where. This module alone writes the queue's `st
 `reported` and `hold_timer` and sets or cancels the report bound's deadline."""
 
 import logging
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
@@ -33,22 +34,23 @@ class EmptyAudience(StrEnum):
     EMPTY = "empty"
 
 
-class Stopping:
-    """The Stopping phase of the holds over the agents' queues. `sized` times a sentence the placed hold leaves
-    playing, `ended` enters the line of a sentence a hold let play to its end, and `hold_placed` tells that a hold that
-    was stopping its sentence is placed."""
+@dataclass(frozen=True)
+class StoppingCallbacks:
+    """What the Stopping phase tells its caller: `sized` times a sentence the placed hold leaves playing, `ended` enters
+    the line of a sentence a hold let play to its end, and `hold_placed` tells that a hold that was stopping its
+    sentence is placed."""
 
-    def __init__(
-        self,
-        deadlines: Deadlines,
-        sized: Callable[[DialedAgent, SpeakingQueue, QueuedSentence], None],
-        ended: Callable[[DialedAgent, str, SentenceEnd], None],
-        hold_placed: Callable[[DialedAgent], None],
-    ) -> None:
+    sized: Callable[[DialedAgent, SpeakingQueue, QueuedSentence], None]
+    ended: Callable[[DialedAgent, str, SentenceEnd], None]
+    hold_placed: Callable[[DialedAgent], None]
+
+
+class Stopping:
+    """The Stopping phase of the holds over the agents' queues."""
+
+    def __init__(self, deadlines: Deadlines, callbacks: StoppingCallbacks) -> None:
         self._deadlines = deadlines
-        self._sized = sized
-        self._ended = ended
-        self._hold_placed = hold_placed
+        self._callbacks = callbacks
 
     def hold(self, queue: SpeakingQueue, hold_id: str) -> None:
         """A hold arises over the queue under `hold_id`: the playing sentence stops, keeping the time it has played, and
@@ -117,8 +119,8 @@ class Stopping:
         if started is None:
             self.settle_finishing(queue)
         else:
-            self._sized(queue.agent, queue, started)
-        self._hold_placed(queue.agent)
+            self._callbacks.sized(queue.agent, queue, started)
+        self._callbacks.hold_placed(queue.agent)
 
     def sentence_played_out(self, queue: SpeakingQueue) -> None:
         """The sentence a stopping hold lets play to its end ended: its line waits for the placement, which comes now if
@@ -137,7 +139,7 @@ class Stopping:
             return False
         entered = queue.played_out
         if entered:
-            self._ended(queue.agent, sentence.text, SentenceEnd.PLAYED)
+            self._callbacks.ended(queue.agent, sentence.text, SentenceEnd.PLAYED)
         else:
             queue.freeze(self._deadlines.now())
         queue.finishing = None

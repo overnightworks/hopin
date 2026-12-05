@@ -30,6 +30,7 @@ from tests.participation.support.speaking import (
     VOICE,
     StreamedSentence,
     announced_since,
+    continues_after_the_talk_over,
     ends_a_turn_with_a_word,
     hold_id,
     hold_lines,
@@ -457,7 +458,7 @@ class TestTheReportsOfTheSeats:
             )
             await guest.say(hold_report(guest.frames(HELD)[0], HoldOutcome.OVERTAKEN))
 
-            await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+            await continues_after_the_talk_over(participation, room_id, guest.peer_id)
 
         [line] = hold_lines(capsys)
         assert (line["seat_report_count"], line["seat_played_min_ms"]) == (2, 0)
@@ -466,13 +467,13 @@ class TestTheReportsOfTheSeats:
         self, participation, call, scheduler, capsys
     ):
         """CALL-69, CALL-209."""
-        host, *_ = call
+        host, guest, *_ = call
         with configured("hopin"):
             room_id = await hold_of_a_playing_sentence(participation, call, seats=())
             await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
             await seats_stop(host)
 
-            await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
+            await continues_after_the_talk_over(participation, room_id, guest.peer_id)
 
         [line] = hold_lines(capsys)
         assert line["seat_report_count"] == 1

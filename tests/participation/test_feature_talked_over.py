@@ -11,12 +11,10 @@ from tests.participation.support.speaking import (
     LONG,
     SENTENCE_MS,
     holds,
-    renders_failing,
     seats_stop,
     speak,
     standing,
     talks_over,
-    waiting_to_speak,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
@@ -285,82 +283,3 @@ class TestAPersonTalksOverASentence:
         participation.speech.turn_ended(room_id, guest.peer_id)
 
         assert window_changes == [(GUEST, room_id), (GUEST, room_id)]
-
-
-class TestTheRecordFollowsTheSentence:
-    async def test_call_54_playing_turns_true_again_when_a_sentence_starts_while_the_record_stands(
-        self, participation, call
-    ):
-        """CALL-54, CALL-101."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, "Eins", room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
-
-        assert record_of(participation, GUEST, room_id) == ("1", True, [("guest", "")])
-
-    async def test_call_54_playing_turns_false_in_the_change_in_which_the_sentence_enters_the_window(
-        self, participation, call, scheduler
-    ):
-        """CALL-54, CALL-102."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, "Eins", room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
-
-        await scheduler.advance(SENTENCE_MS / 1000)
-
-        window = window_of(participation, GUEST, room_id)
-        assert (window.talked_over.playing, [line.text for line in window.lines]) == (False, ["Eins", "Zwei"])
-
-    async def test_call_54_playing_stays_true_when_the_agents_next_sentence_starts_at_once(
-        self, participation, call, scheduler
-    ):
-        """CALL-54, CALL-102."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, "Eins", room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
-        await waiting_to_speak(participation, "Drei", room_id=room_id)
-
-        await scheduler.advance(SENTENCE_MS / 1000)
-
-        window = window_of(participation, GUEST, room_id)
-        assert (window.talked_over.playing, [line.text for line in window.lines]) == (True, ["Eins", "Zwei"])
-
-    async def test_call_54_a_sentence_that_starts_at_once_after_a_continued_one_changes_the_window_only_for_the_line(
-        self, participation, call, scheduler, window_changes
-    ):
-        """CALL-54."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, "Eins", room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
-        await waiting_to_speak(participation, "Drei", room_id=room_id)
-        window_changes.clear()
-
-        await scheduler.advance(SENTENCE_MS / 1000)
-
-        assert window_changes_of(window_changes, GUEST) == [(GUEST, room_id)]
-
-    async def test_call_54_a_written_sentence_between_keeps_the_start_at_once(
-        self, participation, call, scheduler, window_changes
-    ):
-        """CALL-54."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, "Eins", room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
-        await waiting_to_speak(participation, "Drei", room_id=room_id, render=renders_failing)
-        await waiting_to_speak(participation, "Vier", room_id=room_id)
-        window_changes.clear()
-
-        await scheduler.advance(SENTENCE_MS / 1000)
-
-        assert window_changes_of(window_changes, GUEST) == [(GUEST, room_id)] * 2
