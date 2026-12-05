@@ -14,7 +14,7 @@ from hopin.config.constants import MAX_PARTICIPANTS_PER_ROOM
 from hopin.participation.feature import Participation
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
-from tests.support.dialed_call import accept_arguments
+from tests.support.dialed_call import accept_arguments, decline_arguments
 from tests.support.issuer import grant_groups
 from tests.support.log_lines import captured_lines
 
@@ -114,11 +114,6 @@ class TestAcceptingInTheSharedShape:
 
         assert (dialed.is_error, dialed.outcome) == (True, {"refused": AgentRefusal.STALE_INVITATION.value})
         assert [item["state"] for item in scene.standings()] == ["invited"]
-
-
-def decline_arguments(standing):
-    """The shared arguments of declining, as busy, the invitation a read standing carries."""
-    return accept_arguments(standing) | {"reason": "busy"}
 
 
 SECRET = "secret-value"

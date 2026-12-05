@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from hopin.participation.participants import DialedAgent
     from hopin.signaling.frames import PeerId
+    from hopin.signaling.transition import RoomView
 
 type PlaceKey = tuple[Person, str]
 
@@ -62,6 +63,23 @@ class PlaceState(StrEnum):
     INVITED = "invited"
     ACTIVE = "active"
     PAUSED = "paused"
+
+
+def state_of(place: Place, view: RoomView) -> PlaceState:
+    """The state of a place in the room the view shows: an invitation is invited, a joined agent is paused while its
+    sponsor's seat is parked, else active."""
+    if isinstance(place, OpenInvitation):
+        return PlaceState.INVITED
+    return PlaceState.PAUSED if view.is_parked(place.sponsor) else PlaceState.ACTIVE
+
+
+@dataclass(frozen=True)
+class HeldRow:
+    """One agent's row in a room: its place, if it has one, and its removal epoch."""
+
+    person: Person
+    place: Place | None
+    epoch: int
 
 
 @dataclass(frozen=True)
@@ -200,9 +218,10 @@ class Places:
         """The places held under the account, in the room when one is named."""
         return [key for key in self._places if _is_under(key, account, room_id)]
 
-    def rows_under(self, account: str, room_id: str) -> int:
-        """How many agents held under the account have a place or an epoch in the room."""
-        return len({key for key in (*self._places, *self._epochs) if _is_under(key, account, room_id)})
+    def rows_under(self, account: str, room_id: str) -> tuple[HeldRow, ...]:
+        """The rows of the agents held under the account that have a place or an epoch in the room."""
+        keys = {key for key in (*self._places, *self._epochs) if _is_under(key, account, room_id)}
+        return tuple(HeldRow(person, self.get(person, room_id), self.epoch_of(person, room_id)) for person, _ in keys)
 
     def drop_epochs_of(self, account: str, room_id: str | None = None) -> list[PlaceKey]:
         """Drop the epochs of the agents held under the account, in the room when one is named; the keys dropped."""

@@ -28,9 +28,9 @@ def room_of(url, body=ROOM):
     return {"url": url, "sha256": digest_of(body)}
 
 
-def figure_look(url, body=FILE, room=None):
-    """The figure look of an accept's `looks`, with its room when one is given."""
-    return {"kind": "figure"} | figure_of(url, body) | ({} if room is None else {"room": room})
+def figure_look(url, body=FILE, room=None, clips=None):
+    """The figure look of an accept's `looks`, with its clips and room when given."""
+    return {"kind": "figure"} | figure_of(url, body, clips) | ({} if room is None else {"room": room})
 
 
 def accept_with(scene, figure, *, token=None, name=None, looks=None):
