@@ -15,7 +15,7 @@ class Attachment:
     app: str
     table: str
     source: str
-    opener: PeerId | None
+    opener: PeerId
 
 
 @dataclass(frozen=True)
@@ -35,15 +35,6 @@ class RoomState:
 
     def detached(self) -> RoomState:
         return RoomState(self.revision + 1, None)
-
-    def without_opener(self, peer_id: PeerId) -> RoomState:
-        """The room's table with the seat no longer its opener; unchanged when the seat opened none."""
-        held = self.attachment
-        if held is None or held.opener != peer_id:
-            return self
-        return RoomState(
-            self.revision + 1, Attachment(held.number, app=held.app, table=held.table, source=held.source, opener=None)
-        )
 
 
 class OpenCalls:

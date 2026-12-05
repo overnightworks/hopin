@@ -31,7 +31,7 @@ class AttachedTableFrame(WireFrame):
     app: str
     table: str
     src: str
-    opener_id: str | None
+    opener_id: str
 
 
 @dataclass(frozen=True)
