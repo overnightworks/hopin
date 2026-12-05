@@ -42,14 +42,14 @@ describe("an agent tile's compact chips", () => {
             narrow: true,
             spacious: true,
             seeing: false,
-            expected: { hearing: false, seeing: true, listening: true },
+            expected: { hearing: true, seeing: true, listening: true },
         },
         {
             figured: true,
             narrow: true,
             spacious: true,
             seeing: false,
-            expected: { hearing: false, seeing: true, listening: true },
+            expected: { hearing: true, seeing: true, listening: true },
         },
         {
             figured: false,
@@ -66,7 +66,7 @@ describe("an agent tile's compact chips", () => {
             expected: { hearing: true, seeing: true, listening: true },
         },
     ])(
-        "CALL-77: shrinks $expected for figured $figured, narrow $narrow, spacious $spacious and seeing $seeing",
+        "CALL-77, CALL-298: shrinks $expected for figured $figured, narrow $narrow, spacious $spacious and seeing $seeing",
         async ({ figured, narrow, spacious, seeing, expected }) => {
             const stage = await freshStage();
 

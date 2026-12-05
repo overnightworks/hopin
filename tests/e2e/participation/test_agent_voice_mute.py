@@ -5,7 +5,13 @@ from playwright.sync_api import expect
 
 from hopin.words import text
 from tests.e2e.support.calls import press_through_the_prejoin
-from tests.e2e.support.dialed_agent import AGENT_LISTEN_SWITCH, AGENT_TILE, lies_inside, share_area
+from tests.e2e.support.dialed_agent import (
+    AGENT_LISTEN_SWITCH,
+    AGENT_TILE,
+    LABEL_IS_WHOLE_OR_HIDDEN,
+    lies_inside,
+    share_area,
+)
 from tests.e2e.support.media import MEDIA_FLOWING_TIMEOUT_MILLISECONDS
 from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.speaker import RECORD_PLAYBACK, SPEAKING_TILE, Speaker
@@ -29,14 +35,6 @@ def e2e_server(voicing_server: RunningServer) -> RunningServer:
     return voicing_server
 
 
-LABEL_IS_WHOLE_OR_HIDDEN = """
-(chip) => {
-    const label = chip.querySelector(".label");
-    return chip.classList.contains("compact") || label.scrollWidth <= label.clientWidth;
-}
-"""
-
-
 def box_of(locator: Locator) -> dict[str, float]:
     box = locator.bounding_box()
     assert box is not None
@@ -45,7 +43,7 @@ def box_of(locator: Locator) -> dict[str, float]:
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_each_person_mutes_an_agents_voice_in_their_own_browser_alone(speaker: Speaker) -> None:
-    """CALL-309, CALL-310, CALL-311, CALL-313 and CALL-316: The listen switch is on every person's agent tile, wholly
+    """CALL-309, CALL-310, CALL-311 and CALL-316: The listen switch is on every person's agent tile, wholly
     inside it and clear of the other switches, and shows its label whole or as the compact chip; turning it off in one
     browser ends the agent's playing sound there at once and keeps the tile present while the other browsers still hear
     it, and nothing more plays there, while turning it on plays from the agent's next sentence on."""
