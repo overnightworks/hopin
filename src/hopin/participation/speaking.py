@@ -18,7 +18,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 import structlog
-from agents.floor import Drop, HoldEnding, HoldStep, PlayOn, Start
+from agents.floor import Drop, Floor, HoldChoice, HoldEnding, HoldStep, PlayOn, Stale, Start
 from agents.member import (
     ContinueSpeakingRefusal,
     DroppedSpeaking,
@@ -35,22 +35,27 @@ from hopin.participation.sentence_sound import (
     RenderedSentence,
     SoundMarks,
     fill,
-    milliseconds,
 )
 from hopin.participation.speaking_queue import (
+    ContinueResult,
     QueuedSentence,
     SpeakingQueue,
     SpeakResult,
+    WaitingCall,
+    WaitingContinue,
     WaitingSentence,
+    WaitingSpeak,
     WrittenSentence,
     spoken,
 )
+from hopin.participation.stopping import EmptyAudience, Stopping
 from hopin.participation.vocabulary import (
-    HOLD_REPORT_BOUND_SECONDS,
     SENTENCES_WAITING_PER_AGENT,
     AgentRefusal,
     FigureMood,
     HoldEnd,
+    NamedHold,
+    SentenceEnd,
     SpeakFallback,
     SpeakStarted,
     VoiceFailure,
@@ -101,15 +106,6 @@ type VoicesOffered = Callable[[tuple[str, ...]], Awaitable[bool]]
 now."""
 
 
-class SentenceEnd(StrEnum):
-    """How a playing sentence ended: its length ran out and the agent is silent, its length ran out and the agent's
-    next sentence starts at once, or an end or a stop cut it."""
-
-    PLAYED = "played"
-    CONTINUED = "continued"
-    CUT = "cut"
-
-
 @dataclass(frozen=True)
 class AgentHold:
     """The hold that stops or stands over an agent's queue: its id, the voice of the sentence it keeps, none when no
@@ -136,30 +132,27 @@ class EndedHold:
     timer: StepTimer
 
 
-class EmptyAudience(StrEnum):
-    """What the seats' reports leave of the audience of a held sentence when every seat reported that it played none of
-    it, a value of its own, not 0.0 seconds, which against a sentence without marks would read as none."""
-
-    EMPTY = "empty"
-
-
 class Turn(StrEnum):
     """What a person's turn tells the floor of an agent that hears them: it began, its voice lasted the bound, the
-    words it has said so far, its finished line (which ends it) or its end."""
+    words it has said so far, its finished line (which ends it), a finished line of an earlier item than the turn that
+    stands (which ends nothing) or its end."""
 
     BEGAN = "began"
     LASTED = "lasted"
     WORDS = "words"
     LINE = "line"
+    EARLIER_LINE = "earlier_line"
     ENDED = "ended"
 
 
 class HoldChange(StrEnum):
-    """What a person's turn did to the hold over an agent: nothing, a hold arose, or the first word of the hold's
-    talk-over was heard, which ends the hold being wordless."""
+    """What a person's turn did to the hold over an agent: nothing, a hold arose, a voice that began after a waiting
+    choice voided it and a new hold stands at the same place, or the words of the hold's talk-over changed what the
+    hold's window reads (its first word, which ends it being wordless, or a rise of its `worded_changes`)."""
 
     NONE = "none"
     ARISEN = "arisen"
+    VOIDED = "voided"
     WORDS_HEARD = "words_heard"
 
 
@@ -170,7 +163,8 @@ class Speaking:
     `start` also says whether the sentence starts at once after a sentence that was continued into it. `hold_ended`
     tells that the hold over the agent's queue ended and how, after the line of the sentence it cut was shown, and
     `hold_placed` that a hold that was stopping its sentence is placed.
-    `sound_ended` tells that the sound of a sentence that a hold kept ends at the seats.
+    `sound_ended` tells that the sound of a sentence that a hold kept ends at the seats, and `choice_played` that a
+    `continue_speaking` played, with the sentence to play again from its start when no seat heard a word of it.
     `in_own_turn` runs a step of an agent's queue, such as showing a started sentence, without holding its speaker's
     answer back behind a browser's blocked write; each step finds whether an end or a stop came first."""
 
@@ -184,18 +178,20 @@ class Speaking:
         hold_ended: Callable[[DialedAgent, EndedHold], None],
         hold_placed: Callable[[DialedAgent], None],
         sound_ended: Callable[[DialedAgent], None],
+        choice_played: Callable[[DialedAgent, QueuedSentence | None], Coroutine[None, None, None]],
         in_own_turn: Callable[[DialedAgent, Coroutine[None, None, None]], None],
     ) -> None:
         self._voices = voices
         self._deadlines = deadlines
+        self._stopping = Stopping(deadlines, self._sized, ended, hold_placed)
         deadlines.register(DeadlineKind.SENTENCE_END, self._played)
         deadlines.register(DeadlineKind.HOLD_REPORTS, self._report_bound_passed)
         self._start = start
         self._ended = ended
         self._write = write
         self._hold_ended = hold_ended
-        self._hold_placed = hold_placed
         self._sound_ended = sound_ended
+        self._choice_played = choice_played
         self._in_own_turn = in_own_turn
         self._queues: dict[str, SpeakingQueue] = {}
 
@@ -205,49 +201,101 @@ class Speaking:
         text: str,
         render: Renderer,
         mood: FigureMood | None,
-        interrupted: str | None = None,
+        interrupted: NamedHold | None = None,
+        *,
+        keeps_queue: bool = False,
     ) -> SpeakResult:
         """Begin the sentence's sound, which plays with `mood`, and keep it as it grows, starting the sentence at once
         when the agent is silent, else after the ones before it. A sentence that names the hold over the agent's queue
-        drops the held rest, cuts the held sentence that had started and starts at once, once its sound began. Answers
-        when it starts that it plays, that it was written when its voice failed before any sound, or why it never
-        does: no sound came for a reason that is no failure of the voice, a stop dropped it while it was rendered or
-        waited, or an end dropped the agent's queue meanwhile, which a rejoin or a resume does not undo. `interrupted`
-        is a hold that stood when the sentence was asked for; a stop or an end drops the sentence too, and a continue
-        refuses it as no hold that stands."""
+        (`interrupted`) drops the held rest, cuts the held sentence that had started and starts, once its sound began
+        and once no person of the hold's talk-over speaks; with `keeps_queue` the queued sentences play after it
+        instead of being dropped. Answers when it starts that it plays, that it was written when its voice failed
+        before any sound, or why it never does: no sound came for a reason that is no failure of the voice, a stop or
+        a later choice dropped it while it was rendered or waited, or an end dropped the agent's queue meanwhile, which
+        a rejoin or a resume does not undo. A stop or an end drops the sentence too, and a continue refuses it as no
+        hold that stands."""
         queue = self._queues.setdefault(agent.agent_id, SpeakingQueue(agent))
         floor = queue.floor
         ticket = floor.render_begins()
         try:
             rendered = await render(text, agent.voices)
         finally:
-            refusal = floor.render_ended(ticket, interrupted)
+            refusal = floor.render_ended(ticket, None if interrupted is None else interrupted.id)
         if rendered is None:
             return AgentRefusal.UNAVAILABLE
         dropped = AgentRefusal.GONE if self._queues.get(agent.agent_id) is not queue else refusal
         if dropped is not None:
-            if isinstance(rendered, RenderedSentence):
-                await rendered.rest.aclose()
+            await _close(rendered)
             return dropped
-        if interrupted is not None:
-            self._answers_the_hold(agent, queue, interrupted)
-            self._sound_ended(agent)
         answer: asyncio.Future[SpeakResult] = asyncio.get_running_loop().create_future()
-        sentence: WaitingSentence = (
+        if interrupted is None:
+            sentence = self._sentence(agent, text, mood, rendered, answer)
+            starts_at_once = floor.playing is None and not floor.waiting and not floor.holding
+            floor.enter(sentence, reply=False)
+            return await self._started_or_waiting(agent, queue, sentence, starts_at_once=starts_at_once)
+        ending: HoldChoice = HoldEnding.SAID_THEN_CONTINUED if keeps_queue else HoldEnding.ANSWERED
+        steps = floor.end_hold(ending, told_changes=interrupted.told_changes)
+        if isinstance(steps, Stale):
+            await _close(rendered)
+            return SpeakRefusal.STALE
+        self._void_waiting_call(queue)
+        sentence = self._sentence(agent, text, mood, rendered, answer)
+        if floor.choice_waits:
+            queue.waiting_call = WaitingSpeak(interrupted.id, ending, sentence)
+            floor.enter(sentence, reply=True)
+            return await _answered_after_waiting(agent, answer)
+        return await self._answered_the_hold(agent, queue, sentence, interrupted.id, ending, steps)
+
+    async def _answered_the_hold(
+        self,
+        agent: DialedAgent,
+        queue: SpeakingQueue,
+        sentence: WaitingSentence,
+        hold_id: str,
+        ending: HoldChoice,
+        steps: tuple[HoldStep[WaitingSentence], ...],
+    ) -> SpeakResult:
+        """The sentence that names the hold answers it at once: the held rest is dropped and the hold is over, and the
+        sentence is entered as the reply, which with `keeps_queue` goes ahead of the queue; it starts at once, once
+        nothing of the agent plays."""
+        floor = queue.floor
+        self._carry_out_choice(agent, queue, hold_id, ending, steps)
+        floor.answer_goes_on()
+        self._sound_ended(agent)
+        starts_at_once = floor.playing is None and not floor.waiting and not floor.holding
+        floor.enter(sentence, reply=True)
+        if ending is HoldEnding.SAID_THEN_CONTINUED:
+            floor.reply_ended()
+        return await self._started_or_waiting(agent, queue, sentence, starts_at_once=starts_at_once)
+
+    async def _started_or_waiting(
+        self, agent: DialedAgent, queue: SpeakingQueue, sentence: WaitingSentence, *, starts_at_once: bool
+    ) -> SpeakResult:
+        """The speaker's answer to an entered sentence: it starts at once, or when the ones before it have played."""
+        if not starts_at_once:
+            return await _answered_after_waiting(agent, sentence.answer)
+        queue.floor.next_start()
+        if isinstance(sentence, WrittenSentence):
+            await self._written(agent, queue, sentence)
+            if queue.floor.waiting:
+                self._in_own_turn(agent, self._advance(agent, queue))
+        else:
+            self._in_own_turn(agent, self._begin(agent, queue, sentence))
+        return await sentence.answer
+
+    def _sentence(
+        self,
+        agent: DialedAgent,
+        text: str,
+        mood: FigureMood | None,
+        rendered: RenderedSentence | VoiceFailure,
+        answer: asyncio.Future[SpeakResult],
+    ) -> WaitingSentence:
+        return (
             WrittenSentence(text, answer)
             if isinstance(rendered, VoiceFailure)
             else self._queued(agent, text, mood, rendered, answer)
         )
-        starts_at_once = floor.playing is None and not floor.waiting and not floor.holding
-        floor.enter(sentence)
-        if not starts_at_once:
-            return await _answered_after_waiting(agent, answer)
-        floor.next_start()
-        if isinstance(sentence, WrittenSentence):
-            await self._written(agent, queue, sentence)
-        else:
-            self._in_own_turn(agent, self._begin(agent, queue, sentence))
-        return await answer
 
     def _queued(
         self,
@@ -264,31 +312,37 @@ class Speaking:
         filling = asyncio.ensure_future(fill(voice, ended, marks, rendered.rest))
         return QueuedSentence(text, mood, voice, marks, ended, filling, answer)
 
-    def stop(self, agent: DialedAgent, interrupted: str | None = None) -> StopResult:
+    def stop(self, agent: DialedAgent, interrupted: str | None = None, told_changes: int | None = None) -> StopResult:
         """Cut the sentence the agent plays, or the held one that had started, and drop every other sentence of it,
-        rendered, waiting or held, each answered as stopped, which ends the hold; the cut sentence's text, or that
-        nothing but held, waiting or rendered sentences were dropped, or why nothing was cut: nothing plays, waits or
-        renders, or `interrupted` names a hold that does not stand. The agent speaks again at its next sentence."""
+        rendered, waiting or held, each answered as stopped, which ends the hold; a continue that waits is answered as
+        no hold that stands. The cut sentence's text, or that nothing but held, waiting or rendered sentences were
+        dropped, or why nothing was cut: nothing plays, waits or renders, `interrupted` names a hold that does not
+        stand, or `told_changes` is below the words' changes. The agent speaks again at its next sentence."""
         queue = self._queues.get(agent.agent_id)
         if queue is None:
             return StopSpeakingRefusal.NOTHING_PLAYING if interrupted is None else StopSpeakingRefusal.NOT_INTERRUPTED
         started = queue.started
         hold_id = queue.hold_id
-        stopped = queue.floor.stop(interrupted, hold_place(None if started is None else started.text, None))
+        stopped = queue.floor.stop(
+            interrupted, hold_place(None if started is None else started.text, None), told_changes
+        )
         if isinstance(stopped, StopSpeakingRefusal):
             return stopped
+        self._end_waiting_call(queue, ContinueSpeakingRefusal.NOT_INTERRUPTED)
         self._carry_out(agent, queue, stopped)
-        entered = self._settle_finishing(agent, queue)
+        entered = self._stopping.settle_finishing(queue)
         self._hold_over(agent, queue, hold_id, HoldEnd.STOPPED, started=stopped.sentence is not None or entered)
         return DroppedSpeaking(dropped=True) if stopped.cut is None else stopped.cut
 
-    def speak_refusal(self, agent: DialedAgent, interrupted: str | None) -> SpeakRefusal | None:
-        """Why a sentence that names `interrupted`, or no hold, is refused: the agent is held and the sentence names
-        none, or the hold it names does not stand."""
+    def speak_refusal(self, agent: DialedAgent, interrupted: NamedHold | None) -> SpeakRefusal | None:
+        """Why a sentence that names a hold, or none, is refused: the agent is held and the sentence names none, the
+        hold it names does not stand, or its decision was told fewer words' changes than counted."""
         queue = self._queues.get(agent.agent_id)
+        if interrupted is None:
+            return None if queue is None else queue.floor.speak_refusal(None)
         if queue is None:
-            return None if interrupted is None else SpeakRefusal.NOT_INTERRUPTED
-        return queue.floor.speak_refusal(interrupted)
+            return SpeakRefusal.NOT_INTERRUPTED
+        return queue.floor.speak_refusal(interrupted.id, interrupted.told_changes)
 
     def current_hold(self, agent: DialedAgent) -> AgentHold | None:
         """The hold that stops or stands over the agent's queue, none while it is not held."""
@@ -302,12 +356,19 @@ class Speaking:
         return AgentHold(hold_id, voice_id, queue.played_at(self._deadlines.now()), plays_out, word_ends_ms)
 
     def hold_of(self, agent: DialedAgent) -> Interrupted | None:
-        """The hold that stands over the agent's queue with the place the floor states for it, none while it is not
-        held or still stopping its sentence."""
+        """The hold that stands over the agent's queue with the place the floor states for it, and the count of the
+        words' changes of its talk-over once a word was heard, none while it is not held or still stopping its
+        sentence."""
         queue = self._queues.get(agent.agent_id)
         if queue is None or (hold_id := queue.floor.hold_id) is None:
             return None
-        return Interrupted(id=hold_id, place=queue.floor.place, wordless=queue.floor.wordless)
+        floor = queue.floor
+        return Interrupted(
+            id=hold_id,
+            place=floor.place,
+            wordless=floor.wordless,
+            worded_changes=None if floor.wordless else floor.worded_changes or None,
+        )
 
     def is_wordless(self, agent: DialedAgent) -> bool:
         """Whether a placed hold stands over the agent and no word of its talk-over was heard."""
@@ -331,138 +392,112 @@ class Speaking:
             queue.floor.playing is not None or bool(queue.floor.waiting) or queue.floor.renders > 0
         )
 
-    def turn(self, agent: DialedAgent, key: PeerId, event: Turn, text: str = "") -> bool:
+    def turn(self, agent: DialedAgent, key: PeerId, event: Turn, text: str = "") -> HoldChange:
         """Tell the agent's floor what a person's turn did, `text` being its words or its finished line; whether a hold
-        arises with it. An agent that never spoke has no floor, and the people speaking then are counted when it has."""
+        arises with it, or voids the choice that waits and a new hold stands. A choice that waits plays in the step of
+        the event that lets it. An agent that never spoke has no floor, and the people speaking then are counted when it
+        has."""
         queue = self._queues.get(agent.agent_id)
         if queue is None:
-            return False
-        floor = queue.floor
-        if event is Turn.BEGAN:
-            floor.utterance_began(key)
-            return False
-        if event is Turn.LASTED:
-            return floor.hear_partial(key, "")
-        if event is Turn.WORDS:
-            return floor.hear_partial(key, text)
-        if event is Turn.LINE:
-            floor.hear_finished(key, text)
-        floor.utterance_ended(key)
-        return False
+            return HoldChange.NONE
+        previous = queue.hold_id
+        change = HoldChange.NONE
+        if _hears(queue.floor, key, event, text):
+            change = HoldChange.ARISEN if queue.waiting_call is None else HoldChange.VOIDED
+        if change is HoldChange.VOIDED:
+            self._void_waiting_call(queue)
+            self._hold_over(agent, queue, previous, HoldEnd.VOIDED, started=queue.started is not None)
+        if (call := queue.waiting_call) is not None and queue.floor.choice_may_play:
+            self._play_waiting(agent, queue, call)
+        return change
 
     def hold(self, agent: DialedAgent, hold_id: str) -> None:
-        """A hold arises over the agent under `hold_id`: the playing sentence stops, keeping the time it has played, and
-        its end is no longer timed, and no waiting sentence starts, until a continue lets them go on or a stop or a
-        sentence that names the id drops them. The hold is placed at once when no sentence plays; else the agent is
-        stopping until `place` or the report bound places it, and the floor states no hold until then. A sentence with
-        less than the stop bound left, or whose next marked word end is its last's, plays to its end first, its end
-        timed from its finished stream, which is read once, here, and keeps running meanwhile; any other stops at its
-        next marked word end."""
-        queue = self._queues[agent.agent_id]
-        now = self._deadlines.now()
-        self._deadlines.cancel(DeadlineKind.SENTENCE_END, agent.agent_id)
-        queue.hold_timer = StepTimer(
-            "agent_hold.ended",
-            _STEPS,
-            room_ref=room_reference(agent.room_id),
-            agent_id=agent.agent_id,
-            hold_id=hold_id,
-        )
-        if (started := queue.started) is None:
-            queue.freeze(now)
-            queue.floor.sound_stopped_at(hold_place(None, None), hold_id)
-            return
-        queue.stopping = hold_id
-        if (play_out_seconds := queue.play_out_seconds(started, now)) is not None:
-            queue.finishing = started
-            self._deadlines.set(DeadlineKind.SENTENCE_END, agent.agent_id, max(play_out_seconds, 0))
-            return
-        self._stop_at_word_end(agent, queue, started, now)
+        """A hold arises over the agent under `hold_id` (`Stopping.hold`): no waiting sentence starts until a continue
+        lets them go on or a stop or a sentence that names the id drops them."""
+        self._stopping.hold(self._queues[agent.agent_id], hold_id)
 
-    def _stop_at_word_end(self, agent: DialedAgent, queue: SpeakingQueue, sentence: QueuedSentence, now: float) -> None:
-        """The sentence's sound is due to stop at its next marked word end after the time played, which the queue keeps
-        as the time played, or at once without one. The seats' report bound counts from there."""
-        played = queue.played_at(now)
-        end_ms = sentence.marks.next_end_ms(sentence.text, milliseconds(played))
-        if end_ms is None:
-            queue.freeze(now)
-            until_stop = 0.0
-        else:
-            queue.freeze(now, at=end_ms / MILLISECONDS_PER_SECOND)
-            until_stop = queue.played - played
-        self._deadlines.set(DeadlineKind.HOLD_REPORTS, agent.agent_id, until_stop + HOLD_REPORT_BOUND_SECONDS)
+    def held_again(self, agent: DialedAgent, hold_id: str) -> None:
+        """A voice that voided the waiting choice holds the agent again: the new hold at the same place is given its id
+        (`Stopping.held_again`)."""
+        self._stopping.held_again(self._queues[agent.agent_id], hold_id)
 
     def place(self, agent: DialedAgent, hold_id: str, heard: float | EmptyAudience | None) -> None:
-        """The sound of the sentence the hold `hold_id` stops has stopped in every seat, or the report bound passed: the
-        floor holds the agent in the sentence, whose sound is kept as it is, and the window tells the agent in one
-        change that it is held and no sentence plays, and how far every seat heard the sentence: `heard` is the
-        smallest seconds a seat that played it reported, `EmptyAudience.EMPTY` when no seat played any of it, and none
-        when HopIn cannot tell, which states no `heard_to`. A sentence a voice failure ended meanwhile enters its
-        line now, and so does one that played to its end, whole, with the hold placed between sentences, whatever
-        `heard` says. Reports that arrive before such a sentence has ended are only noted, and its end places the
-        hold. Nothing happens when the hold is not stopping the agent's sentence."""
-        queue = self._queues.get(agent.agent_id)
-        if queue is None or queue.stopping != hold_id:
-            return
-        if queue.finishing is not None and not queue.played_out:
-            queue.reported = True
-            return
-        started = None if queue.finishing is not None else queue.started
-        assert started is not None or queue.finishing is not None  # noqa: S101 - a stopping hold keeps its sentence
-        place = hold_place(None, None) if started is None else hold_place(started.text, _heard_to(started, heard))
-        queue.stopping = None
-        self._deadlines.cancel(DeadlineKind.HOLD_REPORTS, agent.agent_id)
-        queue.floor.sound_stopped_at(place, hold_id)
-        if started is None:
-            self._settle_finishing(agent, queue)
-        else:
-            self._sized(agent, queue, started)
-        self._hold_placed(agent)
+        """The sound of the sentence the hold `hold_id` stops has stopped in every seat, or the report bound passed
+        (`Stopping.place`). Nothing happens when the agent has no queue."""
+        if (queue := self._queues.get(agent.agent_id)) is not None:
+            self._stopping.place(queue, hold_id, heard)
 
     async def _report_bound_passed(self, agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
         queue = self._queues[agent_id]
         stopping = queue.stopping
         assert stopping is not None  # noqa: S101 - every end of a stopping hold cancels the report bound
-        self.place(queue.agent, stopping, None)
+        self._stopping.place(queue, stopping, None)
 
-    def continue_speaking(
-        self, agent: DialedAgent, interrupted: str
-    ) -> ContinueSpeakingRefusal | QueuedSentence | None:
+    async def continue_speaking(
+        self, agent: DialedAgent, interrupted: NamedHold, *, finish: bool = False
+    ) -> ContinueResult:
         """End the hold `interrupted` names: the held sentence that had started plays on, its end timed from the time it
-        has played, then the queue; the refusal when no such hold stands. A held sentence that no seat heard a word of
+        has played, then the queue, or with `finish` only its rest and the queue is dropped; the refusal when no such
+        hold stands or its decision was told fewer words' changes than counted. The answer comes when the sentence
+        plays, which waits while a person of the hold's talk-over speaks. A held sentence that no seat heard a word of
         plays again from its start, its end timed from its whole length, and is answered."""
         queue = self._queues.get(agent.agent_id)
         if queue is None:
             return ContinueSpeakingRefusal.NOT_INTERRUPTED
-        heard_to = queue.floor.place.heard_to
-        steps = queue.floor.continue_speaking(interrupted)
+        ending: HoldChoice = HoldEnding.FINISHED if finish else HoldEnding.CONTINUED
+        steps = queue.floor.continue_speaking(interrupted.id, finish=finish, told_changes=interrupted.told_changes)
         if isinstance(steps, ContinueSpeakingRefusal):
             return steps
-        return self._held_goes_on(agent, queue, interrupted, HoldEnd.CONTINUED, steps, heard_to)
+        self._void_waiting_call(queue)
+        if queue.floor.choice_waits:
+            answer: asyncio.Future[ContinueResult] = asyncio.get_running_loop().create_future()
+            queue.waiting_call = WaitingContinue(interrupted.id, ending, answer)
+            return await answer
+        await self._choice_played(agent, self._carry_out_choice(agent, queue, interrupted.id, ending, steps))
+        return None
 
     def go_on(self, agent: DialedAgent, hold_id: str) -> QueuedSentence | None:
         """End the wordless hold `hold_id`, which stands (`may_go_on`), as a continue does: the sentence to play again
         from its start, none when the held rest plays on or nothing was held."""
         queue = self._queues[agent.agent_id]
-        heard_to = queue.floor.place.heard_to
-        steps = queue.floor.end_hold(HoldEnding.WENT_ON)
+        steps = queue.floor.go_on()
         queue.floor.answer_goes_on()
-        return self._held_goes_on(agent, queue, hold_id, HoldEnd.WENT_ON, steps, heard_to)
+        return self._carry_out_choice(agent, queue, hold_id, HoldEnding.WENT_ON, steps)
 
-    def _held_goes_on(
+    def _play_waiting(self, agent: DialedAgent, queue: SpeakingQueue, call: WaitingCall) -> None:
+        """No person of the hold's talk-over speaks any more: the choice that waited plays, its call is answered, the
+        hold is over, and the seats are told as for the choice."""
+        queue.waiting_call = None
+        steps = queue.floor.play_choice()
+        replay = self._carry_out_choice(agent, queue, call.hold_id, call.ending, steps)
+        queue.floor.answer_goes_on()
+        if isinstance(call, WaitingContinue):
+            _resolve(call.answer, None)
+            self._in_own_turn(agent, self._choice_played(agent, replay))
+            return
+        if call.ending is HoldEnding.SAID_THEN_CONTINUED:
+            queue.floor.reply_ended()
+        self._sound_ended(agent)
+
+    def _carry_out_choice(
         self,
         agent: DialedAgent,
         queue: SpeakingQueue,
         hold_id: str,
-        ending: HoldEnd,
+        ending: HoldEnding,
         steps: tuple[HoldStep[WaitingSentence], ...],
-        heard_to: int | None,
     ) -> QueuedSentence | None:
-        """The hold `hold_id` ended with `ending` and the floor's `steps`: the held sentence that had started plays on,
-        its end timed from the time it has played, then the queue; one that no seat heard a word of (`heard_to` 0) is
-        answered, to play again from its start."""
+        """The hold `hold_id` ended with `ending` and the floor's `steps`: the sentences it drops are answered stopped
+        and the held one it cuts enters its line; the held sentence that had started plays on, its end timed from the
+        time it has played, then the queue; one that no seat heard a word of is answered, to play again from its
+        start."""
+        heard_to = queue.floor.place.heard_to
+        dropped = next((step for step in steps if isinstance(step, Drop)), Drop(None, (), None))
         resumed = spoken(next((step.sentence for step in steps if isinstance(step, PlayOn)), None))
-        self._hold_over(agent, queue, hold_id, ending, started=resumed is not None)
+        self._carry_out(agent, queue, dropped)
+        self._hold_over(
+            agent, queue, hold_id, HoldEnd(ending), started=resumed is not None or dropped.sentence is not None
+        )
         if resumed is None:
             if queue.floor.waiting:
                 self._in_own_turn(agent, self._advance(agent, queue))
@@ -474,13 +509,21 @@ class Speaking:
         self._sized(agent, queue, resumed)
         return resumed if replays else None
 
-    def _answers_the_hold(self, agent: DialedAgent, queue: SpeakingQueue, hold_id: str) -> None:
-        """A sentence that names the hold answers it: the held rest is dropped and the hold is over."""
-        steps = queue.floor.end_hold(HoldEnding.ANSWERED)
-        queue.floor.answer_goes_on()
-        dropped = next((step for step in steps if isinstance(step, Drop)), Drop(None, (), None))
-        self._carry_out(agent, queue, dropped)
-        self._hold_over(agent, queue, hold_id, HoldEnd.ANSWERED, started=dropped.sentence is not None)
+    def _void_waiting_call(self, queue: SpeakingQueue) -> None:
+        """The call that waited is void, because a later choice replaced it or a voice that began after it holds the
+        agent again: it is answered as no hold that stands, and the sentence it entered as its reply is dropped."""
+        call, queue.waiting_call = queue.waiting_call, None
+        if isinstance(call, WaitingContinue):
+            _resolve(call.answer, ContinueSpeakingRefusal.NOT_INTERRUPTED)
+        elif call is not None:
+            self._drop(call.reply, SpeakRefusal.NOT_INTERRUPTED)
+
+    def _end_waiting_call(self, queue: SpeakingQueue, refusal: ContinueResult) -> None:
+        """A stop or an end ends the hold: a continue that waited is answered with `refusal`. A speak that waited is
+        among the sentences the floor drops, which the stop or the end answers."""
+        call, queue.waiting_call = queue.waiting_call, None
+        if isinstance(call, WaitingContinue):
+            _resolve(call.answer, refusal)
 
     def _hold_over(
         self, agent: DialedAgent, queue: SpeakingQueue, hold_id: str | None, ending: HoldEnd, *, started: bool
@@ -489,11 +532,8 @@ class Speaking:
         started sentence had played, and the seats' report bound is over."""
         if hold_id is None:
             return
-        queue.stopping = None
-        self._deadlines.cancel(DeadlineKind.HOLD_REPORTS, agent.agent_id)
-        timer = queue.hold_timer
+        timer = self._stopping.over(queue)
         assert timer is not None  # noqa: S101 - a hold stands only once `hold` started its timer
-        queue.hold_timer = None
         self._hold_ended(agent, EndedHold(hold_id, ending, queue.played if started else None, timer))
 
     def _carry_out(self, agent: DialedAgent, queue: SpeakingQueue, dropped: Drop[WaitingSentence]) -> None:
@@ -502,9 +542,7 @@ class Speaking:
         heard a word."""
         self._deadlines.cancel(DeadlineKind.SENTENCE_END, agent.agent_id)
         for sentence in dropped.waiting:
-            if isinstance(sentence, QueuedSentence):
-                self._discard(sentence)
-            _answer(sentence, SpeakRefusal.STOPPED)
+            self._drop(sentence, SpeakRefusal.STOPPED)
         if (cut := spoken(dropped.sentence)) is not None:
             self._discard(cut)
             queue.floor.sentence_ended()
@@ -527,22 +565,26 @@ class Speaking:
         return queue is not None and queue.floor.playing is sentence
 
     def end(self, agent: DialedAgent) -> bool:
-        """The agent's removal, leave, pause, lease end or call end: drop its queue and its sounds at once; whether a
-        hold stood over it or was stopping its sentence, whose sound the seats still keep paused."""
+        """The agent's removal, leave, pause, lease end or call end: drop its queue and its sounds at once, each
+        sentence and each waiting continue answered as no active place; whether a hold stood over it or was stopping its
+        sentence, whose sound the seats still keep paused."""
         queue = self._queues.pop(agent.agent_id, None)
         hold_id = None if queue is None else queue.hold_id
         if queue is not None:
             self._deadlines.cancel(DeadlineKind.SENTENCE_END, agent.agent_id)
-            for sentence in queue.floor.waiting:
+            started = queue.started
+            line = None if started is None else queue.line_of(started)
+            dropped = queue.floor.stop(None, hold_place(None, None))
+            for sentence in () if isinstance(dropped, StopSpeakingRefusal) else dropped.waiting:
                 if isinstance(sentence, QueuedSentence):
                     sentence.filling.cancel()
                 _answer(sentence, AgentRefusal.GONE)
-            started = queue.started
+            self._end_waiting_call(queue, AgentRefusal.GONE)
             if started is not None:
                 started.filling.cancel()
-                if (line := queue.line_of(started)) is not None:
+                if line is not None:
                     self._ended(agent, line, SentenceEnd.CUT)
-            entered = self._settle_finishing(agent, queue)
+            entered = self._stopping.settle_finishing(queue)
             self._hold_over(agent, queue, hold_id, HoldEnd.ENDED, started=started is not None or entered)
         self._voices.forget_speaker(agent.room_id, agent.agent_id)
         return hold_id is not None
@@ -596,37 +638,14 @@ class Speaking:
         await self._finish(queue.agent, queue, sentence, SentenceEnd.CONTINUED if continues else SentenceEnd.PLAYED)
 
     def _played_out(self, queue: SpeakingQueue, sentence: QueuedSentence) -> None:
-        """The sentence a stopping hold lets play to its end ended: its sound is released and the floor is told, but its
-        line waits for the placement, which comes now if the seats reported before, else when they do or the report
-        bound counted from now passes."""
+        """The sentence a stopping hold lets play to its end ended: its sound is released and the floor is told."""
         length_ms = sentence.stream_length_ms
         assert length_ms is not None  # noqa: S101 - only a sentence whose stream finished whole is let finish
         queue.played = length_ms / MILLISECONDS_PER_SECOND
         queue.resumed_at = None
-        queue.played_out = True
         self._voices.release(sentence.voice.id)
         queue.floor.sentence_ended()
-        assert queue.stopping is not None  # noqa: S101 - a sentence is let finish only by a stopping hold
-        if queue.reported:
-            self.place(queue.agent, queue.stopping, None)
-        else:
-            self._deadlines.set(DeadlineKind.HOLD_REPORTS, queue.agent.agent_id, HOLD_REPORT_BOUND_SECONDS)
-
-    def _settle_finishing(self, agent: DialedAgent, queue: SpeakingQueue) -> bool:
-        """The hold ends or is placed, so the sentence it let play to its end is settled: one that played out enters its
-        line whole and uncut, one still playing keeps the seconds it has played. Whether a line entered."""
-        sentence = queue.finishing
-        if sentence is None:
-            return False
-        entered = queue.played_out
-        if entered:
-            self._ended(agent, sentence.text, SentenceEnd.PLAYED)
-        else:
-            queue.freeze(self._deadlines.now())
-        queue.finishing = None
-        queue.played_out = False
-        queue.reported = False
-        return entered
+        self._stopping.sentence_played_out(queue)
 
     async def _cut(self, agent: DialedAgent, sentence: QueuedSentence) -> None:
         queue = self._queues.get(agent.agent_id)
@@ -641,6 +660,12 @@ class Speaking:
         queue.floor.sentence_ended()
         self._ended(agent, sentence.text, end)
         await self._advance(agent, queue, at_once=end is SentenceEnd.CONTINUED)
+
+    def _drop(self, sentence: WaitingSentence, refusal: SpeakResult) -> None:
+        """Drop the sentence's sound and answer its speaker `refusal`."""
+        if isinstance(sentence, QueuedSentence):
+            self._discard(sentence)
+        _answer(sentence, refusal)
 
     def _discard(self, sentence: QueuedSentence) -> None:
         """Stop rendering the sentence and drop its sound."""
@@ -672,15 +697,10 @@ class Speaking:
         _answer(sentence, SpeakFallback.WRITTEN)
 
 
-def _heard_to(sentence: QueuedSentence, heard: float | EmptyAudience | None) -> int | None:
-    """How many code points of the sentence every seat heard: 0 when no seat played any of it, whatever its marks; else
-    what its marks give at the smallest played time of the seats that did, none when `heard` is none or the marks cannot
-    tell."""
-    if heard is None:
-        return None
-    if heard is EmptyAudience.EMPTY:
-        return 0
-    return sentence.marks.heard_to(sentence.text, milliseconds(heard), finished=sentence.stream_finished)
+async def _close(rendered: RenderedSentence | VoiceFailure) -> None:
+    """Close the stream of a sound no sentence will play."""
+    if isinstance(rendered, RenderedSentence):
+        await rendered.rest.aclose()
 
 
 async def _answered_after_waiting(agent: DialedAgent, answer: asyncio.Future[SpeakResult]) -> SpeakResult:
@@ -696,5 +716,29 @@ async def _answered_after_waiting(agent: DialedAgent, answer: asyncio.Future[Spe
 
 def _answer(sentence: WaitingSentence, answer: SpeakResult) -> None:
     """Tell the sentence's speaker, unless the speaker gave up waiting."""
-    if not sentence.answer.done():
-        sentence.answer.set_result(answer)
+    _resolve(sentence.answer, answer)
+
+
+def _resolve[Answer](answer: asyncio.Future[Answer], value: Answer) -> None:
+    """Give the caller's answer, unless the caller gave up waiting: its choice stands as if it still waited."""
+    if not answer.done():
+        answer.set_result(value)
+
+
+def _hears(floor: Floor[WaitingSentence], key: PeerId, event: Turn, text: str) -> bool:
+    """Tell the floor the person's turn event; whether a hold arises with it, or a waiting choice is void."""
+    match event:
+        case Turn.BEGAN:
+            floor.utterance_began(key)
+        case Turn.LASTED:
+            return floor.hear_partial(key, "")
+        case Turn.WORDS:
+            return floor.hear_partial(key, text)
+        case Turn.LINE:
+            floor.hear_finished(key, text, ends_utterance=True)
+            floor.utterance_ended(key)
+        case Turn.EARLIER_LINE:
+            floor.hear_finished(key, text, ends_utterance=False)
+        case Turn.ENDED:
+            floor.utterance_ended(key)
+    return False

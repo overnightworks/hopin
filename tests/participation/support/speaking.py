@@ -5,7 +5,7 @@ import json
 from dataclasses import dataclass
 
 from hopin.participation.sentence_sound import RenderedSentence, SoundLength, WordEnd, WordMarks
-from hopin.participation.vocabulary import HoldOutcome, ParticipationSignal, VoiceFailure
+from hopin.participation.vocabulary import HoldOutcome, NamedHold, ParticipationSignal, VoiceFailure
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
 
@@ -213,7 +213,8 @@ async def speak(participation, text="Guten Tag", render=None, *, who=GUEST, room
     """The agent's answer once the sentence started and the announcement of it that follows the answer was sent;
     `interrupted` names the hold the sentence answers."""
     watch = Watch(rendering() if render is None else render)
-    answer = await participation.speak(who, room_id, text, watch.render, offered, interrupted=interrupted)
+    named = None if interrupted is None else NamedHold(interrupted)
+    answer = await participation.speak(who, room_id, text, watch.render, offered, interrupted=named)
     await watch.until_settled()
     # A stream still being read is no announcement.
     await announced_since(watch.known)
@@ -307,12 +308,17 @@ async def seats_stop(*seats, played_seconds=0.0):
             await seat.say(report)
 
 
-async def talks_over(participation, room_id, seat, *, seats=()):
-    """A person starts speaking and their voice lasts the bound: the call's agents that speak are stopping, and the
-    `seats` then report that their sound stopped, which places the hold."""
+async def talks_over(participation, room_id, seat, *, seats=(), then_ends_turn=False):
+    """A person starts speaking and their voice lasts the bound: the call's agents that speak are stopping and the seats
+    are told, and the `seats` then report that their sound stopped, which places the hold. With `then_ends_turn` the
+    person says a word and their turn ends, so a choice of the agent plays at once."""
     participation.person_started(room_id, seat)
     await participation.voice_lasted(room_id, seat)
+    await settled()
     await seats_stop(*seats)
+    if then_ends_turn:
+        ends_a_turn_with_a_word(participation, room_id, seat)
+        await settled()
 
 
 async def talked_over_at(participation, call, scheduler, seconds, text, render):
@@ -366,7 +372,13 @@ async def hold_with_a_sentence_waiting(
     room_id = room_of(host)
     await speak(participation, text, room_id=room_id, render=render)
     waiting = None if waiting_text is None else await waiting_to_speak(participation, waiting_text, room_id=room_id)
-    await talks_over(participation, room_id, guest.peer_id, seats=(host, guest) if seats is None else seats)
+    await talks_over(
+        participation,
+        room_id,
+        guest.peer_id,
+        seats=(host, guest) if seats is None else seats,
+        then_ends_turn=seats != (),
+    )
     return room_id, waiting
 
 

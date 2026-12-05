@@ -20,6 +20,7 @@ from hopin.participation.participants import Caller
 from hopin.participation.vocabulary import (
     SENTENCES_WAITING_PER_AGENT,
     AgentRefusal,
+    NamedHold,
     SpeakStarted,
     VoiceFailure,
 )
@@ -323,7 +324,7 @@ class TestASpeakWhileHeld:
         """CALL-69, CALL-137, CALL-192."""
         room_id = await hold_of_a_playing_sentence(participation, call)
 
-        refused = await participation.speak(GUEST, room_id, "   ", None, interrupted="1")
+        refused = await participation.speak(GUEST, room_id, "   ", None, interrupted=NamedHold("1"))
 
         assert (refused, hold_id(participation.read_window(GUEST, room_id))) == (AgentRefusal.UNAVAILABLE, "1")
 
@@ -632,6 +633,6 @@ class TestASeatThatJoinsDuringAHold:
         room_id = await hold_of_a_playing_sentence(participation, call)
 
         late = await link.join("late", room_id)
-        await participation.continue_speaking(GUEST, room_id, "1")
+        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
 
         assert sounds(late) == [HELD.value, CONTINUED.value]

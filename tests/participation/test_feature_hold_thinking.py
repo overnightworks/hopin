@@ -4,7 +4,7 @@ at participation's real feature and the agents library's real record of who may 
 import pytest
 from agents.member import SpeakRefusal
 
-from hopin.participation.vocabulary import THINKING_MAX_SECONDS, FigureGesture, ParticipationSignal
+from hopin.participation.vocabulary import THINKING_MAX_SECONDS, FigureGesture, NamedHold, ParticipationSignal
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import SENTENCE_MS, hold_of_a_playing_sentence, speak, talks_over
 
@@ -84,7 +84,7 @@ class TestAThinkingAgentWhileHeld:
         await participation.figures.state_turn(GUEST, room_id, thinking=True)
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
         await participation.speak(GUEST, room_id, "Zwei", None)
-        await participation.continue_speaking(GUEST, room_id, "1")
+        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
         await scheduler.advance(SENTENCE_MS / 1000 + 1)
         assert thoughts(host) == [True]
 

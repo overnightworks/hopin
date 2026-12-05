@@ -8,7 +8,7 @@ import pytest_asyncio
 
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.hearing import Hearing
-from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, Sense, SpeakStarted
+from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, NamedHold, Sense, SpeakStarted
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     CONTINUED,
@@ -81,7 +81,8 @@ class TestTwoAgentsHearingOneSeat:
         await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
 
         answers = [
-            await participation.speak(person, room_id, "Neu", rendering(), interrupted="1") for person in (HOST, GUEST)
+            await participation.speak(person, room_id, "Neu", rendering(), interrupted=NamedHold("1"))
+            for person in (HOST, GUEST)
         ]
         held.release.set()
         await starting
@@ -101,7 +102,8 @@ class TestTwoAgentsHearingOneSeat:
         await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
 
         continuing = [
-            asyncio.create_task(participation.continue_speaking(person, room_id, "1")) for person in (HOST, GUEST)
+            asyncio.create_task(participation.continue_speaking(person, room_id, NamedHold("1")))
+            for person in (HOST, GUEST)
         ]
         await asyncio.sleep(0)
         held.release.set()

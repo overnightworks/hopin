@@ -15,7 +15,13 @@ from agents.member import (
 from logline.testing import configured
 
 from hopin.config.constants import ErrorReason, SignalType
-from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, HoldEnd, HoldOutcome, ParticipationSignal
+from hopin.participation.vocabulary import (
+    HOLD_REPORT_BOUND_SECONDS,
+    HoldEnd,
+    HoldOutcome,
+    NamedHold,
+    ParticipationSignal,
+)
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     HELD,
@@ -158,7 +164,9 @@ class TestWhileTheAgentIsStopping:
         ("tool", "refusal"),
         [
             pytest.param(
-                lambda participation, room_id: participation.speak(GUEST, room_id, "Zwei", None, interrupted="1"),
+                lambda participation, room_id: participation.speak(
+                    GUEST, room_id, "Zwei", None, interrupted=NamedHold("1")
+                ),
                 SpeakRefusal.NOT_INTERRUPTED,
                 id="a speak",
             ),
@@ -168,7 +176,7 @@ class TestWhileTheAgentIsStopping:
                 id="a stop",
             ),
             pytest.param(
-                lambda participation, room_id: participation.continue_speaking(GUEST, room_id, "1"),
+                lambda participation, room_id: participation.continue_speaking(GUEST, room_id, NamedHold("1")),
                 ContinueSpeakingRefusal.NOT_INTERRUPTED,
                 id="a continue",
             ),
@@ -449,7 +457,7 @@ class TestTheReportsOfTheSeats:
             )
             await guest.say(hold_report(guest.frames(HELD)[0], HoldOutcome.OVERTAKEN))
 
-            await participation.continue_speaking(GUEST, room_id, "1")
+            await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
 
         [line] = hold_lines(capsys)
         assert (line["seat_report_count"], line["seat_played_min_ms"]) == (2, 0)
@@ -464,7 +472,7 @@ class TestTheReportsOfTheSeats:
             await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
             await seats_stop(host)
 
-            await participation.continue_speaking(GUEST, room_id, "1")
+            await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
 
         [line] = hold_lines(capsys)
         assert line["seat_report_count"] == 1
