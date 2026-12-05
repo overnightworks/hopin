@@ -28,7 +28,6 @@ from tests.signaling.support.browsers import (
 )
 from tests.support.call_state import call_store_over
 from tests.support.signaling_fakes import (
-    ARRIVAL_CAP_SECONDS,
     RecordingFeature,
     SocketAccountResolver,
     StagingFeature,
@@ -475,10 +474,8 @@ class TestAgentPlacesChanged:
 
         with structlog.testing.capture_logs() as logs:
             await commit_places(link, host.room_id, take=[("agent", "agent-account")])
+            # The turn after the failing one tells the seats, so its frame arrives after the failure was logged.
             await host.socket.wait_until(lambda: len(places_told(host)) == 1)
-            async with asyncio.timeout(ARRIVAL_CAP_SECONDS):
-                while not logged_errors(logs):
-                    await asyncio.sleep(0)
 
         assert logged_errors(logs) == [("agent_places_changed.failed", "RuntimeError")]
         assert "agent-account" not in str(logs)
