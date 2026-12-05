@@ -458,9 +458,9 @@ class TestAgentPlacesChanged:
         await guest.drop(1000)
 
         await commit_places(link, host.room_id, take=[("agent", "agent-account")])
-        await host.socket.wait_until(lambda: places_told(host))
+        await host.socket.wait_until(lambda: ["agent-account"] in places_told(host))
 
-        assert len(link.handler.features[0].feature.placed) == 1
+        assert link.handler.features[0].feature.placed == [(host.room_id, {"agent": "agent-account"})]
 
 
 @pytest.mark.asyncio
