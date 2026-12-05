@@ -49,6 +49,7 @@ import {
 import { SIGNAL_TYPE } from "#lib/wire.ts";
 import { installStage, showLocalStream, showRemoteName } from "#lib/call/stage-port.ts";
 import { monitorOwnSpeaking } from "#lib/call/speaking.ts";
+import * as stageFigures from "#lib/ui/stage-figures.ts";
 import * as stageModule from "#lib/ui/stage.svelte.ts";
 import { state } from "#lib/call/state.ts";
 import { hideParticipantCount, setStatus, showLockIndicator, showParticipantCount } from "#lib/ui/status.svelte.ts";
@@ -84,10 +85,10 @@ const FEATURE_CORE: FeatureCore<never> = Object.freeze({
     showAgentTile: stageModule.showAgentTile,
     drawAgentFigures: stageModule.drawAgentFigures,
     onAgentFigureEnded: stageModule.onAgentFigureEnded,
-    gestureAgentFigure: stageModule.gestureAgentFigure,
-    frameAgentFigure: stageModule.frameAgentFigure,
-    speakAgentFigure: stageModule.speakAgentFigure,
-    thinkAgentFigure: stageModule.thinkAgentFigure,
+    gestureAgentFigure: stageFigures.gestureAgentFigure,
+    frameAgentFigure: stageFigures.frameAgentFigure,
+    speakAgentFigure: stageFigures.speakAgentFigure,
+    thinkAgentFigure: stageFigures.thinkAgentFigure,
     showStage: stageModule.showStage,
     placeTiles: stageModule.placeTiles,
     onMicrophone,

@@ -20,7 +20,11 @@ import {
 // The pure cases load fresh copies of the modules; the component case shares the test's own Svelte runtime.
 async function freshStageMedia() {
     vi.resetModules();
-    return { ...(await import("#lib/ui/stage-media.ts")), ...(await import("#lib/ui/stage.svelte.ts")) };
+    return {
+        ...(await import("#lib/ui/stage-media.ts")),
+        ...(await import("#lib/ui/stage.svelte.ts")),
+        ...(await import("#lib/ui/remote-media-registry.ts")),
+    };
 }
 
 const someStream = () => new EventTarget() as MediaStream;

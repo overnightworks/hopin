@@ -1,5 +1,5 @@
 // The whole stage port: the own picture of the call tile and the pre-join preview and the remote tiles, which
-// `Tiles.svelte` renders. The tiles' streams stay in plain maps outside the reactive state.
+// `Tiles.svelte` renders. The tiles' streams stay in plain maps outside the reactive state, in `remote-media-registry.ts`.
 
 import type { Attachment } from "svelte/attachments";
 import { SvelteMap } from "svelte/reactivity";
@@ -11,7 +11,6 @@ import {
     type AgentFigureDrawer,
     type AgentFigureHandle,
     type AgentGestureClips,
-    type AgentSentence,
     type AgentTile,
     type TilePlacement,
 } from "#lib/call/feature-port.ts";
@@ -19,6 +18,17 @@ import type { ConnectionQuality, RemoteMediaState } from "#lib/call/stage-port.t
 import { state } from "#lib/call/state.ts";
 import type { FeatureView } from "#lib/ui/chat.svelte.ts";
 import { chairStyle } from "#lib/ui/chairs.ts";
+import {
+    dropRemoteStreamAndQuality,
+    dropRemoteVideo,
+    dropScreenStream,
+    keepRemoteQuality,
+    keepRemoteStream,
+    keepRemoteVideo,
+    keepScreenStream,
+    remoteVideoOf,
+} from "#lib/ui/remote-media-registry.ts";
+import { dropDrawnFigure, forgetThinking, keepDrawnFigure, turnFigures } from "#lib/ui/stage-figures.ts";
 import "./chairs.css";
 
 // The starting values are what the layout's markup shows before the first call.
@@ -69,7 +79,7 @@ export const agentTiles = new SvelteMap<string, AgentTile>();
 export function showAgentTile(tile: AgentTile | null, key: string = DEFAULT_AGENT_KEY) {
     if (tile === null) {
         agentTiles.delete(key);
-        thinkingKeys.delete(key);
+        forgetThinking(key);
     } else agentTiles.set(key, tile);
     refreshListening();
 }
@@ -104,42 +114,6 @@ export function onAgentFigureEnded(hook: (key: string, reason: string) => void) 
     figureEndedHook = hook;
 }
 
-interface DrawnFigure {
-    handle: AgentFigureHandle;
-    // The id of the tile the figure was last turned toward, null for nobody.
-    listensTo: string | null;
-}
-
-// The drawn figures by the key of their tile, which is how a gesture finds its agent; not reactive, as the media maps below.
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- deliberately not reactive
-const drawnFigures = new Map<string, DrawnFigure>();
-
-/** Play the gesture on the figure of the agent tile under `key`; a tile with no drawn figure drops it. */
-export function gestureAgentFigure(key: string, gesture: string) {
-    drawnFigures.get(key)?.handle.gesture(gesture);
-}
-
-/** Show the figure of the agent tile under `key` in the framing named `framing`; a tile with no drawn figure drops it. */
-export function frameAgentFigure(key: string, framing: string) {
-    drawnFigures.get(key)?.handle.frame(framing);
-}
-
-/** Make the figure of the agent tile under `key` speak the sentence, null stop; a tile with no figure drops it. */
-export function speakAgentFigure(key: string, sentence: AgentSentence | null) {
-    drawnFigures.get(key)?.handle.speak(sentence);
-}
-
-// The keys of the agent tiles whose agent thinks, kept apart from the drawn figures so a figure drawn later starts thinking.
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- deliberately not reactive
-const thinkingKeys = new Set<string>();
-
-/** Show whether the agent of the tile under `key` thinks, on its figure now and on one drawn there later. */
-export function thinkAgentFigure(key: string, thinking: boolean) {
-    if (thinking) thinkingKeys.add(key);
-    else thinkingKeys.delete(key);
-    drawnFigures.get(key)?.handle.think(thinking);
-}
-
 let ownSpeaking = false;
 
 /** The ids of the tiles of everyone who speaks now, in the stage's order: the own tile, the people's, the agents'. */
@@ -162,12 +136,7 @@ function listeningTarget(current: string | null, speaking: readonly string[], ow
 
 function refreshListening() {
     const speaking = speakingTileIds();
-    for (const [key, figure] of drawnFigures) {
-        const target = listeningTarget(figure.listensTo, speaking, tileIdOf(key));
-        if (target === figure.listensTo) continue;
-        figure.listensTo = target;
-        figure.handle.listen(target === null ? null : document.getElementById(target));
-    }
+    turnFigures((key, current) => listeningTarget(current, speaking, tileIdOf(key)));
 }
 
 export function setOwnSpeaking(speaking: boolean) {
@@ -193,7 +162,7 @@ export function agentFigure(host: HTMLElement, spot: AgentFigureSpot) {
     function stop() {
         drawn?.stop();
         drawn = null;
-        drawnFigures.delete(key);
+        dropDrawnFigure(key);
     }
 
     function draw(spotted: AgentFigureSpot) {
@@ -218,8 +187,7 @@ export function agentFigure(host: HTMLElement, spot: AgentFigureSpot) {
             framing,
             room,
         );
-        drawnFigures.set(key, { handle: drawn, listensTo: null });
-        if (thinkingKeys.has(key)) drawn.think(true);
+        keepDrawnFigure(key, drawn);
         refreshListening();
     }
 
@@ -318,16 +286,6 @@ export function stageTileCount() {
 const mediaStates = new SvelteMap<string, RemoteMediaState>();
 const speakingByParticipant = new SvelteMap<string, boolean>();
 
-// Streams, qualities and elements stay out of the tiles' reactive state: the media actions read them without becoming dependent.
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- deliberately not reactive
-const remoteStreams = new Map<string, MediaStream>();
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- deliberately not reactive
-const screenStreams = new Map<string, MediaStream>();
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- deliberately not reactive
-const remoteQualities = new Map<string, ConnectionQuality>();
-// eslint-disable-next-line svelte/prefer-svelte-reactivity -- deliberately not reactive
-const remoteVideos = new Map<string, HTMLVideoElement>();
-
 function findTile(participantId: string) {
     return remoteTiles.find((tile) => tile.id === participantId);
 }
@@ -351,26 +309,10 @@ function createTile(participantId: string): RemoteTile {
     };
 }
 
-export function remoteStreamOf(participantId: string) {
-    return remoteStreams.get(participantId);
-}
-
-export function screenStreamOf(participantId: string) {
-    return screenStreams.get(participantId);
-}
-
-export function remoteQualityOf(participantId: string) {
-    return remoteQualities.get(participantId);
-}
-
-export function remoteVideoOf(participantId: string) {
-    return remoteVideos.get(participantId);
-}
-
 // Runs inside an action's update, which Svelte tracks; the refresh must not become one of its dependencies.
 export function refreshPictureReady(participantId: string) {
     untrack(() => {
-        const video = remoteVideos.get(participantId);
+        const video = remoteVideoOf(participantId);
         const tile = findTile(participantId);
         if (!video || !tile) return;
         const pictureArrives = (video.srcObject as MediaStream | null)
@@ -385,10 +327,10 @@ export function registerRemoteVideo(participantId: string, video: HTMLVideoEleme
         refreshPictureReady(participantId);
     };
     video.addEventListener("loadeddata", onFirstFrame);
-    remoteVideos.set(participantId, video);
+    keepRemoteVideo(participantId, video);
     return () => {
         video.removeEventListener("loadeddata", onFirstFrame);
-        remoteVideos.delete(participantId);
+        dropRemoteVideo(participantId);
     };
 }
 
@@ -400,8 +342,7 @@ export function addRemoteTile(participantId: string) {
 export function removeRemoteTile(participantId: string) {
     mediaStates.delete(participantId);
     speakingByParticipant.delete(participantId);
-    remoteStreams.delete(participantId);
-    remoteQualities.delete(participantId);
+    dropRemoteStreamAndQuality(participantId);
     showRemoteScreen(participantId, null);
     const index = remoteTiles.findIndex((tile) => tile.id === participantId);
     if (index === -1) return false;
@@ -414,18 +355,18 @@ export function removeRemoteTile(participantId: string) {
 export function showRemoteStream(participantId: string, stream: MediaStream) {
     const tile = findTile(participantId);
     if (!tile) return;
-    remoteStreams.set(participantId, stream);
+    keepRemoteStream(participantId, stream);
     tile.streamDelivery += 1;
 }
 
 export function showRemoteScreen(participantId: string, stream: MediaStream | null) {
     const existing = screenShares.find((share) => share.participantId === participantId);
     if (stream === null) {
-        screenStreams.delete(participantId);
+        dropScreenStream(participantId);
         if (existing) screenShares.splice(screenShares.indexOf(existing), 1);
         return;
     }
-    screenStreams.set(participantId, stream);
+    keepScreenStream(participantId, stream);
     if (existing) {
         existing.streamDelivery += 1;
     } else {
@@ -458,6 +399,6 @@ export function setRemoteSpeaking(participantId: string, speaking: boolean) {
 export function setConnectionQuality(participantId: string, quality: ConnectionQuality) {
     const tile = findTile(participantId);
     if (!tile) return;
-    remoteQualities.set(participantId, quality);
+    keepRemoteQuality(participantId, quality);
     tile.qualityDelivery += 1;
 }
