@@ -55,6 +55,11 @@ OWNED_DATA_KEY: Final = "owned_agents"
 ENDED_STATE: Final = "ended"
 
 
+def _whole_seconds(time: datetime) -> datetime:
+    """A time as webauth writes the export's other times, so an unchanged row reads the same on every export."""
+    return time.replace(microsecond=0)
+
+
 class PersonHoldings:
     """The participation's part of an account's holdings, read and taken out."""
 
@@ -131,13 +136,13 @@ class PersonHoldings:
         if place is not None:
             entry["state"] = state_of(place, view).value
             if isinstance(place, OpenInvitation):
-                entry["expires_at"] = place.expires_at
+                entry["expires_at"] = _whole_seconds(place.expires_at)
             else:
                 entry |= _joined_entry(place)
         return entry
 
     def _registration_entry(self, agent: LiveAgent) -> dict[str, ExportValue]:
-        return {"name": agent.name, "lease_ends_at": self._leases.lease_ends_at(agent, self._now())}
+        return {"name": agent.name, "lease_ends_at": _whole_seconds(self._leases.lease_ends_at(agent, self._now()))}
 
     def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:
         """Take what participation holds of the account out of the room and answer what `part` read before: end each

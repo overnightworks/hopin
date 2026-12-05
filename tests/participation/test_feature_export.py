@@ -51,6 +51,10 @@ def seconds_after_export(export, time):
     return (datetime.fromisoformat(time) - datetime.fromisoformat(export["exported_at"])).total_seconds()
 
 
+def is_whole_seconds(time):
+    return datetime.fromisoformat(time).microsecond == 0
+
+
 def withheld_of(export):
     return {(entry["kind"], entry["reason"]): entry["count"] for entry in export["withheld"]}
 
@@ -76,6 +80,7 @@ class TestTheAgentPlaces:
         assert (
             0 <= seconds_after_export(export, entry["expires_at"]) < INVITATION_SECONDS + EXPORT_TIME_IS_WHOLE_SECONDS
         )
+        assert is_whole_seconds(entry["expires_at"])
         assert withheld_of(export)[("agent_owner", "others")] == 2
 
     @pytest.fixture
@@ -168,6 +173,7 @@ class TestTheRegistrations:
             <= seconds_after_export(agent, registration["lease_ends_at"])
             < LEASE_SECONDS + EXPORT_TIME_IS_WHOLE_SECONDS
         )
+        assert is_whole_seconds(registration["lease_ends_at"])
         assert "owned_agents" not in agent["data"]
         assert (owner["data"]["owned_agents"], "agent_registrations" in owner["data"]) == (
             [{"name": scene.agent_name}],
