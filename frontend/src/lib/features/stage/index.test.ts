@@ -311,6 +311,7 @@ describe("the chairs of a table on the stage", () => {
             page.emit(STAGE_SIGNAL.STAGE_KEYS, {
                 attachment,
                 seats: seats.map(([participant_id, key]) => ({ participant_id, key })),
+                agents: [],
             });
             flushSync();
         };

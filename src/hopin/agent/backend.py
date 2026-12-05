@@ -30,7 +30,7 @@ from webauth.session_groups import SessionGroups
 from hopin.agent.issuer_error import grant_refusal_reason
 from hopin.config.constants import LINE_LIMITS
 from hopin.game.quiz import Speaker, Turn, Verdict
-from hopin.game.table import GameOutcome, Line, Refused
+from hopin.game.table import BusyRefused, GameOutcome, Line, Refused
 from hopin.game.vocabulary import (
     GAME_RETRY_AFTER_FALLBACK_SECONDS,
     GameRefusal,
@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from webauth.ports import SessionRecord, SessionTransaction
 
     from hopin.agent.settings import AgentSettings
+    from hopin.game.frames import OtherRefusal
     from hopin.web.request_language import RequestLanguage
 
 
@@ -126,7 +127,7 @@ class QuizStarter(Protocol):
 class StarterRefusedError(Exception):
     """The starter's standing cannot be read; raised to the backend's caller so that no request is made."""
 
-    def __init__(self, refusal: GameRefusal) -> None:
+    def __init__(self, refusal: OtherRefusal) -> None:
         super().__init__(refusal.value)
         self.refusal = refusal
 
@@ -291,14 +292,14 @@ def _outcome_of_event(event: TurnEvent, step: StepTimer, verdicts: tuple[Verdict
     return UNAVAILABLE
 
 
-def _refusal_of_stop(stopped: TurnStopped, step: StepTimer) -> Refused:
+def _refusal_of_stop(stopped: TurnStopped, step: StepTimer) -> Refused | BusyRefused:
     step.refuse(stopped.detail or stopped.code.value)
     outcome = stopped.outcome
     match outcome:
         case StopOutcome.NOT_ENABLED:
             return Refused(GameRefusal.NO_ACCESS)
         case StopOutcome.BUSY:
-            return Refused(GameRefusal.BUSY, retry_after_seconds=_busy_wait(stopped.retry_after_s))
+            return BusyRefused(_busy_wait(stopped.retry_after_s))
         case StopOutcome.BUDGET_SPENT:
             return Refused(GameRefusal.BUDGET_SPENT)
         case StopOutcome.UNAVAILABLE:
@@ -319,7 +320,7 @@ def _cut(text: str) -> str:
     return text[: LINE_LIMITS.max_characters - len(CUT_MARK)] + CUT_MARK
 
 
-def _refusal_of_grant(refusal: AccessTokenRefusal) -> GameRefusal:
+def _refusal_of_grant(refusal: AccessTokenRefusal) -> OtherRefusal:
     match refusal.reason:
         case AccessTokenRefusalReason.SESSION_ENDED | AccessTokenRefusalReason.SIGN_IN_AGAIN:
             return GameRefusal.SIGN_IN_AGAIN

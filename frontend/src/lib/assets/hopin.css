@@ -660,11 +660,9 @@ textarea {
     width: 24px;
     height: 24px;
 }
-/* On a narrow tile (Tiles.svelte decides) the narrowest chip no longer fits between the tile's 8px insets, so the
-   hearing chip moves into the tile's lower right corner, clear of the chips in the left corners; its icon may be cut,
-   its switch stays whole and pressable. The see chip is the kit's compact one there: its track alone in the upper left
-   corner; so is the listen chip of a tile with no sponsor's chips. A sponsor's narrow tile holds all three switches,
-   each compact: the see chip upper left, the listen chip lower left, the hearing chip, shrunk to its track, lower right. */
+/* On a narrow tile (Tiles.svelte decides) every chip is the kit's compact one, its track alone, in a corner: the hearing
+   chip lower right, the see chip upper left and the listen chip lower left beside the see chip, upper left on a tile
+   without one. */
 .listen-slot {
     display: contents;
 }
@@ -682,14 +680,6 @@ textarea {
 .hear-set.narrow,
 .hear-set.narrow .hear-row {
     display: contents;
-}
-.tile .hear-set.narrow > :not(.compact) {
-    position: absolute;
-    right: 2px;
-    bottom: 2px;
-    z-index: 7;
-    width: var(--hear-narrowest);
-    max-width: none;
 }
 .tile .hear-set.narrow .compact {
     position: absolute;
@@ -710,14 +700,12 @@ textarea {
 /* Under a coarse pointer the kit gives each chip a margin (8px above and below, 9px beside the compact one) that is part
    of its 44px target. The offsets give that margin back, so the drawn chips keep their place; the narrow tile is too
    small for two whole targets, so they overlap a little and are clipped by the tile, each centre in its own part. On a
-   sponsor's tile the see chip is above the hearing chip, which is above the listen chip, and the hearing chip's target
-   is cut at its track's left edge, so the three each keep a part of at least 24 by 24 px. */
+   sponsor's tile the see chip is above the hearing chip, which is above the listen chip (with hearing off, the see chip
+   above the listen chip), and the hearing chip's target is cut at its track's left edge, so the three each keep a part
+   of at least 24 by 24 px. */
 @media (any-pointer: coarse) {
     .hear-set:not(.narrow) {
         top: 0;
-    }
-    .tile .hear-set.narrow > :not(.compact) {
-        bottom: -6px;
     }
     .tile .hear-set.narrow .compact {
         top: -6px;

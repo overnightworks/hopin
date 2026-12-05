@@ -55,14 +55,24 @@ class SeatKey(WireRecord):
 
 
 @dataclass(frozen=True)
+class AgentKey(WireRecord):
+    """The person key of one joined agent over its own account, which the page matches to the agent's tile."""
+
+    agent_id: str
+    key: str
+
+
+@dataclass(frozen=True)
 class KeysFrame(WireFrame):
-    """The person key of every seat in the room for the attached table, in join order; `attachment` is the number the
-    table frame names, never the room's revision."""
+    """The person key of every seat in the room for the attached table, in join order, and of every joined agent that
+    has an account of its own, in the order the agents joined; `attachment` is the number the table frame names, never
+    the room's revision."""
 
     TYPE: ClassVar[StageSignal] = StageSignal.STAGE_KEYS
 
     attachment: int
     seats: list[SeatKey]
+    agents: list[AgentKey]
 
 
 @dataclass(frozen=True)

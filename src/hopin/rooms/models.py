@@ -30,11 +30,21 @@ class HostGrace:
 
 
 @dataclass(frozen=True)
+class TakenPlace:
+    """The place an agent takes: the subject of the account the agent has of its own, none for a person's own agent."""
+
+    agent_id: str
+    account: str | None
+
+
+@dataclass(frozen=True)
 class AgentPlace:
-    """A place a joined agent takes among the people, and the process generation that took it."""
+    """A place a joined agent takes among the people, the process generation that took it and the subject of the
+    account the agent has of its own, none for a person's own agent."""
 
     agent_id: str
     generation: str
+    account: str | None = None
 
 
 @dataclass(frozen=True)
@@ -107,6 +117,12 @@ class Room:
     @property
     def agent_ids(self) -> frozenset[str]:
         return frozenset(place.agent_id for place in self.places)
+
+    @property
+    def agent_accounts(self) -> dict[str, str]:
+        """The subject of the account of each joined agent that has one of its own, by agent id, in the order the agents
+        took their places."""
+        return {place.agent_id: place.account for place in self.places if place.account is not None}
 
     @property
     def host_present(self) -> bool:

@@ -1,6 +1,8 @@
 from typing import TYPE_CHECKING, Final, Protocol
 
 if TYPE_CHECKING:
+    import asyncio
+
     from starlette.requests import HTTPConnection
 
 # The game keeps its lines' voices under this speaker.
@@ -10,16 +12,14 @@ GAME_SPEAKER: Final = "game"
 # frame, before a seat's fetch of that voice arrives, so the voice before the latest stays fetchable.
 GAME_VOICES_KEPT: Final = 2
 
-# The message of the cancel that cuts a voice at its deadline, so the voice can tell it from the end of its run.
-VOICE_DEADLINE_CUT: Final = "voice_deadline"
-
 
 class Voice(Protocol):
-    async def speak(self, starter: HTTPConnection, text: str) -> bytes | None:
+    async def speak(self, starter: HTTPConnection, text: str, cut: asyncio.Event) -> bytes | None:
         """The WAV of the text spoken on the starter's access, or nothing for any reason.
 
-        Raises nothing but `CancelledError`; a cancelled call's worker ends within `VOICE_DEADLINE_SECONDS`. A call
-        cancelled with `VOICE_DEADLINE_CUT` may end in nothing instead, after ending its step as past its deadline.
+        The game sets `cut` at the voice's deadline; the call then ends in nothing, after ending its step as past its
+        deadline. Raises nothing but `CancelledError`, which the end of the run raises; a cancelled call has closed
+        its connection when it ends.
         """
 
 

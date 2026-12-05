@@ -13,11 +13,18 @@ from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import Commit, HostGraceCleared, HostGraceStarted, ParticipantRemoved
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import InMemoryDeadlines
-from tests.signaling.support.browsers import Link, clear_sent
+from tests.signaling.support.browsers import Link, clear_sent, places_told
 from tests.stores.support.call_redis import CALL_KEY_PATTERN
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
-from tests.support.call_state import open_seat, process_over, redis_client, seat_of, take_agent_place
-from tests.support.signaling_fakes import ManualScheduler, SocketAccountResolver
+from tests.support.call_state import (
+    open_seat,
+    process_over,
+    redis_client,
+    seat_of,
+    strip_agent_accounts,
+    take_agent_place,
+)
+from tests.support.signaling_fakes import PLACES_TOLD, ManualScheduler, RecordingFeature, SocketAccountResolver
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, ON_FAKEREDIS_AND_REAL_REDIS]
 
@@ -25,11 +32,11 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio, ON_FAKEREDIS_AND_REA
 class Pod:
     """A process of the deployment: its handler, the sockets it serves and its owner of calls."""
 
-    def __init__(self, server, scheduler):
+    def __init__(self, server, scheduler, *features):
         self.scheduler = scheduler
         self.process = process_over(server)
         self.handler = SignalingHandler(
-            self.process.store, SocketAccountResolver(), scheduler, InMemoryDeadlines(scheduler)
+            self.process.store, SocketAccountResolver(), scheduler, InMemoryDeadlines(scheduler), features
         )
         self.owner = CallOwner(self.handler, self.process.lease)
         self.link = Link(self.handler)
@@ -44,8 +51,8 @@ class Pod:
         await leases.end(self.process.lease.holder, self.generation)
 
 
-async def pods_over(redis_server, first_scheduler, second_scheduler):
-    pair = (Pod(redis_server, first_scheduler), Pod(redis_server, second_scheduler))
+async def pods_over(redis_server, first_scheduler, second_scheduler, *survivors_features):
+    pair = (Pod(redis_server, first_scheduler), Pod(redis_server, second_scheduler, *survivors_features))
     yield pair
     for pod in pair:
         await pod.link.close_all()
@@ -54,6 +61,18 @@ async def pods_over(redis_server, first_scheduler, second_scheduler):
 @pytest_asyncio.fixture
 async def pods(redis_server, scheduler):
     async for pair in pods_over(redis_server, scheduler, scheduler):
+        yield pair
+
+
+@pytest.fixture
+def survivors_feature():
+    return RecordingFeature()
+
+
+@pytest_asyncio.fixture
+async def pods_with_a_listening_survivor(redis_server, scheduler, survivors_feature):
+    """Two processes whose second one carries a feature that records what the call core tells it."""
+    async for pair in pods_over(redis_server, scheduler, scheduler, survivors_feature):
         yield pair
 
 
@@ -161,6 +180,34 @@ class TestTheLapseOfAGeneration:
 
         assert (await surviving.process.store.get_room(host.room_id)).agent_ids == frozenset()
         assert guest.room_id == host.room_id
+
+    async def test_a_place_stored_before_agent_accounts_existed_is_free_after_the_lapse(self, redis_server, pods):
+        lost, surviving = pods
+        host = await lost.link.join("host")
+        await surviving.link.join("guest", host.room_id)
+        await take_agent_place(lost.process.store, host.room_id, "agent", "agent-account")
+        await strip_agent_accounts(redis_server, host.room_id)
+        generation = lost.generation
+        await lost.die()
+
+        await surviving.owner.free(generation)
+
+        assert (await surviving.process.store.get_room(host.room_id)).agent_ids == frozenset()
+
+    async def test_the_features_of_the_surviving_process_hear_the_place_the_lapse_frees(
+        self, pods_with_a_listening_survivor, survivors_feature
+    ):
+        """The lapse release is one of the paths that free a place: it runs every feature's hook on the view after."""
+        lost, surviving = pods_with_a_listening_survivor
+        host = await surviving.link.join("host")
+        await take_agent_place(lost.process.store, host.room_id, "agent", "agent-account")
+        generation = lost.generation
+        await lost.die()
+
+        await surviving.owner.free(generation)
+        await host.socket.wait_until(lambda: types_heard(host).count(PLACES_TOLD) == 1)
+
+        assert (survivors_feature.placed, places_told(host)) == ([(host.room_id, {})], [[]])
 
     async def test_a_room_in_grace_timed_by_the_lost_process_ends_at_its_lapse(self, pods):
         """CALL-01."""

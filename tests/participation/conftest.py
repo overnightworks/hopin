@@ -1,5 +1,4 @@
 import asyncio
-import json
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -9,14 +8,13 @@ from typing import NamedTuple
 import pytest
 import pytest_asyncio
 from agents.mcp_server.hearing import MemberHearing
-from agents.member import ACCEPT_INVITATION_TOOL, LEASE_SECONDS, STANDING_URI
+from agents.member import LEASE_SECONDS
 from speech_client.wire import VoiceId
 
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.agent.speech_settings import SpeechService
 from hopin.participation.feature import Participation
 from hopin.participation.hearing import Hearing
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.settings import ParticipationSettings
 from hopin.participation.vocabulary import ParticipationSignal
 from hopin.participation.voice import VoiceStore
@@ -29,12 +27,13 @@ from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking_scene import SOUND
 from tests.signaling.support.browsers import Link, host_and_guest
 from tests.support.agent_speak import speak
-from tests.support.dialed_call import accept_arguments, serving_dialed_call
+from tests.support.dialed_call import serving_dialed_call
 from tests.support.fake_speech import FakeSpeech
 from tests.support.fake_turn import turn_on
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, next_token
 from tests.support.loopback_origin import Origin
+from tests.support.own_account_scene import Scene
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signaling_fakes import (
     HeldHearingFake,
@@ -242,9 +241,6 @@ async def link(handler):
     await link.close_all()
 
 
-OWNER_SUBJECT = "subject-owner"
-
-
 @dataclass(eq=False)
 class SeatChangeWitness(RecordingFeature):
     """A call feature that sets `announced` when the call core announces a seat's change."""
@@ -365,91 +361,6 @@ def adding_call(
         yield call
 
 
-class Scene:
-    """The owner in a call, a member of the adders group in it, and the owner's agent that has called and listened on
-    its standing once."""
-
-    agent_name = "Mozart"
-    agent_username = "agent-subject-username"
-    agent_subject = "agent-subject"
-    owner_subject = OWNER_SUBJECT
-
-    def __init__(self, call, *, member_groups=(AGENT_ADDERS_GROUP,)):
-        self.call = call
-        self.owner_account, self.owner_login = call.member(subject=OWNER_SUBJECT, groups=(AGENT_ADDERS_GROUP,))
-        self.owner = call.seat(self.owner_login)
-        self.member_account, self.member_login = call.member(groups=member_groups)
-        self.member = call.seat(self.member_login, self.owner.room_id)
-        self.token = call.agent_token(
-            owner=OWNER_SUBJECT,
-            subject=self.agent_subject,
-            agent_name=self.agent_name,
-            preferred_username=self.agent_username,
-        )
-        call.standing(self.token)  # the first call registers the agent
-        call.listen(self.token, [STANDING_URI])  # its listen on the standing is what offers it
-
-    def offered(self):
-        """The offers of the next `agent_offers` frame that lists any; the frames that show the control with none pass
-        over."""
-        while not (offers := self.member.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)["offers"]):
-            pass
-        return offers
-
-    def key_of_offer(self):
-        [offer] = self.offered()
-        return offer["agent_key"]
-
-    def key_of_offer_named(self, name):
-        """The key of the offer of that name in the next frame that lists it."""
-        while True:
-            for offer in self.offered():
-                if offer["name"] == name:
-                    return offer["agent_key"]
-
-    def add(self, key):
-        self.member.send({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": key})
-
-    def invite(self):
-        """The member adds the agent, and the invitation is open once the offers have been told again."""
-        self.add(self.key_of_offer())
-        self.member.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)
-
-    def standings(self):
-        return self.call.standing(self.token)
-
-    def owner_parks(self, seat_changes):
-        """The owner's seat drops and is parked once the call has told the change."""
-        seat_changes.clear()
-        self.owner.drop()
-        assert seat_changes.wait(timeout=10)
-
-    def window(self):
-        """The agent's chat window in the owner's call, as the agent reads it."""
-        answer = self.call.window(self.token, self.owner.room_id)
-        return json.loads(answer["result"]["contents"][0]["text"])
-
-    def entries(self):
-        """The lines of the agent's chat window in the owner's call."""
-        return self.window()["entries"]
-
-    def accept(self, standing, **more):
-        """The agent accepts the invitation; `more` is what else its accept names, such as its voice."""
-        return self.call.call(self.token, ACCEPT_INVITATION_TOOL, accept_arguments(standing) | more)
-
-    def add_second_agent(self, **more):
-        """The owner also adds a second agent of an account of its own, Leonardo, from its own seat and it accepts with
-        `more`; `second_token` is the second agent's and `second_agent_id` the id the seats are told."""
-        self.second_token = self.call.agent_token(owner=self.owner_subject, subject="agent-two", agent_name="Leonardo")
-        self.call.standing(self.second_token)
-        self.call.listen(self.second_token, [STANDING_URI])
-        self.owner.adds_the_offered_agent("Leonardo")
-        [standing] = self.call.standing(self.second_token)
-        self.call.call(self.second_token, ACCEPT_INVITATION_TOOL, accept_arguments(standing) | more)
-        self.second_agent_id = self.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)["agent_id"]
-        return self
-
-
 @pytest.fixture
 def scene_of(adding_call):
     """The scene, with the options its arrangement takes."""
@@ -476,9 +387,7 @@ def accepted_voices():
 def joined_agent(scene, accepted_voices):
     """The scene with its owner's agent added from the owner's own seat and accepted, so the agent holds a joined place
     in the owner's call; `agent_id` is the id the seats are told."""
-    scene.owner.adds_the_offered_agent()
-    scene.accept(scene.standings()[0], **({"voices": list(accepted_voices)} if accepted_voices else {}))
-    scene.agent_id = scene.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)["agent_id"]
+    scene.agent_id = scene.agent_joins(**({"voices": list(accepted_voices)} if accepted_voices else {}))
     return scene
 
 
