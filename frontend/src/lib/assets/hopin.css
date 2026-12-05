@@ -140,10 +140,12 @@ textarea {
     background: var(--busy-stage);
 }
 .chat-close {
-    padding: 0.6rem 1.2rem;
+    background: none;
+    padding: 0;
     border: none;
     border-radius: 50px;
-    font-size: 0.9rem;
+    color: #9ca3af;
+    font-size: 1.2rem;
     cursor: pointer;
     font-weight: 600;
     transition:
@@ -155,6 +157,7 @@ textarea {
 }
 .chat-close:hover {
     opacity: 0.85;
+    color: #fff;
 }
 .status {
     padding: 0.3rem 0.6rem;
@@ -216,17 +219,6 @@ textarea {
     display: flex;
     justify-content: space-between;
     align-items: center;
-}
-.chat-close {
-    background: none;
-    border: none;
-    color: #9ca3af;
-    font-size: 1.2rem;
-    cursor: pointer;
-    padding: 0;
-}
-.chat-close:hover {
-    color: #fff;
 }
 .chat-messages {
     flex: 1;
