@@ -2,7 +2,7 @@
 
 import threading
 
-from hopin.agent.speaking import _read
+from hopin.agent.speaking import read_until_stopped
 
 
 def test_call_60_a_stop_is_seen_at_the_next_item_which_is_not_handed_over():
@@ -20,6 +20,6 @@ def test_call_60_a_stop_is_seen_at_the_next_item_which_is_not_handed_over():
         finally:
             closed.append(True)
 
-    _read(stream(), delivered.append, stopped)
+    read_until_stopped(stream(), delivered.append, stopped)
 
     assert (delivered, closed) == (["first"], [True])
