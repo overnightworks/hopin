@@ -53,6 +53,7 @@ export enum INVITATION_OUTCOME {
     NO_ANSWER = "no_answer",
     BUSY = "busy",
     OWNER_AWAY = "owner_away",
+    NOT_EVERYONE_AGREED = "not_everyone_agreed",
 }
 
 export enum HEARING_CLOSE {
