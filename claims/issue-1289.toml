@@ -1,8 +1,0 @@
-claim_id = "d1508cf3b0f84da584f61bb3b393d46c"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "3788533b82274c9f83f6aaf072247e86f5ec179f"
-branch = "claude/issue-1289-stage-keys-own-account-agent"
-scope = [".aco/ahead-of-caller.toml", "docs/ARCHITECTURE.md", "docs/person-data.md", "docs/stage.md", "frontend/src/lib/features/stage", "src/hopin/participation/feature.py", "src/hopin/participation/participants.py", "src/hopin/rooms/models.py", "src/hopin/signaling", "src/hopin/stage", "tests/participation/conftest.py", "tests/participation/support/scene_ends.py", "tests/participation/test_hearing_route.py", "tests/signaling", "tests/signaling/support/browsers.py", "tests/stage", "tests/support/call_state.py", "tests/support/dialed_call.py", "tests/support/own_account_scene.py", "tests/support/signaling_fakes.py"]
-opened_commit = "e1149cad610a3acdcc4e40cfc00c7987d746462c"
-whole_reason = "One seam: the stored account, the place hook and the keys frame move together, or the keys frame has nothing to list."
