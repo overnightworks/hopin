@@ -439,7 +439,9 @@ class TestAgentPlacesChanged:
         assert [feature.feature.placed for feature in link.handler.features] == [
             [(host.room_id, {"own-account-agent": "agent-account"})]
         ] * 2
-        assert [places_told(host), places_told(guest)] == [[["agent-account"]] * 2] * 2
+        told = [places_told(host), places_told(guest)]
+
+        assert told == [[["agent-account"]] * 2] * 2
 
     async def test_a_place_freed_is_heard_on_the_view_without_it(self, link_with):
         link = link_with({})

@@ -76,9 +76,9 @@ class TestAnAgentOfItsOwnAccountIsKeyed:
         """ST-29."""
         agent_id = attached.agent_accepts()
 
-        assert [listed_agents(attached.owner), listed_agents(attached.member)] == [
-            listed_with_the_agent(attached, agent_id)
-        ] * 2
+        listed = [listed_agents(attached.owner), listed_agents(attached.member)]
+
+        assert listed == [listed_with_the_agent(attached, agent_id)] * 2
 
     @pytest.mark.parametrize("frees", FREEING_PATHS.values(), ids=FREEING_PATHS.keys())
     def test_a_place_freed_sends_each_seat_the_keys_without_the_agent(self, attached, frees):
