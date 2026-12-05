@@ -1,8 +1,8 @@
 # Game master
 
-What exactly does the game master promise a call?
+Ruled by the operator.
 
-Ruled by the operator:
+What exactly does the game master promise a call?
 
 - GM-01: Everyone's "Mehr" holds "Quiz starten"; a tap makes the game master ask one question in everyone's chat.
 - GM-04: Answers go into their own answer field, never into the chat; the others see only how many have answered until the reveal. An answer is capped at 200 characters after trimming; a longer one is refused as too long to its sender alone.
