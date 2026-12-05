@@ -226,6 +226,15 @@ def chip_set_layout(page: Page) -> dict[str, float]:
     return page.locator(f"{AGENT_TILE} .hear-set").evaluate(CHIP_SET_LAYOUT_SCRIPT)
 
 
+def row_measures(page: Page) -> tuple[dict[str, float], dict[str, float], dict[str, float]]:
+    """The chip set's layout and the margin boxes of the listen and see switches."""
+    return (
+        chip_set_layout(page),
+        margin_box_of(AGENT_LISTEN_SWITCH, page),
+        margin_box_of(AGENT_SEE_SWITCH, page),
+    )
+
+
 def horizontal_distance(first: dict[str, float], second: dict[str, float]) -> float:
     """The gap between two boxes standing side by side, in whichever order."""
     return max(second["x"] - (first["x"] + first["width"]), first["x"] - (second["x"] + second["width"]))
@@ -264,9 +273,7 @@ def test_the_listen_chip_stands_in_one_row_with_the_see_switch_under_the_hearing
     expect(host.locator(AGENT_LISTEN_SWITCH)).to_be_visible()
     wait_for_chips_to_follow_the_tile_width(host)
     assert box_of(AGENT_TILE, host)["width"] >= WHOLE_CHIP_FITS_FROM_PIXELS
-    layout = chip_set_layout(host)
-    listen = margin_box_of(AGENT_LISTEN_SWITCH, host)
-    see = margin_box_of(AGENT_SEE_SWITCH, host)
+    layout, listen, see = row_measures(host)
     assert listen["width"] + layout["rowColumnGap"] + see["width"] <= layout["contentWidth"] + TOLERANCE_PIXELS
     assert host.locator(AGENT_LISTEN_SWITCH).evaluate(IS_COMPACT)
     expect(host.locator(AGENT_HEARING_SWITCH)).to_have_count(1 if hearing_on else 0)
@@ -297,9 +304,7 @@ def test_the_see_switch_wraps_below_the_listen_chip_where_the_row_is_too_narrow(
     expect(host.locator(AGENT_LISTEN_SWITCH)).to_be_visible()
     wait_for_chips_to_follow_the_tile_width(host)
     assert box_of(AGENT_TILE, host)["width"] >= WHOLE_CHIP_FITS_FROM_PIXELS
-    layout = chip_set_layout(host)
-    listen = margin_box_of(AGENT_LISTEN_SWITCH, host)
-    see = margin_box_of(AGENT_SEE_SWITCH, host)
+    layout, listen, see = row_measures(host)
     assert listen["width"] + layout["rowColumnGap"] + see["width"] > layout["contentWidth"] + TOLERANCE_PIXELS
     assert see["y"] == pytest.approx(listen["y"] + listen["height"] + layout["rowRowGap"], abs=TOLERANCE_PIXELS)
     assert see["x"] == pytest.approx(listen["x"], abs=TOLERANCE_PIXELS)
