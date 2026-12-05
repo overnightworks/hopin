@@ -1,0 +1,101 @@
+"""The owner in a call with an agent of an account of its own, as the feature tests and the stage's tests arrange it."""
+
+import json
+
+from agents.member import ACCEPT_INVITATION_TOOL, STANDING_URI
+
+from hopin.participation.memberships import AGENT_ADDERS_GROUP
+from hopin.participation.vocabulary import ParticipationSignal
+from tests.support.dialed_call import accept_arguments
+
+OWNER_SUBJECT = "subject-owner"
+
+
+class Scene:
+    """The owner in a call, a member of the adders group in it, and the owner's agent that has called and listened on
+    its standing once."""
+
+    agent_name = "Mozart"
+    agent_username = "agent-subject-username"
+    owner_subject = OWNER_SUBJECT
+
+    def __init__(self, call, *, member_groups=(AGENT_ADDERS_GROUP,)):
+        self.call = call
+        self.owner_account, self.owner_login = call.member(subject=OWNER_SUBJECT, groups=(AGENT_ADDERS_GROUP,))
+        self.owner = call.seat(self.owner_login)
+        self.member_account, self.member_login = call.member(groups=member_groups)
+        self.member = call.seat(self.member_login, self.owner.room_id)
+        self.token = call.agent_token(
+            owner=OWNER_SUBJECT,
+            subject="agent-subject",
+            agent_name=self.agent_name,
+            preferred_username=self.agent_username,
+        )
+        call.standing(self.token)  # the first call registers the agent
+        call.listen(self.token, [STANDING_URI])  # its listen on the standing is what offers it
+
+    def offered(self):
+        """The offers of the next `agent_offers` frame that lists any; the frames that show the control with none pass
+        over."""
+        while not (offers := self.member.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)["offers"]):
+            pass
+        return offers
+
+    def key_of_offer(self):
+        [offer] = self.offered()
+        return offer["agent_key"]
+
+    def key_of_offer_named(self, name):
+        """The key of the offer of that name in the next frame that lists it."""
+        while True:
+            for offer in self.offered():
+                if offer["name"] == name:
+                    return offer["agent_key"]
+
+    def add(self, key):
+        self.member.send({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": key})
+
+    def invite(self):
+        """The member adds the agent, and the invitation is open once the offers have been told again."""
+        self.add(self.key_of_offer())
+        self.member.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)
+
+    def standings(self):
+        return self.call.standing(self.token)
+
+    def window(self):
+        """The agent's chat window in the owner's call, as the agent reads it."""
+        answer = self.call.window(self.token, self.owner.room_id)
+        return json.loads(answer["result"]["contents"][0]["text"])
+
+    def entries(self):
+        """The lines of the agent's chat window in the owner's call."""
+        return self.window()["entries"]
+
+    def accept(self, standing, **more):
+        """The agent accepts the invitation; `more` is what else its accept names, such as its voice."""
+        return self.call.call(self.token, ACCEPT_INVITATION_TOOL, accept_arguments(standing) | more)
+
+    def agent_joins(self, **more):
+        """The owner adds the agent from its own seat and the agent accepts, with `more` named in its accept; the agent
+        holds a joined place in the owner's call, and the answer is the id the seats are told."""
+        self.owner.adds_the_offered_agent()
+        return self.agent_accepts(**more)
+
+    def agent_accepts(self, **more):
+        """The agent accepts the invitation it stands under, with `more` named in its accept, and the owner is told it
+        has joined; the answer is the id the seats are told."""
+        self.accept(self.standings()[0], **more)
+        return self.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)["agent_id"]
+
+    def add_second_agent(self, **more):
+        """The owner also adds a second agent of an account of its own, Leonardo, from its own seat and it accepts with
+        `more`; `second_token` is the second agent's and `second_agent_id` the id the seats are told."""
+        self.second_token = self.call.agent_token(owner=self.owner_subject, subject="agent-two", agent_name="Leonardo")
+        self.call.standing(self.second_token)
+        self.call.listen(self.second_token, [STANDING_URI])
+        self.owner.adds_the_offered_agent("Leonardo")
+        [standing] = self.call.standing(self.second_token)
+        self.call.call(self.second_token, ACCEPT_INVITATION_TOOL, accept_arguments(standing) | more)
+        self.second_agent_id = self.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)["agent_id"]
+        return self

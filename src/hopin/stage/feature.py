@@ -8,6 +8,7 @@ from hopin.rooms.reference import room_reference
 from hopin.signaling.features import TransitionFeature
 from hopin.signaling.transition import Section
 from hopin.stage.frames import (
+    AgentKey,
     AppEntry,
     AppsFrame,
     AttachedTableFrame,
@@ -57,7 +58,8 @@ class StageTransitions(TransitionFeature):
     opener or the host removes it, and anyone does once the opener has left for good. Every seat is sent the registered
     apps and the room's whole state. The first call to attach a table is the open call that shows it, which the start
     link sends a member to. While a table is attached, every seat is sent the person key of each seat in the room for
-    it, again on each join and leave. `stage.attached` and `stage.detached` carry the room reference and the attachment
+    it and of each joined agent that has an account of its own, again on each join and leave and whenever an agent
+    takes a place or frees one. `stage.attached` and `stage.detached` carry the room reference and the attachment
     number; a table id, link or key is never logged."""
 
     def __init__(self, apps: Sequence[StageApp], issuer: str) -> None:
@@ -111,6 +113,10 @@ class StageTransitions(TransitionFeature):
         _tell_room(view, state, transition)
         self._tell_keys(view, state, transition)
 
+    def agent_places_changed(self, view: RoomView, transition: Transition) -> None:
+        """An agent took a place or freed one: tell every seat the keys of the room's people and agents again."""
+        self._tell_keys(view, _state_of(view), transition)
+
     def _on_attach(self, view: RoomView, peer_id: PeerId, frame: ForeignFrame, transition: Transition) -> None:
         requested = self._requested_table(frame)
         room_id = view.room_of(peer_id)
@@ -132,7 +138,7 @@ class StageTransitions(TransitionFeature):
         self._tell_keys(view, attached, transition)
 
     def _tell_keys(self, view: RoomView, state: RoomState, transition: Transition) -> None:
-        """Send every seat the keys of the room's seats while a table is attached."""
+        """Send every seat the keys of the room's seats and agents while a table is attached."""
         held = state.attachment
         if held is None:
             return
@@ -145,7 +151,11 @@ class StageTransitions(TransitionFeature):
             SeatKey(member, person_key(held.app, self._issuer, view.accounts[member], held.table))
             for member in view.members
         ]
-        return KeysFrame(held.number, seats)
+        agents = [
+            AgentKey(agent_id, person_key(held.app, self._issuer, account, held.table))
+            for agent_id, account in view.agent_accounts.items()
+        ]
+        return KeysFrame(held.number, seats, agents)
 
     def _requested_table(self, frame: ForeignFrame) -> LinkedContext | None:
         """The table an attach names, by a pasted link or by an app and a key, or nothing when it names none of a

@@ -1,6 +1,7 @@
 """The call store over a Redis: what its one commit writes, what it refuses and what it fences."""
 
 import asyncio
+import json
 from unittest.mock import patch
 
 import pytest
@@ -16,6 +17,7 @@ from hopin.config.constants import (
 )
 from hopin.errors import RoomFullError, RoomLockedError, RoomNotFoundError
 from hopin.rooms.models import Account, SeatRecord, hash_token
+from hopin.signaling.call_format import room_key
 from hopin.signaling.call_store import (
     Commit,
     CommitRefusal,
@@ -49,6 +51,7 @@ from tests.support.call_state import (
     redis_client,
     seat_in,
     seat_of,
+    strip_agent_accounts,
     take_agent_place,
 )
 
@@ -290,6 +293,46 @@ class TestAgentPlaces:
         await take_agent_place(call_store, room.room_id, "agent")
 
         assert await call_store.places_of_generation(call_store.generation) == ((room.room_id, "agent"),)
+
+
+class TestAnAgentsAccountOnItsPlace:
+    async def test_a_place_taken_with_an_account_carries_it_and_a_persons_own_agent_carries_none(self, call_store):
+        room = await host_room(call_store, "host")
+        await take_agent_place(call_store, room.room_id, "own-account-agent", "agent-account")
+        await take_agent_place(call_store, room.room_id, "persons-agent")
+
+        places = (await call_store.get_room(room.room_id)).places
+
+        assert {place.agent_id: place.account for place in places} == {
+            "own-account-agent": "agent-account",
+            "persons-agent": None,
+        }
+
+    async def test_a_place_is_stored_as_the_two_element_place_with_its_account_under_agent_accounts(
+        self, redis_server, call_store
+    ):
+        """The persisted form is what the release before reads, which ignores the key it does not know."""
+        room = await host_room(call_store, "host")
+        await take_agent_place(call_store, room.room_id, "own-account-agent", "agent-account")
+        await take_agent_place(call_store, room.room_id, "persons-agent")
+
+        stored = json.loads(await redis_client(redis_server).hget(room_key(room.room_id), "d"))
+
+        assert (stored["places"], stored["agent_accounts"]) == (
+            [["own-account-agent", call_store.generation], ["persons-agent", call_store.generation]],
+            {"own-account-agent": "agent-account"},
+        )
+
+    async def test_a_record_stored_without_agent_accounts_decodes_as_places_with_no_account(
+        self, redis_server, call_store
+    ):
+        room = await host_room(call_store, "host")
+        await take_agent_place(call_store, room.room_id, "agent", "agent-account")
+        await strip_agent_accounts(redis_server, room.room_id)
+
+        decoded = await call_store_over(redis_server).get_room(room.room_id)
+
+        assert [(place.agent_id, place.account) for place in decoded.places] == [("agent", None)]
 
 
 class TestConcurrentDecisions:

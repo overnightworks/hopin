@@ -19,9 +19,11 @@ from tests.signaling.support.browsers import (
     SETTLE_TIMEOUT_SECONDS,
     HeldWrite,
     Link,
+    commit_places,
     fill_server_log,
     host_and_guest,
     note_for,
+    places_told,
     resume_holding_the_first_replayed_frame,
 )
 from tests.support.call_state import call_store_over
@@ -417,6 +419,48 @@ class TestSeveralFeatures:
 
 def staged_lines(browser):
     return [frame["line"] for frame in browser.socket.sent if frame["type"] == "staged"]
+
+
+@pytest.mark.asyncio
+class TestAgentPlacesChanged:
+    async def test_a_place_taken_is_heard_by_every_feature_on_the_view_after_it_and_its_frames_reach_the_seats(
+        self, link_with
+    ):
+        link = link_with({"name": "first"}, {"name": "second"})
+        host, guest = await host_and_guest(link)
+
+        await commit_places(link, host.room_id, take=[("own-account-agent", "agent-account"), ("persons-agent", None)])
+        await guest.socket.wait_until(lambda: len(places_told(guest)) == 2)
+
+        assert [feature.feature.placed for feature in link.handler.features] == [
+            [(host.room_id, {"own-account-agent": "agent-account"})]
+        ] * 2
+        assert [places_told(host), places_told(guest)] == [[["agent-account"]] * 2] * 2
+
+    async def test_a_place_freed_is_heard_on_the_view_without_it(self, link_with):
+        link = link_with({})
+        host, _guest = await host_and_guest(link)
+        await commit_places(link, host.room_id, take=[("agent", "agent-account")])
+        await host.socket.wait_until(lambda: len(places_told(host)) == 1)
+
+        await commit_places(link, host.room_id, release=["agent"])
+        await host.socket.wait_until(lambda: len(places_told(host)) == 2)
+
+        assert link.handler.features[0].feature.placed == [
+            (host.room_id, {"agent": "agent-account"}),
+            (host.room_id, {}),
+        ]
+
+    async def test_a_commit_that_takes_or_frees_no_place_is_not_heard(self, link_with):
+        link = link_with({"handles": frozenset({FOREIGN_TYPE}), **DECLARES_FOREIGN_TYPE})
+        host, guest = await host_and_guest(link)
+        await host.say({"type": FOREIGN_TYPE})
+        await guest.drop(1000)
+
+        await commit_places(link, host.room_id, take=[("agent", "agent-account")])
+        await host.socket.wait_until(lambda: places_told(host))
+
+        assert len(link.handler.features[0].feature.placed) == 1
 
 
 @pytest.mark.asyncio

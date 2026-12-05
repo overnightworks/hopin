@@ -24,6 +24,7 @@ from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+import structlog
 from webauth.ports import KindCount, OthersAction, OthersCount, Withheld, WithheldReason
 
 from hopin.config.constants import SignalType
@@ -37,6 +38,8 @@ if TYPE_CHECKING:
 
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.transition import Calls, LiveSeats, Work, WorkRoom
+
+logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
 @dataclass(frozen=True)
@@ -121,6 +124,11 @@ class TransitionFeature(ABC):
         """A seat parked, a resume took it over, or it left its room; the view is of the seat's room now, none for a
         seat that left, and the change commits at once, before the call core awaits anything. It sends nothing: a
         leave is told to the room by `seat_left`."""
+
+    def agent_places_changed(self, view: RoomView, transition: Transition) -> None:
+        """An agent took a place in a room or freed one, by any path: a feature transition, the sponsor's leave, a
+        lapse, a lease end or an erasure. The view is of the room after the commit that did it, none for a room that has
+        ended since, and the transition commits as any other, its seats woken once the room is released."""
 
     def person_part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - optional and an empty part for a feature without one
         """What the feature holds of the account in the room, a read that changes nothing. The view of no room is asked
@@ -257,10 +265,24 @@ class TransitionHost:
         self._transitions.room_ended(room_id)
         self._feature.room_ended(room_id)
 
+    def agent_places_changed(self, room_id: str) -> None:
+        """Start the feature's `agent_places_changed` on the room's view in a turn of its own, which waits for the
+        room's action, so the commit that took or freed the place is never held back and its seats are woken after the
+        room is released."""
+        self._transitions.in_own_turn(
+            self._transitions.apply(room_id, self._feature.agent_places_changed),
+            partial(_log_places_failed, self._feature.name),
+        )
+
     async def shut_down(self) -> None:
         """Stop the feature's work, wait until it has ended, then shut the feature down."""
         await self._transitions.shut_down()
         await self._feature.shut_down()
+
+
+def _log_places_failed(feature: str, error: BaseException) -> None:
+    """A feature's step on a room's agent places that failed, by the error's type alone."""
+    logger.error("agent_places_changed.failed", feature=feature, error_type=type(error).__name__)
 
 
 class FeatureClashError(StartRefusedError):

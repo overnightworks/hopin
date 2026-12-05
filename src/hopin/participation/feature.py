@@ -184,7 +184,7 @@ class Participation(TransitionFeature):
 
     def _seat(self, view: RoomView, agent: DialedAgent, transition: Transition, *, brought_by_sponsor: bool) -> None:
         """Give the agent its place and tile, and tell its sponsor its switches."""
-        transition.take_agent_place(agent.agent_id)
+        transition.take_agent_place(agent.agent_id, agent.account)
         self._places.put(agent.person, agent.room_id, agent)
         self._hearing.joined(agent, brought_by_sponsor=brought_by_sponsor)
         self._on_changed(agent.person)
