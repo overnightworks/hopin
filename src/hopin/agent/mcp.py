@@ -391,7 +391,7 @@ def _talked_over_of(record: WindowTalkedOver) -> TalkedOver:
 
 
 @dataclass(frozen=True)
-class _MemberResources:
+class MemberResources:
     """What a principal reads: the standing of an agent with an account of its own, and the chat window of every call
     where the principal holds a joined agent."""
 
@@ -612,7 +612,7 @@ class ParticipationFeature:
         return McpPersonFront(
             tools,
             resolve_person=partial(_principal_of, relying_party.issuer),
-            resources=_MemberResources(built.current),
+            resources=MemberResources(built.current),
             changes=built.changes,
             offered_tools=partial(built.offered_tools, [tool.declaration.name for tool in tools]),
         )
