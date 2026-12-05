@@ -826,7 +826,8 @@ textarea {
 .button:active {
     transform: scale(0.985);
 }
-.button:disabled {
+.button:disabled,
+.cb:disabled {
     opacity: 0.55;
     cursor: default;
 }
@@ -846,11 +847,8 @@ textarea {
 }
 .button-outline {
     background: transparent;
-    color: var(--accent);
-    box-shadow: inset 0 0 0 2px var(--accent);
-}
-.button-outline:hover {
-    background: var(--surface-hover);
+    color: var(--accent-stage);
+    box-shadow: inset 0 0 0 2px var(--accent-stage);
 }
 .button-stage {
     background: var(--accent-stage);
@@ -916,7 +914,8 @@ textarea {
 .home > :not(.halo) {
     position: relative;
 }
-.home .topbar {
+.home .topbar,
+.end .topbar {
     grid-row: 1;
     justify-self: stretch;
 }
@@ -975,10 +974,6 @@ textarea {
     grid-template-rows: auto 1fr auto auto auto auto 1fr auto;
     justify-items: center;
     text-align: center;
-}
-.end .topbar {
-    grid-row: 1;
-    justify-self: stretch;
 }
 .end-icon {
     grid-row: 3;
@@ -1103,10 +1098,6 @@ textarea {
 }
 .cb.leave:hover:not(:disabled) {
     background: var(--leave-hover);
-}
-.cb:disabled {
-    opacity: 0.55;
-    cursor: default;
 }
 .cbar {
     position: absolute;

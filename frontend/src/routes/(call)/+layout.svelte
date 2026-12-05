@@ -115,7 +115,7 @@
         <p>{words["call.leaveQuestion"]}</p>
         <div class="confirm-actions">
             <button id="leaveCancel" class="button button-outline" onclick={cancelLeave}>{words["call.leaveCancelButton"]}</button>
-            <button id="leaveYes" class="button button-primary" onclick={confirmLeave}>{words["call.leaveConfirmButton"]}</button>
+            <button id="leaveYes" class="button button-stage" onclick={confirmLeave}>{words["call.leaveConfirmButton"]}</button>
         </div>
     </div>
 </div>
