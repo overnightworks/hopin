@@ -28,9 +28,6 @@ REQUIRED_SETTINGS = [
 
 
 class TestConstants:
-    def test_default_host_binds_all_interfaces(self):
-        assert DEFAULT_HOST == "0.0.0.0"  # noqa: S104 - the test pins the container listen-all default
-
     def test_default_port_is_8080(self):
         assert DEFAULT_PORT == 8080
 

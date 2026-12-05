@@ -45,7 +45,11 @@ export default ts.config(
         },
     },
     {
-        rules: { "@typescript-eslint/no-explicit-any": "error" },
+        rules: {
+            "@typescript-eslint/no-explicit-any": "error",
+            // A framework signature can require a parameter the body never reads; its name starts with an underscore.
+            "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+        },
     },
     {
         // The call's code is bundled without any feature, which loads only dynamically.
