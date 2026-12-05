@@ -204,7 +204,8 @@ class AgentSpeech:
             return change
         if event in {Turn.LINE, Turn.ENDED}:
             self._go_on_once_nobody_speaks(agent)
-        return HoldChange.WORDS_HEARD if self._speaking.hold_of(agent) != before else HoldChange.NONE
+        after = self._speaking.hold_of(agent)
+        return HoldChange.WORDS_HEARD if after is not None and after != before else HoldChange.NONE
 
     def _hold_placed(self, agent: DialedAgent) -> None:
         """The hold that was stopping the agent's sentence is placed: its window follows, and a wordless hold nobody

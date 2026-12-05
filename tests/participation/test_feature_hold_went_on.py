@@ -8,8 +8,7 @@ import pytest
 from agents.member import ContinueSpeakingRefusal, SpeakRefusal, StopSpeakingRefusal
 from logline.testing import configured
 
-from hopin.agent.hearing import MemberHearingRecord
-from hopin.participation.vocabulary import HoldEnd, HoldOutcome, NamedHold, Sense, SpeakStarted, VoiceFailure
+from hopin.participation.vocabulary import HoldEnd, HoldOutcome, NamedHold, SpeakStarted, VoiceFailure
 from tests.participation.support.hearing_scene import heard
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
@@ -21,6 +20,7 @@ from tests.participation.support.speaking import (
     StreamedSentence,
     announced_since,
     continues,
+    hears_the_host,
     hold_id,
     hold_lines,
     hold_of_a_playing_sentence,
@@ -223,7 +223,7 @@ class TestAWordlessHoldGoesOn:
         """CALL-247."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
-        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        hears_the_host(member_hearing, call)
         participation.person_started(room_id, host.peer_id)
 
         await turn_ends(participation, room_id, guest.peer_id)
@@ -238,7 +238,7 @@ class TestAWordlessHoldGoesOn:
         """CALL-247."""
         host, guest, *_ = call
         room_id = room_of(host)
-        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        hears_the_host(member_hearing, call)
         participation.person_started(room_id, host.peer_id)
         await speak(participation, room_id=room_id, render=rendering(duration_ms=60 * 60 * 1000))
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
@@ -272,7 +272,7 @@ class TestAWordlessHoldGoesOn:
         await participation.leave(HOST, room_id)
         participation.speech.turn_ended(room_id, host.peer_id)
         await participation.dial_in(GUEST, room_id, "Mozart")
-        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        hears_the_host(member_hearing, call)
         await speak(participation, room_id=room_id, render=rendering(duration_ms=60 * 60 * 1000))
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
@@ -327,7 +327,7 @@ class TestAWordlessHoldGoesOn:
         """CALL-247."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
-        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        hears_the_host(member_hearing, call)
         participation.speech.turn_ended(room_id, guest.peer_id)
 
         participation.person_started(room_id, host.peer_id)

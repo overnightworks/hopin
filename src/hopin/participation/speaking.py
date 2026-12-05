@@ -230,7 +230,7 @@ class Speaking:
         answer: asyncio.Future[SpeakResult] = asyncio.get_running_loop().create_future()
         if interrupted is None:
             sentence = self._sentence(agent, text, mood, rendered, answer)
-            starts_at_once = floor.playing is None and not floor.waiting and not floor.holding
+            starts_at_once = _nothing_stands(floor)
             floor.enter(sentence, reply=False)
             return await self._started_or_waiting(agent, queue, sentence, starts_at_once=starts_at_once)
         ending: HoldChoice = HoldEnding.SAID_THEN_CONTINUED if keeps_queue else HoldEnding.ANSWERED
@@ -262,7 +262,7 @@ class Speaking:
         self._carry_out_choice(agent, queue, hold_id, ending, steps)
         floor.answer_goes_on()
         self._sound_ended(agent)
-        starts_at_once = floor.playing is None and not floor.waiting and not floor.holding
+        starts_at_once = _nothing_stands(floor)
         floor.enter(sentence, reply=True)
         if ending is HoldEnding.SAID_THEN_CONTINUED:
             floor.reply_ended()
@@ -725,6 +725,11 @@ def _resolve[Answer](answer: asyncio.Future[Answer], value: Answer) -> None:
     """Give the caller's answer, unless the caller gave up waiting: its choice stands as if it still waited."""
     if not answer.done():
         answer.set_result(value)
+
+
+def _nothing_stands(floor: Floor[WaitingSentence]) -> bool:
+    """Whether nothing of the agent plays, waits or holds, so a sentence entered now starts at once."""
+    return floor.playing is None and not floor.waiting and not floor.holding
 
 
 def _hears(floor: Floor[WaitingSentence], key: PeerId, event: Turn, text: str) -> bool:

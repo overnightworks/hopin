@@ -8,13 +8,11 @@ import pytest
 from agents.member import ContinueSpeakingRefusal, SpeakRefusal, StopSpeakingRefusal
 from logline.testing import configured
 
-from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.vocabulary import (
     SENTENCES_WAITING_PER_AGENT,
     AgentRefusal,
     HoldEnd,
     NamedHold,
-    Sense,
     SpeakFallback,
     SpeakStarted,
 )
@@ -30,6 +28,7 @@ from tests.participation.support.speaking import (
     continues,
     continues_after_the_talk_over,
     ends_a_turn_with_a_word,
+    hears_the_host,
     hold_lines,
     hold_of_a_playing_sentence,
     hold_with_a_sentence_waiting,
@@ -247,12 +246,6 @@ async def idless_speak_rendering_over_a_hold(participation, call):
     await entered.wait()
     await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
     return room_id, rendered, idless
-
-
-def hears_the_host(member_hearing, call):
-    """The guest's agent hears the host's seat too, so the host can talk over it."""
-    host, *_ = call
-    MemberHearingRecord(member_hearing).allow(room_of(host), host.peer_id, GUEST, Sense.HEARING, allowed=True)
 
 
 async def host_talks_over(participation, call):

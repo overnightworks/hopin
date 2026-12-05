@@ -6,11 +6,9 @@ import asyncio
 import pytest
 from agents.member import ContinueSpeakingRefusal, SpeakRefusal
 
-from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.vocabulary import (
     AgentRefusal,
     NamedHold,
-    Sense,
     SpeakStarted,
 )
 from tests.participation.support.people import person_named, room_of
@@ -25,6 +23,7 @@ from tests.participation.support.speaking import (
     announced_since,
     continues,
     continues_after_the_talk_over,
+    hears_the_host,
     hold_of_a_playing_sentence,
     hold_with_a_sentence_waiting,
     holds,
@@ -286,7 +285,7 @@ class TestContinuingSpeaking:
     ):
         """CALL-70, CALL-201, CALL-221."""
         host, guest, mozart, _ = call
-        MemberHearingRecord(member_hearing).allow(room_of(host), host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        hears_the_host(member_hearing, call)
         room_id = await hold_of_a_playing_sentence(participation, call)
         participation.person_started(room_id, host.peer_id)
 

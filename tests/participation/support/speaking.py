@@ -4,8 +4,9 @@ import asyncio
 import json
 from dataclasses import dataclass
 
+from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.sentence_sound import RenderedSentence, SoundLength, WordEnd, WordMarks
-from hopin.participation.vocabulary import HoldOutcome, NamedHold, ParticipationSignal, VoiceFailure
+from hopin.participation.vocabulary import HoldOutcome, NamedHold, ParticipationSignal, Sense, VoiceFailure
 from hopin.participation.voice import VoiceStore
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
@@ -354,6 +355,12 @@ async def seats_stop(*seats, played_seconds=0.0):
                 outcome = HoldOutcome.HELD_AFTER_END if frame["plays_out"] else HoldOutcome.HELD
                 report = hold_report(frame, outcome, voice_id=frame["voice_id"], played_seconds=played_seconds)
             await seat.say(report)
+
+
+def hears_the_host(member_hearing, call):
+    """The guest's agent hears the host's seat too, so the host can talk over it."""
+    host, *_ = call
+    MemberHearingRecord(member_hearing).allow(room_of(host), host.peer_id, GUEST, Sense.HEARING, allowed=True)
 
 
 async def talks_over(participation, room_id, seat, *, seats=(), then_ends_turn=False):
