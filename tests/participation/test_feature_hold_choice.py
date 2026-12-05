@@ -173,12 +173,16 @@ class TestAReplyThatKeepsTheQueue:
             [("Eins", True, True), ("Zwei", True, False), ("Drei", True, False), ("Vier", True, False)],
         )
 
+    @pytest.mark.parametrize("waits", [True, False], ids=["a choice that waited", "a choice that played at once"])
     async def test_call_69_a_reply_whose_voice_failed_is_written_as_the_agents_line_and_the_kept_queue_goes_on(
-        self, participation, call, scheduler
+        self, participation, call, scheduler, waits
     ):
         """CALL-69, CALL-261."""
         guest = call[1]
         room_id, [kept] = await hold_with_a_sentence_waiting(participation, call, "Eins", ["Drei"])
+        if not waits:
+            ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+            await settled()
 
         reply = await speak(
             participation,
@@ -187,7 +191,7 @@ class TestAReplyThatKeepsTheQueue:
             render=renders_failing,
             interrupted="1",
             keeps_queue=True,
-            after=guest.peer_id,
+            after=guest.peer_id if waits else None,
         )
         await scheduler.advance(SENTENCE_MS / 1000)
 

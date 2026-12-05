@@ -277,6 +277,8 @@ class Speaking:
         queue.floor.next_start()
         if isinstance(sentence, WrittenSentence):
             await self._written(agent, queue, sentence)
+            if queue.floor.waiting:
+                self._in_own_turn(agent, self._advance(agent, queue))
         else:
             self._in_own_turn(agent, self._begin(agent, queue, sentence))
         return await sentence.answer
