@@ -50,20 +50,21 @@ HOLD_ENDINGS = [
 
 
 class TestContinuingSpeaking:
-    async def test_call_70_a_continue_ends_the_hold_and_the_window_shows_the_sentence_playing_in_one_change(
+    async def test_call_213_the_hold_leaves_the_window_in_the_step_in_which_the_last_turn_of_the_talk_over_ends(
         self, participation, call, window_changes
     ):
         """CALL-70, CALL-213, CALL-246."""
+        guest = call[1]
         room_id = await hold_of_a_playing_sentence(participation, call)
+        continuing = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
+        await settled()
+        participation.speech.words_heard(room_id, guest.peer_id, "Moment")
         window_changes.clear()
 
-        continued = await continues_after_the_talk_over(participation, room_id, call[1].peer_id)
+        participation.speech.turn_ended(room_id, guest.peer_id)
 
-        assert (continued, standing(participation, room_id), set(window_changes)) == (
-            None,
-            (None, None),
-            {(GUEST, room_id)},
-        )
+        assert (standing(participation, room_id), window_changes) == ((None, None), [(GUEST, room_id)] * 2)
+        assert await continuing is None
 
     @pytest.mark.parametrize("ends_the_hold", HOLD_ENDINGS)
     async def test_call_70_every_seat_is_told_the_hold_then_the_continue_and_no_stop_in_between(
