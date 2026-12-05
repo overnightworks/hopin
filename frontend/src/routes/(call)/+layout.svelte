@@ -113,8 +113,8 @@
 <div id="leaveConfirm" class={["confirm-overlay", !leaveDialog.isOpen && "hidden"]}>
     <div class="confirm-box">
         <p>{words["call.leaveQuestion"]}</p>
-        <div>
-            <button id="leaveCancel" class="button button-stage" onclick={cancelLeave}>{words["call.leaveCancelButton"]}</button>
+        <div class="confirm-actions">
+            <button id="leaveCancel" class="button button-outline" onclick={cancelLeave}>{words["call.leaveCancelButton"]}</button>
             <button id="leaveYes" class="button button-primary" onclick={confirmLeave}>{words["call.leaveConfirmButton"]}</button>
         </div>
     </div>

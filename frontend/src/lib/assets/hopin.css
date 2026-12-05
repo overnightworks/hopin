@@ -201,6 +201,11 @@ textarea {
     margin-bottom: 1rem;
     font-size: 1rem;
 }
+.confirm-actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+}
 .chat-panel {
     width: 320px;
     display: none;
@@ -838,6 +843,14 @@ textarea {
 .button-lg {
     height: 58px;
     font-size: 17px;
+}
+.button-outline {
+    background: transparent;
+    color: var(--accent);
+    box-shadow: inset 0 0 0 2px var(--accent);
+}
+.button-outline:hover {
+    background: var(--surface-hover);
 }
 .button-stage {
     background: var(--accent-stage);
