@@ -2,6 +2,7 @@
 ends sooner holds nothing, and the agent goes on or ends silent, through a speech service that hears the sponsor's
 microphone and speaks the agent's sentences on one origin."""
 
+import json
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -20,7 +21,13 @@ from playwright.sync_api import Page, expect
 from speech_client.wire import VoiceId, Word
 
 from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS
-from tests.e2e.support.dialed_agent import AGENT_HEARING_SWITCH, AGENT_TILE, REQUEST_SECONDS, call_place
+from tests.e2e.support.dialed_agent import (
+    AGENT_HEARING_SWITCH,
+    AGENT_TILE,
+    REQUEST_SECONDS,
+    call_place,
+    refusal_of,
+)
 from tests.e2e.support.hearing_hops import open_person, settle, until  # noqa: F401 - the fixture is used by name
 from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker, speaking_hopin
@@ -30,8 +37,10 @@ from tests.support.speech_origin import offering
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from concurrent.futures import Future
 
     from agents.member import SpeakAnswer, SpeakRefusal
+    from agents.tools import ToolOutcome
 
     from tests.e2e.support.server import RunningServer
     from tests.support.fake_speech import Session
@@ -149,20 +158,37 @@ class HeldAgent:
             "the short sound's line",
         )
 
-    def sponsor_finishes_speaking(self) -> None:
-        self.session.say(completed("Ich bin fertig"))
+    def sponsor_finishes_speaking(self, *item_ids: str) -> None:
+        """The sponsor's turn ends with a word: each item they began, the first one when none is named, is finished,
+        the last of them last."""
+        for item_id in item_ids or (ITEM,):
+            self.session.say(completed("Ich bin fertig", item_id=item_id))
         until(self.speaker.scene.owner, lambda: self.speaker.window().talked_over is None, "the end of the turn")
+
+    def told_changes(self) -> int:
+        """The `worded_changes` of the hold the window states, which an agent that decides on that hold tells its
+        choice."""
+        hold = self.speaker.window().interrupted
+        assert hold is not None
+        return hold.worded_changes or 0
 
     def sponsor_coughs(self) -> None:
         """The sponsor's turn ends with no word in it: the service's transcript of the sound is empty."""
         self.session.say(completed(""))
 
-    def speak(self, text: str, interrupted: str | None = None) -> SpeakAnswer | SpeakRefusal:
-        return self.speaker.scene.agent.speak(self.speaker.room, text, interrupted)
+    def speak(
+        self, text: str, interrupted: str | None = None, told_changes: int | None = None
+    ) -> SpeakAnswer | SpeakRefusal:
+        return self.speaker.scene.agent.speak(self.speaker.room, text, interrupted, told_changes)
 
     def call(self, tool: str, **named: Any) -> dict[str, Any]:
         place = call_place(self.speaker.room)
         return self.speaker.scene.agent.call(tool, {"place": place.model_dump(), **named})
+
+    def call_unawaited(self, tool: str, **named: Any) -> Future[ToolOutcome]:
+        """The call of a tool that waits while the sponsor talks over the agent, its outcome to come."""
+        place = call_place(self.speaker.room)
+        return self.speaker.scene.agent.invoke_unawaited(tool, {"place": place.model_dump(), **named})
 
     def sounds_started(self, person: Page) -> list[float]:
         return self.speaker.started(person)
@@ -341,10 +367,10 @@ def test_a_voice_that_ends_before_the_bound_pauses_no_browser_and_the_second_sen
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_while_held_a_speak_with_the_hold_plays_after_the_cut_line(held: HeldAgent) -> None:
-    """CALL-69, CALL-197: A `speak` with the hold's id drops the held rest, plays at once in every browser and enters
-    its line
-    after the cut line of the held sentence."""
-    answered = held.speak(ANSWERING_SENTENCE, interrupted="1")
+    """CALL-69, CALL-197: A `speak` with the hold's id, sent once the sponsor's turn has ended, drops the held rest,
+    plays at once in every browser and enters its line after the cut line of the held sentence."""
+    held.sponsor_finishes_speaking()
+    answered = held.speak(ANSWERING_SENTENCE, interrupted="1", told_changes=held.told_changes())
 
     for person in held.everyone:
         person.wait_for_function("() => window.soundsStarted.length === 2", timeout=PLAYBACK_WAIT_MILLISECONDS)
@@ -403,7 +429,8 @@ def check_the_same_sound_goes_on(
 def continue_and_check_the_same_sound_goes_on(
     held: HeldAgent, after_the_continue: Callable[[Page], None] = lambda person: None
 ) -> None:
-    continued = held.call(CONTINUE_SPEAKING_TOOL, interrupted="1")
+    held.sponsor_finishes_speaking()
+    continued = held.call(CONTINUE_SPEAKING_TOOL, interrupted="1", told_changes=held.told_changes())
     window = held.speaker.window()
 
     check_the_same_sound_goes_on(held, window, after_the_continue)
@@ -423,6 +450,43 @@ def test_while_held_a_continue_goes_on_with_the_same_sound_in_every_browser_and_
     continue_and_check_the_same_sound_goes_on(held)
     for person in held.everyone:
         assert person.evaluate("() => window.contextsResumed") > 0
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_a_continue_sent_while_the_sponsor_still_speaks_goes_on_only_once_their_turn_ended(held: HeldAgent) -> None:
+    """CALL-70, CALL-253, CALL-263: A `continue_speaking` sent while the sponsor's turn stands waits, and the hold and
+    the paused sound stay; once the turn ends it answers continued and the same sound goes on in every browser."""
+    for person in held.everyone:
+        person.wait_for_function("() => window.contextsSuspended > 0", timeout=PLAYBACK_WAIT_MILLISECONDS)
+    answer = held.call_unawaited(CONTINUE_SPEAKING_TOOL, interrupted="1")
+    settle(held.speaker.scene.owner)
+
+    waiting = (answer.done(), held.speaker.window().interrupted is not None)
+    held.sponsor_finishes_speaking()
+    continued = json.loads(answer.result(REQUEST_SECONDS).content)
+
+    assert (waiting, continued) == ((False, True), {"continued": True})
+    check_the_same_sound_goes_on(held, held.speaker.window())
+    for person in held.everyone:
+        assert person.evaluate("() => window.contextsResumed") > 0
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_a_continue_voided_by_a_fresh_voice_is_refused_and_the_new_hold_goes_on_from_the_held_place(
+    held: HeldAgent,
+) -> None:
+    """CALL-256, CALL-257: A `continue_speaking` that waits while a fresh voice of the sponsor lasts answers
+    `not_interrupted`, the window states a new hold at the same place, and a continue naming it, sent once the turn
+    ended, lets the same sound go on."""
+    answer = held.call_unawaited(CONTINUE_SPEAKING_TOOL, interrupted="1")
+
+    held.sponsor_voice_lasts("item_two", hold="2")
+    voided = refusal_of(answer.result(REQUEST_SECONDS))
+    held.sponsor_finishes_speaking(ITEM, "item_two")
+    continued = held.call(CONTINUE_SPEAKING_TOOL, interrupted="2", told_changes=held.told_changes())
+
+    assert (voided, continued) == ("not_interrupted", {"continued": True})
+    check_the_same_sound_goes_on(held, held.speaker.window())
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
@@ -448,10 +512,10 @@ def test_a_person_whose_voice_lasts_afresh_after_a_continue_holds_the_agent_agai
     """CALL-70, CALL-222: After a `continue_speaking`, a person whose voice lasts the bound afresh holds the agent
     again, with a
     new id, and its sound pauses in every browser again."""
-    held.call(CONTINUE_SPEAKING_TOOL, interrupted="1")
+    held.sponsor_finishes_speaking()
+    held.call(CONTINUE_SPEAKING_TOOL, interrupted="1", told_changes=held.told_changes())
     for person in held.everyone:
         expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
-    held.sponsor_finishes_speaking()
 
     held.sponsor_voice_lasts("item_two", hold="2")
 

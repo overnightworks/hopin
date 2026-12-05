@@ -22,7 +22,7 @@ from agents.member import (
     StandingState,
     place_window_uri,
 )
-from agents.member_outcomes import DeclineOutcome
+from agents.member_outcomes import Delivery
 from anyio.from_thread import start_blocking_portal
 from design.words import text as kit_text
 from mcp import Client
@@ -254,19 +254,26 @@ class DialedMember(PortalAgent[MemberSession]):
         """Call the tool and return the code the call refuses it with."""
         return refusal_of(self.invoke(tool, arguments))
 
+    def invoke_unawaited(self, tool: str, arguments: dict[str, Any]) -> Future[ToolOutcome]:
+        """Start the tool and return at once with its outcome to come, for a tool that answers later while the test
+        keeps driving its browsers."""
+        return self._later(self._session.invoke, tool, arguments)
+
     def look_unawaited(self, room: str) -> Future[ToolOutcome]:
         """Start the agent's `look` in the room and return its outcome to come, since the answer is a picture and not
         the JSON of the other tools; the sponsor's browser answers while the test keeps driving its pages."""
-        return self._later(self._session.invoke, LOOK, {"place": call_place(room).model_dump()})
+        return self.invoke_unawaited(LOOK, {"place": call_place(room).model_dump()})
 
-    def speak(self, room: str, text: str, interrupted: str | None = None) -> SpeakAnswer | SpeakRefusal:
-        return self.speak_unawaited(room, text, interrupted).result(REQUEST_SECONDS)
+    def speak(
+        self, room: str, text: str, interrupted: str | None = None, told_changes: int | None = None
+    ) -> SpeakAnswer | SpeakRefusal:
+        return self.speak_unawaited(room, text, interrupted, told_changes).result(REQUEST_SECONDS)
 
     def speak_unawaited(
-        self, room: str, text: str, interrupted: str | None = None
+        self, room: str, text: str, interrupted: str | None = None, told_changes: int | None = None
     ) -> Future[SpeakAnswer | SpeakRefusal]:
         """Start the sentence and return at once with its answer to come."""
-        return self._later(self._session.speak, call_place(room), text, None, interrupted)
+        return self._later(self._session.speak, call_place(room), text, None, interrupted, told_changes=told_changes)
 
 
 class OwnAccountAgent(DialedMember):
@@ -340,7 +347,7 @@ class OwnAccountAgent(DialedMember):
                 reason=DeclineInvitationReason.BUSY,
             ),
         )
-        assert declined is DeclineOutcome.SENT, declined
+        assert declined is Delivery.SENT, declined
 
 
 @asynccontextmanager
