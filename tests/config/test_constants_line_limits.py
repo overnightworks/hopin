@@ -1,26 +1,33 @@
-import json
 import unicodedata
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel, TypeAdapter
 
 from hopin.config.constants import LINE_LIMITS
 from hopin.participation.text import clean_line
 
-CASES = json.loads((Path(__file__).parent / "fixtures" / "line_cases.json").read_text(encoding="utf-8"))
 BYTE_ORDER_MARK = "﻿"
 
 
-def _expanded(case: dict[str, object]) -> tuple[str, str | None]:
-    repeat = case.get("repeat", 1)
-    text = str(case["text"]) * int(repeat)  # type: ignore[call-overload]
-    expected = case["expected"]
-    return text, None if expected is None else str(expected) * int(repeat)  # type: ignore[call-overload]
+class LineCase(BaseModel):
+    name: str
+    text: str
+    expected: str | None
+    repeat: int = 1
+
+    def expanded(self) -> tuple[str, str | None]:
+        return self.text * self.repeat, None if self.expected is None else self.expected * self.repeat
 
 
-@pytest.mark.parametrize("case", CASES, ids=[case["name"] for case in CASES])
+CASES = TypeAdapter(list[LineCase]).validate_json(
+    (Path(__file__).parent / "fixtures" / "line_cases.json").read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("case", CASES, ids=[case.name for case in CASES])
 def test_a_text_is_judged_as_the_case_file_says(case):
-    text, expected = _expanded(case)
+    text, expected = case.expanded()
 
     assert clean_line(text) == expected
 

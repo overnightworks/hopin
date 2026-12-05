@@ -214,7 +214,7 @@ containers = ["hopin"]
 # Sign-in sits above the web routes it guards, the routes above the signaling and
 # room services they are handed, and `config` and `words` (the catalog's generated sentences) are the floor every package reads.
 exhaustive = true
-layers = ["main", "app", "(agent)", "(game) | (participation) | (stage)", "people", "auth", "web", "signaling", "rooms", "errors", "stores", "config | words"]
+layers = ["main", "app", "(agent)", "(game) | (participation) | (stage)", "people", "auth", "web", "signaling", "rooms", "errors", "stores", "config | words | narrowing"]
 
 [[tool.importlinter.contracts]]
 id = "signaling-layers"
