@@ -2,6 +2,7 @@
 speech services on loopback ports, and the talked-over record read through the real `/mcp`."""
 
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
 
 import pytest
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
@@ -24,6 +25,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 
 POLL_SECONDS = 0.005
 LATER_ITEM = "item_two"
+# How long a call that must not be answered yet is watched, a bound on the check and no wait for an answer.
+ASKED_SECONDS = 0.3
 IN_THE_SENTENCE = {"at": "in_sentence", "sentence": TEXT}
 LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
 HEARD_FIRST_WORD_SECONDS = 0.4  # after the first word ends and before the second, with more left than the stop bound
@@ -433,6 +436,35 @@ class TestTheAgentContinuesWhileHeld:
             (False, {"continued": True}),
             False,
             [],
+        )
+
+    def test_call_70_a_continue_sent_while_the_person_still_speaks_answers_once_their_turn_ends(
+        self, agent_speaking, fake_speech
+    ):
+        """CALL-70, CALL-253, CALL-254, CALL-263."""
+        with hop(agent_speaking) as socket, ThreadPoolExecutor(max_workers=1) as pool:
+            socket.send_bytes(SOUND)
+            session = fake_speech.next_session()
+            lasts(session)
+            says_a_word(agent_speaking, session)
+            seat_stops(agent_speaking)
+            held = window_when(agent_speaking, lambda window: "interrupted" in window)["interrupted"]
+
+            continuing = pool.submit(
+                call_in, agent_speaking, tool=CONTINUE_SPEAKING_TOOL, interrupted="1", told_changes=1
+            )
+            answered_while_speaking, _ = wait({continuing}, timeout=ASKED_SECONDS)
+            standing = "interrupted" in agent_speaking.window()
+            session.say(completed("Moment"))
+            continued = continuing.result(timeout=WAIT_SECONDS)
+            session.hang_up()
+            closed_with(socket)
+
+        assert (held, answered_while_speaking, standing, (continued.is_error, continued.outcome)) == (
+            {"id": "1", "place": IN_THE_SENTENCE, "worded_changes": 1},
+            set(),
+            True,
+            (False, {"continued": True}),
         )
 
     def test_call_70_a_continue_with_a_stale_hold_is_refused_not_interrupted_and_the_hold_stands(self, held_agent):

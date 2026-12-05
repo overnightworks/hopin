@@ -102,8 +102,6 @@ Ruled by the operator:
   - CALL-98: `playing` says whether a sentence of the agent plays; it is true while the agent stops its playing sentence or lets it play to its end, and after that end until the placement (CALL-69).
   - CALL-99: `playing` turns false when the hold is placed, in the window change in which `interrupted` appears (CALL-69).
   - CALL-100: `playing` is false when the record opens with no sentence playing, because the agent is held at once.
-  - CALL-101: `playing` is true again when a sentence starts or the held one goes on (CALL-70) while the record stands.
-  - CALL-102: `playing` turns false again in the same window change in which that sentence enters the window, unless the agent's next sentence starts at once.
   - CALL-103: A person's finished line replaces their words in the same change, so one read never shows both.
   - CALL-104: The speech service may announce a person's next item before the final of the item before arrives; that final enters as a line and ends no turn while the later item stands, so the later item's lasting voice still holds.
   - CALL-105: A person's words go with their turn, an empty one included, with the switch that stops the agent hearing them and with the end of their hearing hop.

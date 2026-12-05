@@ -115,6 +115,15 @@ class TestAcceptingInTheSharedShape:
         assert (dialed.is_error, dialed.outcome) == (True, {"refused": AgentRefusal.STALE_INVITATION.value})
         assert [item["state"] for item in scene.standings()] == ["invited"]
 
+    def test_an_accept_that_carries_keep_days_answers_that_it_is_not_served_and_takes_no_place(self, scene):
+        scene.invite()
+        [standing] = scene.standings()
+
+        dialed = scene.call.call(scene.token, ACCEPT_INVITATION_TOOL, {**accept_arguments(standing), "keep_days": 7})
+
+        assert (dialed.is_error, "keep_days" in dialed.text) == (True, True)
+        assert [item["state"] for item in scene.standings()] == ["invited"]
+
 
 def decline_arguments(standing):
     """The shared arguments of declining, as busy, the invitation a read standing carries."""

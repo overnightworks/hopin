@@ -6,9 +6,11 @@ import asyncio
 import pytest
 from agents.member import ContinueSpeakingRefusal, SpeakRefusal
 
+from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.vocabulary import (
     AgentRefusal,
     NamedHold,
+    Sense,
     SpeakStarted,
 )
 from tests.participation.support.people import person_named, room_of
@@ -27,12 +29,14 @@ from tests.participation.support.speaking import (
     hold_with_a_sentence_waiting,
     holds,
     rendering,
+    seats_stop,
     settled,
     sounds,
     speak,
     standing,
     still_rendering,
     talks_over,
+    turn_ends,
     voice_ids,
     window_texts,
 )
@@ -40,11 +44,17 @@ from tests.participation.support.speaking import (
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
 
+HOLD_ENDINGS = [
+    pytest.param(continues_after_the_talk_over, id="a continue after the talk-over"),
+    pytest.param(turn_ends, id="the hold going on by itself"),
+]
+
+
 class TestContinuingSpeaking:
     async def test_call_70_a_continue_ends_the_hold_and_the_window_shows_the_sentence_playing_in_one_change(
         self, participation, call, window_changes
     ):
-        """CALL-70, CALL-101, CALL-213, CALL-246."""
+        """CALL-70, CALL-213, CALL-246."""
         room_id = await hold_of_a_playing_sentence(participation, call)
         window_changes.clear()
 
@@ -56,14 +66,15 @@ class TestContinuingSpeaking:
             {(GUEST, room_id)},
         )
 
+    @pytest.mark.parametrize("ends_the_hold", HOLD_ENDINGS)
     async def test_call_70_every_seat_is_told_the_hold_then_the_continue_and_no_stop_in_between(
-        self, participation, call
+        self, participation, call, ends_the_hold
     ):
-        """CALL-70, CALL-217."""
+        """CALL-70, CALL-217, CALL-247."""
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
 
-        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
+        await ends_the_hold(participation, room_id, guest.peer_id)
 
         assert [(sounds(seat), continues(seat)) for seat in (host, guest)] == [
             ([VOICE.value, HELD.value, CONTINUED.value], [mozart.agent_id])
@@ -111,11 +122,14 @@ class TestContinuingSpeaking:
 
         assert (before_its_end, window_texts(participation, GUEST, room_id)) == ([], [("Eins", True, False)])
 
-    async def test_call_70_the_queue_plays_after_the_continued_sentence(self, participation, call, scheduler):
-        """CALL-70, CALL-214."""
+    @pytest.mark.parametrize("ends_the_hold", HOLD_ENDINGS)
+    async def test_call_70_the_queue_plays_after_the_continued_sentence(
+        self, participation, call, scheduler, ends_the_hold
+    ):
+        """CALL-70, CALL-214, CALL-247."""
         host, guest, *_ = call
         room_id, waiting = await hold_with_a_sentence_waiting(participation, call, "Eins", "Zwei", render=rendering())
-        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
+        await ends_the_hold(participation, room_id, guest.peer_id)
         before_its_end = (waiting.done(), len(voice_ids(host)))
 
         await scheduler.advance(2 * SENTENCE_MS / 1000)
@@ -263,6 +277,26 @@ class TestContinuingSpeaking:
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         assert (standing(participation, room_id), [holds(seat) for seat in (host, guest)]) == (
+            ("2", False),
+            [[mozart.agent_id] * 2] * 2,
+        )
+
+    async def test_call_70_a_person_below_the_bound_when_the_choice_plays_holds_the_agent_again_once_their_voice_lasts(
+        self, participation, call, member_hearing
+    ):
+        """CALL-70, CALL-201, CALL-221."""
+        host, guest, mozart, _ = call
+        MemberHearingRecord(member_hearing).allow(room_of(host), host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        room_id = await hold_of_a_playing_sentence(participation, call)
+        participation.person_started(room_id, host.peer_id)
+
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
+        playing = standing(participation, room_id)
+        await participation.voice_lasted(room_id, host.peer_id)
+        await seats_stop(host, guest)
+
+        assert (playing, standing(participation, room_id), [holds(seat) for seat in (host, guest)]) == (
+            (None, None),
             ("2", False),
             [[mozart.agent_id] * 2] * 2,
         )

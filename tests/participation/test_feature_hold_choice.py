@@ -18,6 +18,7 @@ from hopin.participation.vocabulary import (
     SpeakFallback,
     SpeakStarted,
 )
+from tests.participation.support.ends import end_by_the_host
 from tests.participation.support.people import room_of
 from tests.participation.support.speaking import (
     GUEST,
@@ -34,6 +35,7 @@ from tests.participation.support.speaking import (
     hold_with_a_sentence_waiting,
     rendering,
     renders_failing,
+    renders_noted,
     settled,
     sounds,
     speak,
@@ -142,8 +144,8 @@ class TestAChoiceThatNamesTheHold:
         )
 
 
+async def a_hold_with_the_agent_queued(participation, call, *waiting_texts):
     """The room where Eins plays an hour and the guest talks over it, with sentences of these texts behind it."""
-    """The room where Eins plays an hour and the guest talks over it, with sentences of these texts waiting behind it."""
     host, guest, *_ = call
     room_id = room_of(host)
     await speak(participation, "Eins", room_id=room_id, render=LONG)
@@ -215,12 +217,23 @@ class TestAReplyThatKeepsTheQueue:
         )
         rendered = []
 
-        async def render(sentence, voice):
-            rendered.append(sentence)
-
-        refused = await speak(participation, "Vier", room_id=room_id, render=render)
+        refused = await speak(participation, "Vier", room_id=room_id, render=renders_noted(rendered))
 
         assert (refused, rendered) == (AgentRefusal.UNAVAILABLE, [])
+
+    async def test_call_153_the_calls_end_answers_each_sentence_the_reply_kept_not_active_and_releases_its_sound(
+        self, participation, call, voices
+    ):
+        """CALL-151, CALL-153, CALL-261."""
+        host, guest, mozart, _ = call
+        room_id, [kept] = await a_hold_with_the_agent_queued(participation, call, "Drei")
+        await speak(
+            participation, "Zwei", room_id=room_id, render=LONG, interrupted="1", keeps_queue=True, after=guest.peer_id
+        )
+
+        await end_by_the_host(participation, host, guest, mozart)
+
+        assert (await kept, voices.still_kept()) == (AgentRefusal.GONE, 0)
 
 
 async def idless_speak_rendering_over_a_hold(participation, call):

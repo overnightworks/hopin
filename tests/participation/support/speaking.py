@@ -282,6 +282,15 @@ async def renders_nothing(sentence, voice):
     return None
 
 
+def renders_noted(asked):
+    """A renderer that notes each sentence it is asked for in `asked` and makes no sound."""
+
+    async def render(sentence, voice):
+        asked.append(sentence)
+
+    return render
+
+
 async def renders_failing(sentence, voice):
     return VoiceFailure.BUSY
 
@@ -460,6 +469,14 @@ async def waiting_behind_a_hold(participation, host, guest):
     waiting = await queued_behind_a_playing_sentence(participation, host, guest)
     await talks_over(participation, room_of(host), guest.peer_id, seats=(host, guest))
     return waiting
+
+
+async def waiting_continue_over_a_hold(participation, host, guest):
+    """A `continue_speaking` of the hold that waits while the guest talks over it."""
+    room_id = await hold_of_a_playing_sentence(participation, (host, guest))
+    answer = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
+    await settled()
+    return OpenSpeak(answer, asyncio.Event())
 
 
 async def rendering_behind_a_playing_sentence(participation, host, guest):
