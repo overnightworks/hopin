@@ -10,6 +10,7 @@ from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     LONG,
     SENTENCE_MS,
+    continues_after_the_talk_over,
     hears_the_host,
     holds,
     renders_failing,
@@ -305,14 +306,25 @@ async def plays_zwei_when_the_guests_turn_ends(participation, call, room_id):
     return await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=call[1].peer_id)
 
 
+async def goes_on_when_the_guests_turn_ends(participation, call, room_id):
+    return await continues_after_the_talk_over(participation, room_id, call[1].peer_id)
+
+
 class TestTheRecordFollowsTheSentence:
+    @pytest.mark.parametrize(
+        "plays",
+        [
+            pytest.param(plays_zwei_when_the_guests_turn_ends, id="a reply that speaks"),
+            pytest.param(goes_on_when_the_guests_turn_ends, id="a continue of the held sentence"),
+        ],
+    )
     async def test_call_54_playing_turns_true_again_when_a_sentence_starts_while_the_record_stands(
-        self, participation, call, member_hearing
+        self, participation, call, member_hearing, plays
     ):
-        """CALL-54, CALL-101."""
+        """CALL-54, CALL-101, CALL-213."""
         room_id = await a_record_that_outlives_the_talk_over(participation, call, member_hearing)
 
-        await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
+        await plays(participation, call, room_id)
 
         assert record_of(participation, GUEST, room_id) == ("1", True, [("host", "")])
 
