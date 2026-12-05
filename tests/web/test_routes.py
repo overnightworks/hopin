@@ -77,14 +77,15 @@ class TestHealthEndpoint:
 
 class TestLivenessEndpoint:
     @pytest.mark.parametrize(
-        ("alive", "expected"),
-        [(True, (200, {"status": "ok"})), (False, (503, {"status": "unavailable"}))],
+        ("alive", "status", "body"),
+        [(True, 200, {"status": "ok"}), (False, 503, {"status": "unavailable"})],
         ids=["answers_ok_while_alive", "answers_unavailable_while_not_alive"],
     )
-    def test_answers_by_the_liveness_it_is_given(self, client, alive, expected):
+    def test_answers_by_the_liveness_it_is_given(self, client, alive, status, body):
         response = client.get(HEALTH_LIVE_PATH)
 
-        assert (response.status_code, response.json()) == expected
+        assert response.status_code == status
+        assert response.json() == body
 
 
 class TestHomePage:
