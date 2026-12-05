@@ -407,6 +407,14 @@ def assert_tiles_clear_of_the_controls(person: Page, tiles: int, form_factor: di
     assert all(extra <= TOLERANCE_PIXELS for extra in overhang), overhang
 
 
+LABEL_IS_WHOLE_OR_HIDDEN = """
+(chip) => {
+    const label = chip.querySelector(".label");
+    return chip.classList.contains("compact") || label.scrollWidth <= label.clientWidth;
+}
+"""
+
+
 def lies_inside(inner: dict[str, float], outer: dict[str, float]) -> bool:
     return (
         inner["x"] >= outer["x"] - TOLERANCE_PIXELS

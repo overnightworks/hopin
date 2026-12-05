@@ -135,10 +135,7 @@
                 {/if}
                 <div class="hear-row">
                     {#if agent.listening !== undefined}
-                        <div
-                            class="listen-slot"
-                            class:beside-consents={agent.seeing !== undefined}
-                        >
+                        <div class="listen-slot" class:beside-consents={agent.seeing !== undefined}>
                             <HearingSwitch
                                 kind="listen"
                                 on={agent.listening.on}
