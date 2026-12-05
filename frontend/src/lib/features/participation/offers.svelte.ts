@@ -76,6 +76,8 @@ const OUTCOME_OF_ENDING: Record<INVITATION_OUTCOME, AgentControlOutcome> = {
     [INVITATION_OUTCOME.NO_ANSWER]: "no-answer",
     [INVITATION_OUTCOME.BUSY]: "busy",
     [INVITATION_OUTCOME.OWNER_AWAY]: "owner-absent",
+    // The kit shows no row for a call refused because not everyone agreed, which hopin never sends.
+    [INVITATION_OUTCOME.NOT_EVERYONE_AGREED]: "no-answer",
 };
 
 /** The kit's outcome for the way an invitation ended. */
