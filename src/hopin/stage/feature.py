@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 import structlog
@@ -119,11 +120,16 @@ class StageTransitions(TransitionFeature):
         if attached is None:
             transition.send(peer_id, RefusedFrame(StageRefusal.BUSY).to_json())
             return
-        logger.info("stage.attached", room_ref=room_reference(room_id), attachment=attached.revision)
         transition.put(STAGE, attached)
-        self._open_calls.attached(requested.app.name, requested.context, room_id)
+        transition.after_commit(
+            partial(self._after_attach, requested.app.name, requested.context, room_id, attached.revision)
+        )
         _tell_room(view, attached, transition)
         self._tell_keys(view, attached, transition)
+
+    def _after_attach(self, app: str, context: str, room_id: str, revision: int) -> None:
+        self._open_calls.attached(app, context, room_id)
+        logger.info("stage.attached", room_ref=room_reference(room_id), attachment=revision)
 
     def _tell_keys(self, view: RoomView, state: RoomState, transition: Transition) -> None:
         """Send every seat the keys of the room's seats while a table is attached."""
@@ -165,11 +171,14 @@ class StageTransitions(TransitionFeature):
         if held.opener != peer_id and not view.is_host(peer_id):
             transition.send(peer_id, RefusedFrame(StageRefusal.NOT_OPENER_OR_HOST).to_json())
             return
-        logger.info("stage.detached", room_ref=room_reference(room_id), attachment=attachment)
         detached = state.detached()
         transition.put(STAGE, detached)
-        self._open_calls.detached(held.app, held.table, room_id)
+        transition.after_commit(partial(self._after_detach, held.app, held.table, room_id, attachment))
         _tell_room(view, detached, transition)
+
+    def _after_detach(self, app: str, table: str, room_id: str, attachment: int) -> None:
+        self._open_calls.detached(app, table, room_id)
+        logger.info("stage.detached", room_ref=room_reference(room_id), attachment=attachment)
 
 
 def _state_of(view: RoomView) -> RoomState:

@@ -11,6 +11,7 @@ from hopin.config.constants import (
     ErrorReason,
     SignalType,
 )
+from hopin.signaling.call_store import VersionConflictError
 from hopin.signaling.features import FeatureClashError
 from hopin.signaling.frames import ForeignFrame
 from hopin.signaling.handler import SignalingHandler
@@ -429,7 +430,34 @@ class TestTransitions:
         await guest.say({"type": "show"})
 
         assert (staged_lines(host), staged_lines(guest)) == (["kept"], ["kept", "kept"])
+        assert staging_link.handler.features[0].feature.committed_lines == ["kept"]
         assert host.frames(SignalType.ERROR)
+
+    async def test_after_commit_skips_when_store_commit_fails_or_a_follower_hook_raises(
+        self, staging_link, call_store, monkeypatch
+    ):
+        host, guest = await host_and_guest(staging_link)
+        feature = staging_link.handler.features[0].feature
+        await host.say({"type": "stage", "line": "kept"})
+        assert feature.committed_lines == ["kept"]
+
+        original = call_store.commit
+        failed = False
+
+        async def fail_once(commit):
+            nonlocal failed
+            if not failed:
+                failed = True
+                raise VersionConflictError
+            return await original(commit)
+
+        monkeypatch.setattr(call_store, "commit", fail_once)
+        await host.say({"type": "stage", "line": "conflict"})
+        assert feature.committed_lines == ["kept"]
+
+        await guest.say({"type": "stage", "line": "refused_in_follower"})
+        assert feature.committed_lines == ["kept", "refused_in_follower"]
+        assert guest.frames(SignalType.ERROR)
 
     async def test_a_hook_a_leave_follows_with_reads_the_leaves_state_and_its_frames_reach_the_room(self, staging_link):
         host, guest = await host_and_guest(staging_link)

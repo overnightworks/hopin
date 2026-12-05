@@ -52,6 +52,10 @@ class SeatViews:
         """Forget the seat; the room it sat in."""
         return self._seats.pop(peer_id).room_id
 
+    def peek(self, peer_id: PeerId, room_id: str) -> SeatView:
+        """The seat's view in the room, or a fresh empty one without keeping it."""
+        return self._seats.get(peer_id) or SeatView(room_id)
+
     def of(self, peer_id: PeerId, room_id: str) -> SeatView:
         """The seat's view in the room, kept from now on when it had none."""
         return self._seats.setdefault(peer_id, SeatView(room_id))

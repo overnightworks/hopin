@@ -13,6 +13,7 @@ room's take-out, an epoch of a room no other hook reaches) goes with `Participat
 the account as owner is something the owned agent keeps, so it counts as `redact`.
 """
 
+from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
 from webauth.ports import KindCount, OthersAction, OthersCount, Withheld, WithheldReason
@@ -106,12 +107,15 @@ class PersonHoldings:
         room_id = cast("str", view.room_id)
         for person, _ in self._places.places_under(account, room_id):
             self._leases.end_in(person, view, transition)
-            self._on_changed(person)
+            transition.after_commit(partial(self._on_changed, person))
+        transition.after_commit(partial(self._drop_lines_and_epochs, account, room_id))
+        return part
+
+    def _drop_lines_and_epochs(self, account: str, room_id: str) -> None:
         self._places.drop_epochs_of(account, room_id)
         for person, window in self._places.windows_in(room_id).items():
             if window.remove_lines_of(account):
                 self._on_window_changed(person, room_id)
-        return part
 
 
 def _leaves_with_seats(sponsor: PeerId, seats: tuple[PeerId, ...]) -> bool:

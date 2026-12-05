@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from hopin.participation.places import Places
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.scheduler import Deadlines
+    from hopin.signaling.transition import Transition
 
 
 class Seeing:
@@ -51,9 +52,9 @@ class Seeing:
             return LookRefusal.TOO_FAST
         return await self._looking.look(agent, partial(self._show, agent))
 
-    def answered(self, sender: PeerId, frame: ForeignFrame, *, part: bool) -> None:
+    def answered(self, sender: PeerId, frame: ForeignFrame, transition: Transition, *, part: bool) -> None:
         """Take the sponsor's browser's answer to a look."""
-        self._looking.answered(sender, frame, part=part)
+        self._looking.answered(sender, frame, transition, part=part)
 
     def ended(self, agent: DialedAgent, refusal: LookRefusal = LookRefusal.NOT_ACTIVE) -> None:
         """The agent's removal, leave, pause, lease end or call end, or the sponsor's turning its seeing off: its

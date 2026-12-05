@@ -3,6 +3,7 @@ import asyncio
 import pytest
 
 from hopin.config.constants import SignalType
+from hopin.signaling.call_store import VersionConflictError
 from hopin.signaling.frames import ForeignFrame
 from hopin.stage.vocabulary import StageRefusal, StageSignal
 from tests.signaling.support.browsers import HeldWrite, clear_sent
@@ -389,3 +390,56 @@ class TestTheOpenCallShowingATable:
         await other.say({"type": SignalType.END_ROOM.value})
 
         assert stage.room_showing(SKAT.name, TABLE_ID) == winner.room_id
+
+
+@pytest.mark.asyncio
+class TestCommitAtomicity:
+    async def test_a_failed_attach_commit_leaves_open_calls_unchanged_and_can_retry(
+        self, link, stage, call_store, monkeypatch
+    ):
+        _host, opener, _guest = await host_opener_and_guest(link)
+        original = call_store.commit
+        failed = False
+
+        async def fail_once(commit):
+            nonlocal failed
+            if not failed:
+                failed = True
+                raise VersionConflictError
+            return await original(commit)
+
+        monkeypatch.setattr(call_store, "commit", fail_once)
+
+        await attach(opener)
+        assert stage.room_showing(SKAT.name, TABLE_ID) is None
+
+        await opener.resume()
+        await opener.accept_resumption()
+        await attach(opener)
+        assert stage.room_showing(SKAT.name, TABLE_ID) == opener.room_id
+
+    async def test_a_failed_detach_commit_keeps_open_calls_entry_and_can_retry(
+        self, link, stage, call_store, monkeypatch
+    ):
+        _host, opener, _guest = await host_opener_and_guest(link)
+        await attach(opener)
+        attachment = tables(opener)[-1]["attachment"]
+        original = call_store.commit
+        failed = False
+
+        async def fail_once(commit):
+            nonlocal failed
+            if not failed:
+                failed = True
+                raise VersionConflictError
+            return await original(commit)
+
+        monkeypatch.setattr(call_store, "commit", fail_once)
+
+        await detach(opener, attachment)
+        assert stage.room_showing(SKAT.name, TABLE_ID) == opener.room_id
+
+        await opener.resume()
+        await opener.accept_resumption()
+        await detach(opener, attachment)
+        assert stage.room_showing(SKAT.name, TABLE_ID) is None
