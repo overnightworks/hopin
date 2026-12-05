@@ -1,8 +1,0 @@
-claim_id = "53db15d32fe446adadd8f07db3242a2e"
-agent = "Claude 3831e81e-823a-4a65-9ecd-a3a9468a2308"
-role = "builder"
-base = "04c8cc059c8a9514ace5ee095051088502fbf161"
-branch = "claude/issue-1282-liveness-fails-while-front-is-dead"
-scope = ["docs/ARCHITECTURE.md", "src/hopin/agent/feature.py", "src/hopin/agent/mcp.py", "src/hopin/app.py", "src/hopin/auth/gate.py", "src/hopin/config/constants.py", "src/hopin/config/web_policy.py", "src/hopin/stage/feature.py", "src/hopin/web/routes.py", "tests/auth/test_gate.py", "tests/auth/test_sign_in_rate_limit.py", "tests/participation", "tests/signaling/test_call_store_on_one_process.py", "tests/stage/test_feature_csp.py", "tests/stage/test_feature_liveness.py", "tests/stage/test_start_link.py", "tests/stores/test_redis_down.py", "tests/support/app_client.py", "tests/support/signaling_fakes.py", "tests/test_app.py", "tests/web/test_routes.py"]
-opened_commit = "660a2f8251de203e44e60cafa8cf150d2d846fdd"
-whole_reason = "One liveness answer reaches from the agent front through the app composition, its route policy and the gate, with docs and tests."
