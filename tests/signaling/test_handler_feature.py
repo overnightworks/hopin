@@ -28,6 +28,7 @@ from tests.signaling.support.browsers import (
 )
 from tests.support.call_state import call_store_over
 from tests.support.signaling_fakes import (
+    ARRIVAL_CAP_SECONDS,
     RecordingFeature,
     SocketAccountResolver,
     StagingFeature,
@@ -417,6 +418,10 @@ class TestSeveralFeatures:
         ] * 2
 
 
+def logged_errors(logs):
+    return [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"]
+
+
 def staged_lines(browser):
     return [frame["line"] for frame in browser.socket.sent if frame["type"] == "staged"]
 
@@ -461,6 +466,23 @@ class TestAgentPlacesChanged:
         await host.socket.wait_until(lambda: ["agent-account"] in places_told(host))
 
         assert link.handler.features[0].feature.placed == [(host.room_id, {"agent": "agent-account"})]
+
+    async def test_a_feature_whose_step_on_the_places_raised_is_logged_by_its_type_and_the_others_still_tell_the_seats(
+        self, link_with
+    ):
+        link = link_with({"name": "failing", "fails_on_places": True}, {"name": "telling"})
+        host, _guest = await host_and_guest(link)
+
+        with structlog.testing.capture_logs() as logs:
+            await commit_places(link, host.room_id, take=[("agent", "agent-account")])
+            await host.socket.wait_until(lambda: len(places_told(host)) == 1)
+            async with asyncio.timeout(ARRIVAL_CAP_SECONDS):
+                while not logged_errors(logs):
+                    await asyncio.sleep(0)
+
+        assert logged_errors(logs) == [("agent_places_changed.failed", "RuntimeError")]
+        assert "agent-account" not in str(logs)
+        assert places_told(host) == [["agent-account"]]
 
 
 @pytest.mark.asyncio
