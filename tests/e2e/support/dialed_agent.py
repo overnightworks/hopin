@@ -273,7 +273,8 @@ class DialedMember(PortalAgent[MemberSession]):
         self, room: str, text: str, interrupted: str | None = None, told_changes: int | None = None
     ) -> Future[SpeakAnswer | SpeakRefusal]:
         """Start the sentence and return at once with its answer to come."""
-        return self._later(self._session.speak, call_place(room), text, None, interrupted, told_changes=told_changes)
+        speak = partial(self._session.speak, told_changes=told_changes)
+        return self._later(speak, call_place(room), text, None, interrupted)
 
 
 class OwnAccountAgent(DialedMember):
