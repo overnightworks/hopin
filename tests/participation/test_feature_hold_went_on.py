@@ -155,10 +155,10 @@ class TestTheWindowStatesWhetherNoWordWasHeard:
         await settled()
 
         await heard(participation, guest.peer_id, "Ja", ends_turn=False)
-        waiting = (continuing.done(), hold_id(window_of(participation, room_id)))
+        waiting = (continuing.done(), hold_id(window_of(participation, room_id)), wordless_of(participation, room_id))
         await turn_ends(participation, room_id, guest.peer_id)
 
-        assert (waiting, await continuing) == ((False, "1"), None)
+        assert (waiting, await continuing) == ((False, "1", False), None)
 
     async def test_call_246_a_word_heard_while_the_agent_stops_its_sentence_never_shows_wordless(
         self, participation, call, window_changes
