@@ -510,9 +510,7 @@ class TestTransitions:
             await host.say({"type": "work", "key": "failing"})
         await host.say({"type": "stop", "key": "failing"})
 
-        assert [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"] == [
-            ("feature_work.failed", "RuntimeError")
-        ]
+        assert logged_errors(logs) == [("feature_work.failed", "RuntimeError")]
         assert working_feature.stop_asked == []
 
     async def test_a_work_whose_frame_is_over_the_stored_cap_commits_nothing_and_fails_loud_with_no_socket_closed(
@@ -526,9 +524,7 @@ class TestTransitions:
             await host.say({"type": "work", "key": "oversized"})
             await host.say({"type": "stop", "key": "oversized"})
 
-        assert [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"] == [
-            ("feature_work.failed", "CommitRefusedError")
-        ]
+        assert logged_errors(logs) == [("feature_work.failed", "CommitRefusedError")]
         assert heard_before == (len(host.socket.sent), len(guest.socket.sent))
         assert (host.socket.closed_with, guest.socket.closed_with) == (None, None)
 
