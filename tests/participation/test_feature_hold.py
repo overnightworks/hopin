@@ -315,7 +315,7 @@ class TestASpeakWhileHeld:
 
     async def test_call_69_a_speak_with_the_hold_answers_the_queued_speaks_stopped(self, participation, call):
         """CALL-69, CALL-196."""
-        room_id, waiting = await hold_with_a_sentence_waiting(participation, call)
+        room_id, [waiting] = await hold_with_a_sentence_waiting(participation, call)
 
         await speak(participation, "Drei", room_id=room_id, interrupted="1", after=call[1].peer_id)
 
@@ -395,7 +395,7 @@ class TestAStopWhileHeld:
 
     async def test_call_69_a_stop_drops_the_queue_behind_the_hold(self, participation, call):
         """CALL-69."""
-        room_id, waiting = await hold_with_a_sentence_waiting(participation, call)
+        room_id, [waiting] = await hold_with_a_sentence_waiting(participation, call)
 
         await participation.stop_speaking(GUEST, room_id, "1")
 

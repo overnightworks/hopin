@@ -128,7 +128,9 @@ class TestContinuingSpeaking:
     ):
         """CALL-70, CALL-214, CALL-247."""
         host, guest, *_ = call
-        room_id, waiting = await hold_with_a_sentence_waiting(participation, call, "Eins", "Zwei", render=rendering())
+        room_id, [waiting] = await hold_with_a_sentence_waiting(
+            participation, call, "Eins", ["Zwei"], render=rendering()
+        )
         await ends_the_hold(participation, room_id, guest.peer_id)
         before_its_end = (waiting.done(), len(voice_ids(host)))
 

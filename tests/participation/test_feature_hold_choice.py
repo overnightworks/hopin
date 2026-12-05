@@ -101,7 +101,7 @@ class TestAChoiceThatNamesTheHold:
         """CALL-70, CALL-211, CALL-262, CALL-264."""
         host, guest, mozart, _ = call
         with configured("hopin"):
-            room_id, waiting = await hold_with_a_sentence_waiting(participation, call)
+            room_id, [waiting] = await hold_with_a_sentence_waiting(participation, call)
 
             continued = await continues_after_the_talk_over(participation, room_id, guest.peer_id, finish=True)
 
@@ -119,7 +119,7 @@ class TestAChoiceThatNamesTheHold:
         """CALL-69, CALL-197, CALL-211, CALL-261, CALL-264."""
         guest = call[1]
         with configured("hopin"):
-            room_id, waiting = await hold_with_a_sentence_waiting(participation, call, "Eins", "Drei")
+            room_id, [waiting] = await hold_with_a_sentence_waiting(participation, call, "Eins", ["Drei"])
 
             answered = await speak(
                 participation, "Zwei", room_id=room_id, interrupted="1", keeps_queue=True, after=guest.peer_id
@@ -143,16 +143,6 @@ class TestAChoiceThatNamesTheHold:
         )
 
 
-async def a_hold_with_the_agent_queued(participation, call, *waiting_texts):
-    """The room where Eins plays an hour and the guest talks over it, with sentences of these texts behind it."""
-    host, guest, *_ = call
-    room_id = room_of(host)
-    await speak(participation, "Eins", room_id=room_id, render=LONG)
-    waiting = [await waiting_to_speak(participation, text, room_id=room_id) for text in waiting_texts]
-    await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-    return room_id, waiting
-
-
 class TestAReplyThatKeepsTheQueue:
     @pytest.mark.parametrize("waits", [True, False], ids=["a choice that waited", "a choice that played at once"])
     async def test_call_69_a_speak_sent_while_the_reply_plays_starts_after_the_kept_queue(
@@ -160,7 +150,7 @@ class TestAReplyThatKeepsTheQueue:
     ):
         """CALL-69, CALL-261."""
         guest = call[1]
-        room_id, [kept] = await a_hold_with_the_agent_queued(participation, call, "Drei")
+        room_id, [kept] = await hold_with_a_sentence_waiting(participation, call, "Eins", ["Drei"])
         if not waits:
             ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
             await settled()
@@ -188,7 +178,7 @@ class TestAReplyThatKeepsTheQueue:
     ):
         """CALL-69, CALL-261."""
         guest = call[1]
-        room_id, [kept] = await a_hold_with_the_agent_queued(participation, call, "Drei")
+        room_id, [kept] = await hold_with_a_sentence_waiting(participation, call, "Eins", ["Drei"])
 
         reply = await speak(
             participation,
@@ -210,7 +200,9 @@ class TestAReplyThatKeepsTheQueue:
     async def test_call_120_the_sentences_a_reply_kept_count_toward_the_bound_of_what_waits(self, participation, call):
         """CALL-120, CALL-261."""
         guest = call[1]
-        room_id, _ = await a_hold_with_the_agent_queued(participation, call, *["Wartend"] * SENTENCES_WAITING_PER_AGENT)
+        room_id, _ = await hold_with_a_sentence_waiting(
+            participation, call, "Eins", ["Wartend"] * SENTENCES_WAITING_PER_AGENT
+        )
         await speak(
             participation, "Zwei", room_id=room_id, render=LONG, interrupted="1", keeps_queue=True, after=guest.peer_id
         )
@@ -225,7 +217,7 @@ class TestAReplyThatKeepsTheQueue:
     ):
         """CALL-151, CALL-153, CALL-261."""
         host, guest, mozart, _ = call
-        room_id, [kept] = await a_hold_with_the_agent_queued(participation, call, "Drei")
+        room_id, [kept] = await hold_with_a_sentence_waiting(participation, call, "Eins", ["Drei"])
         await speak(
             participation, "Zwei", room_id=room_id, render=LONG, interrupted="1", keeps_queue=True, after=guest.peer_id
         )
@@ -248,14 +240,6 @@ async def idless_speak_rendering_over_a_hold(participation, call, *queued_texts)
     await entered.wait()
     await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
     return room_id, rendered, idless
-
-
-async def host_talks_over(participation, call):
-    """The host's voice lasts the bound: a person whose turn began after a choice that waits."""
-    host, *_ = call
-    participation.person_started(room_of(host), host.peer_id)
-    await participation.voice_lasted(room_of(host), host.peer_id)
-    await settled()
 
 
 class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
@@ -295,7 +279,7 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         await settled()
         rendered.set()
         await settled()
-        await host_talks_over(participation, call)
+        await talks_over(participation, room_id, host.peer_id)
         voided = await continuing
 
         ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
@@ -414,7 +398,7 @@ class TestAFreshVoiceVoidsTheWaitingChoice:
             continuing = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
             await settled()
 
-            await host_talks_over(participation, call)
+            await talks_over(participation, room_id, host.peer_id)
             voided = await continuing
 
         second = interrupted_of(participation, room_id)
@@ -442,7 +426,7 @@ class TestAFreshVoiceVoidsTheWaitingChoice:
         continuing = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
         await settled()
 
-        await host_talks_over(participation, call)
+        await talks_over(participation, room_id, call[0].peer_id)
         await continuing
 
         assert interrupted_of(participation, room_id).model_dump(exclude={"place"}) == {
@@ -462,7 +446,7 @@ class TestAFreshVoiceVoidsTheWaitingChoice:
         await settled()
         waiting = voices.still_kept()
 
-        await host_talks_over(participation, call)
+        await talks_over(participation, room_id, call[0].peer_id)
 
         assert (await speaking, waiting, voices.still_kept()) == (SpeakRefusal.NOT_INTERRUPTED, 2, 1)
 
