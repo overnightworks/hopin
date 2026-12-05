@@ -612,8 +612,7 @@ def _refusal_reason(ended: bool, outcome: GameOutcome) -> str | None:
 
 
 def _voice_of(voice: asyncio.Task[bytes | None]) -> bytes | None:
-    if voice.cancelled():
-        return None
+    # Only a stop cancels a voice, and a stopped run sends none, so the task here is finished or failed.
     error = voice.exception()
     if error is not None:
         # The port raises nothing but cancellation; anything else is logged by its type, never its text.
