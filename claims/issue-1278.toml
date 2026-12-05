@@ -1,0 +1,7 @@
+claim_id = "0f1ce2d494434980812d44abb4eacb19"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "e5c8f6a9bd2b7b95fe2931c2368918e2913dbc96"
+branch = "claude/issue-1278-stage-no-access-docs"
+scope = ["docs/configuration.md", "docs/stage.md"]
+opened_commit = "97627a8f2b8943ac89af1fa471f3b5a47eaf97a2"
