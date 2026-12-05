@@ -12,7 +12,6 @@ from hopin.agent.tools import JOIN_CALL, LEAVE_CALL
 from tests.participation.support.figure_scene import FILE, JOINED, ROOM, figure_look, room_of
 from tests.participation.support.figures import SOURCE_PREFIX, digest_of, figure_url, glb, ok
 from tests.support.dialed_call import decline_arguments, join_arguments
-from tests.support.issuer import next_token
 from tests.support.people_export import ask, erase, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.speech_origin import AUDIENCE_SCOPE
@@ -36,11 +35,6 @@ def realm():
 @pytest.fixture
 def sources():
     return [SOURCE_PREFIX]
-
-
-@pytest.fixture
-def speaking_service(speech_origin):
-    return SpeechService(speech_origin.base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
 
 def asked(call, subject):
@@ -194,37 +188,27 @@ class TestTheSecretsAndTheOthersAccounts:
     def hearing_service(self):
         return SpeechService("http://speech.invalid:8090", VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
-    @pytest.fixture
-    def held_token(self, adding_call):
-        """The access token the agent's exchange is answered with while the scene is built."""
-        return next_token(adding_call.issuer.exchange_answer_members)
-
-    @pytest.fixture
-    def holding(self, held_token, joined_agent):
-        """The joined agent, whose calls exchanged the token the app holds for it."""
-        return joined_agent
-
     def test_call_322_the_agents_export_withholds_its_token_and_its_owners_and_holds_neither_value(
-        self, holding, held_token
+        self, person_token, joined_agent
     ):
         """CALL-322: The held token is withheld as `hearing_token` and the owner of the registration and of the place as
         `agent_owner`; the archive holds neither the token's value nor the owner's subject, and the owner's export
         withholds no owner."""
-        answer = asked(holding.call, holding.agent_subject)
+        answer = asked(joined_agent.call, joined_agent.agent_subject)
         export = read_archive(answer.content)[1]
-        owner = export_of(holding.call, holding.owner_subject)
+        owner = export_of(joined_agent.call, joined_agent.owner_subject)
 
         assert withheld_of(export) == {("hearing_token", "secret"): 1, ("agent_owner", "others"): 2}
-        assert [value for value in (held_token, holding.owner_subject) if value.encode() in answer.content] == []
-        assert not [value for value in (held_token, holding.owner_subject) if value in str(export)]
+        assert [value for value in (person_token, joined_agent.owner_subject) if value.encode() in answer.content] == []
+        assert not [value for value in (person_token, joined_agent.owner_subject) if value in str(export)]
         assert "agent_owner" not in {kind for kind, _ in withheld_of(owner)}
 
-    def test_call_320_an_erased_agent_account_lists_and_withholds_nothing_of_them(self, holding):
+    def test_call_320_an_erased_agent_account_lists_and_withholds_nothing_of_them(self, joined_agent):
         """CALL-320, CALL-321, CALL-322: After the erasure the agent's export holds none of the keys and withholds no
         kind."""
-        erased = erase(holding.call.client, holding.agent_subject, people_token(holding.call.issuer))
+        erased = erase(joined_agent.call.client, joined_agent.agent_subject, people_token(joined_agent.call.issuer))
 
-        export = export_of(holding.call, holding.agent_subject)
+        export = export_of(joined_agent.call, joined_agent.agent_subject)
 
         assert erased.status_code == 200
         assert (set(export["data"]) & set(AGENT_KEYS), export["withheld"]) == (set(), [])

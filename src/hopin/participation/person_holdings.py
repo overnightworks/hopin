@@ -27,12 +27,12 @@ from hopin.participation.places import state_of
 from hopin.signaling.features import PersonPart
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from datetime import datetime
 
     from webauth.ports import ExportValue
 
-    from hopin.participation.chat_window import Saying
+    from hopin.participation.chat_window import ChatWindow, Saying
     from hopin.participation.figures import Figure
     from hopin.participation.held_hearing import HeldHearing
     from hopin.participation.leases import Leases
@@ -79,47 +79,48 @@ class PersonHoldings:
         the windows of other people's agents that hold one in a call that goes on as what others keep, the lines
         listed, the lines of other accounts that the windows held under the account hold withheld, and the agents held
         under the account with a place or an epoch there. The view of no room adds what is held beside any room."""
+        in_room = self._part_in(view, account, call_ends=call_ends)
+        return in_room if view.room_id is not None else PersonPart.merged([in_room, self._part_beside_rooms(account)])
+
+    def _part_in(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
         windows = self._places.windows_in(view.room_id)
         sayings = {saying.number: saying for window in windows.values() for saying in window.sayings_of(account)}
-        seats = view.seats_in(account)
         sponsors = {agent.person: agent.sponsor for agent in self._places.joined_in(view.room_id)}
-        kept_by_others = 0
-        if not call_ends:
-            kept_by_others = sum(
-                bool(window.sayings_of(account))
-                and not person.is_held_under(account)
-                and not _leaves_with_seats(sponsors[person], seats)
-                for person, window in windows.items()
-            )
+        kept_by_others = 0 if call_ends else _kept_by_others(windows, sponsors, view.seats_in(account), account)
         others_lines = sum(
             window.count_of_others(account) for person, window in windows.items() if person.is_held_under(account)
         )
         rows = () if view.room_id is None else self._places.rows_under(account, view.room_id)
-        kinds = [KindCount(LINE_KIND, len(sayings)), KindCount(PLACE_KIND, len(rows))]
-        affects_others = [OthersCount(WINDOW_KIND, kept_by_others, OthersAction.REDACT)]
         data: dict[str, list[ExportValue]] = {
             LINES_DATA_KEY: [_entry(saying) for _, saying in sorted(sayings.items())],
             PLACES_DATA_KEY: [self._place_entry(row, view) for row in rows],
         }
-        owners = sum(_owner_of(row.place) is not None for row in rows)
-        tokens = 0
-        if view.room_id is None:
-            live = self._leases.agents
-            registered, owned = live.registered_as(account), live.owned_by(account)
-            tokens = int(self._held_hearing.holds(account))
-            kinds += [KindCount(REGISTRATION_KIND, len(registered)), KindCount(HEARING_KIND, tokens)]
-            affects_others.append(OthersCount(OWNER_KIND, len(owned), OthersAction.REDACT))
-            data[REGISTRATIONS_DATA_KEY] = [self._registration_entry(agent) for agent in registered]
-            data[OWNED_DATA_KEY] = [{"name": agent.name} for agent in owned]
-            owners += len(registered)
         withheld = (
             Withheld(LINE_KIND, others_lines, WithheldReason.OTHERS),
-            Withheld(HEARING_KIND, tokens, WithheldReason.SECRET),
-            Withheld(OWNER_KIND, owners, WithheldReason.OTHERS),
+            Withheld(OWNER_KIND, sum(_owner_of(row.place) is not None for row in rows), WithheldReason.OTHERS),
         )
         return PersonPart(
-            kinds=tuple(kinds),
-            affects_others=tuple(affects_others),
+            kinds=(KindCount(LINE_KIND, len(sayings)), KindCount(PLACE_KIND, len(rows))),
+            affects_others=(OthersCount(WINDOW_KIND, kept_by_others, OthersAction.REDACT),),
+            data={key: entries for key, entries in data.items() if entries},
+            withheld=tuple(entry for entry in withheld if entry.count),
+        )
+
+    def _part_beside_rooms(self, account: str) -> PersonPart:
+        live = self._leases.agents
+        registered, owned = live.registered_as(account), live.owned_by(account)
+        tokens = int(self._held_hearing.holds(account))
+        data: dict[str, list[ExportValue]] = {
+            REGISTRATIONS_DATA_KEY: [self._registration_entry(agent) for agent in registered],
+            OWNED_DATA_KEY: [{"name": agent.name} for agent in owned],
+        }
+        withheld = (
+            Withheld(HEARING_KIND, tokens, WithheldReason.SECRET),
+            Withheld(OWNER_KIND, len(registered), WithheldReason.OTHERS),
+        )
+        return PersonPart(
+            kinds=(KindCount(REGISTRATION_KIND, len(registered)), KindCount(HEARING_KIND, tokens)),
+            affects_others=(OthersCount(OWNER_KIND, len(owned), OthersAction.REDACT),),
             data={key: entries for key, entries in data.items() if entries},
             withheld=tuple(entry for entry in withheld if entry.count),
         )
@@ -155,6 +156,18 @@ class PersonHoldings:
             if window.remove_lines_of(account):
                 self._on_window_changed(person, room_id)
         return part
+
+
+def _kept_by_others(
+    windows: Mapping[Person, ChatWindow], sponsors: Mapping[Person, PeerId], seats: tuple[PeerId, ...], account: str
+) -> int:
+    """How many windows of other people's agents hold a line of the account and stay after its seats leave."""
+    return sum(
+        bool(window.sayings_of(account))
+        and not person.is_held_under(account)
+        and not _leaves_with_seats(sponsors[person], seats)
+        for person, window in windows.items()
+    )
 
 
 def _leaves_with_seats(sponsor: PeerId, seats: tuple[PeerId, ...]) -> bool:
