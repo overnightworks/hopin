@@ -54,11 +54,11 @@ STAGE = Section[RoomState](FEATURE_NAME)
 
 class StageTransitions(TransitionFeature):
     """The table each call shows on its stage: any seat attaches one of a registered app's while none is shown, its
-    opener or the host removes it, and anyone does once the opener has left for good. Every seat is sent the registered
-    apps and the room's whole state. The first call to attach a table is the open call that shows it, which the start
-    link sends a member to. While a table is attached, every seat is sent the person key of each seat in the room for
-    it, again on each join and leave. `stage.attached` and `stage.detached` carry the room reference and the attachment
-    number; a table id, link or key is never logged."""
+    opener or the host removes it, and nobody else does. Every seat is sent the registered apps and the room's whole
+    state. The first call to attach a table is the open call that shows it, which the start link sends a member to.
+    While a table is attached, every seat is sent the person key of each seat in the room for it, again on each join and
+    leave. `stage.attached` and `stage.detached` carry the room reference and the attachment number; a table id, link or
+    key is never logged."""
 
     def __init__(self, apps: Sequence[StageApp], issuer: str) -> None:
         self._apps = tuple(apps)
@@ -101,15 +101,9 @@ class StageTransitions(TransitionFeature):
         transition.send(peer_id, _table_frame(_state_of(view)).to_json())
         self._tell_keys(view, _state_of(view), transition)
 
-    def seat_left(self, view: RoomView, peer_id: PeerId, transition: Transition) -> None:
-        """A seat gone for good no longer opens the table it brought; tell the room's seats the table's state."""
-        state = _state_of(view)
-        if state.attachment is None:
-            return
-        state = state.without_opener(peer_id)
-        transition.put(STAGE, state)
-        _tell_room(view, state, transition)
-        self._tell_keys(view, state, transition)
+    def seat_left(self, view: RoomView, _peer_id: PeerId, transition: Transition) -> None:
+        """Tell the room's seats the person keys of the seats left while a table is attached."""
+        self._tell_keys(view, _state_of(view), transition)
 
     def _on_attach(self, view: RoomView, peer_id: PeerId, frame: ForeignFrame, transition: Transition) -> None:
         requested = self._requested_table(frame)
@@ -168,7 +162,7 @@ class StageTransitions(TransitionFeature):
         held = state.attachment
         if room_id is None or held is None or held.number != attachment:
             return
-        if held.opener not in (None, peer_id) and not view.is_host(peer_id):
+        if held.opener != peer_id and not view.is_host(peer_id):
             transition.send(peer_id, RefusedFrame(StageRefusal.NOT_OPENER_OR_HOST).to_json())
             return
         logger.info("stage.detached", room_ref=room_reference(room_id), attachment=attachment)
