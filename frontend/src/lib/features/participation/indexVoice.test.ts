@@ -550,7 +550,7 @@ describe("an agent's listen switch", () => {
     const listeningOf = (page: { tiles: Map<string, AgentTile> }) =>
         [...page.tiles.values()].map((tile) => tile.listening?.on);
 
-    it("CALL-79: shows the switch on for every agent's tile, whoever sponsors it, and sends nothing for a press", async () => {
+    it("CALL-79, CALL-309, CALL-311: shows the switch on for every agent's tile, whoever sponsors it, and sends nothing for a press", async () => {
         const page = await pageWithAgents("a1", "a2");
         const before = listeningOf(page);
 
@@ -559,7 +559,7 @@ describe("an agent's listen switch", () => {
         expect([before, listeningOf(page), page.sent]).toEqual([[true, true], [false, true], []]);
     });
 
-    it("CALL-79: ends the agent's playing sound and plays none of its later ones while the switch is off, and plays from the next sentence once it is on", async () => {
+    it("CALL-310, CALL-311: ends the agent's playing sound and plays none of its later ones while the switch is off, and plays from the next sentence once it is on", async () => {
         const page = await pageWithAgents("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         await page.players.created[0]?.sounds[0]?.start();
@@ -580,7 +580,7 @@ describe("an agent's listen switch", () => {
         ]);
     });
 
-    it("CALL-79: mutes one agent only", async () => {
+    it("CALL-310: mutes one agent only", async () => {
         const page = await pageWithAgents("a1", "a2");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a2", "second"));
@@ -593,7 +593,7 @@ describe("an agent's listen switch", () => {
         ]);
     });
 
-    it("CALL-79: starts on again when the agent is announced anew to a new seat", async () => {
+    it("CALL-312: starts on again when the agent is announced anew to a new seat", async () => {
         const page = await pageWithAgents("a1");
         [...page.tiles.values()][0]?.listening?.onChange(false);
 

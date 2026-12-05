@@ -438,7 +438,7 @@ describe("an agent tile's chips in a component", () => {
         { width: 184, expected: true },
         { width: 400, expected: false },
     ])(
-        "CALL-79: makes the listen chip compact as $expected on a tile $width px wide, where its label would not fit whole",
+        "CALL-316: makes the listen chip compact as $expected on a tile $width px wide, where its label would not fit whole",
         async ({ width, expected }) => {
             vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
 

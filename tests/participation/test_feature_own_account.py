@@ -141,7 +141,7 @@ class TestAMalformedInvitationCall:
     def test_it_is_a_tool_error_naming_the_field_path_and_no_value_or_refusal_code(
         self, scene, tool, arguments_of, malform, path
     ):
-        """CALL-52."""
+        """CALL-282, CALL-283."""
         scene.invite()
         [standing] = scene.standings()
 
@@ -153,7 +153,7 @@ class TestAMalformedInvitationCall:
         assert [item["state"] for item in scene.standings()] == ["invited"]
 
     def test_a_correct_call_after_it_is_answered(self, scene, tool, arguments_of):
-        """CALL-52."""
+        """CALL-283."""
         scene.invite()
         [standing] = scene.standings()
         scene.call.call(scene.token, tool, {**arguments_of(standing), "epoch": SECRET})
@@ -207,7 +207,8 @@ class TestRefusingTheAcceptance:
 
 class TestDecliningTheInvitation:
     def test_a_busy_decline_ends_the_invitation_and_tells_only_the_adder_that_the_agent_is_busy(self, scene):
-        """CALL-52: A decline ends the invitation at once and tells the seat that made it, and no other, busy."""
+        """CALL-274, CALL-277: A decline ends the invitation at once and tells the seat that made it, and no other,
+        busy."""
         scene.invite()
         [standing] = scene.standings()
 
@@ -227,7 +228,7 @@ class TestDecliningTheInvitation:
 
     @pytest.mark.parametrize("stale", STALE_ARGUMENTS.values(), ids=STALE_ARGUMENTS.keys())
     def test_a_decline_that_does_not_match_the_invitation_is_refused_stale_and_leaves_it_open(self, scene, stale):
-        """CALL-52: A decline of an invitation that is not the agent's or no longer stands changes nothing."""
+        """CALL-275: A decline of an invitation that is not the agent's or no longer stands changes nothing."""
         scene.invite()
         [standing] = scene.standings()
 

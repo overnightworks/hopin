@@ -204,7 +204,7 @@ describe("the sponsor's hearing switch on an agent's tile", () => {
     const hearingOf = (page: Awaited<ReturnType<typeof installedParticipation>>, agentId = "a1") =>
         page.tiles.get(`agent-${agentId}`)?.hearing;
 
-    it("CALL-57: keeps the tile's other fields when the record arrives", async () => {
+    it("CALL-295: keeps the tile's other fields when the record arrives", async () => {
         const page = await installedParticipation();
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, { ...joined(), figure: "/api/participation/figures/abc" });
@@ -221,7 +221,7 @@ describe("the sponsor's hearing switch on an agent's tile", () => {
         ]);
     });
 
-    it("CALL-57: sends the new value on a press and shows what the server answers, never its own flip", async () => {
+    it("CALL-285: sends the new value on a press and shows what the server answers, never its own flip", async () => {
         const page = await installedParticipation();
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
@@ -238,7 +238,7 @@ describe("the sponsor's hearing switch on an agent's tile", () => {
         ]);
     });
 
-    it("CALL-57: gives each agent its own record", async () => {
+    it("CALL-295: gives each agent its own record", async () => {
         const page = await installedParticipation();
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a1"));
@@ -249,7 +249,7 @@ describe("the sponsor's hearing switch on an agent's tile", () => {
         expect([hearingOf(page, "a1")?.on, hearingOf(page, "a2")]).toEqual([true, undefined]);
     });
 
-    it("CALL-57: keeps the record when the same agent is announced again", async () => {
+    it("CALL-295: keeps the record when the same agent is announced again", async () => {
         const page = await installedParticipation();
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
@@ -260,7 +260,7 @@ describe("the sponsor's hearing switch on an agent's tile", () => {
         expect(hearingOf(page)?.on).toBe(true);
     });
 
-    it("CALL-57: shows no switch for an agent that is no longer on the stage", async () => {
+    it("CALL-295: shows no switch for an agent that is no longer on the stage", async () => {
         const page = await installedParticipation();
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
@@ -271,7 +271,7 @@ describe("the sponsor's hearing switch on an agent's tile", () => {
         expect(page.tiles.size).toBe(0);
     });
 
-    it("CALL-57: shows no switch on an agent announced again to a new seat until that seat's record comes", async () => {
+    it("CALL-295: shows no switch on an agent announced again to a new seat until that seat's record comes", async () => {
         const page = await installedParticipation();
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());

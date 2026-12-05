@@ -51,7 +51,8 @@ def sponsor(scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, 
 def test_the_switch_starts_off_on_the_sponsors_tile_of_the_agent_and_no_other_page_has_it(
     sponsor: Sponsor,
 ) -> None:
-    """CALL-62: The see switch starts off, though the agent was added by another member, and only the sponsor has it."""
+    """CALL-62, CALL-304: The see switch starts off, though the agent was added by another member, and only the sponsor
+    has it."""
     expect(sponsor.switch).to_have_attribute("aria-checked", "false")
     for other in (sponsor.scene.host, sponsor.scene.member):
         expect(other.locator(AGENT_TILE)).to_have_count(1)
@@ -60,7 +61,7 @@ def test_the_switch_starts_off_on_the_sponsors_tile_of_the_agent_and_no_other_pa
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_the_see_switchs_visible_label_is_whole_on_the_sponsors_tile(sponsor: Sponsor) -> None:
-    """CALL-62: The sponsor's consent control reads whole on a phone and on a desktop, its label never cut."""
+    """CALL-305: The sponsor's consent control reads whole on a phone and on a desktop, its label never cut."""
     label = sponsor.switch.locator(".label")
     expect(label).to_be_visible()
     assert label.evaluate("element => element.scrollWidth <= element.clientWidth")
@@ -99,7 +100,7 @@ def test_a_look_returns_one_jpeg_of_the_sponsors_camera_and_marks_the_agents_til
 
 @pytest.mark.parametrize("form_factor", [DESKTOP])
 def test_turning_the_switch_off_again_refuses_the_next_look(sponsor: Sponsor) -> None:
-    """CALL-62: The sponsor takes consent back with one press."""
+    """CALL-300: The sponsor takes consent back with one press."""
     sponsor.switch_on()
     sponsor.switch.click()
     expect(sponsor.switch).to_have_attribute("aria-checked", "false")

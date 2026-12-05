@@ -117,7 +117,7 @@ class TestAnInvitation:
         assert changes[-1:] == [(AGENT, (PlaceState.INVITED,))]
 
     async def test_accepting_it_puts_the_agent_in_the_call_under_its_name_and_everyone_sees_the_tile(self, invited):
-        """CALL-52: The agent accepts the invitation and shows as a tile under its own name."""
+        """CALL-269: The agent accepts the invitation and shows as a tile under its own name."""
         agent = await invited.accept()
 
         assert isinstance(agent, DialedAgent)
@@ -152,7 +152,7 @@ class TestAnInvitation:
         [pytest.param({"invitation_id": "another"}, id="another id"), pytest.param({"epoch": 7}, id="another epoch")],
     )
     async def test_it_is_stale_for_an_id_or_an_epoch_that_is_not_its_own(self, invited, mistake):
-        """CALL-52: An accept with another invitation or epoch changes nothing."""
+        """CALL-272: An accept with another invitation or epoch changes nothing."""
         assert await invited.accept(**mistake) is AgentRefusal.STALE_INVITATION
         assert [standing.state for standing in await invited.participation.standings_of(AGENT)] == [PlaceState.INVITED]
 
@@ -174,7 +174,8 @@ class TestAnInvitation:
     async def test_its_expiry_tells_only_the_adder_that_nobody_answered_after_the_offers_list_the_agent_again(
         self, invited, scheduler, participation, listeners
     ):
-        """CALL-52: An invitation that runs out tells the seat that made it, and no other, that nobody answered."""
+        """CALL-276, CALL-277: An invitation that runs out tells the seat that made it, and no other, that nobody
+        answered."""
         [offer] = offers_sent_to(invited.member)
         await scheduler.advance(INVITATION_SECONDS - 1)
         await agent_calls_and_listens(participation, listeners)  # the agent keeps calling, so its lease holds
@@ -217,9 +218,11 @@ class TestAnInvitation:
         )
 
     async def test_it_ends_with_the_lease_of_the_agent_it_was_made_for(self, invited, scheduler):
+        """CALL-278: An invitation that a lease end ends tells no seat."""
         await scheduler.advance(LEASE_SECONDS)
 
         assert (await invited.participation.standings_of(AGENT), offers_sent_to(invited.member)) == ((), [])
+        assert invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED) == []
 
     @pytest.mark.parametrize("ending", ["accepted", "declined"])
     async def test_an_ended_invitation_leaves_no_deadline_of_its_own(self, invited, scheduler, ending):
@@ -240,7 +243,8 @@ class TestAnInvitation:
     async def test_it_is_withdrawn_when_the_owner_leaves_and_stays_stale_for_a_seat_that_takes_the_place(
         self, invited, link, changes
     ):
-        """CALL-52: It ends when the owner's seat leaves for good, and an accept after it is stale."""
+        """CALL-272, CALL-276: The invitation ends when the owner's seat leaves for good, and an accept after it is
+        stale."""
         await changes.settled()
         told = len(changes)
         await invited.owner.drop(code=1000)
@@ -252,8 +256,8 @@ class TestAnInvitation:
         assert await invited.accept() is AgentRefusal.STALE_INVITATION
 
     async def test_its_owner_leaving_tells_only_the_adder_the_owner_is_away_after_the_offers(self, invited):
-        """CALL-52: An invitation whose agent's owner leaves before the agent joins ends at once and tells the seat
-        that made it, and no other, that the owner is away."""
+        """CALL-276, CALL-277: An invitation whose agent's owner leaves before the agent joins ends at once and tells
+        the seat that made it, and no other, that the owner is away."""
         [offer] = offers_sent_to(invited.member)
 
         await invited.owner.drop(code=1000)
@@ -272,7 +276,7 @@ class TestAnInvitation:
         )
 
     async def test_its_owner_leaving_keeps_the_epoch_and_the_invitation_the_agent_held_is_stale(self, invited, link):
-        """CALL-52 (CALLING-6): An owner's leaving ends the invitation without raising the epoch, so the old accept is
+        """CALL-272 (CALLING-6): An owner's leaving ends the invitation without raising the epoch, so the old accept is
         stale by its missing invitation and a new invitation has the same epoch."""
         await invited.owner.drop(code=1000)
         await link.join(OWNER, invited.owner.room_id)
@@ -291,7 +295,7 @@ class TestAnInvitation:
     async def test_its_timer_with_the_wall_clock_behind_waits_out_the_rest_and_ends_it_at_its_expiry(
         self, invited, scheduler, participation, listeners, wall_clock
     ):
-        """CALL-52 (CALLING-6, 8): The invitation stands while the wall clock is before its expiry: a timer that fires
+        """CALL-268 (CALLING-6, 8): The invitation stands while the wall clock is before its expiry: a timer that fires
         with the wall clock behind arms again for the rest, and the invitation ends as no answer when it is reached."""
         wall_clock.step(-30)
         await scheduler.advance(INVITATION_SECONDS - 1)
@@ -314,7 +318,7 @@ class TestAnInvitation:
     async def test_its_standing_keeps_the_expiry_it_was_opened_with_when_the_wall_clock_steps(
         self, invited, wall_clock
     ):
-        """CALL-52: The standing shows the invitation's stored expiry."""
+        """CALL-268: The standing shows the invitation's stored expiry."""
         wall_clock.step(-45)
 
         [standing] = await invited.participation.standings_of(AGENT)
@@ -324,8 +328,8 @@ class TestAnInvitation:
     async def test_a_wall_clock_that_steps_forward_lapses_it_for_the_accept_and_the_timer_still_tells_the_adder(
         self, invited, scheduler, participation, listeners, wall_clock
     ):
-        """CALL-52 (CALLING-8): An invitation the wall clock has carried past its expiry is stale, and the inviter still
-        hears that nobody answered."""
+        """CALL-268 (CALLING-8): An invitation the wall clock has carried past its expiry is stale, and the inviter
+        still hears that nobody answered."""
         wall_clock.step(INVITATION_SECONDS)
         accepted = await invited.accept()
         await scheduler.advance(INVITATION_SECONDS - 1)
@@ -343,7 +347,7 @@ class TestAnInvitation:
     async def test_an_owner_leaving_after_the_wall_clock_lapsed_the_invitation_ends_it_with_no_answer(
         self, invited, wall_clock, participation
     ):
-        """CALL-52 (CALLING-6, 8): An invitation the wall clock lapsed before its timer ran ends when its owner leaves,
+        """CALL-268 (CALLING-6, 8): An invitation the wall clock lapsed before its timer ran ends when its owner leaves,
         and the inviter hears no answer."""
         wall_clock.step(INVITATION_SECONDS)
 
@@ -355,8 +359,8 @@ class TestAnInvitation:
     async def test_a_call_by_another_seat_after_the_wall_clock_lapsed_the_invitation_tells_the_adder_no_answer(
         self, invited, link, groups_of_seat, wall_clock
     ):
-        """CALL-52 (CALLING-8): An invitation the wall clock lapsed before its timer ran ends with no answer to the seat
-        that made it, even when another seat calls the agent first, and after the offers that follow."""
+        """CALL-268 (CALLING-8): An invitation the wall clock lapsed before its timer ran ends with no answer to the
+        seat that made it, even when another seat calls the agent first, and after the offers that follow."""
         groups_of_seat["second"] = frozenset({AGENT_ADDERS_GROUP})
         second = await link.join("second", invited.owner.room_id)
         await let_reads_finish()
@@ -375,6 +379,8 @@ class TestAnInvitation:
     async def test_a_room_that_ends_while_its_owners_cleanup_is_pending_tells_the_adder_nothing(
         self, invited, scheduler
     ):
+        """CALL-278: An invitation that the call's end ends tells no seat, even while the owner's away tell is
+        pending."""
         invited.owner.socket.account = None
         closing = HeldClose(invited.owner.socket)
         ending = asyncio.create_task(scheduler.advance(SESSION_RECHECK_SECONDS))
@@ -388,8 +394,8 @@ class TestAnInvitation:
         assert invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED) == []
 
     async def test_a_decline_ends_it_as_busy_for_the_adder_alone(self, invited):
-        """CALL-52: A standing decline ends the invitation at once, tells the seat that made it, and no other, the
-        outcome, and offers the agent again."""
+        """CALL-274, CALL-277: A standing decline ends the invitation at once, tells the seat that made it, and no
+        other, the outcome, and offers the agent again."""
         [offer] = offers_sent_to(invited.member)
 
         refusal = await invited.decline()
@@ -465,9 +471,9 @@ class TestAnInvitation:
     async def test_an_accept_refused_for_the_call_ends_the_invitation_and_tells_the_adder_alone(
         self, invited, link, arrange, refusal, outcome
     ):
-        """CALL-52 (CALLING-7): An accept of a standing invitation that is refused as two_seats, sponsor_away or busy
-        ends it as a decline does, tells the seat that made it, and no other, owner away for the first two and busy
-        for the third, and still answers the agent the code."""
+        """CALL-270, CALL-271 and CALL-277 (CALLING-7): An accept of a standing invitation that is refused as two_seats,
+        sponsor_away or busy ends it as a decline does, tells the seat that made it, and no other, owner away for the
+        first two and busy for the third, and still answers the agent the code."""
         [offer] = offers_sent_to(invited.member)
         await arrange(invited, link)
 
@@ -483,7 +489,7 @@ class TestAnInvitation:
         ) == (refusal, outcome.value, True, [], ())
 
     async def test_an_accept_that_is_stale_ends_nothing_and_tells_no_seat(self, invited):
-        """CALL-52: A stale accept changes nothing."""
+        """CALL-272: A stale accept changes nothing."""
         answer = await invited.accept(epoch=invited.invitation.epoch + 1)
 
         assert (
@@ -546,6 +552,7 @@ class TestAnAgentInTheCall:
         assert joined[0]["agent_id"] == left[0]["agent_id"] != joined[1]["agent_id"]
 
     async def test_it_leaves_with_its_owners_seat_for_good_and_its_standing_signals(self, invited, changes):
+        """CALL-273: The agent's place ends when the owner's seat leaves for good."""
         await invited.accept()
         await changes.settled()
         told = len(changes)
@@ -575,6 +582,7 @@ class TestAnAgentInTheCall:
         assert told < after_the_park < len(changes)
 
     async def test_its_place_ends_with_its_lease_and_the_room_sees_the_tile_go(self, invited, scheduler):
+        """CALL-273: The agent's place ends when the agent stops calling for 120 seconds."""
         await invited.accept()
 
         await scheduler.advance(LEASE_SECONDS)
@@ -583,6 +591,7 @@ class TestAnAgentInTheCall:
         assert len(frames_of(invited.member, ParticipationSignal.AGENT_LEFT)) == 1
 
     async def test_a_call_that_ends_leaves_no_standing(self, invited):
+        """CALL-273: The agent's place ends when the call ends."""
         await invited.accept()
 
         await invited.owner.say({"type": SignalType.END_ROOM.value})

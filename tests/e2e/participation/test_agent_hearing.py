@@ -101,7 +101,8 @@ def test_the_sponsor_of_a_dialed_in_agent_sees_the_switch_on_where_the_picture_p
     agent_of: Callable[[Page], Agent],
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-57: The sponsor sees the switch, on, at the picture's place on the agent's tile; no other seat does."""
+    """CALL-295, CALL-296: The sponsor sees the switch, on, at the picture's place on the agent's tile; no other seat
+    does."""
     host, guest, sponsor = dial_in_by_the_third_person(open_person, e2e_server, page_errors, agent_of, form_factor)
 
     switch = sponsor.get_by_role("switch", name=SWITCH_NAME)
@@ -126,7 +127,7 @@ def test_a_press_is_answered_by_the_servers_record_which_the_switch_shows(
     page_errors: list[str],
     agent_of: Callable[[Page], Agent],
 ) -> None:
-    """CALL-57: A press asks the server; the switch shows the answer, both ways."""
+    """CALL-285: A press asks the server; the switch shows the answer, both ways."""
     _host, _guest, sponsor = dial_in_by_the_third_person(open_person, e2e_server, page_errors, agent_of, DESKTOP)
     switch = sponsor.locator(SWITCH)
 
@@ -139,7 +140,8 @@ def test_a_press_is_answered_by_the_servers_record_which_the_switch_shows(
 def test_the_owner_of_an_agent_another_member_added_sees_the_switch_off_and_the_member_sees_none(
     scene_of: Callable[[dict[str, Any]], Scene],
 ) -> None:
-    """CALL-57: The switch starts off for the sponsor when another member added the agent; only the sponsor has it."""
+    """CALL-284, CALL-295: The switch starts off for the sponsor when another member added the agent; only the sponsor
+    has it."""
     scene = scene_of(DESKTOP)
 
     scene.member_adds_and_the_agent_accepts()
@@ -156,7 +158,7 @@ def test_the_switch_stands_out_from_the_glass_over_a_dark_video(
     page_errors: list[str],
     agent_of: Callable[[Page], Agent],
 ) -> None:
-    """CALL-57: The switch's on state has at least 3:1 non-text contrast against its glass over a dark video, in the
+    """CALL-295: The switch's on state has at least 3:1 non-text contrast against its glass over a dark video, in the
     light theme too, where the app's own accent is dark."""
     _host, _guest, sponsor = dial_in_by_the_third_person(
         open_person, e2e_server, page_errors, agent_of, {**DESKTOP, "color_scheme": "light"}
