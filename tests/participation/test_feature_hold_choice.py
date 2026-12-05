@@ -235,12 +235,14 @@ class TestAReplyThatKeepsTheQueue:
         assert (await kept, voices.still_kept()) == (AgentRefusal.GONE, 0)
 
 
-async def idless_speak_rendering_over_a_hold(participation, call):
-    """The room where Eins plays, a `speak` naming no hold still renders its sentence, and the guest has held the agent;
-    the render ends when the test sets `rendered`."""
+async def idless_speak_rendering_over_a_hold(participation, call, *queued_texts):
+    """The room where Eins plays with sentences of the `queued_texts` behind it, a `speak` naming no hold still renders
+    its sentence, and the guest has held the agent; the render ends when the test sets `rendered`."""
     host, guest, *_ = call
     room_id = room_of(host)
     await speak(participation, "Eins", room_id=room_id)
+    for text in queued_texts:
+        await waiting_to_speak(participation, text, room_id=room_id)
     rendered, entered = asyncio.Event(), asyncio.Event()
     idless = asyncio.create_task(participation.speak(GUEST, room_id, "Ohne", still_rendering(rendered, entered)))
     await entered.wait()
@@ -330,6 +332,29 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
             2,
             SpeakStarted.SPOKEN,
             0,
+        )
+
+    async def test_call_261_a_reply_that_keeps_the_queue_lets_it_start_after_the_kept_queue(
+        self, participation, call, scheduler
+    ):
+        """CALL-188, CALL-253, CALL-261."""
+        guest = call[1]
+        room_id, rendered, idless = await idless_speak_rendering_over_a_hold(participation, call, "Drei")
+        replying = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Zwei", rendering(), interrupted=NamedHold("1"), keeps_queue=True)
+        )
+        await settled()
+        rendered.set()
+        await settled()
+        ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+        replied = await replying
+
+        await scheduler.advance(3 * SENTENCE_MS / 1000)
+
+        assert (replied, await idless, window_texts(participation, GUEST, room_id)) == (
+            SpeakStarted.SPOKEN,
+            SpeakStarted.SPOKEN,
+            [("Eins", True, True), ("Zwei", True, False), ("Drei", True, False), ("Ohne", True, False)],
         )
 
     @pytest.mark.parametrize(
