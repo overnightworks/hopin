@@ -3,6 +3,6 @@ agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
 role = "builder"
 base = "3788533b82274c9f83f6aaf072247e86f5ec179f"
 branch = "claude/issue-1275-the-export-lists-the-agent-places-and-re"
-scope = ["docs/call.md", "docs/person-data.md", "src/hopin/participation/feature.py", "src/hopin/participation/leases.py", "src/hopin/participation/live_agents.py", "src/hopin/participation/person_holdings.py", "src/hopin/participation/places.py", "tests/participation/test_feature_export.py", "tests/participation/test_feature_own_account.py", "tests/support/dialed_call.py"]
+scope = ["docs/call.md", "docs/person-data.md", "src/hopin/participation/feature.py", "src/hopin/participation/leases.py", "src/hopin/participation/live_agents.py", "src/hopin/participation/person_holdings.py", "src/hopin/participation/places.py", "tests/participation/conftest.py", "tests/participation/support/figure_scene.py", "tests/participation/test_feature_export.py", "tests/participation/test_feature_own_account.py", "tests/support/dialed_call.py"]
 opened_commit = "b1e505ce6cbfdbc61fd349f3736bd10bc2580c85"
 whole_reason = "One export path: participation's holdings owner reads the places, the registry and the lease clock it already counts from, and the two documents state the result."
