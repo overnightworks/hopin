@@ -197,7 +197,7 @@ class TestTheLapseOfAGeneration:
     async def test_the_features_of_the_surviving_process_hear_the_place_the_lapse_frees(
         self, pods_with_a_listening_survivor, survivors_feature
     ):
-        """ST-29: the lapse release is one of the paths that free a place, and the keys follow it."""
+        """The lapse release is one of the paths that free a place, and it runs every feature's hook on the view after it."""
         lost, surviving = pods_with_a_listening_survivor
         host = await surviving.link.join("host")
         await take_agent_place(lost.process.store, host.room_id, "agent", "agent-account")
