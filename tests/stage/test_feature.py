@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from hopin.config.constants import SESSION_RECHECK_SECONDS, SignalType
+from hopin.config.constants import SignalType
 from hopin.signaling.frames import ForeignFrame
 from hopin.stage.vocabulary import StageRefusal, StageSignal
 from tests.signaling.support.browsers import HeldWrite, clear_sent
@@ -168,25 +168,29 @@ class TestDetach:
 
 @pytest.mark.asyncio
 class TestTheOpenerLeaves:
-    async def test_an_opener_ending_during_its_attach_fan_out_leaves_every_seat_the_table_without_an_opener(
-        self, link, scheduler
-    ):
+    async def test_a_guest_cannot_remove_the_table_once_its_opener_has_left(self, link):
+        """ST-03."""
+        _host, opener, guest = await host_opener_and_guest(link)
+        await attach(opener)
+        shown = tables(guest)[-1]
+        await opener.drop(1000)
+
+        await detach(guest, shown["attachment"])
+
+        assert refusals(guest) == [StageRefusal.NOT_OPENER_OR_HOST.value]
+        assert tables(guest)[-1]["attachment"] == shown["attachment"]
+
+    async def test_the_host_removes_the_table_once_its_opener_has_left(self, link):
         """ST-03."""
         host, opener, guest = await host_opener_and_guest(link)
-        clear_sent(host, opener, guest)
-        held = HeldWrite(host.socket, first_only=True)
+        await attach(opener)
+        shown = tables(guest)[-1]
+        await opener.drop(1000)
 
-        attaching = asyncio.create_task(attach(opener))
-        await held.reached()
-        opener.socket.account = None
-        await scheduler.advance(SESSION_RECHECK_SECONDS)
-        held.release.set()
-        await attaching
+        await detach(host, shown["attachment"])
 
-        for seat in (guest, host):
-            newest = max(tables(seat), key=lambda frame: frame["revision"])
-            assert (newest["attachment"], newest["opener_id"]) == (FIRST_ATTACHMENT, None)
-        assert tables(guest)[-1]["revision"] == max(frame["revision"] for frame in tables(guest))
+        assert refusals(host) == []
+        assert tables(guest)[-1]["attachment"] is None
 
 
 @pytest.mark.asyncio

@@ -10,7 +10,7 @@ const TABLE = "0123456789abcdef0123456789abcdef";
 function stateOf(
     revision: number,
     attachment: number | null,
-    openerId: string | null = SOMEONE,
+    openerId = SOMEONE,
 ): StageFrameByType[STAGE_SIGNAL.STAGE_TABLE] {
     if (attachment === null)
         return {
@@ -49,12 +49,12 @@ function seatedTable({ isHost = false } = {}) {
 }
 
 describe("a table the server shows", () => {
-    it("shows the frame of an attachment once and keeps it while only the opener changes", () => {
+    it("shows the frame of an attachment once and keeps it while the room's state is sent again", () => {
         const { table, frames } = seatedTable();
 
         table.receive(stateOf(1, 1));
-        table.receive(stateOf(2, 1, null));
-        table.receive(stateOf(2, 1, null));
+        table.receive(stateOf(2, 1, ME));
+        table.receive(stateOf(2, 1, ME));
 
         expect(frames).toEqual(["https://skat.example/t/1?mode=call"]);
     });
@@ -88,10 +88,10 @@ describe("a table the server shows", () => {
     });
 
     it.each([
-        ["an attach, the opener's leaving and a detach", [stateOf(1, 1), stateOf(2, 1, null), stateOf(3, null)]],
-        ["the same states in the reverse order", [stateOf(3, null), stateOf(2, 1, null), stateOf(1, 1)]],
-        ["the opener's leaving before the attach", [stateOf(2, 1, null), stateOf(1, 1), stateOf(3, null)]],
-        ["a detach before the earlier states", [stateOf(3, null), stateOf(1, 1), stateOf(2, 1, null)]],
+        ["an attach, a change of state and a detach", [stateOf(1, 1), stateOf(2, 1, ME), stateOf(3, null)]],
+        ["the same states in the reverse order", [stateOf(3, null), stateOf(2, 1, ME), stateOf(1, 1)]],
+        ["a change of state before the attach", [stateOf(2, 1, ME), stateOf(1, 1), stateOf(3, null)]],
+        ["a detach before the earlier states", [stateOf(3, null), stateOf(1, 1), stateOf(2, 1, ME)]],
     ])("ST-05: ends on the latest revision whatever the order of %s", (_name, states) => {
         const { table, frames } = seatedTable();
 
@@ -166,8 +166,7 @@ describe("who may remove the table", () => {
     it.each([
         ["the opener", ME, false, true],
         ["the host", SOMEONE, true, true],
-        ["anyone once the opener has left", null, false, true],
-        ["a seat that is neither while the opener is there", SOMEONE, false, false],
+        ["a seat that is neither the opener nor the host", SOMEONE, false, false],
     ])("%s", (_name, openerId, isHost, mayRemove) => {
         const { table } = seatedTable({ isHost });
 

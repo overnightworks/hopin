@@ -1,12 +1,14 @@
 # Stage
 
+Decided by the head.
+
 What does HopIn promise a call about the table of a registered app on its stage, and which test proves each rule? The app itself, its chairs and its sign-in are the app's.
 
 The head's decisions, which carry the item's lines O1 A, O2 A and H10:
 
 - ST-01: With an app in `HOPIN_STAGE_APPS`, anyone in a call taps that app's entry in "Mehr" (named by its `title`, for Skat "Skat zeigen"), pastes the link of a table of that app, and every seat of the call, and everyone who joins later, shows that table on the stage. Every joining seat is sent the registered apps by name and title, and a table's frame names its app. Proven by `tests/stage/test_feature.py` (the apps and the state every seat and a late joiner is sent), `frontend/src/lib/features/stage/index.test.ts` (one entry per app, a title taken for text) and `tests/e2e/stage/test_stage_table.py` (a pasted link on every stage and to a later joiner).
 - ST-02: Every video not placed at a chair (ST-24) moves into a strip at the top and goes on playing; picture-in-picture is off while the table shows, and a held drag is released. Proven by `tests/e2e/stage/test_stage_table.py` and `frontend/src/lib/ui/pip.test.ts`.
-- ST-03: The table is removed by the person who brought it or by the host, and, once the person who brought it has left, by anyone. Proven by `tests/stage/test_feature.py` (`TestDetach`, `TestTheOpenerLeaves`) and `tests/e2e/stage/test_stage_table.py`.
+- ST-03: The table is removed by the person who brought it or by the host, and by nobody else. Proven by `tests/stage/test_feature.py` (`TestDetach`, `TestTheOpenerLeaves`) and `tests/e2e/stage/test_stage_table.py`.
 - ST-04: Of two attaches at once one wins and the other is told the stage is taken; a detach of an older table removes nothing newer. Proven by `tests/stage/test_feature.py`.
 - ST-05: A seat that joins afresh, after a reload or a refused resume, is sent the room's current state and shows that and nothing older; a resume keeps the frame. Proven by `tests/stage/test_feature.py` (`TestFreshJoinsAndTheCallsEnd`) and `frontend/src/lib/features/stage/table.svelte.test.ts` (frames in any order).
 - ST-06: The call's end takes the table away. Proven by `tests/stage/test_feature.py` (`TestTheCallsEnd`) and `tests/e2e/stage/test_stage_table.py`.
