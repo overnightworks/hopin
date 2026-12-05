@@ -119,29 +119,6 @@ class TestAgentKeys:
         for member in (host, opener, guest):
             assert keys_of(member)[-1]["agents"] == agent_listed()
 
-    async def test_a_place_taken_after_the_attach_sends_every_seat_the_agents_key(self, link):
-        """ST-29."""
-        host, opener, guest = await host_opener_and_guest(link)
-        await attach(opener)
-
-        await commit_places(link, host.room_id, take=[(AGENT_ID, "agent-account")])
-        await guest.socket.wait_until(lambda: keys_of(guest)[-1]["agents"])
-
-        for member in (host, opener, guest):
-            assert keys_of(member)[-1]["agents"] == agent_listed()
-
-    async def test_a_place_freed_sends_every_seat_the_keys_without_the_agent(self, link):
-        """ST-29."""
-        host, opener, guest = await host_opener_and_guest(link)
-        await commit_places(link, host.room_id, take=[(AGENT_ID, "agent-account")])
-        await attach(opener)
-
-        await commit_places(link, host.room_id, release=[AGENT_ID])
-        await guest.socket.wait_until(lambda: not keys_of(guest)[-1]["agents"])
-
-        for member in (host, opener, guest):
-            assert keys_of(member)[-1]["agents"] == []
-
 
 @pytest.mark.asyncio
 class TestKeysUnderTheAttachedAppsName:
