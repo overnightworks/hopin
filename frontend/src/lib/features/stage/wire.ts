@@ -37,7 +37,7 @@ export type AttachedTableFrame = {
     app: string;
     table: string;
     src: string;
-    opener_id: string | null;
+    opener_id: string;
 };
 
 export type EmptyTableFrame = {

@@ -201,7 +201,7 @@ def test_the_host_removes_a_table_a_guest_brought(
     expect_no_table(guest)
 
 
-def test_anyone_removes_the_table_once_its_opener_has_left(
+def test_only_the_host_removes_the_table_once_its_opener_has_left(
     open_person: Callable[..., Page], e2e_server: RunningServer, stub_skat: StubSkat, page_errors: list[str]
 ) -> None:
     """ST-03."""
@@ -214,10 +214,11 @@ def test_anyone_removes_the_table_once_its_opener_has_left(
 
     opener.click("#leaveBtn")
 
-    expect(bystander.locator(REMOVE_TABLE)).to_be_visible(timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
-    expect_table_on_stage(host, stub_skat)
-    bystander.click(REMOVE_TABLE)
-    expect_no_table(host)
+    expect(host.locator(REMOVE_TABLE)).to_be_visible(timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
+    expect_table_on_stage(bystander, stub_skat)
+    expect(bystander.locator(REMOVE_TABLE)).to_have_count(0)
+    host.click(REMOVE_TABLE)
+    expect_no_table(bystander)
 
 
 def test_a_seat_that_reloads_joins_afresh_and_sees_the_table(
