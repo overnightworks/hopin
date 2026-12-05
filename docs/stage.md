@@ -4,6 +4,8 @@ Decided by the head.
 
 What does HopIn promise a call about the table of a registered app on its stage, and which test proves each rule? The app itself, its chairs and its sign-in are the app's.
 
+Each framed app admits by its own realm group: a member without it sees the app's no-access face in the frame, HopIn vouches for nobody, and framing grants the frame nothing.
+
 The head's decisions, which carry the item's lines O1 A, O2 A and H10:
 
 - ST-01: With an app in `HOPIN_STAGE_APPS`, anyone in a call taps that app's entry in "Mehr" (named by its `title`, for Skat "Skat zeigen"), pastes the link of a table of that app, and every seat of the call, and everyone who joins later, shows that table on the stage. Every joining seat is sent the registered apps by name and title, and a table's frame names its app. Proven by `tests/stage/test_feature.py` (the apps and the state every seat and a late joiner is sent), `frontend/src/lib/features/stage/index.test.ts` (one entry per app, a title taken for text) and `tests/e2e/stage/test_stage_table.py` (a pasted link on every stage and to a later joiner).
