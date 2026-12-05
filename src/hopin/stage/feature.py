@@ -54,11 +54,11 @@ STAGE = Section[RoomState](FEATURE_NAME)
 
 class StageTransitions(TransitionFeature):
     """The table each call shows on its stage: any seat attaches one of a registered app's while none is shown, its
-    opener or the host removes it, and nobody else does. Every seat is sent the registered
-    apps and the room's whole state. The first call to attach a table is the open call that shows it, which the start
-    link sends a member to. While a table is attached, every seat is sent the person key of each seat in the room for
-    it, again on each join and leave. `stage.attached` and `stage.detached` carry the room reference and the attachment
-    number; a table id, link or key is never logged."""
+    opener or the host removes it, and nobody else does. Every seat is sent the registered apps and the room's whole
+    state. The first call to attach a table is the open call that shows it, which the start link sends a member to.
+    While a table is attached, every seat is sent the person key of each seat in the room for it, again on each join and
+    leave. `stage.attached` and `stage.detached` carry the room reference and the attachment number; a table id, link or
+    key is never logged."""
 
     def __init__(self, apps: Sequence[StageApp], issuer: str) -> None:
         self._apps = tuple(apps)
