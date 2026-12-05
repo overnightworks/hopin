@@ -1,0 +1,8 @@
+claim_id = "62a26e110f934b509ba8c482ecd99e9e"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "daf44702d3f54088bd664dfec4d21c50f36e301a"
+branch = "claude/issue-1309-stage-state-plain-modules"
+scope = ["frontend/src/lib/ui", "frontend/src/routes/(call)/start-up.ts"]
+opened_commit = "75546d688a4f00dee2dd5398e4c437bb498ab4ff"
+whole_reason = "One move of non-reactive state out of a rune file into plain modules, with its callers' imports; it touches frontend/src/lib/ui and the one route module that wires the figure functions."
