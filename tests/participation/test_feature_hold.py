@@ -281,10 +281,10 @@ class TestASpeakWhileHeld:
 
         assert refused == SpeakRefusal.NOT_INTERRUPTED
 
-    async def test_call_69_a_speak_with_the_hold_enters_the_cut_line_first_then_plays_at_once(
+    async def test_call_69_a_speak_with_the_hold_enters_the_cut_line_first_then_plays_once_the_talk_over_has_ended(
         self, participation, call
     ):
-        """CALL-69, CALL-196, CALL-246."""
+        """CALL-69, CALL-196, CALL-246, CALL-253."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call, "Eins")
         voice_before = voice_ids(host)
@@ -298,10 +298,10 @@ class TestASpeakWhileHeld:
         ) == (SpeakStarted.SPOKEN, None, [("Eins", True, True)])
         assert (len(voice_ids(host)), voice_ids(host)[: len(voice_before)]) == (2, voice_before)
 
-    async def test_call_69_a_speak_with_the_hold_plays_at_once_although_the_queue_behind_it_is_full(
+    async def test_call_69_a_speak_with_the_hold_plays_after_the_talk_over_although_the_queue_behind_it_is_full(
         self, participation, call
     ):
-        """CALL-69, CALL-196."""
+        """CALL-69, CALL-196, CALL-253."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
