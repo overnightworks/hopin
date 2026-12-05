@@ -77,7 +77,6 @@ def state_of(place: Place, view: RoomView) -> PlaceState:
 class HeldRow:
     """One agent's row in a room: its place, if it has one, and its removal epoch."""
 
-    person: Person
     place: Place | None
     epoch: int
 
@@ -221,7 +220,7 @@ class Places:
     def rows_under(self, account: str, room_id: str) -> tuple[HeldRow, ...]:
         """The rows of the agents held under the account that have a place or an epoch in the room."""
         keys = {key for key in (*self._places, *self._epochs) if _is_under(key, account, room_id)}
-        return tuple(HeldRow(person, self.get(person, room_id), self.epoch_of(person, room_id)) for person, _ in keys)
+        return tuple(HeldRow(self.get(person, room_id), self.epoch_of(person, room_id)) for person, _ in keys)
 
     def drop_epochs_of(self, account: str, room_id: str | None = None) -> list[PlaceKey]:
         """Drop the epochs of the agents held under the account, in the room when one is named; the keys dropped."""

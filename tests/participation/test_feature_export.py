@@ -10,7 +10,7 @@ from speech_client.wire import VoiceId
 from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import JOIN_CALL, LEAVE_CALL
 from tests.participation.support.figure_scene import FILE, JOINED, ROOM, figure_look, room_of
-from tests.participation.support.figures import SOURCE_PREFIX, digest_of, figure_url, glb, ok
+from tests.participation.support.figures import SOURCE_PREFIX, figure_url, glb, ok
 from tests.support.dialed_call import decline_arguments, join_arguments
 from tests.support.people_export import ask, erase, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
@@ -119,8 +119,8 @@ class TestTheAgentPlaces:
     def test_call_320_a_place_lists_its_state_and_epoch_and_a_joined_agent_what_the_call_shows_of_it(
         self, joined, figure, seat_changes, then, state, epoch, shown
     ):
-        """CALL-320: A joined agent lists its name, voices, figure with clips and persona room, and no digest; once it
-        left only its epoch is listed, as `ended`."""
+        """CALL-320: A joined agent lists its name, voices, figure with clips and persona room, and no digest (the exact
+        equality keeps every digest out); once it left only its epoch is listed, as `ended`."""
         then(joined, seat_changes)
 
         [entry] = places_of(export_of(joined.call, joined.agent_subject))
@@ -138,7 +138,6 @@ class TestTheAgentPlaces:
             if shown
             else {}
         )
-        assert not [body for body in (FILE, CLIP, ROOM) if digest_of(body) in str(entry)]
 
     def test_call_320_an_agent_that_declined_an_invitation_lists_the_epoch_it_kept_as_ended(self, scene):
         """CALL-320: A decline keeps the epoch, so the row lists epoch 0 and no end."""
