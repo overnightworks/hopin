@@ -18,7 +18,6 @@ from tests.support.sign_in_settings import TEST_ISSUER, TEST_PEOPLE_REALM
 
 pytestmark = pytest.mark.integration
 
-AGENT_SUBJECT = "agent-subject"
 KEYS = StageSignal.STAGE_KEYS.value
 
 
@@ -40,10 +39,6 @@ def scene(staged_call):
     return Scene(staged_call)
 
 
-def agent_key():
-    return person_key(SKAT.name, TEST_ISSUER, AGENT_SUBJECT, TABLE_ID)
-
-
 def listed_agents(seat):
     """The agents of the next keys frame the seat is sent."""
     return seat.frame_of_type(KEYS)["agents"]
@@ -59,12 +54,13 @@ def attached(scene):
     return scene
 
 
-def listed_with_the_agent(agent_id):
-    return [{"agent_id": agent_id, "key": agent_key()}]
+def listed_with_the_agent(scene, agent_id):
+    key = person_key(SKAT.name, TEST_ISSUER, scene.agent_subject, TABLE_ID)
+    return [{"agent_id": agent_id, "key": key}]
 
 
 def account_is_erased(scene):
-    erase(scene.call.client, AGENT_SUBJECT, people_token(scene.call.issuer))
+    erase(scene.call.client, scene.agent_subject, people_token(scene.call.issuer))
 
 
 FREEING_PATHS = {
@@ -80,7 +76,9 @@ class TestAnAgentOfItsOwnAccountIsKeyed:
         """ST-29."""
         agent_id = attached.agent_accepts()
 
-        assert [listed_agents(attached.owner), listed_agents(attached.member)] == [listed_with_the_agent(agent_id)] * 2
+        assert [listed_agents(attached.owner), listed_agents(attached.member)] == [
+            listed_with_the_agent(attached, agent_id)
+        ] * 2
 
     @pytest.mark.parametrize("frees", FREEING_PATHS.values(), ids=FREEING_PATHS.keys())
     def test_a_place_freed_sends_each_seat_the_keys_without_the_agent(self, attached, frees):
