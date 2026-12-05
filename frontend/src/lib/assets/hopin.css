@@ -567,15 +567,6 @@ textarea {
         opacity: 0.45;
     }
 }
-/* A stated turn state may take a second line, so its word is never cut. The rule stays here: it ties in specificity with
-   the narrow-view .name rules below, which set min-height too and must keep winning. */
-.tile.agent .name.stated {
-    height: auto;
-    min-height: 28px;
-    padding-block: 5px;
-    flex-wrap: wrap;
-    border-radius: 16px;
-}
 @media (max-width: 600px) {
     .stage[data-count="1"]:not([data-surface]) .grid,
     .stage[data-count="2"]:not([data-surface]) .grid {

@@ -33,6 +33,14 @@
 .tile.agent .sponsor::before {
     content: "\00b7\00a0";
 }
+/* A stated turn state may take a second line, so its word is never cut. */
+.tile.agent .name.stated {
+    height: auto;
+    min-height: 28px;
+    padding-block: 5px;
+    flex-wrap: wrap;
+    border-radius: 16px;
+}
 /* The pill alone takes the stage's muted ink. */
 .tile.agent .name.stated .turn-state {
     color: color-mix(in srgb, var(--on-stage) 80%, transparent);
