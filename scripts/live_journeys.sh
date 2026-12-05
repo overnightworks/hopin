@@ -49,7 +49,7 @@ uv_run=(uv run --no-sync)
 "${uv_run[@]}" playwright install chromium >>"$REPORT_DIRECTORY/setup.log" 2>&1 || red setup
 
 pytest_status=0
-"${uv_run[@]}" pytest tests/e2e/live -m live -p no:randomly -p no:cacheprovider --no-cov -q --tb=short \
+"${uv_run[@]}" pytest tests/e2e/live -m live -p no:randomly -p no:cacheprovider -q --tb=short \
   --junitxml="$REPORT_DIRECTORY/junit.xml" --output="$REPORT_DIRECTORY/artifacts" \
   --origin "$origin" --storage-state "$storage_state" >"$REPORT_DIRECTORY/pytest.log" 2>&1 || pytest_status=$?
 

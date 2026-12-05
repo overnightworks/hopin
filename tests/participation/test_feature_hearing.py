@@ -8,7 +8,7 @@ from agents.tools import Principal
 from pydantic import ValidationError
 
 from hopin.agent.hearing import MemberHearingRecord
-from hopin.agent.mcp import _MemberResources
+from hopin.agent.mcp import MemberResources
 from hopin.agent.tools import CALL_KIND
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.chat_window import LINES_PER_WINDOW, LineKind, WindowLine
@@ -359,7 +359,7 @@ class TestWhatIsHeard:
         host, guest, _agent = dialed
         await host.say({"type": ParticipationSignal.LINE_FOR_AGENTS.value, "text": "written"})
         await heard(participation, guest.peer_id, "said aloud", began_at=0.0)
-        resources = _MemberResources(lambda: participation)
+        resources = MemberResources(lambda: participation)
 
         window = await resources.read(
             Principal(iss=GUEST.issuer, sub=GUEST.subject),
