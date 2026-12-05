@@ -11,6 +11,7 @@ import pytest
 from hopin.config.constants import (
     CALL_LEASE_LASTS_SECONDS,
     CALL_LEASE_RENEWAL_SECONDS,
+    HEALTH_LIVE_PATH,
     HEALTH_PATH,
     REPLAY_LOG_LIMIT,
     SERVER_ERROR_CLOSE_CODE,
@@ -211,6 +212,11 @@ class TestARedisThatDoesNotAnswer:
 
     def test_the_process_answers_not_ready(self, pod, refusing_redis):
         wait_for(lambda: pod.status(HEALTH_PATH) == HTTPStatus.SERVICE_UNAVAILABLE)
+
+    def test_the_process_still_answers_live(self, pod, refusing_redis):
+        wait_for(lambda: pod.status(HEALTH_PATH) == HTTPStatus.SERVICE_UNAVAILABLE)
+
+        assert pod.status(HEALTH_LIVE_PATH) == HTTPStatus.OK
 
     def test_a_seat_that_could_not_open_leaves_no_key_behind(self, page_of, other_member, refusing_redis, redis):
         newcomer = page_of(other_member)

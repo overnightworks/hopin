@@ -11,10 +11,10 @@ one. A people token's paths are machine paths: the bearer gate, not the session,
 from webauth.middleware import BearerGate, MachinePaths, ProtectedResource, SessionGate
 from webauth.policies import AuthorizedParties, PathRules, PublicRule
 
-from hopin.config.constants import HEALTH_PATH
+from hopin.config.constants import HEALTH_LIVE_PATH, HEALTH_PATH
 from hopin.config.web_policy import PEOPLE_PATH_RULES, SIGN_IN_PATHS
 
-PUBLIC_PATHS = frozenset({HEALTH_PATH})
+PUBLIC_PATHS = frozenset({HEALTH_PATH, HEALTH_LIVE_PATH})
 
 
 def session_gate(sign_in_pages_rule: PublicRule) -> SessionGate:
