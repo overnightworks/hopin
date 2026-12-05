@@ -370,11 +370,6 @@ class Speaking:
             worded_changes=None if floor.wordless else floor.worded_changes or None,
         )
 
-    def is_wordless(self, agent: DialedAgent) -> bool:
-        """Whether a placed hold stands over the agent and no word of its talk-over was heard."""
-        queue = self._queues.get(agent.agent_id)
-        return queue is not None and queue.floor.wordless
-
     def may_go_on(self, agent: DialedAgent, hold_id: str) -> bool:
         """Whether the hold `hold_id` stands, wordless, and the floor knows nobody who speaks."""
         queue = self._queues.get(agent.agent_id)
