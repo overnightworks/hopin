@@ -133,8 +133,8 @@ def _refusal_frame(refusal: Refused | BusyRefused) -> BusyRefusedFrame | Refused
     match refusal:
         case BusyRefused(retry_after_seconds=wait):
             return BusyRefusedFrame(refusal.reason, wait)
-        case Refused(reason=reason):
-            return RefusedFrame(reason)
+        case _:
+            return RefusedFrame(refusal.reason)
 
 
 @dataclass(frozen=True)
@@ -186,8 +186,8 @@ class _Delivery:
 
 @dataclass(eq=False)
 class _LiveRun:
-    """A run's work on this process: its calls, which its deadlines and a stop cancel, and its end, which the room's
-    next run waits for."""
+    """A run's work on this process: its calls, which a stop cancels, the ask's deadline cancels and the voice's
+    deadline cuts, and its end, which the room's next run waits for."""
 
     ended: asyncio.Event = field(default_factory=asyncio.Event)
     stopped: bool = False
