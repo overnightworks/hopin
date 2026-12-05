@@ -277,8 +277,6 @@ class Speaking:
         queue.floor.next_start()
         if isinstance(sentence, WrittenSentence):
             await self._written(agent, queue, sentence)
-            if queue.floor.waiting:
-                self._in_own_turn(agent, self._advance(agent, queue))
         else:
             self._in_own_turn(agent, self._begin(agent, queue, sentence))
         return await sentence.answer
@@ -418,9 +416,8 @@ class Speaking:
 
     def place(self, agent: DialedAgent, hold_id: str, heard: float | EmptyAudience | None) -> None:
         """The sound of the sentence the hold `hold_id` stops has stopped in every seat, or the report bound passed
-        (`Stopping.place`). Nothing happens when the agent has no queue."""
-        if (queue := self._queues.get(agent.agent_id)) is not None:
-            self._stopping.place(queue, hold_id, heard)
+        (`Stopping.place`)."""
+        self._stopping.place(self._queues[agent.agent_id], hold_id, heard)
 
     async def _report_bound_passed(self, agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
         queue = self._queues[agent_id]
@@ -728,7 +725,8 @@ def _nothing_stands(floor: Floor[WaitingSentence]) -> bool:
 
 
 def _hears(floor: Floor[WaitingSentence], key: PeerId, event: Turn, text: str) -> bool:
-    """Tell the floor the person's turn event; whether a hold arises with it, or a waiting choice is void."""
+    """Tell the floor the person's turn event, the turn's end being the one no other case names; whether a hold arises
+    with it, or a waiting choice is void."""
     match event:
         case Turn.BEGAN:
             floor.utterance_began(key)
@@ -741,6 +739,6 @@ def _hears(floor: Floor[WaitingSentence], key: PeerId, event: Turn, text: str) -
             floor.utterance_ended(key)
         case Turn.EARLIER_LINE:
             floor.hear_finished(key, text, ends_utterance=False)
-        case Turn.ENDED:
+        case _:
             floor.utterance_ended(key)
     return False

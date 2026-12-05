@@ -38,16 +38,19 @@ from tests.participation.support.speaking import (
     hold_report,
     holds,
     seats_stop,
+    settled,
     sounds,
     speak,
     standing,
     still_rendering,
+    stop_in_this_turn,
     stops,
     talks_over,
     voice_ids,
     waiting_to_speak,
     window_texts,
 )
+from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -210,6 +213,26 @@ class TestWhileTheAgentIsStopping:
             [("Guten Tag", True, True)],
         )
         assert [stops(seat) for seat in (host, guest)] == [[mozart.agent_id]] * 2
+
+    async def test_call_69_a_stop_in_the_turn_the_hold_arose_leaves_no_seat_told_of_it(self, participation, call):
+        """CALL-69, CALL-179."""
+        host, guest, *_ = call
+        room_id = room_of(host)
+        await speak(participation, room_id=room_id, render=LONG)
+        participation.person_started(room_id, guest.peer_id)
+        await participation.voice_lasted(room_id, guest.peer_id)
+
+        with captured_lines() as logs:
+            await stop_in_this_turn(participation, room_id)()
+            await settled()
+
+        assert (
+            [seat.frames(HELD) for seat in (host, guest)],
+            "agent_announcement.failed" in {log["event"] for log in logs},
+        ) == (
+            [[], []],
+            False,
+        )
 
     async def test_call_69_a_stop_ends_the_hold_line_with_the_reports_so_far_and_clears_the_reports(
         self, participation, call, capsys
