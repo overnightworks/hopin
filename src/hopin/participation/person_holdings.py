@@ -56,7 +56,7 @@ ENDED_STATE: Final = "ended"
 
 
 def _whole_seconds(time: datetime) -> datetime:
-    """A time as webauth writes the export's other times, so an unchanged row reads the same on every export."""
+    """A time in whole seconds, as webauth writes the export's other times."""
     return time.replace(microsecond=0)
 
 
