@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from hopin.errors import InvalidMessageError
 from hopin.participation.sentence_sound import milliseconds
-from hopin.participation.speaking import EmptyAudience
+from hopin.participation.stopping import EmptyAudience
 from hopin.participation.vocabulary import HoldOutcome
 
 if TYPE_CHECKING:

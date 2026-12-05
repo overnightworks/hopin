@@ -182,6 +182,15 @@ class HoldEnd(StrEnum):
     ENDED = "ended"
 
 
+class SentenceEnd(StrEnum):
+    """How a playing sentence ended: its length ran out and the agent is silent, its length ran out and the agent's
+    next sentence starts at once, or an end or a stop cut it."""
+
+    PLAYED = "played"
+    CONTINUED = "continued"
+    CUT = "cut"
+
+
 class HoldOutcome(StrEnum):
     """What a seat reports of the hold on its player: the sound holds at a place, it ended before the hold (also a sound
     a mute ended after it started) and the player holds after it, or no hold came (also a seat that played none of the

@@ -33,12 +33,13 @@ from hopin.errors import InvalidMessageError
 from hopin.participation.chat_window import LineKind, Saying
 from hopin.participation.line_budget import full_budget, spent_on_a_line
 from hopin.participation.participants import DialedAgent
-from hopin.participation.speaking import HoldChange, SentenceEnd, Turn, speak_timer
+from hopin.participation.speaking import HoldChange, Turn, speak_timer
 from hopin.participation.text import clean_line
 from hopin.participation.vocabulary import (
     NO_VOICE_REASON,
     VOICE_RECOVERY_SECONDS,
     AgentRefusal,
+    SentenceEnd,
     SpeakFailure,
     VoiceFailure,
     VoiceRefusedError,
