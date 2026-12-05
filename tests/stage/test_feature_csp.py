@@ -1,4 +1,5 @@
 import pytest
+
 from hopin.stage.feature import StageFeature
 from hopin.stage.settings import StageApp
 from tests.stage.support.stage_client import stage_client
