@@ -7,6 +7,7 @@ shorter, never longer. A seat that reports nothing is waited for only as long as
 
 import math
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING
 
 from hopin.errors import InvalidMessageError
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
     from hopin.participation.places import Places
     from hopin.participation.speaking import AgentHold
     from hopin.signaling.frames import ForeignFrame, PeerId
-    from hopin.signaling.transition import RoomView
+    from hopin.signaling.transition import RoomView, Transition
 
 
 def _finite_non_negative_seconds(value: object) -> float | None:
@@ -100,7 +101,7 @@ class HoldReports:
         """The agent's hold was told to these seats, which each report once for it."""
         self._reports.setdefault((agent_id, hold_id), _Reports()).told = frozenset(seats)
 
-    def reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
+    def reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
         """Keep what the seat reports of the hold on its player; a report that breaks the grammar is an invalid message.
         A report is dropped without an answer when the agent is not joined in the seat's room, no hold of it stops or
         stands under that id, or the seat already reported for the hold. Any report counts as that the seat stopped,
@@ -108,6 +109,9 @@ class HoldReports:
         the hold keeps, and more than the server's clock says the sentence played is cut down to it. Once every seat
         told and still in the room has reported, a stopping hold is placed."""
         report = _report_in(frame.data)
+        transition.after_commit(partial(self._record_report, peer_id, view, report))
+
+    def _record_report(self, peer_id: PeerId, view: RoomView, report: _Report) -> None:
         room_id = view.room_of(peer_id)
         agent = next((place for place in self._places.joined() if place.agent_id == report.agent_id), None)
         if agent is None or agent.room_id != room_id:

@@ -24,7 +24,7 @@ from tests.signaling.support.browsers import (
     note_for,
     resume_holding_the_first_replayed_frame,
 )
-from tests.support.call_state import call_store_over
+from tests.support.call_state import call_store_over, fail_next_commit
 from tests.support.signaling_fakes import (
     RecordingFeature,
     SocketAccountResolver,
@@ -429,7 +429,24 @@ class TestTransitions:
         await guest.say({"type": "show"})
 
         assert (staged_lines(host), staged_lines(guest)) == (["kept"], ["kept", "kept"])
+        assert staging_link.handler.features[0].feature.committed_lines == ["kept"]
         assert host.frames(SignalType.ERROR)
+
+    async def test_after_commit_skips_when_store_commit_fails_or_a_follower_hook_raises(
+        self, staging_link, call_store, monkeypatch
+    ):
+        host, guest = await host_and_guest(staging_link)
+        feature = staging_link.handler.features[0].feature
+        await host.say({"type": "stage", "line": "kept"})
+        assert feature.committed_lines == ["kept"]
+
+        fail_next_commit(call_store, monkeypatch)
+        await host.say({"type": "stage", "line": "conflict"})
+        assert feature.committed_lines == ["kept"]
+
+        await guest.say({"type": "stage", "line": "refused_in_follower"})
+        assert feature.committed_lines == ["kept", "refused_in_follower"]
+        assert guest.frames(SignalType.ERROR)
 
     async def test_a_hook_a_leave_follows_with_reads_the_leaves_state_and_its_frames_reach_the_room(self, staging_link):
         host, guest = await host_and_guest(staging_link)

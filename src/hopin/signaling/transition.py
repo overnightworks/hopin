@@ -130,8 +130,9 @@ class Work:
 
 @dataclass
 class Change:
-    """What a hook that sends nothing changes: the state of its sections, the agent places it takes or frees and the
-    work it dispatches or stops, applied only by the commit."""
+    """What a hook that sends nothing changes: the state of its sections, the agent places it takes or frees, the
+    work it dispatches or stops and the effects it defers until the commit has written the store, applied only by
+    the commit."""
 
     puts: dict[str, object] = field(default_factory=dict)
     acting: PeerId | None = None
@@ -140,6 +141,7 @@ class Change:
     seated_agents: list[str] = field(default_factory=list)
     released_agents: list[str] = field(default_factory=list)
     in_rooms: list[tuple[str, Callable[[RoomView, Change], None]]] = field(default_factory=list)
+    after_commits: list[Callable[[], object]] = field(default_factory=list)
 
     def put[State](self, section: Section[State], state: State) -> None:
         self.puts[section.name] = state
@@ -164,6 +166,10 @@ class Change:
         """Apply the hook to that room's view as a change of its own, committed right after this one, for a room this
         change's view is not of, such as the room a seat has left."""
         self.in_rooms.append((room_id, hook))
+
+    def after_commit(self, *effects: Callable[[], object]) -> None:
+        """Run the effects once the store has committed this change, in order, before any work or follower."""
+        self.after_commits.extend(effects)
 
     def outbound(self) -> Sequence[Outbound]:
         """The frames the commit logs: none for a change that cannot send."""
@@ -345,6 +351,8 @@ class Calls:
             self._unwritten_seqs.pop(peer_id, None)
         if view.room_id is not None and change.puts:
             self._sections.setdefault(view.room_id, {}).update(change.puts)
+        for effect in change.after_commits:
+            effect()
         self._attach_sockets(change)
         for edit in edits:
             await self._follow(edit, resumed_from_park)

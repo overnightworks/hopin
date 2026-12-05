@@ -8,6 +8,7 @@ from hopin.stage.vocabulary import StageRefusal, StageSignal
 from tests.signaling.support.browsers import HeldWrite, clear_sent
 from tests.stage.support.attaching import attach, detach, host_opener_and_guest, tables
 from tests.stage.support.tables import OTHER_TABLE_ID, OTHER_TABLE_LINK, SKAT, TABLE_ID, TABLE_LINK
+from tests.support.call_state import fail_next_commit
 from tests.support.signaling_fakes import account_named, text_frame
 
 pytestmark = pytest.mark.integration
@@ -389,3 +390,36 @@ class TestTheOpenCallShowingATable:
         await other.say({"type": SignalType.END_ROOM.value})
 
         assert stage.room_showing(SKAT.name, TABLE_ID) == winner.room_id
+
+
+@pytest.mark.asyncio
+class TestCommitAtomicity:
+    async def test_a_failed_attach_commit_leaves_open_calls_unchanged_and_can_retry(
+        self, link, stage, call_store, monkeypatch
+    ):
+        _host, opener, _guest = await host_opener_and_guest(link)
+        fail_next_commit(call_store, monkeypatch)
+
+        await attach(opener)
+        assert stage.room_showing(SKAT.name, TABLE_ID) is None
+
+        await opener.resume()
+        await opener.accept_resumption()
+        await attach(opener)
+        assert stage.room_showing(SKAT.name, TABLE_ID) == opener.room_id
+
+    async def test_a_failed_detach_commit_keeps_open_calls_entry_and_can_retry(
+        self, link, stage, call_store, monkeypatch
+    ):
+        _host, opener, _guest = await host_opener_and_guest(link)
+        await attach(opener)
+        attachment = tables(opener)[-1]["attachment"]
+        fail_next_commit(call_store, monkeypatch)
+
+        await detach(opener, attachment)
+        assert stage.room_showing(SKAT.name, TABLE_ID) == opener.room_id
+
+        await opener.resume()
+        await opener.accept_resumption()
+        await detach(opener, attachment)
+        assert stage.room_showing(SKAT.name, TABLE_ID) is None

@@ -154,10 +154,10 @@ class AgentSpeech:
         if arisen:
             await self._transitions.apply(room_id, partial(self._tell_held_all, arisen))
 
-    def hold_reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
+    def hold_reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
         """Keep what a seat reports of the hold on its player, which places a stopping hold once every seat told
         reported (`HoldReports.reported`)."""
-        self._reports.reported(peer_id, frame, view)
+        self._reports.reported(peer_id, frame, view, transition)
 
     def hold_of(self, agent: DialedAgent) -> Interrupted | None:
         """The hold that stands over the agent and where it stopped it, none while it is not held."""
@@ -246,7 +246,7 @@ class AgentSpeech:
             return
         standing = self._speaking.stands(agent, sentence)
         if standing and not self._is_held(agent):
-            self._speech.sentence_started(agent, at_once=at_once)
+            transition.after_commit(partial(self._speech.sentence_started, agent, at_once=at_once))
         send_in_room(view, transition, view.members, AgentLineFrame(agent.agent_id, agent.name, sentence.text))
         if standing:
             _tell_voice(agent, sentence, view, transition)
@@ -274,7 +274,7 @@ class AgentSpeech:
         for agent in agents:
             hold = self._speaking.current_hold(agent)
             assert hold is not None  # noqa: S101 - nothing suspends between the hold's arising and its telling
-            self._reports.told(agent.agent_id, hold.hold_id, view.members)
+            transition.after_commit(partial(self._reports.told, agent.agent_id, hold.hold_id, view.members))
             send_in_room(view, transition, view.members, _held_frame(agent, hold))
 
     def _is_held(self, agent: DialedAgent) -> bool:

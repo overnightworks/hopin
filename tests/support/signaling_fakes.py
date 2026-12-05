@@ -309,17 +309,27 @@ class StagingFeature(TransitionFeature):
     browser_modules = ()
     signal_types = MappingProxyType({"STAGE": "stage", "SHOW": "show"})
 
+    def __init__(self) -> None:
+        self.committed_lines: list[str] = []
+
     def on_frame(self, view, peer_id, frame, transition):
         if frame.signal_type == "show":
             transition.send(peer_id, {"type": "staged", "line": view.section(STAGED_LINE)})
             return True
         line = frame.data["line"]
         transition.put(STAGED_LINE, line)
+        transition.after_commit(lambda: self.committed_lines.append(line))
         for member in view.members:
             transition.send(member, {"type": "staged", "line": line})
         if line == "refused":
             raise InvalidMessageError("The line is refused")
+        if line == "refused_in_follower":
+            transition.follow(self._refuse_after_commit)
         return True
+
+    def _refuse_after_commit(self, _view, transition):
+        transition.after_commit(lambda: self.committed_lines.append("follower"))
+        raise InvalidMessageError("The follower is refused")
 
     def seat_joined(self, view, peer_id, transition):
         pass

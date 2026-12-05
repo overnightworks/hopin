@@ -14,7 +14,7 @@ from hopin.participation.frames import AgentInvitationEndedFrame, AgentLineFrame
 from hopin.participation.group_reads import Adding, SendingAway
 from hopin.participation.leases import Leases
 from hopin.participation.memberships import Membership, SeatViews
-from hopin.participation.offers import Offers
+from hopin.participation.offers import NO_PENDING, Offers, PendingOffers
 from hopin.participation.participants import DialedAgent, DialOutcome, OwnAccount, Person
 from hopin.participation.person_holdings import PersonHoldings
 from hopin.participation.places import (
@@ -185,11 +185,13 @@ class Participation(TransitionFeature):
     def _seat(self, view: RoomView, agent: DialedAgent, transition: Transition, *, brought_by_sponsor: bool) -> None:
         """Give the agent its place and tile, and tell its sponsor its switches."""
         transition.take_agent_place(agent.agent_id)
-        self._places.put(agent.person, agent.room_id, agent)
-        self._hearing.joined(agent, brought_by_sponsor=brought_by_sponsor)
-        self._on_changed(agent.person)
+        transition.after_commit(
+            partial(self._places.put, agent.person, agent.room_id, agent),
+            partial(self._hearing.joined, agent, brought_by_sponsor=brought_by_sponsor),
+            partial(self._on_changed, agent.person),
+        )
         tell_joined(view, agent, self.figures.framing_of(agent), view.members, transition)
-        self._switches.tell(agent, transition)
+        self._switches.tell_joined(agent, transition, brought_by_sponsor=brought_by_sponsor)
 
     async def leave(self, person: Person, room_id: str) -> AgentRefusal | None:
         """Take the person's agent out of the room's call; the refusal, or nothing when it is out. An open invitation
@@ -205,7 +207,7 @@ class Participation(TransitionFeature):
             return AgentRefusal.GONE
         if view.is_parked(agent.sponsor):
             return AgentRefusal.SPONSOR_AWAY
-        self._places.take_out(agent.person, agent.room_id)
+        transition.after_commit(partial(self._places.take_out, agent.person, agent.room_id))
         self._removed(view, agent, transition)
         return None
 
@@ -359,8 +361,10 @@ class Participation(TransitionFeature):
         sponsor = PeerId(invitation.bound_to)
         agent_id = secrets.token_hex(AGENT_ID_BYTES)
         agent = DialedAgent(agent_id, live.name, person, sponsor, room_id, verdict.shown, voices, invitation.owner)
-        self._places.write(person, room_id, decided.entry)
-        self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+        transition.after_commit(
+            partial(self._places.write, person, room_id, decided.entry),
+            partial(self._deadlines.cancel, DeadlineKind.INVITATION, invitation_key(person, room_id)),
+        )
         self._seat(view, agent, transition, brought_by_sponsor=invitation.inviter == invitation.bound_to)
         return agent
 
@@ -402,19 +406,19 @@ class Participation(TransitionFeature):
             case ParticipationSignal.AGENT_ADD:
                 self._offers.on_add(self._leases.agents, peer_id, frame, view, transition)
             case ParticipationSignal.LINE_FOR_AGENTS:
-                self.speech.person_line(peer_id, frame, view)
+                self.speech.person_line(peer_id, frame, view, transition)
             case ParticipationSignal.AGENT_HEARING if self._hearing.enabled:
                 self._switches.on_frame(peer_id, frame, view, transition)
             case ParticipationSignal.AGENT_SEEING:
                 self._switches.on_frame(peer_id, frame, view, transition)
             case ParticipationSignal.AGENT_FIGURE_ENDED:
-                self.figures.ended(peer_id, frame, view)
+                self.figures.ended(peer_id, frame, view, transition)
             case ParticipationSignal.AGENT_HOLD_PLAYED:
-                self._agent_speech.hold_reported(peer_id, frame, view)
+                self._agent_speech.hold_reported(peer_id, frame, view, transition)
             case ParticipationSignal.AGENT_LOOK_PART:
-                self._seeing.answered(peer_id, frame, part=True)
+                self._seeing.answered(peer_id, frame, transition, part=True)
             case ParticipationSignal.AGENT_LOOK_NONE:
-                self._seeing.answered(peer_id, frame, part=False)
+                self._seeing.answered(peer_id, frame, transition, part=False)
             case _:
                 return False
         return True
@@ -423,7 +427,7 @@ class Participation(TransitionFeature):
         """Show a seat that just joined the agents already in its room, and the agents it may add."""
         if view.room_id is None:  # pragma: no cover - a seat is in its room when it is announced
             return
-        self._seat_views.joined(peer_id, view.room_id)
+        transition.after_commit(partial(self._seat_views.joined, peer_id, view.room_id))
         for agent in self._places.joined_in(view.room_id):
             tell_joined(view, agent, self.figures.framing_of(agent), [peer_id], transition)
             self.figures.tell_turn_state(agent, peer_id, transition)
@@ -439,12 +443,11 @@ class Participation(TransitionFeature):
             change.in_room(seat_room, partial(self._take_out_places_of_departed, peer_id, bound))
             return
         if view.is_parked(peer_id):
-            self._hearing.end_sound(peer_id)
+            change.after_commit(partial(self._hearing.end_sound, peer_id))
             for _, _, place in bound:
                 if isinstance(place, DialedAgent):
-                    self._agent_speech.park(place)
-                    self._seeing.ended(place)
-        self._tell_sponsors(bound)
+                    change.after_commit(partial(self._agent_speech.park, place), partial(self._seeing.ended, place))
+        change.after_commit(partial(self._tell_sponsors, bound))
 
     def _tell_sponsors(self, bound: list[tuple[Person, str, Place]]) -> None:
         for person in {person for person, _, _ in bound}:
@@ -454,6 +457,14 @@ class Participation(TransitionFeature):
         self, peer_id: PeerId, bound: list[tuple[Person, str, Place]], view: RoomView, change: Change
     ) -> None:
         del view
+        joined = [place for _, _, place in bound if isinstance(place, DialedAgent)]
+        for agent in joined:
+            change.release_agent_place(agent.agent_id)
+        change.after_commit(partial(self._finish_departed_seat, peer_id, bound, joined))
+
+    def _finish_departed_seat(
+        self, peer_id: PeerId, bound: list[tuple[Person, str, Place]], joined: list[DialedAgent]
+    ) -> None:
         seat_room = self._seat_views.left(peer_id)
         now = self._now()
         invitations = []
@@ -469,9 +480,9 @@ class Participation(TransitionFeature):
                 self._places.take_out(person, room_id)
         if invitations:
             self._abandoned[peer_id] = invitations
-        joined = [place for _, _, place in bound if isinstance(place, DialedAgent)]
         for agent in joined:
-            self._agent_ended(agent, change)
+            self._hearing.agent_ended(agent)
+            self._end_looks_and_voice(agent)
         self._hearing.seat_ended(seat_room, peer_id)
         if joined:
             self._departed[peer_id] = joined
@@ -480,17 +491,18 @@ class Participation(TransitionFeature):
     def seat_left(self, view: RoomView, peer_id: PeerId, transition: Transition) -> None:
         """Announce the tiles of the agents the seat took with it and the agents the others may add now, then tell the
         seats that invited the owner's agents how their invitation ended."""
-        self.figures.seat_left(peer_id)
-        for agent in self._departed.pop(peer_id, []):
+        transition.after_commit(partial(self.figures.seat_left, peer_id))
+        for agent in self._departed.get(peer_id, ()):
             tell_left(agent, view.members, transition)
         self._offer(view, transition)
-        for invitation in self._abandoned.pop(peer_id, []):
+        for invitation in self._abandoned.get(peer_id, ()):
             send_in_room(
                 view,
                 transition,
                 [invitation.inviter],
                 AgentInvitationEndedFrame(invitation.agent_key, invitation.name, invitation.outcome),
             )
+        transition.after_commit(partial(self._departed.pop, peer_id, None), partial(self._abandoned.pop, peer_id, None))
 
     def rooms_kept(self) -> tuple[str, ...]:
         return self._places.rooms_held()
@@ -567,27 +579,25 @@ class Participation(TransitionFeature):
         meanwhile; a read for the offers asks for no act, so a failure retries at the next trigger."""
         if view.room_of(read.seat) is None:
             return
-        membership = self._offers.keep(read, groups, cast("str", view.room_id))
+        membership = self._offers.keep(read, groups, cast("str", view.room_id), transition)
         match read.act:
             case Adding() as adding:
                 self._added(view, read.seat, adding, membership, transition)
             case SendingAway() as sending:
                 self._sent_away(view, read.seat, sending, membership, transition)
             case _:
-                self._offer(view, transition, read=False)
+                self._offer(view, transition, read=False, pending=PendingOffers(memberships={read.seat: membership}))
 
     def _added(
         self, view: RoomView, seat: PeerId, adding: Adding, membership: Membership, transition: Transition
     ) -> None:
-        refusal: AgentRefusal | None
-        lapsed: Ended | None = None
         if membership is Membership.FAILED:
-            refusal = AgentRefusal.UNAVAILABLE
+            lapsed: Ended | None = None
+            refusal: AgentRefusal | None = AgentRefusal.UNAVAILABLE
+            pending_places: Mapping[Person, Place | None] = {}
         else:
-            now = self._now()
-            lapsed = self._close_lapsed(view, adding.agent.person, now)
-            refusal = self._invite(view, seat, adding.agent, now, inviter_is_member=membership is Membership.MEMBER)
-        self._offer(view, transition)
+            lapsed, refusal, pending_places = self._invite(view, seat, adding.agent, membership, transition)
+        self._offer(view, transition, pending=PendingOffers(memberships={seat: membership}, places=pending_places))
         if lapsed is not None:
             # The call replaced an invitation that ran out unnoticed; its inviter hears of it after the final offers.
             self._tell_outcome(view, adding.agent.person, lapsed, transition)
@@ -603,44 +613,46 @@ class Participation(TransitionFeature):
         if isinstance(decided, DialedAgent):
             self._send_away(view, decided, transition)
             return
-        self._offer(view, transition)
+        self._offer(view, transition, pending=PendingOffers(memberships={seat: membership}))
         if decided is not None:
             transition.send(seat, AgentRefusedFrame(decided).to_json())
 
-    def _close_lapsed(self, view: RoomView, person: Person, now: datetime) -> Ended | None:
-        """End the person's invitation in the room when the wall clock lapsed it, so the call replaces it with a new
-        one; the end its inviter has yet to hear of, or nothing."""
-        room_id = cast("str", view.room_id)  # the inviter sits in it
-        lapsed = expired(self._places.entry(person, room_id), now=now)
-        if lapsed is not None:
-            self._close_invitation(person, room_id, lapsed)
-            logger.info(INVITATION_CLOSED_EVENT, room_ref=room_reference(room_id), reason="expired")
-        return lapsed
-
     def _invite(
-        self, view: RoomView, inviter: PeerId, live: LiveAgent, now: datetime, *, inviter_is_member: bool
-    ) -> AgentRefusal | None:
-        """Call the agent as the calling standard decides on the facts of the call now: the refusal, or nothing when an
-        invitation stands. A repeated call by the seat that made the open invitation changes nothing."""
+        self, view: RoomView, inviter: PeerId, live: LiveAgent, membership: Membership, transition: Transition
+    ) -> tuple[Ended | None, AgentRefusal | None, Mapping[Person, Place | None]]:
+        """Close any lapsed invitation and call the agent as the calling standard decides on the facts of the call now;
+        a repeated call by the seat that made the open invitation changes nothing."""
+        now = self._now()
         room_id = cast("str", view.room_id)  # the inviter sits in it
-        before = self._places.entry(live.person, room_id)
+        entry = self._places.entry(live.person, room_id)
+        lapsed = expired(entry, now=now)
+        if lapsed is not None:
+            transition.after_commit(
+                partial(self._close_invitation, live.person, room_id, lapsed),
+                partial(logger.info, INVITATION_CLOSED_EVENT, room_ref=room_reference(room_id), reason="expired"),
+            )
+            entry = lapsed.entry
         decided = self._offers.call(
             view,
             inviter,
             live,
             self._leases.agents,
-            inviter_is_member=inviter_is_member,
+            entry=entry,
+            inviter_is_member=membership is Membership.MEMBER,
             invitation_id=secrets.token_hex(AGENT_ID_BYTES),
             now=now,
         )
         if isinstance(decided, AgentRefusal):
-            return decided
-        if decided.entry != before:
-            self._places.write(live.person, room_id, decided.entry)
-            self._arm_invitation(live.person, room_id, decided.invitation.expires_at, now)
-            self._on_changed(live.person)
-            logger.info("agent.invited", room_ref=room_reference(room_id))
-        return None
+            return lapsed, decided, {} if lapsed is None else {live.person: None}
+        if decided.entry != entry:
+            transition.after_commit(
+                partial(self._places.write, live.person, room_id, decided.entry),
+                partial(self._arm_invitation, live.person, room_id, decided.invitation.expires_at, now),
+                partial(self._on_changed, live.person),
+                partial(logger.info, "agent.invited", room_ref=room_reference(room_id)),
+            )
+            return lapsed, None, {live.person: decided.entry.invitation}
+        return lapsed, None, {}
 
     def _arm_invitation(self, person: Person, room_id: str, expires_at: datetime, now: datetime) -> None:
         """Arm the invitation's timer to fire when it expires; the wall clock decides whether it has."""
@@ -665,12 +677,14 @@ class Participation(TransitionFeature):
             self._end_invitation(view, person, ended, transition)
             return True
         if entry.invitation is not None:  # an end that took the room first found this timer already started
-            self._arm_invitation(person, view.room_id, entry.invitation.expires_at, now)
+            transition.after_commit(
+                partial(self._arm_invitation, person, view.room_id, entry.invitation.expires_at, now)
+            )
         return False
 
     def _end_invitation(self, view: RoomView, person: Person, ended: Ended, transition: Transition) -> None:
-        self._close_invitation(person, cast("str", view.room_id), ended)  # the invitation is open in it
-        self._offer(view, transition)
+        transition.after_commit(partial(self._close_invitation, person, cast("str", view.room_id), ended))
+        self._offer(view, transition, pending=PendingOffers(places={person: None}))
         self._tell_outcome(view, person, ended, transition)
 
     def _close_invitation(self, person: Person, room_id: str, ended: Ended) -> None:
@@ -712,8 +726,7 @@ class Participation(TransitionFeature):
     def _agent_ended(self, agent: DialedAgent, change: Change) -> None:
         """The agent's removal, leave or lease end: it frees its place and hears and speaks nothing more."""
         change.release_agent_place(agent.agent_id)
-        self._hearing.agent_ended(agent)
-        self._end_looks_and_voice(agent)
+        change.after_commit(partial(self._hearing.agent_ended, agent), partial(self._end_looks_and_voice, agent))
 
     def _end_looks_and_voice(self, agent: DialedAgent) -> None:
         self._agent_speech.end(agent)
@@ -739,13 +752,13 @@ class Participation(TransitionFeature):
     def _send_away(self, view: RoomView, agent: DialedAgent, transition: Transition) -> None:
         """Take the agent away as the calling standard's send-away decides, and tell every seat, offers included."""
         row = after_send_away(self._places.entry(agent.person, agent.room_id))
-        self._places.remove(agent.person, agent.room_id, row)
+        transition.after_commit(partial(self._places.remove, agent.person, agent.room_id, row))
         self._removed(view, agent, transition)
         transition.follow(self._offer)
 
     def _removed(self, view: RoomView, agent: DialedAgent, transition: Transition) -> None:
         self._agent_ended(agent, transition)
-        self._on_changed(agent.person)
+        transition.after_commit(partial(self._on_changed, agent.person))
         tell_left(agent, view.members, transition)
 
     async def _tell_room(self, agent: DialedAgent, frame: ParticipationFrame, supersedes: Supersedes | None) -> None:
@@ -769,5 +782,7 @@ class Participation(TransitionFeature):
     async def _update_offers(self, room_id: str, *, read: bool = True) -> None:
         await self._transitions.apply(room_id, partial(self._offer, read=read))
 
-    def _offer(self, view: RoomView, transition: Transition, *, read: bool = True) -> None:
-        self._offers.send(view, transition, self._leases.agents, read=read)
+    def _offer(
+        self, view: RoomView, transition: Transition, *, read: bool = True, pending: PendingOffers = NO_PENDING
+    ) -> None:
+        self._offers.send(view, transition, self._leases.agents, read=read, pending=pending)

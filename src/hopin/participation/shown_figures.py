@@ -1,6 +1,7 @@
 """The figures the joined agents show on their tiles: which a digest names, whether an agent shows one, the
 gestures it makes with it, the framing it takes, whether it thinks and why its turns do not answer."""
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 import structlog
@@ -174,7 +175,7 @@ class ShownFigures:
         if (outcome := self._stopped.get(agent.agent_id)) is not None:
             transition.send(peer_id, AgentTurnStateFrame(agent.agent_id, outcome).to_json())
 
-    def ended(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
+    def ended(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
         """Write down the closed code a seat reports for why an agent's figure ended, with ids and the code only; a
         code outside the set is an invalid message, and a report for an agent not joined in the seat's room, or a
         repeat of a seat for an agent, is dropped without an answer."""
@@ -182,6 +183,9 @@ class ShownFigures:
         code = frame.data.get("code")
         if not isinstance(agent_id, str) or not isinstance(code, str) or code not in FigureEnd:
             raise InvalidMessageError("A figure end needs the agent's id and one of the closed codes")
+        transition.after_commit(partial(self._record_ended, peer_id, view, agent_id, code))
+
+    def _record_ended(self, peer_id: PeerId, view: RoomView, agent_id: str, code: str) -> None:
         room_id = view.room_of(peer_id)
         joined = {agent.agent_id: agent.room_id for agent in self._places.joined()}
         self._ended = {agent: peers for agent, peers in self._ended.items() if agent in joined}

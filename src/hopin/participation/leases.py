@@ -113,9 +113,11 @@ class Leases:
         place = None if room_id is None else self._places.get(person, room_id)
         if room_id is None or place is None:
             return
-        self._places.take_out(person, room_id)
+        transition.after_commit(partial(self._places.take_out, person, room_id))
         if isinstance(place, DialedAgent):
             self._agent_ended(place, transition)
             tell_left(place, view.members, transition)
         else:
-            self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+            transition.after_commit(
+                partial(self._deadlines.cancel, DeadlineKind.INVITATION, invitation_key(person, room_id))
+            )
