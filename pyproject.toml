@@ -145,8 +145,6 @@ addopts = [
     "--import-mode=importlib",
     "--strict-markers",
     "--strict-config",
-    "--cov",
-    "--cov-report=term-missing",
     "--durations=0",
     "--durations-min=1",
 ]
@@ -164,16 +162,17 @@ markers = [
 # --- Coverage ---
 
 [tool.coverage.run]
-# The measured set has one owner, here: `--cov` in addopts turns measurement
-# on and takes its sources from this key, so every way of running the suite
-# measures the same files. Naming the set in the CI command instead let the
-# local run pass over an uncovered line that CI then
-# turned red for.
+# The measured set has one owner, here: `coverage run` takes its sources from this key, so every
+# measured run measures the same files. A run holds part of the data, so it collects with
+# `coverage run` and the Coverage job judges `fail_under` over the joined data.
 source = ["src"]
 branch = true
 # The unit, shared-stores and end-to-end runs happen on different runners; relative paths
 # let their data combine.
 relative_files = true
+# Each process writes a data file of its own; the xdist workers are subprocesses.
+parallel = true
+patch = ["subprocess"]
 # design-catalogs writes this module and design tests its lookup; hopin owns none of its logic.
 omit = ["src/hopin/words.py"]
 
@@ -184,6 +183,7 @@ exclude_lines = [
     "if __name__ == .__main__.",
 ]
 show_missing = true
+fail_under = 100
 
 # --- Vulture ---
 
@@ -348,7 +348,6 @@ dev = [
     "pyjwt>=2.15.1",
     "pytest>=9.0.2",
     "pytest-asyncio>=1.3.0",
-    "pytest-cov>=7.0.0",
     "pytest-playwright>=0.10.0",
     "pytest-randomly>=5.1.0",
     "pytest-xdist>=3.8.0",
