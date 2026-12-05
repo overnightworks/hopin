@@ -1,0 +1,8 @@
+claim_id = "e7d7609e5b4a448eb5123c06a94e105a"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "3788533b82274c9f83f6aaf072247e86f5ec179f"
+branch = "claude/issue-1291-opener-or-host-removes-table"
+scope = ["docs/stage.md", "frontend/src/lib/features/stage/table.svelte.test.ts", "frontend/src/lib/features/stage/table.svelte.ts", "src/hopin/stage/feature.py", "src/hopin/stage/stage.py", "tests/e2e/stage/test_stage_table.py", "tests/stage/test_feature.py", "tests/stage/test_stage.py"]
+opened_commit = "8f42f4daea927896a4f3bc1dc6d959b81815fce7"
+whole_reason = "One access rule: its text, the server's check, the page's control and their proofs change together."
