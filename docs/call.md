@@ -102,6 +102,8 @@ Ruled by the operator:
   - CALL-98: `playing` says whether a sentence of the agent plays; it is true while the agent stops its playing sentence or lets it play to its end, and after that end until the placement (CALL-69).
   - CALL-99: `playing` turns false when the hold is placed, in the window change in which `interrupted` appears (CALL-69).
   - CALL-100: `playing` is false when the record opens with no sentence playing, because the agent is held at once.
+  - CALL-101: `playing` is true again when a sentence starts or the held one goes on (CALL-70) while the record stands.
+  - CALL-102: `playing` turns false again in the same window change in which that sentence enters the window, unless the agent's next sentence starts at once.
   - CALL-103: A person's finished line replaces their words in the same change, so one read never shows both.
   - CALL-104: The speech service may announce a person's next item before the final of the item before arrives; that final enters as a line and ends no turn while the later item stands, so the later item's lasting voice still holds.
   - CALL-105: A person's words go with their turn, an empty one included, with the switch that stops the agent hearing them and with the end of their hearing hop.
@@ -291,7 +293,7 @@ Ruled by the operator:
   - CALL-261: A `speak` naming the hold with `keeps_queue` enters the held sentence's cut line as CALL-197 says, drops the held rest and plays, then the queue, then any `speak` sent meanwhile; no queued `speak` answers `stopped`.
   - CALL-265: A choice whose caller gave up waiting stays and plays, or is replaced or void, as if the caller still waited (HEARING-31).
 - CALL-70: A held agent (CALL-69) goes on with `continue_speaking(place, interrupted)`, which the agents library declares: with the standing hold's id it ends the hold and answers `ContinuedSpeaking`; a wordless hold goes on by itself (CALL-247).
-  - CALL-213: In the same window change `interrupted` leaves the window and `talked_over.playing` turns true when the held sentence still stands.
+  - CALL-213: The choice plays in the step in which the last turn of the talk-over ends, and `interrupted` leaves the window then; `talked_over.playing` turns true only while the record of a person outside the talk-over stands (CALL-101).
   - CALL-214: The held sentence plays on in every seat where it paused, faded back in, then the queue; one with `heard_to` 0 plays again from its start (CALL-238).
   - CALL-215: A `continue_speaking` is refused `not_interrupted` when no hold or another one stands, also while the agent only stops its sentence (CALL-69), and changes nothing.
   - CALL-216: A `continue_speaking` for an agent with no active place there is refused `not_active`.

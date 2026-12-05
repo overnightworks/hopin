@@ -432,11 +432,12 @@ class TestTheAgentContinuesWhileHeld:
         continued = call_in(held_agent, tool=CONTINUE_SPEAKING_TOOL, interrupted="1")
 
         window = held_agent.window()
-        assert ((continued.is_error, continued.outcome), "interrupted" in window, window["entries"]) == (
-            (False, {"continued": True}),
-            False,
-            [],
-        )
+        assert (
+            (continued.is_error, continued.outcome),
+            "interrupted" in window,
+            "talked_over" in window,
+            window["entries"],
+        ) == ((False, {"continued": True}), False, False, [])
 
     def test_call_70_a_continue_sent_while_the_person_still_speaks_answers_once_their_turn_ends(
         self, agent_speaking, fake_speech
