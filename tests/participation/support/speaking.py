@@ -363,16 +363,12 @@ def hears_the_host(member_hearing, call):
     MemberHearingRecord(member_hearing).allow(room_of(host), host.peer_id, GUEST, Sense.HEARING, allowed=True)
 
 
-async def talks_over(participation, room_id, seat, *, seats=(), then_ends_turn=False):
+async def talks_over(participation, room_id, seat, *, seats=()):
     """A person starts speaking and their voice lasts the bound: the call's agents that speak are stopping and the seats
-    are told, and the `seats` then report that their sound stopped, which places the hold. With `then_ends_turn` the
-    person says a word and their turn ends, so a choice of the agent plays at once."""
+    are told, and the `seats` then report that their sound stopped, which places the hold."""
     participation.person_started(room_id, seat)
     await participation.voice_lasted(room_id, seat)
     await seats_stop(*seats)
-    if then_ends_turn:
-        ends_a_turn_with_a_word(participation, room_id, seat)
-        await settled()
 
 
 async def talked_over_at(participation, call, scheduler, seconds, text, render):
