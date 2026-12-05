@@ -7,23 +7,9 @@ from hopin.participation.vocabulary import ParticipationSignal
 from hopin.signaling.call_store import VersionConflictError
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import host_and_guest
+from tests.support.call_state import fail_next_commit
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears, pytest.mark.asyncio]
-
-
-def fail_next_commit(call_store, monkeypatch, *, when=lambda _commit: True):
-    """Fail the next matching CallStore.commit with VersionConflictError, then restore normal commits."""
-    original = call_store.commit
-    failed = False
-
-    async def failing_commit(commit):
-        nonlocal failed
-        if not failed and when(commit):
-            failed = True
-            raise VersionConflictError
-        return await original(commit)
-
-    monkeypatch.setattr(call_store, "commit", failing_commit)
 
 
 class TestParticipationCommitAtomicity:

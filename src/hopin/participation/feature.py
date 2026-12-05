@@ -460,32 +460,33 @@ class Participation(TransitionFeature):
         joined = [place for _, _, place in bound if isinstance(place, DialedAgent)]
         for agent in joined:
             change.release_agent_place(agent.agent_id)
+        change.after_commit(partial(self._finish_departed_seat, peer_id, bound, joined))
 
-        def finish() -> None:
-            seat_room = self._seat_views.left(peer_id)
-            now = self._now()
-            invitations = []
-            for person, room_id, place in bound:
-                if isinstance(place, OpenInvitation):
-                    ended = self._places.end_for_departed_owner(person, room_id, now)
-                    if (called := self._leases.agents.by_person.get(person)) is not None:
-                        invitations.append(
-                            AbandonedInvitation(room_id, called.key, called.name, PeerId(ended.inviter), ended.outcome)
-                        )
-                    self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
-                else:
-                    self._places.take_out(person, room_id)
-            if invitations:
-                self._abandoned[peer_id] = invitations
-            for agent in joined:
-                self._hearing.agent_ended(agent)
-                self._end_looks_and_voice(agent)
-            self._hearing.seat_ended(seat_room, peer_id)
-            if joined:
-                self._departed[peer_id] = joined
-            self._tell_sponsors(bound)
-
-        change.after_commit(finish)
+    def _finish_departed_seat(
+        self, peer_id: PeerId, bound: list[tuple[Person, str, Place]], joined: list[DialedAgent]
+    ) -> None:
+        seat_room = self._seat_views.left(peer_id)
+        now = self._now()
+        invitations = []
+        for person, room_id, place in bound:
+            if isinstance(place, OpenInvitation):
+                ended = self._places.end_for_departed_owner(person, room_id, now)
+                if (called := self._leases.agents.by_person.get(person)) is not None:
+                    invitations.append(
+                        AbandonedInvitation(room_id, called.key, called.name, PeerId(ended.inviter), ended.outcome)
+                    )
+                self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+            else:
+                self._places.take_out(person, room_id)
+        if invitations:
+            self._abandoned[peer_id] = invitations
+        for agent in joined:
+            self._hearing.agent_ended(agent)
+            self._end_looks_and_voice(agent)
+        self._hearing.seat_ended(seat_room, peer_id)
+        if joined:
+            self._departed[peer_id] = joined
+        self._tell_sponsors(bound)
 
     def seat_left(self, view: RoomView, peer_id: PeerId, transition: Transition) -> None:
         """Announce the tiles of the agents the seat took with it and the agents the others may add now, then tell the

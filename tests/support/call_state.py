@@ -21,6 +21,7 @@ from hopin.signaling.call_store import (
     RoomEnded,
     RoomLockSet,
     SeatOpened,
+    VersionConflictError,
     call_leases,
 )
 from hopin.signaling.frames import PeerId
@@ -28,6 +29,8 @@ from tests.support.signaling_fakes import ROOM_LIMIT
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+
+    import pytest
 
 # A test never waits for a lease to lapse; it ends one with `Leases.end`.
 LEASE_LASTS = timedelta(hours=1)
@@ -148,3 +151,23 @@ async def end_room(store: CallStore, room_id: str) -> None:
 
 async def take_agent_place(store: CallStore, room_id: str, agent_id: str) -> None:
     await store.commit(Commit(room_id=room_id, places_taken=(agent_id,)))
+
+
+def fail_next_commit(
+    store: CallStore,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    when: Callable[[Commit], bool] | None = None,
+) -> None:
+    """Fail the next matching `CallStore.commit` with `VersionConflictError`, then restore normal commits."""
+    original = store.commit
+    failed = False
+
+    async def failing_commit(commit: Commit) -> tuple[PeerId, ...]:
+        nonlocal failed
+        if not failed and (when is None or when(commit)):
+            failed = True
+            raise VersionConflictError
+        return await original(commit)
+
+    monkeypatch.setattr(store, "commit", failing_commit)

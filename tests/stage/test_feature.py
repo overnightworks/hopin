@@ -3,12 +3,12 @@ import asyncio
 import pytest
 
 from hopin.config.constants import SignalType
-from hopin.signaling.call_store import VersionConflictError
 from hopin.signaling.frames import ForeignFrame
 from hopin.stage.vocabulary import StageRefusal, StageSignal
 from tests.signaling.support.browsers import HeldWrite, clear_sent
 from tests.stage.support.attaching import attach, detach, host_opener_and_guest, tables
 from tests.stage.support.tables import OTHER_TABLE_ID, OTHER_TABLE_LINK, SKAT, TABLE_ID, TABLE_LINK
+from tests.support.call_state import fail_next_commit
 from tests.support.signaling_fakes import account_named, text_frame
 
 pytestmark = pytest.mark.integration
@@ -398,17 +398,7 @@ class TestCommitAtomicity:
         self, link, stage, call_store, monkeypatch
     ):
         _host, opener, _guest = await host_opener_and_guest(link)
-        original = call_store.commit
-        failed = False
-
-        async def fail_once(commit):
-            nonlocal failed
-            if not failed:
-                failed = True
-                raise VersionConflictError
-            return await original(commit)
-
-        monkeypatch.setattr(call_store, "commit", fail_once)
+        fail_next_commit(call_store, monkeypatch)
 
         await attach(opener)
         assert stage.room_showing(SKAT.name, TABLE_ID) is None
@@ -424,17 +414,7 @@ class TestCommitAtomicity:
         _host, opener, _guest = await host_opener_and_guest(link)
         await attach(opener)
         attachment = tables(opener)[-1]["attachment"]
-        original = call_store.commit
-        failed = False
-
-        async def fail_once(commit):
-            nonlocal failed
-            if not failed:
-                failed = True
-                raise VersionConflictError
-            return await original(commit)
-
-        monkeypatch.setattr(call_store, "commit", fail_once)
+        fail_next_commit(call_store, monkeypatch)
 
         await detach(opener, attachment)
         assert stage.room_showing(SKAT.name, TABLE_ID) == opener.room_id

@@ -11,7 +11,6 @@ from hopin.config.constants import (
     ErrorReason,
     SignalType,
 )
-from hopin.signaling.call_store import VersionConflictError
 from hopin.signaling.features import FeatureClashError
 from hopin.signaling.frames import ForeignFrame
 from hopin.signaling.handler import SignalingHandler
@@ -25,7 +24,7 @@ from tests.signaling.support.browsers import (
     note_for,
     resume_holding_the_first_replayed_frame,
 )
-from tests.support.call_state import call_store_over
+from tests.support.call_state import call_store_over, fail_next_commit
 from tests.support.signaling_fakes import (
     RecordingFeature,
     SocketAccountResolver,
@@ -441,17 +440,7 @@ class TestTransitions:
         await host.say({"type": "stage", "line": "kept"})
         assert feature.committed_lines == ["kept"]
 
-        original = call_store.commit
-        failed = False
-
-        async def fail_once(commit):
-            nonlocal failed
-            if not failed:
-                failed = True
-                raise VersionConflictError
-            return await original(commit)
-
-        monkeypatch.setattr(call_store, "commit", fail_once)
+        fail_next_commit(call_store, monkeypatch)
         await host.say({"type": "stage", "line": "conflict"})
         assert feature.committed_lines == ["kept"]
 
