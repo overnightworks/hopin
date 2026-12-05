@@ -1,0 +1,8 @@
+claim_id = "3ff31d065f594042bbe83128acadb85e"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "daf44702d3f54088bd664dfec4d21c50f36e301a"
+branch = "claude/issue-1308-small-marker-kinds"
+scope = ["docs/configuration.md", "frontend/eslint.config.js", "frontend/src/lib/ui/stage-media.ts", "src/hopin/auth/account.py", "src/hopin/config/constants.py", "src/hopin/config/settings.py", "src/hopin/people.py", "tests/auth", "tests/test_config.py", "tests/test_people.py"]
+opened_commit = "a90a7246e3d28cac137f00d621fce581df6fd58b"
+whole_reason = "Five one-line marker fixes of different kinds in different owners, one idea (each marker goes by its code change); together far below the slice limit."
