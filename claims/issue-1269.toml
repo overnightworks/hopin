@@ -3,6 +3,6 @@ agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
 role = "builder"
 base = "8b4a88a0513788e0521dfb628ec47fd74d425f56"
 branch = "claude/issue-1269-quality-v0-31-0"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "docs", "pyproject.toml", "tests"]
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "Makefile", "docs", "pyproject.toml", "quality/baseline.toml", "scripts/live_journeys.sh", "src/hopin/agent/mcp.py", "src/hopin/agent/speaking.py", "tests", "uv.lock"]
 opened_commit = "b76d6c1ac826073c9f3e3931a90b3e9d5262659b"
 whole_reason = "The pin and the findings it turns red move together, or quality check stays red."
