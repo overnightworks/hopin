@@ -4,8 +4,8 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
-from agents.floor import AfterAnEnding, Floor, cut_line
-from agents.member import SpeakRefusal
+from agents.floor import Floor, HoldChoice, cut_line
+from agents.member import ContinueSpeakingRefusal, SpeakRefusal
 
 from hopin.participation.sentence_sound import MILLISECONDS_PER_SECOND, SoundMarks, milliseconds
 from hopin.participation.vocabulary import (
@@ -70,9 +70,31 @@ class WrittenSentence:
 type WaitingSentence = QueuedSentence | WrittenSentence
 
 
-def _floor() -> Floor[WaitingSentence]:
-    """A person who is still speaking when a hold ends has begun before it, so they do not hold the agent again."""
-    return Floor(after_an_ending=AfterAnEnding.BEGAN_BEFORE)
+type ContinueResult = AgentRefusal | ContinueSpeakingRefusal | None
+"""What a `continue_speaking` answers: why it was refused, none when the held sentence's rest plays on."""
+
+
+@dataclass(frozen=True)
+class WaitingContinue:
+    """The call of a `continue_speaking` whose choice waits for the talk-over to end: the hold it names, how it ends the
+    hold (continued or finished) and the answer its caller awaits, given when the choice plays."""
+
+    hold_id: str
+    ending: HoldChoice
+    answer: asyncio.Future[ContinueResult] = field(repr=False, compare=False)
+
+
+@dataclass(frozen=True)
+class WaitingSpeak:
+    """The call of a `speak` naming the hold whose choice waits for the talk-over to end: the hold, how it ends the hold
+    (answered, or said then continued with `keeps_queue`) and the sentence, which is the floor's reply."""
+
+    hold_id: str
+    ending: HoldChoice
+    reply: WaitingSentence
+
+
+type WaitingCall = WaitingContinue | WaitingSpeak
 
 
 def spoken(sentence: WaitingSentence | None) -> QueuedSentence | None:
@@ -88,10 +110,11 @@ class SpeakingQueue:
     one that began at `resumed_at`, which none does while it is held. `hold_timer` is the step of the `agent_hold.ended`
     line of the hold that stands, which the end of the hold hands on. `stopping` is the id of a hold that arose over a
     playing sentence and is not placed yet: the floor states no id until it is. `finishing` is the sentence such a hold
-    lets play to its end, `played_out` says its end came, and `reported` that the seats reported before it did."""
+    lets play to its end, `played_out` says its end came, and `reported` that the seats reported before it did.
+    `waiting_call` is the call of the one choice that waits for the talk-over, the floor's `choice_waits`."""
 
     agent: DialedAgent
-    floor: Floor[WaitingSentence] = field(default_factory=_floor)
+    floor: Floor[WaitingSentence] = field(default_factory=Floor)
     hold_timer: StepTimer | None = None
     played: float = 0.0
     resumed_at: float | None = None
@@ -99,6 +122,7 @@ class SpeakingQueue:
     finishing: QueuedSentence | None = None
     played_out: bool = False
     reported: bool = False
+    waiting_call: WaitingCall | None = None
 
     @property
     def hold_id(self) -> str | None:

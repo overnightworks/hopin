@@ -60,13 +60,7 @@ class Stopping:
         agent = queue.agent
         now = self._deadlines.now()
         self._deadlines.cancel(DeadlineKind.SENTENCE_END, agent.agent_id)
-        queue.hold_timer = StepTimer(
-            "agent_hold.ended",
-            _STEPS,
-            room_ref=room_reference(agent.room_id),
-            agent_id=agent.agent_id,
-            hold_id=hold_id,
-        )
+        queue.hold_timer = _hold_timer(agent, hold_id)
         if (started := queue.started) is None:
             queue.freeze(now)
             queue.floor.sound_stopped_at(hold_place(None, None), hold_id)
@@ -77,6 +71,12 @@ class Stopping:
             self._deadlines.set(DeadlineKind.SENTENCE_END, agent.agent_id, max(play_out_seconds, 0))
             return
         self._stop_at_word_end(queue, started, now)
+
+    def held_again(self, queue: SpeakingQueue, hold_id: str) -> None:
+        """A person's voice voided the choice that waited: the floor stands a new hold at the same place, and the id is
+        given to it, its timer started."""
+        queue.hold_timer = _hold_timer(queue.agent, hold_id)
+        queue.floor.sound_stopped_at(queue.floor.place, hold_id)
 
     def _stop_at_word_end(self, queue: SpeakingQueue, sentence: QueuedSentence, now: float) -> None:
         """The sentence's sound is due to stop at its next marked word end after the time played, which the queue keeps
@@ -152,6 +152,16 @@ class Stopping:
         self._deadlines.cancel(DeadlineKind.HOLD_REPORTS, queue.agent.agent_id)
         timer, queue.hold_timer = queue.hold_timer, None
         return timer
+
+
+def _hold_timer(agent: DialedAgent, hold_id: str) -> StepTimer:
+    return StepTimer(
+        "agent_hold.ended",
+        _STEPS,
+        room_ref=room_reference(agent.room_id),
+        agent_id=agent.agent_id,
+        hold_id=hold_id,
+    )
 
 
 def _heard_to(sentence: QueuedSentence, heard: float | EmptyAudience | None) -> int | None:

@@ -9,7 +9,7 @@ from agents.member import ContinueSpeakingRefusal, SpeakRefusal, StopSpeakingRef
 from logline.testing import configured
 
 from hopin.agent.hearing import MemberHearingRecord
-from hopin.participation.vocabulary import HoldEnd, HoldOutcome, Sense, SpeakStarted, VoiceFailure
+from hopin.participation.vocabulary import HoldEnd, HoldOutcome, NamedHold, Sense, SpeakStarted, VoiceFailure
 from tests.participation.support.hearing_scene import heard
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
@@ -378,7 +378,7 @@ class TestTheHoldThatWentOn:
         participation.speech.words_heard(room_id, guest.peer_id, "Moment")
         await turn_ends(participation, room_id, guest.peer_id)
         with_a_word = (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id))
-        await participation.continue_speaking(GUEST, room_id, "2")
+        await participation.continue_speaking(GUEST, room_id, NamedHold("2"))
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         await turn_ends(participation, room_id, guest.peer_id)
@@ -414,7 +414,7 @@ class TestTheHoldThatWentOn:
         room_id = await hold_of_a_playing_sentence(participation, call)
         await turn_ends(participation, room_id, guest.peer_id)
 
-        refused = await participation.continue_speaking(GUEST, room_id, "1")
+        refused = await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
 
         assert refused == ContinueSpeakingRefusal.NOT_INTERRUPTED
 
@@ -426,7 +426,7 @@ class TestTheHoldThatWentOn:
         room_id = await hold_of_a_playing_sentence(participation, call)
         rendered, entered = asyncio.Event(), asyncio.Event()
         speaking_over = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Zwei", still_rendering(rendered, entered), interrupted="1")
+            participation.speak(GUEST, room_id, "Zwei", still_rendering(rendered, entered), interrupted=NamedHold("1"))
         )
         await entered.wait()
         await turn_ends(participation, room_id, guest.peer_id)

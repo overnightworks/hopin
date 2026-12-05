@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 from typing import ClassVar, Final
 
@@ -171,14 +172,20 @@ class LookRefusal(StrEnum):
 
 
 class HoldEnd(StrEnum):
-    """How a hold ended: the agent continued (`continue_speaking`), stopped (`stop_speaking`) or answered with a speak
-    that names the hold, the call went on by itself because no word of its talk-over was heard, or the agent's own end,
-    which is its removal, leave, pause, lease end or call end."""
+    """How a hold ended: the agent continued (`continue_speaking`), finished the held sentence (`continue_speaking`
+    with `finish`), stopped (`stop_speaking`), answered with a speak that names the hold or said a line of its own and
+    then continued (that speak with `keeps_queue`), the call went on by itself because no word of its talk-over was
+    heard, a person's voice that began after a waiting choice voided it, or the agent's own end, which is its removal,
+    leave, pause, lease end or call end. The floor's `HoldEnding` has neither `ended` nor `voided`, and the values are
+    the `reason` of the `agent_hold.ended` line."""
 
     CONTINUED = "continued"
+    FINISHED = "finished"
+    SAID_THEN_CONTINUED = "said_then_continued"
     WENT_ON = "went_on"
     STOPPED = "stopped"
     ANSWERED = "answered"
+    VOIDED = "voided"
     ENDED = "ended"
 
 
@@ -189,6 +196,15 @@ class SentenceEnd(StrEnum):
     PLAYED = "played"
     CONTINUED = "continued"
     CUT = "cut"
+
+
+@dataclass(frozen=True)
+class NamedHold:
+    """The hold a choice names (the window's `interrupted`) and the `worded_changes` its decision was told, none when it
+    was not told one."""
+
+    id: str
+    told_changes: int | None = None
 
 
 class HoldOutcome(StrEnum):

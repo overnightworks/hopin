@@ -12,6 +12,7 @@ from hopin.participation.vocabulary import (
     HOLD_REPORT_BOUND_SECONDS,
     HoldEnd,
     HoldOutcome,
+    NamedHold,
     ParticipationSignal,
     VoiceFailure,
 )
@@ -53,7 +54,7 @@ async def held_after_playing(participation, call, scheduler):
 
 
 async def line_of_the_hold_continued(participation, room_id, capsys):
-    await participation.continue_speaking(GUEST, room_id, "1")
+    await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
     [line] = hold_lines(capsys)
     return line
 
@@ -280,7 +281,7 @@ class TestAHoldWritesOneLineWhenItEnds:
         [
             pytest.param(
                 HoldEnd.CONTINUED,
-                lambda participation, room_id, guest: participation.continue_speaking(GUEST, room_id, "1"),
+                lambda participation, room_id, guest: participation.continue_speaking(GUEST, room_id, NamedHold("1")),
                 id="a continue",
             ),
             pytest.param(
@@ -349,7 +350,7 @@ class TestAHoldWritesOneLineWhenItEnds:
         """CALL-69, CALL-211."""
         with configured("hopin"):
             room_id, _ = await held_after_playing(participation, call, scheduler)
-            await participation.continue_speaking(GUEST, room_id, "1")
+            await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
             await a_second_hold_stopped(participation, room_id, call[1], scheduler)
 
         assert [line["reason"] for line in hold_lines(capsys)] == [HoldEnd.CONTINUED, HoldEnd.STOPPED]

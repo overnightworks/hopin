@@ -5,7 +5,7 @@ participation's real feature and the agents library's real floor."""
 import pytest
 from agents.member import DroppedSpeaking, HoldPoint
 
-from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, HoldOutcome, VoiceFailure
+from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, HoldOutcome, NamedHold, VoiceFailure
 from tests.participation.support.people import room_of
 from tests.participation.support.speaking import (
     CONTINUED,
@@ -290,7 +290,7 @@ class TestAContinueOverAHeldSentence:
         host, *_ = call
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word=True)
 
-        await participation.continue_speaking(GUEST, room_id, "1")
+        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
         await scheduler.advance(LONG_SENTENCE_MS / 1000 - STOPPED_AT_SECONDS - 0.1)
         before_its_end = window_texts(participation, GUEST, room_id)
         await scheduler.advance(0.2)
@@ -308,7 +308,7 @@ class TestAContinueOverAHeldSentence:
         host, *_ = call
         room_id = await hold_stopped_at(participation, call, scheduler, heard_word=False)
 
-        await participation.continue_speaking(GUEST, room_id, "1")
+        await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
         await scheduler.advance(LONG_SENTENCE_MS / 1000 - 0.1)
         before_its_end = window_texts(participation, GUEST, room_id)
         await scheduler.advance(0.2)

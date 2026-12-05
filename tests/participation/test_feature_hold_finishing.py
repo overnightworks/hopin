@@ -12,6 +12,7 @@ from hopin.participation.vocabulary import (
     HOLD_REPORT_BOUND_SECONDS,
     HOLD_STOP_BOUND_SECONDS,
     HoldEnd,
+    NamedHold,
 )
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
@@ -233,7 +234,7 @@ class TestASentenceWithLittleLeftPlaysToItsEnd:
             await scheduler.advance(LEFT_AT_THE_HOLD_SECONDS)
             await seats_stop(host, guest)
 
-            await participation.continue_speaking(GUEST, room_id, "1")
+            await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
 
         [line] = hold_lines(capsys)
         assert ("played_ms" in line, line["reason"]) == (False, HoldEnd.CONTINUED.value)
