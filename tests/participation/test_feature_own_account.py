@@ -168,9 +168,7 @@ def _owner_on_two_seats(scene, arguments, seat_changes):
 
 
 def _owner_away(scene, arguments, seat_changes):
-    seat_changes.clear()
-    scene.owner.drop()
-    assert seat_changes.wait(timeout=10)
+    scene.owner_parks(seat_changes)
     return arguments
 
 
@@ -274,10 +272,8 @@ class TestTheStandingResource:
         scene.invite()
         [standing] = scene.standings()
         scene.accept(standing)
-        seat_changes.clear()
 
-        scene.owner.drop()
-        assert seat_changes.wait(timeout=10)
+        scene.owner_parks(seat_changes)
 
         assert [item["state"] for item in scene.standings()] == ["paused"]
 

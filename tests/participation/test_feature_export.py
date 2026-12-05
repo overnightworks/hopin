@@ -22,7 +22,6 @@ WAVE = "wave"
 CLIP = glb(b"wave" * 8)
 VOICES = (VoiceId.RYAN, VoiceId.THORSTEN)
 EXPORT_TIME_IS_WHOLE_SECONDS = 1
-SEAT_PARKS_SECONDS = 10
 PERSON = "subject-person"
 AGENT_KEYS = ("agent_places", "agent_registrations", "owned_agents")
 
@@ -58,12 +57,6 @@ def withheld_of(export):
 
 def places_of(export):
     return export["data"].get("agent_places", [])
-
-
-def owners_seat_parks(scene, seat_changes):
-    seat_changes.clear()
-    scene.owner.drop()
-    assert seat_changes.wait(timeout=SEAT_PARKS_SECONDS)
 
 
 class TestTheAgentPlaces:
@@ -106,7 +99,7 @@ class TestTheAgentPlaces:
         ("then", "state", "epoch", "shown"),
         [
             pytest.param(lambda scene, seat_changes: None, "active", 0, True, id="joined"),
-            pytest.param(owners_seat_parks, "paused", 0, True, id="paused"),
+            pytest.param(lambda scene, seat_changes: scene.owner_parks(seat_changes), "paused", 0, True, id="paused"),
             pytest.param(
                 lambda scene, seat_changes: scene.call.call(scene.token, LEAVE_CALL, {"room": scene.owner.room_id}),
                 "ended",
