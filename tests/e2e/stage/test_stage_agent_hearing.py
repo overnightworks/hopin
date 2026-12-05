@@ -4,17 +4,18 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e.stage.stage_page import expect_table_on_stage, show_table, table_link
-from tests.e2e.support.calls import open_call
+from tests.e2e.support.calls import join, open_call
 from tests.e2e.support.dialed_agent import (
     AGENT_HEARING_SWITCH,
     AGENT_LISTEN_SWITCH,
     AGENT_SEE_SWITCH,
     AGENT_TILE,
+    LABEL_IS_WHOLE_OR_HIDDEN,
     TOLERANCE_PIXELS,
     lies_inside,
     share_area,
 )
-from tests.e2e.support.people import FORM_FACTORS, PHONE
+from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,11 +33,20 @@ SEE_ICON = AGENT_SEE_SWITCH + " >> .icon svg"
 CHIP_INSET_PIXELS = 8
 WHOLE_CHIP_FITS_FROM_PIXELS = 97
 MIN_TARGET_PIXELS = 24
+CORNER_INSET_PIXELS = 2
+REFLOW_PHONE = {"viewport": {"width": 320, "height": 568}, "is_mobile": True, "has_touch": True}
+NARROW_WINDOW = {"viewport": PHONE["viewport"]}
+IS_COMPACT = "chip => chip.classList.contains('compact')"
 
 
 @pytest.fixture
-def e2e_server(skat_hearing_server: RunningServer) -> RunningServer:
-    return skat_hearing_server
+def hearing_on() -> bool:
+    return True
+
+
+@pytest.fixture
+def e2e_server(hearing_on: bool, skat_hearing_server: RunningServer, skat_server: RunningServer) -> RunningServer:
+    return skat_hearing_server if hearing_on else skat_server
 
 
 def box_of(selector: str, page: Page) -> dict[str, float]:
@@ -58,19 +68,30 @@ def wait_for_chips_to_follow_the_tile_width(host: Page) -> None:
 
 
 @pytest.fixture
-def host_with_a_table_and_an_agent(
+def call_with_an_agent(
     open_person: Callable[..., Page],
     e2e_server: RunningServer,
-    stub_skat: StubSkat,
     page_errors: list[str],
     agent_of: Callable[[Page], Agent],
     form_factor: dict[str, Any],
-) -> Page:
-    host, _guest, _ = open_call(open_person, e2e_server.base_url, page_errors, form_factor)
+) -> tuple[Page, Page, str]:
+    """The host, who is the agent's sponsor, a guest and the invite link, in a call the host dialled an agent into."""
+    host, guest, invite_link = open_call(open_person, e2e_server.base_url, page_errors, form_factor)
     agent_of(host).dial_in("Claude")
+    return host, guest, invite_link
+
+
+def show_a_table(host: Page, guest: Page, stub_skat: StubSkat) -> None:
     show_table(host, table_link(stub_skat))
-    expect_table_on_stage(host, stub_skat)
-    wait_for_chips_to_follow_the_tile_width(host)
+    for person in (host, guest):
+        expect_table_on_stage(person, stub_skat)
+        wait_for_chips_to_follow_the_tile_width(person)
+
+
+@pytest.fixture
+def host_with_a_table_and_an_agent(call_with_an_agent: tuple[Page, Page, str], stub_skat: StubSkat) -> Page:
+    host, guest, _ = call_with_an_agent
+    show_a_table(host, guest, stub_skat)
     return host
 
 
@@ -78,7 +99,7 @@ def host_with_a_table_and_an_agent(
 def test_the_switch_stays_on_a_strip_tile_while_a_table_shows_and_still_answers_a_press(
     host_with_a_table_and_an_agent: Page,
 ) -> None:
-    """CALL-296, CALL-297, CALL-298, CALL-314 and CALL-315: The switch is never hidden on a strip tile: its track lies
+    """CALL-296 and CALL-314: The switch is never hidden on a strip tile: its track lies
     wholly inside the tile, the whole chip does too where the tile has the room, and a press is answered."""
     host = host_with_a_table_and_an_agent
     switch = host.locator(SWITCH)
@@ -153,13 +174,16 @@ PRESSABLE_SQUARE_SCRIPT = """(switchElement, tileSelector) => {
 
 
 @pytest.mark.parametrize("form_factor", [pytest.param(PHONE, id="phone")])
+@pytest.mark.parametrize("hearing_on", [pytest.param(True, id="hearing-on"), pytest.param(False, id="hearing-off")])
 def test_each_switch_on_a_strip_tile_is_a_touch_target_and_toggles_on_a_tap(
-    host_with_a_table_and_an_agent: Page,
+    host_with_a_table_and_an_agent: Page, hearing_on: bool
 ) -> None:
     """CALL-299, CALL-308: Under a coarse pointer a press lands on each switch of a strip tile over a square of at least
     24 by 24 px inside the tile that belongs to no other switch, and a tap turns it on or off."""
     host = host_with_a_table_and_an_agent
-    for selector in (AGENT_HEARING_SWITCH, AGENT_SEE_SWITCH, AGENT_LISTEN_SWITCH):
+    expect(host.locator(AGENT_HEARING_SWITCH)).to_have_count(1 if hearing_on else 0)
+    selectors = (AGENT_SEE_SWITCH, AGENT_LISTEN_SWITCH, *((AGENT_HEARING_SWITCH,) if hearing_on else ()))
+    for selector in selectors:
         switch = host.locator(selector)
         assert switch.evaluate(PRESSABLE_SQUARE_SCRIPT, AGENT_TILE) >= MIN_TARGET_PIXELS
         before = switch.get_attribute("aria-checked") or ""
@@ -167,3 +191,172 @@ def test_each_switch_on_a_strip_tile_is_a_touch_target_and_toggles_on_a_tap(
         expect(switch).not_to_have_attribute("aria-checked", before)
         switch.tap()
         expect(switch).to_have_attribute("aria-checked", before)
+
+
+MARGIN_BOX_SCRIPT = """(element) => {
+    const box = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const [top, right, bottom, left] = ["Top", "Right", "Bottom", "Left"].map(
+        (side) => parseFloat(style["margin" + side]),
+    );
+    return { x: box.x - left, y: box.y - top, width: box.width + left + right, height: box.height + top + bottom };
+}"""
+
+CHIP_SET_LAYOUT_SCRIPT = """(chipSet) => {
+    const box = chipSet.getBoundingClientRect();
+    const style = getComputedStyle(chipSet);
+    const row = getComputedStyle(chipSet.querySelector(".hear-row"));
+    return {
+        top: box.top,
+        contentWidth: chipSet.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        setRowGap: parseFloat(style.rowGap),
+        rowColumnGap: parseFloat(row.columnGap),
+        rowRowGap: parseFloat(row.rowGap),
+    };
+}"""
+
+
+def margin_box_of(selector: str, page: Page) -> dict[str, float]:
+    """The chip's border box grown by its computed margins: a coarse pointer's touch margin lies outside the border box
+    and adds to the gaps between chips."""
+    return page.locator(selector).evaluate(MARGIN_BOX_SCRIPT)
+
+
+def chip_set_layout(page: Page) -> dict[str, float]:
+    return page.locator(f"{AGENT_TILE} .hear-set").evaluate(CHIP_SET_LAYOUT_SCRIPT)
+
+
+def row_measures(page: Page) -> tuple[dict[str, float], dict[str, float], dict[str, float]]:
+    """The chip set's layout and the margin boxes of the listen and see switches."""
+    return (
+        chip_set_layout(page),
+        margin_box_of(AGENT_LISTEN_SWITCH, page),
+        margin_box_of(AGENT_SEE_SWITCH, page),
+    )
+
+
+def horizontal_distance(first: dict[str, float], second: dict[str, float]) -> float:
+    """The gap between two boxes standing side by side, in whichever order."""
+    return max(second["x"] - (first["x"] + first["width"]), first["x"] - (second["x"] + second["width"]))
+
+
+def assert_stands_in_the_corner(chip: dict[str, float], tile: dict[str, float], *edges: str) -> None:
+    """The chip's border box is CORNER_INSET_PIXELS from each named edge of the tile."""
+    gaps = {
+        "left": chip["x"] - tile["x"],
+        "top": chip["y"] - tile["y"],
+        "right": tile["x"] + tile["width"] - chip["x"] - chip["width"],
+        "bottom": tile["y"] + tile["height"] - chip["y"] - chip["height"],
+    }
+    for edge in edges:
+        assert gaps[edge] == pytest.approx(CORNER_INSET_PIXELS, abs=TOLERANCE_PIXELS), edge
+
+
+ONE_ROW_CASES = [
+    pytest.param(DESKTOP, True, False, id="desktop"),
+    pytest.param(PHONE, True, False, id="phone"),
+    pytest.param(DESKTOP, True, True, id="desktop-strip"),
+    pytest.param(PHONE, False, False, id="phone-hearing-off"),
+]
+
+
+@pytest.mark.parametrize(("form_factor", "hearing_on", "table_shown"), ONE_ROW_CASES)
+def test_the_listen_chip_stands_in_one_row_with_the_see_switch_under_the_hearing_switch(
+    call_with_an_agent: tuple[Page, Page, str], stub_skat: StubSkat, hearing_on: bool, table_shown: bool
+) -> None:
+    """CALL-305, CALL-313 and CALL-314: On a tile wide enough for a whole chip the listen chip is compact and stands in
+    one row with the see switch, under the hearing switch where there is one; beside a shown surface it stays one
+    row."""
+    host, guest, _ = call_with_an_agent
+    if table_shown:
+        show_a_table(host, guest, stub_skat)
+    expect(host.locator(AGENT_LISTEN_SWITCH)).to_be_visible()
+    wait_for_chips_to_follow_the_tile_width(host)
+    assert box_of(AGENT_TILE, host)["width"] >= WHOLE_CHIP_FITS_FROM_PIXELS
+    layout, listen, see = row_measures(host)
+    assert listen["width"] + layout["rowColumnGap"] + see["width"] <= layout["contentWidth"] + TOLERANCE_PIXELS
+    assert host.locator(AGENT_LISTEN_SWITCH).evaluate(IS_COMPACT)
+    expect(host.locator(AGENT_HEARING_SWITCH)).to_have_count(1 if hearing_on else 0)
+    above_the_row = (
+        margin_box_of(AGENT_HEARING_SWITCH, host)["y"]
+        + margin_box_of(AGENT_HEARING_SWITCH, host)["height"]
+        + layout["setRowGap"]
+        if hearing_on
+        else layout["top"]
+    )
+    assert listen["y"] == pytest.approx(above_the_row, abs=TOLERANCE_PIXELS)
+    assert see["y"] == pytest.approx(listen["y"], abs=TOLERANCE_PIXELS)
+    assert horizontal_distance(listen, see) == pytest.approx(layout["rowColumnGap"], abs=TOLERANCE_PIXELS)
+
+
+@pytest.mark.parametrize("form_factor", [pytest.param(REFLOW_PHONE, id="reflow-phone")])
+def test_the_see_switch_wraps_below_the_listen_chip_where_the_row_is_too_narrow(
+    call_with_an_agent: tuple[Page, Page, str],
+    open_person: Callable[..., Page],
+    page_errors: list[str],
+    form_factor: dict[str, Any],
+) -> None:
+    """CALL-317: Where the tile is too narrow for the listen chip and the see switch in one row, the see switch wraps
+    below the listen chip and its label reads whole."""
+    host, _guest, invite_link = call_with_an_agent
+    join(open_person, invite_link, form_factor, page_errors=page_errors)
+    expect(host.locator("#stage .tile")).to_have_count(4)
+    expect(host.locator(AGENT_LISTEN_SWITCH)).to_be_visible()
+    wait_for_chips_to_follow_the_tile_width(host)
+    assert box_of(AGENT_TILE, host)["width"] >= WHOLE_CHIP_FITS_FROM_PIXELS
+    layout, listen, see = row_measures(host)
+    assert listen["width"] + layout["rowColumnGap"] + see["width"] > layout["contentWidth"] + TOLERANCE_PIXELS
+    assert see["y"] == pytest.approx(listen["y"] + listen["height"] + layout["rowRowGap"], abs=TOLERANCE_PIXELS)
+    assert see["x"] == pytest.approx(listen["x"], abs=TOLERANCE_PIXELS)
+    assert host.locator(AGENT_SEE_SWITCH).evaluate(LABEL_IS_WHOLE_OR_HIDDEN)
+
+
+def corner_cases() -> list[Any]:
+    viewers = [
+        ("sponsor", True, "sponsor-hearing-on"),
+        ("sponsor", False, "sponsor-hearing-off"),
+        ("guest", True, "guest"),
+    ]
+    devices = [("phone", PHONE), ("narrow-window", NARROW_WINDOW)]
+    return [
+        pytest.param(device, hearing_on, viewer, id=f"{device_id}-{viewer_id}")
+        for device_id, device in devices
+        for viewer, hearing_on, viewer_id in viewers
+    ]
+
+
+@pytest.mark.parametrize(("form_factor", "hearing_on", "viewer"), corner_cases())
+def test_each_switch_stands_in_its_corner_of_a_narrow_strip_tile(
+    call_with_an_agent: tuple[Page, Page, str], stub_skat: StubSkat, hearing_on: bool, viewer: str
+) -> None:
+    """CALL-297, CALL-298, CALL-305, CALL-314, CALL-315 and CALL-318: On a narrow strip tile a sponsor's chips are
+    compact and stand lower left (listen), upper left (see) and, where the call lets agents hear, lower right
+    (hearing), none overlapping; any other viewer's listen chip stands alone, compact, upper left."""
+    host, guest, _ = call_with_an_agent
+    show_a_table(host, guest, stub_skat)
+    page = host if viewer == "sponsor" else guest
+    expect(page.locator(AGENT_LISTEN_SWITCH)).to_be_visible()
+    tile = box_of(AGENT_TILE, page)
+    assert tile["width"] < WHOLE_CHIP_FITS_FROM_PIXELS
+    listen_box = box_of(AGENT_LISTEN_SWITCH, page)
+    assert page.locator(AGENT_LISTEN_SWITCH).evaluate(IS_COMPACT)
+    see_chips = page.locator(AGENT_SEE_SWITCH)
+    hearing_chips = page.locator(AGENT_HEARING_SWITCH)
+    if viewer == "guest":
+        expect(page.locator(f"{AGENT_TILE} >> role=switch")).to_have_count(1)
+        assert_stands_in_the_corner(listen_box, tile, "left", "top")
+        return
+    expect(see_chips).to_have_count(1)
+    assert see_chips.evaluate(IS_COMPACT)
+    see_box = box_of(AGENT_SEE_SWITCH, page)
+    assert_stands_in_the_corner(see_box, tile, "left", "top")
+    assert_stands_in_the_corner(listen_box, tile, "left", "bottom")
+    assert share_area(listen_box, see_box) == 0
+    expect(hearing_chips).to_have_count(1 if hearing_on else 0)
+    if not hearing_on:
+        return
+    assert hearing_chips.evaluate(IS_COMPACT)
+    hearing_box = box_of(AGENT_HEARING_SWITCH, page)
+    assert_stands_in_the_corner(hearing_box, tile, "right", "bottom")
+    assert share_area(hearing_box, listen_box) == 0
+    assert share_area(hearing_box, see_box) == 0

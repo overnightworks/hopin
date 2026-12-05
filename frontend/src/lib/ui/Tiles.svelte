@@ -21,8 +21,8 @@
         [AGENT_ACTIVITY.PRESENT]: words["tile.agentPresentLabel"],
     };
 
-    // Under this width the narrowest hearing chip (hopin.css's --hear-narrowest) no longer fits between the tile's 8px
-    // insets; hopin.css moves the chips into the tile's corners and the see chip shrinks to its track.
+    // On a narrow tile hopin.css puts every chip, shrunk to its track, into a corner; 97px is the narrowest hearing chip
+    // (hopin.css's --hear-narrowest, 81px) plus the tile's two 8px insets.
     // A tile not yet measured has no width, and Number(undefined) is NaN, which is never narrow.
     const NARROW_TILE_WIDTH = 97;
     // From this width the listen chip's whole label fits (the chip may take the tile's width less its two 8px insets);
@@ -135,10 +135,7 @@
                 {/if}
                 <div class="hear-row">
                     {#if agent.listening !== undefined}
-                        <div
-                            class="listen-slot"
-                            class:beside-consents={agent.hearing !== undefined && agent.seeing !== undefined}
-                        >
+                        <div class="listen-slot" class:beside-consents={agent.seeing !== undefined}>
                             <HearingSwitch
                                 kind="listen"
                                 on={agent.listening.on}
