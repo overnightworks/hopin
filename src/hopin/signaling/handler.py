@@ -71,7 +71,7 @@ class SignalingHandler:
         self._identity_resolver = identity_resolver
         self._scheduler = scheduler
         self._store = call_store
-        self._calls = Calls(call_store, deadlines, self._room_ended, self._seat_changed)
+        self._calls = Calls(call_store, deadlines, self._room_ended, self._seat_changed, self._agent_places_changed)
         self._routing = RoomRouting(self._calls, deadlines, self._seat_left)
         self._seats = self._calls.seats
         self._features = build_features(features, self._calls, self._seats)
@@ -94,6 +94,10 @@ class SignalingHandler:
     def _room_ended(self, room_id: str) -> None:
         for feature in self._features:
             feature.room_ended(room_id)
+
+    def _agent_places_changed(self, room_id: str) -> None:
+        for feature in self._features:
+            feature.agent_places_changed(room_id)
 
     async def _seat_changed(self, peer_id: PeerId) -> None:
         for feature in self._features:

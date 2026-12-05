@@ -36,7 +36,8 @@ The head's decisions, which carry the item's lines O1 A, O2 A and H10:
 - ST-26: The frame has no background and declares `color-scheme: dark`, so the video shows through each chair's cut-out in either theme, and a tap on a placed tile reaches the app's page. Proven by `tests/e2e/stage/test_stage_chairs.py`.
 - ST-27: After each valid `seats` and whenever the set of placed keys changes, the page posts `{v: 1, type: "placed", table, keys}` to the frame's exact origin, `keys` holding exactly the keys of the placed tiles. Proven by `chairs.test.ts`, `tests/e2e/stage/test_stage_chairs.py`.
 - ST-28: The page measures the frame within the stage view again on each valid `seats` and whenever the frame's size or place changes, such as under a screen split (CALL-231). Proven by `chairs.test.ts` and `tests/e2e/stage/test_stage_chairs.py`.
-- An agent has no seat and no key, so its tile stays in the strip until the slice 2c of overnightworks/hopin#499.
+- ST-29: While a table is attached, `stage_keys` also carries each joined agent's person key over its own account, at the attach and whenever a place is taken or freed; a person's own agent has none. Proven by `tests/stage/test_feature_keys.py` and `test_feature_agent_keys.py`.
+- An agent has no seat, so its tile stays in the strip, and the page does not read its key.
 - The joint drive with Skat proves ST-14 to ST-16 through Skat's Anruf key: `scripts/skat_joint_stack.sh <skat checkout> <scratch directory>` starts both apps behind HTTPS and keeps them up for a browser to drive (a first tap starts the call showing the table, a second player's tap joins it, a tap after the call ended starts a new one), and `--smoke` only checks that the hosts answer.
 
 Gaps of the start link, each with its consequence:

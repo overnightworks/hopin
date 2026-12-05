@@ -242,6 +242,9 @@ class FakeSocket:
                 await self.arrived.wait()
 
 
+PLACES_TOLD = "places_told"
+
+
 @dataclass(eq=False)
 class RecordingFeature(TransitionFeature):
     """A call feature that records what the call core hands it and handles only the frame types it is given."""
@@ -254,6 +257,8 @@ class RecordingFeature(TransitionFeature):
     joined: list = field(default_factory=list)
     left: list = field(default_factory=list)
     changed: list = field(default_factory=list)
+    placed: list = field(default_factory=list)
+    fails_on_places: bool = False
 
     def on_frame(self, view, peer_id, frame, transition):
         self.offered.append((peer_id, frame))
@@ -269,6 +274,16 @@ class RecordingFeature(TransitionFeature):
         """Records the seat's standing as it is the moment the call core announces the change."""
         in_room = view.room_of(peer_id) is not None
         self.changed.append((peer_id, in_room, in_room and view.is_parked(peer_id)))
+
+    def agent_places_changed(self, view, transition):
+        """Records the room's agent accounts as they are the moment the call core announces the change, and tells every
+        seat them, unless it is built to fail there."""
+        accounts = dict(view.agent_accounts)
+        self.placed.append((view.room_id, accounts))
+        if self.fails_on_places:
+            raise RuntimeError(f"places of {', '.join(accounts.values())}")
+        for member in view.members:
+            transition.send(member, {"type": PLACES_TOLD, "accounts": list(accounts.values())})
 
 
 class ReachedFeature(RecordingFeature):

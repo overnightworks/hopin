@@ -10,7 +10,7 @@ from hopin.config.constants import (
     SignalType,
 )
 from hopin.game.quiz import Speaker, Turn, question_request
-from hopin.game.table import Line, Refused
+from hopin.game.table import BusyRefused, Line, Refused
 from hopin.game.vocabulary import GAME_RUN_DEADLINE_SECONDS, GameRefusal
 from hopin.rooms.reference import room_reference
 from hopin.signaling.call_store import CallStore
@@ -60,19 +60,6 @@ from tests.support.signaling_fakes import SocketAccountResolver, account_named, 
 pytestmark = pytest.mark.asyncio
 
 
-class TestARefusalAndItsWait:
-    @pytest.mark.parametrize(
-        ("reason", "seconds"),
-        [
-            pytest.param(GameRefusal.BUSY, None, id="busy-without-seconds"),
-            pytest.param(GameRefusal.UNAVAILABLE, 5, id="other-with-seconds"),
-        ],
-    )
-    async def test_a_refusal_cannot_be_built_with_a_wait_unless_it_is_busy_and_with_one_if_it_is(self, reason, seconds):
-        with pytest.raises(ValueError, match=reason.value):
-            Refused(reason, retry_after_seconds=seconds)
-
-
 class TestOneRun:
     async def test_every_seat_sees_thinking_then_the_question_then_answering_with_round_and_starter(self, link):
         call = await call_of(link, "host", "guest")
@@ -115,7 +102,7 @@ class TestOneRun:
 
     async def test_a_busy_refusal_carries_its_seconds(self, link, game_master):
         [host] = await call_of(link, "host")
-        game_master.answer_next(Refused(GameRefusal.BUSY, retry_after_seconds=17))
+        game_master.answer_next(BusyRefused(17))
 
         await host.say(START)
         await sent(host, IDLE)
