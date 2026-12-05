@@ -127,7 +127,8 @@ def test_the_agent_leaves_when_its_owner_leaves_for_good(scene_of: Callable[[dic
 def test_an_agent_that_declines_as_busy_shows_the_adder_the_busy_row_and_the_owner_none(
     scene_of: Callable[[dict[str, Any]], Scene],
 ) -> None:
-    """CALL-52: A decline ends the invitation at once and only the seat that made it sees the kit's busy row."""
+    """CALL-274, CALL-279: A decline ends the invitation at once and only the seat that made it sees the kit's busy
+    row."""
     scene = scene_of(DESKTOP)
     scene.member_adds(scene.agent)
     open_more(scene.owner)
@@ -144,7 +145,7 @@ def test_an_agent_that_declines_as_busy_shows_the_adder_the_busy_row_and_the_own
 def test_an_invitation_whose_owner_left_before_the_agent_joined_shows_the_adder_the_owner_away_row(
     scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any]
 ) -> None:
-    """CALL-52: An invitation whose owner leaves before the agent joins ends at once; the seat that made it sees the
+    """CALL-281: An invitation whose owner leaves before the agent joins ends at once; the seat that made it sees the
     kit's owner-away row of that agent while the owner is gone, and the row is gone once the owner is back."""
     scene = scene_of(form_factor)
     scene.member_adds(scene.agent)
@@ -163,7 +164,7 @@ def test_an_invitation_whose_owner_left_before_the_agent_joined_shows_the_adder_
 def test_an_owner_away_row_of_an_agent_that_is_not_listed_goes_when_its_outcome_has_run_out(
     scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any]
 ) -> None:
-    """CALL-52: After the kit's outcome has run out, the row of an agent the seat is no longer offered shows no call
+    """CALL-280: After the kit's outcome has run out, the row of an agent the seat is no longer offered shows no call
     key; the row goes."""
     scene = scene_of(form_factor)
     scene.member_adds(scene.agent)

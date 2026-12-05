@@ -45,10 +45,10 @@ def box_of(locator: Locator) -> dict[str, float]:
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_each_person_mutes_an_agents_voice_in_their_own_browser_alone(speaker: Speaker) -> None:
-    """CALL-79: The listen switch is on every person's agent tile, wholly inside it and clear of the other switches, and
-    shows its label whole or as the compact chip; turning it off in one browser ends the agent's playing sound there at
-    once and keeps the tile present while the other browsers still hear it, and nothing more plays there, while turning
-    it on plays from the agent's next sentence on."""
+    """CALL-309, CALL-310, CALL-311, CALL-313 and CALL-316: The listen switch is on every person's agent tile, wholly
+    inside it and clear of the other switches, and shows its label whole or as the compact chip; turning it off in one
+    browser ends the agent's playing sound there at once and keeps the tile present while the other browsers still hear
+    it, and nothing more plays there, while turning it on plays from the agent's next sentence on."""
     muting, *others = speaker.scene.everyone
     switches = [person.locator(AGENT_LISTEN_SWITCH) for person in speaker.scene.everyone]
     for person, switch in zip(speaker.scene.everyone, switches, strict=True):
@@ -88,7 +88,7 @@ def test_each_person_mutes_an_agents_voice_in_their_own_browser_alone(speaker: S
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_a_muted_agent_voice_is_on_again_after_the_browser_reloads(speaker: Speaker) -> None:
-    """CALL-79: The mute lives in the page only: the browser that muted the agent and reloads, rejoining the call,
+    """CALL-312: The mute lives in the page only: the browser that muted the agent and reloads, rejoining the call,
     shows the switch on and plays the agent's next sentence."""
     muting = speaker.scene.everyone[0]
     switch = muting.locator(AGENT_LISTEN_SWITCH)

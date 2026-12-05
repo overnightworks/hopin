@@ -116,8 +116,8 @@ class TestTheDefault:
     async def test_call_57_an_agent_its_sponsor_dialed_in_starts_on_and_only_the_sponsor_is_told(
         self, link, participation
     ):
-        """CALL-57: A joined agent's sponsor has the agent's hearing switch, which starts on when the sponsor brought
-        the agent in by dialing it in."""
+        """CALL-57, CALL-284: A joined agent's sponsor has the agent's hearing switch, which starts on when the sponsor
+        brought the agent in by dialing it in."""
         host, guest = await host_and_guest(link)
 
         agent = await dial(participation, guest)
@@ -126,13 +126,13 @@ class TestTheDefault:
         assert isinstance(await open_hearing(participation, GUEST, guest.peer_id), HearingHandle)
 
     async def test_call_57_an_agent_the_sponsor_added_from_their_own_seat_starts_on(self, invitation_of):
-        """CALL-57: The switch starts on when the sponsor added the agent from their own seat."""
+        """CALL-284: The switch starts on when the sponsor added the agent from their own seat."""
         owner, _member, agent = await invitation_of(OWNER)
 
         assert hearing_frames(owner) == [(agent.agent_id, True)]
 
     async def test_call_57_an_agent_another_member_added_starts_off(self, invitation_of, participation):
-        """CALL-57: The switch starts off when someone other than the sponsor added the agent."""
+        """CALL-284: The switch starts off when someone other than the sponsor added the agent."""
         owner, member, agent = await invitation_of("guest")
 
         assert (hearing_frames(owner), hearing_frames(member)) == ([(agent.agent_id, False)], [])
@@ -144,7 +144,7 @@ class TestTheDefault:
     async def test_call_57_every_join_records_its_default_decision_with_the_record(
         self, invitation_of, recorded, adder, decision
     ):
-        """CALL-57: The default of a switch reaches the record as a decision, off as well as on."""
+        """CALL-286, CALL-287: The default of a switch reaches the record as a decision, off as well as on."""
         await invitation_of(adder)
 
         assert recorded.decisions == [decision]
@@ -155,7 +155,7 @@ class TestTheSwitch:
     async def test_call_57_the_sponsor_switches_the_agent_and_is_answered_with_the_record(
         self, participation, dialed, on
     ):
-        """CALL-57: A switch frame from the sponsor sets the switch and is answered with the server's record."""
+        """CALL-285: A switch frame from the sponsor sets the switch and is answered with the server's record."""
         _host, guest, agent = dialed
         await guest.say(switch(agent.agent_id, on=False))
 
@@ -167,7 +167,8 @@ class TestTheSwitch:
     async def test_call_57_pausing_the_agent_does_not_end_hearing_but_ends_the_sound_of_the_parked_seat(
         self, participation, dialed
     ):
-        """CALL-57: A parked seat is not an end: its sound ends, its switch stays, and it hears on after a resume."""
+        """CALL-290, CALL-293: A parked seat is not an end: its sound ends, its switch stays, and it hears on after a
+        resume."""
         _host, guest, _agent = dialed
         handle = await open_hearing(participation, GUEST, guest.peer_id)
 
@@ -210,7 +211,7 @@ AN_AGENT_ENDS_HEARING = pytest.mark.parametrize("stops_hearing", [_switched_off,
 
 class TestTwoAgentsOfOneSponsor:
     async def test_call_57_a_sentence_reaches_each_agent_whose_switch_is_on(self, participation, both):
-        """CALL-57: With both switches on, a heard sentence joins the window of each agent."""
+        """CALL-288: With both switches on, a heard sentence joins the window of each agent."""
         owner, added, own = both
 
         await heard(participation, owner.peer_id, "to both", began_at=0.0)
@@ -220,7 +221,7 @@ class TestTwoAgentsOfOneSponsor:
         ] == [["to both"], ["to both"]]
 
     async def test_call_57_a_sentence_reaches_only_the_agent_whose_switch_stays_on(self, participation, both):
-        """CALL-57: Turning one switch off stops that agent hearing and leaves the other."""
+        """CALL-287: Turning one switch off stops that agent hearing and leaves the other."""
         owner, added, own = both
         await owner.say(switch(own.agent_id, on=False))
 
@@ -247,7 +248,7 @@ class TestTwoAgentsOfOneSponsor:
     async def test_call_57_the_handle_goes_on_when_the_agent_not_serving_it_stops_hearing(
         self, participation, both, served, stops_hearing
     ):
-        """CALL-57: The handle ends only with the agent that serves it; the other's switch or leave leaves it open."""
+        """CALL-291: The handle ends only with the agent that serves it; the other's switch or leave leaves it open."""
         owner, _added, own = both
 
         await stops_hearing(participation, owner, own)
@@ -258,7 +259,7 @@ class TestTwoAgentsOfOneSponsor:
     async def test_call_57_the_handle_ends_when_the_agent_serving_it_stops_hearing_and_the_other_still_hears(
         self, participation, both, served, stops_hearing
     ):
-        """CALL-57: Turning the serving agent off or its leave ends the handle; a new one is served by the other."""
+        """CALL-291: Turning the serving agent off or its leave ends the handle; a new one is served by the other."""
         owner, added, own = both
 
         await stops_hearing(participation, owner, added)
@@ -279,7 +280,7 @@ class TestTwoAgentsOfOneSponsor:
 
 class TestTheGate:
     async def test_call_57_a_handle_names_the_account_and_has_an_end_event(self, participation, dialed):
-        """CALL-57: A seat that its account holds, in its room, which a joined agent hears, gets a handle."""
+        """CALL-289: A seat that its account holds, in its room, which a joined agent hears, gets a handle."""
         _host, guest, _agent = dialed
 
         handle = await open_hearing(participation, GUEST, guest.peer_id)
@@ -287,7 +288,7 @@ class TestTheGate:
         assert (handle.account, handle.seat, handle.ended.is_set()) == (GUEST, guest.peer_id, False)
 
     async def test_call_57_a_handle_names_the_joined_agent_that_hears_the_seat(self, participation, invitation_of):
-        """CALL-57: The handle names the person of the joined agent, which for an agent with an account of its own
+        """CALL-291: The handle names the person of the joined agent, which for an agent with an account of its own
         is not the account that holds the seat."""
         owner, _member, _agent = await invitation_of(OWNER)
 
@@ -305,19 +306,19 @@ class TestTheGate:
     async def test_call_57_a_seat_its_account_does_not_hold_in_a_room_is_refused(
         self, participation, dialed, account, seat_of
     ):
-        """CALL-57: A seat that the account does not hold, or that sits in no room, gets no handle."""
+        """CALL-289: A seat that the account does not hold, or that sits in no room, gets no handle."""
         _host, guest, _agent = dialed
 
         assert await open_hearing(participation, account, seat_of(guest)) is HearingRefusal.NO_SEAT
 
     async def test_call_57_a_seat_no_joined_agent_hears_is_refused(self, link, participation):
-        """CALL-57: A seat with no joined agent that hears it gets no handle."""
+        """CALL-289: A seat with no joined agent that hears it gets no handle."""
         _host, guest = await host_and_guest(link)
 
         assert await open_hearing(participation, GUEST, guest.peer_id) is HearingRefusal.NOBODY_HEARS
 
     async def test_call_57_a_seat_with_its_switch_off_is_refused_and_its_handle_ends(self, participation, dialed):
-        """CALL-57: Switching the last agent that hears the seat off ends the seat's handle."""
+        """CALL-290: Switching the last agent that hears the seat off ends the seat's handle."""
         _host, guest, agent = dialed
         handle = await open_hearing(participation, GUEST, guest.peer_id)
 
@@ -327,7 +328,7 @@ class TestTheGate:
         assert await open_hearing(participation, GUEST, guest.peer_id) is HearingRefusal.NOBODY_HEARS
 
     async def test_call_57_a_seat_has_one_handle_and_a_newer_one_ends_the_older_first(self, participation, dialed):
-        """CALL-57: A seat has at most one handle; opening another ends the older one."""
+        """CALL-289: A seat has at most one handle; opening another ends the older one."""
         _host, guest, _agent = dialed
         older = await open_hearing(participation, GUEST, guest.peer_id)
 
@@ -340,7 +341,7 @@ class TestWhatIsHeard:
     async def test_call_57_a_heard_sentence_is_a_spoken_person_line_under_the_seats_shown_name(
         self, participation, window_changes, dialed
     ):
-        """CALL-57: A heard sentence joins the window of the hearing agent as a spoken line of kind person under the
+        """CALL-288: A heard sentence joins the window of the hearing agent as a spoken line of kind person under the
         name the call shows for the seat, and the window change is signalled."""
         host, guest, _agent = dialed
 
@@ -354,7 +355,7 @@ class TestWhatIsHeard:
     async def test_call_57_the_agent_reads_a_heard_sentence_as_a_spoken_entry_of_its_window(
         self, participation, dialed
     ):
-        """CALL-57: The agent's read of the call's window marks a heard line spoken and not its own."""
+        """CALL-288: The agent's read of the call's window marks a heard line spoken and not its own."""
         host, guest, _agent = dialed
         await host.say({"type": ParticipationSignal.LINE_FOR_AGENTS.value, "text": "written"})
         await heard(participation, guest.peer_id, "said aloud", began_at=0.0)
@@ -371,7 +372,7 @@ class TestWhatIsHeard:
         ]
 
     async def test_call_57_only_the_agent_that_hears_the_seat_gets_the_line(self, link, participation):
-        """CALL-57: A line goes to the window of each agent that hears the seat and to no other."""
+        """CALL-288: A line goes to the window of each agent that hears the seat and to no other."""
         host, guest = await host_and_guest(link)
         await dial(participation, guest)
         await dial(participation, host)
@@ -383,7 +384,7 @@ class TestWhatIsHeard:
 
     @pytest.mark.parametrize("text", ["", "   ", "\n\t", "\ud800"], ids=["empty", "spaces", "whitespace", "surrogate"])
     async def test_call_57_a_sentence_with_no_text_appends_nothing(self, participation, window_changes, dialed, text):
-        """CALL-57: An empty sentence, or one that does not encode, appends nothing and signals nothing."""
+        """CALL-288: An empty sentence, or one that does not encode, appends nothing and signals nothing."""
         host, guest, _agent = dialed
 
         await heard(participation, guest.peer_id, text, began_at=0.0)
@@ -392,7 +393,7 @@ class TestWhatIsHeard:
 
     @pytest.mark.parametrize("began_at", [float("nan"), float("inf"), float("-inf")])
     async def test_call_57_a_sentence_that_began_at_no_moment_fails_loudly(self, participation, dialed, began_at):
-        """CALL-57: Only a refused text is dropped quietly; a start that is no moment is HopIn's own defect."""
+        """CALL-287: Only a refused text is dropped quietly; a start that is no moment is HopIn's own defect."""
         _host, guest, _agent = dialed
 
         with pytest.raises(ValidationError):
@@ -401,7 +402,7 @@ class TestWhatIsHeard:
     async def test_call_57_a_switch_on_in_the_middle_of_a_sentence_loses_it(
         self, participation, scheduler, invitation_of
     ):
-        """CALL-57: A sentence that began before the switch was turned on is not heard; one that began at it is."""
+        """CALL-287: A sentence that began before the switch was turned on is not heard; one that began at it is."""
         owner, _member, agent = await invitation_of("guest")
         scheduler.skip(10)
         await owner.say(switch(agent.agent_id, on=True))
@@ -412,7 +413,7 @@ class TestWhatIsHeard:
         assert [line.text for line in lines_of(participation, AGENT, owner.room_id)] == ["began at the switch"]
 
     async def test_call_57_a_sentence_of_a_seat_that_left_is_not_heard(self, participation, window_changes, dialed):
-        """CALL-57: A sentence that finishes after its seat left appends nothing."""
+        """CALL-292: A sentence that finishes after its seat left appends nothing."""
         _host, guest, _agent = dialed
         await guest.drop(1000)
 
@@ -421,7 +422,7 @@ class TestWhatIsHeard:
         assert window_changes == []
 
     async def test_call_57_nothing_is_appended_after_the_switch_goes_off(self, participation, dialed):
-        """CALL-57: A sentence that finishes after the switch went off is not heard, whenever it began."""
+        """CALL-287: A sentence that finishes after the switch went off is not heard, whenever it began."""
         host, guest, agent = dialed
         await guest.say(switch(agent.agent_id, on=False))
 
@@ -430,7 +431,7 @@ class TestWhatIsHeard:
         assert lines_of(participation, GUEST, room_of(host)) == ()
 
     async def test_call_57_the_windows_bounds_hold_with_spoken_lines(self, participation, dialed):
-        """CALL-57: Spoken lines are held within the window's bound of the newest lines."""
+        """CALL-288: Spoken lines are held within the window's bound of the newest lines."""
         host, guest, _agent = dialed
 
         for number in range(LINES_PER_WINDOW + 1):
@@ -482,8 +483,8 @@ class TestTheEnds:
     async def test_call_57_every_exit_path_reports_its_end_to_the_record(
         self, participation, recorded, dialed, end, reported
     ):
-        """CALL-57: The agent's leave or removal reports `member_ended`, the seat's leaving for good `speaker_ended`,
-        the call's end and shutdown `place_ended`."""
+        """CALL-286, CALL-292: The agent's leave or removal reports `member_ended`, the seat's leaving for good
+        `speaker_ended`, the call's end and shutdown `place_ended`."""
         host, guest, agent = dialed
 
         await end(participation, host, guest, agent)
@@ -503,8 +504,8 @@ class TestTheEnds:
     async def test_call_57_every_exit_path_ends_hearing_at_once_and_the_handle_with_it(
         self, participation, member_hearing, dialed, end
     ):
-        """CALL-57: Leave, removal, the sponsor's leaving, the call's end and shutdown each end the record's entries
-        and the seat's handle at once."""
+        """CALL-290, CALL-292: Leave, removal, the sponsor's leaving, the call's end and shutdown each end the record's
+        entries and the seat's handle at once."""
         host, guest, agent = dialed
         handle = await open_hearing(participation, GUEST, guest.peer_id)
 
@@ -520,7 +521,7 @@ class TestTheEnds:
     async def test_call_57_a_seat_leaving_for_good_after_its_agent_ended_still_reports_its_end(
         self, participation, recorded, dialed, agent_end
     ):
-        """CALL-57: The seat's permanent leaving reports `speaker_ended` though no joined agent is left to sponsor."""
+        """CALL-292: The seat's permanent leaving reports `speaker_ended` though no joined agent is left to sponsor."""
         host, guest, agent = dialed
         await agent_end(participation, host, guest, agent)
 
@@ -531,7 +532,7 @@ class TestTheEnds:
     async def test_call_57_the_end_of_an_agents_lease_ends_hearing_at_once(
         self, participation, scheduler, member_hearing, invitation_of
     ):
-        """CALL-57: An agent whose lease runs out stops hearing at once."""
+        """CALL-292: An agent whose lease runs out stops hearing at once."""
         owner, _member, _agent = await invitation_of(OWNER)
         handle = await open_hearing(participation, person_named(OWNER), owner.peer_id)
 
@@ -543,7 +544,7 @@ class TestTheEnds:
     async def test_call_57_a_rejoined_agent_hears_only_what_began_after_its_new_join(
         self, participation, scheduler, dialed
     ):
-        """CALL-57: After a leave and a rejoin, a sentence that began before the rejoin is not heard."""
+        """CALL-293: After a leave and a rejoin, a sentence that began before the rejoin is not heard."""
         host, guest, _agent = dialed
         await participation.leave(GUEST, room_of(host))
         scheduler.skip(10)
@@ -563,7 +564,7 @@ class TestTheSettingOff:
     async def test_call_57_the_switch_frame_is_refused_and_nothing_is_told_or_heard(
         self, link, participation, window_changes
     ):
-        """CALL-57: With the setting off the switch frame is refused as unknown and no agent hears anyone."""
+        """CALL-294: With the setting off the switch frame is refused as unknown and no agent hears anyone."""
         host, guest = await host_and_guest(link)
         agent = await dial(participation, guest)
 
@@ -578,7 +579,7 @@ class TestTheSettingOff:
     async def test_call_57_a_switch_turned_on_by_any_caller_records_nothing(
         self, link, participation, hearing, member_hearing
     ):
-        """CALL-57: With the setting off no switch is ever turned on, whoever asks for it."""
+        """CALL-294: With the setting off no switch is ever turned on, whoever asks for it."""
         host, guest = await host_and_guest(link)
         agent = await dial(participation, guest)
 

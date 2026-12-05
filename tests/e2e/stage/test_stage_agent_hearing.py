@@ -78,8 +78,8 @@ def host_with_a_table_and_an_agent(
 def test_the_switch_stays_on_a_strip_tile_while_a_table_shows_and_still_answers_a_press(
     host_with_a_table_and_an_agent: Page,
 ) -> None:
-    """CALL-57: The switch is never hidden on a strip tile: its track lies wholly inside the tile, the whole chip does
-    too where the tile has the room, and a press is answered."""
+    """CALL-296, CALL-297, CALL-298, CALL-314 and CALL-315: The switch is never hidden on a strip tile: its track lies
+    wholly inside the tile, the whole chip does too where the tile has the room, and a press is answered."""
     host = host_with_a_table_and_an_agent
     switch = host.locator(SWITCH)
     expect(switch).to_be_visible()
@@ -111,9 +111,9 @@ def test_the_switch_stays_on_a_strip_tile_while_a_table_shows_and_still_answers_
 def test_the_see_switch_stays_on_a_strip_tile_while_a_table_shows_and_the_sponsor_can_turn_it_off(
     host_with_a_table_and_an_agent: Page,
 ) -> None:
-    """CALL-62: The sponsor can always withdraw the consent: on a strip tile the see switch's track lies wholly inside
-    the tile, clear of the hearing switch, and a press turns it on and off again. Its eye
-    icon shows on the switch, so a sighted sponsor tells it from the hearing switch."""
+    """CALL-306, CALL-307: The sponsor can always withdraw the consent: on a strip tile the see switch's track lies
+    wholly inside the tile, clear of the hearing switch, and a press turns it on and off again. Its eye icon shows on
+    the switch, so a sighted sponsor tells it from the hearing switch."""
     host = host_with_a_table_and_an_agent
     see_switch = host.locator(AGENT_SEE_SWITCH)
     expect(see_switch).to_be_visible()
@@ -156,7 +156,7 @@ PRESSABLE_SQUARE_SCRIPT = """(switchElement, tileSelector) => {
 def test_each_switch_on_a_strip_tile_is_a_touch_target_and_toggles_on_a_tap(
     host_with_a_table_and_an_agent: Page,
 ) -> None:
-    """CALL-57, CALL-62: Under a coarse pointer a press lands on each switch of a strip tile over a square of at least
+    """CALL-299, CALL-308: Under a coarse pointer a press lands on each switch of a strip tile over a square of at least
     24 by 24 px inside the tile that belongs to no other switch, and a tap turns it on or off."""
     host = host_with_a_table_and_an_agent
     for selector in (AGENT_HEARING_SWITCH, AGENT_SEE_SWITCH, AGENT_LISTEN_SWITCH):

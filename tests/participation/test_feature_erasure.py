@@ -362,8 +362,8 @@ class TestTheAgentStateAnErasureTakesOut:
     async def test_call_250_its_invitation_in_one_call_and_its_tile_in_another_end_with_its_speech_and_window(
         self, handler, participation, deadlines, agent_in_two_calls
     ):
-        """CALL-250, CALL-251: An erasure ends every place held under the account as a lease end does, in every call,
-        and stops its speech before the lines leave; a dry run counts one place per call, then none."""
+        """CALL-250, CALL-251 and CALL-278: An erasure ends every place held under the account as a lease end does,
+        in every call, and stops its speech before the lines leave; a dry run counts one place per call, then none."""
         host, _, owner_where_invited = agent_in_two_calls
         room_id = room_of(host)
         await dial(participation, host, "Salieri")
@@ -379,6 +379,7 @@ class TestTheAgentStateAnErasureTakesOut:
         assert (await participation.standings_of(AGENT), participation.read_window(AGENT, room_id)) == ((), None)
         assert (texts(participation, host), len(host.frames(ParticipationSignal.AGENT_LEFT))) == ([], 1)
         assert (counted(after), offers_sent_to(owner_where_invited)) == (the_persons_lines(0), [])
+        assert owner_where_invited.frames(ParticipationSignal.AGENT_INVITATION_ENDED) == []
         assert deadlines_naming_the_agent(deadlines) == set()
 
     async def test_call_251_a_call_that_holds_only_an_epoch_of_the_account_is_counted_and_the_epoch_dropped(
@@ -532,7 +533,7 @@ class TestAnEndThatOverlapsAnother:
     async def test_call_52_a_lease_end_whose_call_ended_after_its_room_list_leaves_no_place_or_epoch(
         self, handler, participation, scheduler, call_store, monkeypatch, owned_agent
     ):
-        """CALL-52: A call that ends between a lease end's room list and its transition raises nothing."""
+        """CALL-273: A call that ends between a lease end's room list and its transition raises nothing."""
         host, _ = owned_agent
         gate = RoomGate(call_store, monkeypatch, room_of(host), parks=1)
         leasing = asyncio.create_task(scheduler.advance(LEASE_SECONDS))
@@ -550,7 +551,7 @@ class TestAnEndThatOverlapsAnother:
     async def test_call_52_an_owner_whose_seat_leaves_in_the_window_of_a_lease_end_leaves_no_invitation(
         self, handler, participation, scheduler, call_store, monkeypatch, listening_agent
     ):
-        """CALL-52: The registration is gone while its lease end commits; the owner's departure ends the invitation
+        """CALL-277: The registration is gone while its lease end commits; the owner's departure ends the invitation
         and tells nobody."""
         host, owner = listening_agent
         inviter_frames = len(owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED))
@@ -569,7 +570,7 @@ class TestAnEndThatOverlapsAnother:
     async def test_call_52_an_invitation_that_lapses_in_the_window_of_a_lease_end_ends_with_no_tell(
         self, handler, participation, scheduler, call_store, monkeypatch, listening_agent
     ):
-        """CALL-52: The invitation's inviter hears nothing of an invitation whose agent has no registration."""
+        """CALL-277: The invitation's inviter hears nothing of an invitation whose agent has no registration."""
         host, owner = listening_agent
         await scheduler.advance(10)
         await invite(participation, owner)
