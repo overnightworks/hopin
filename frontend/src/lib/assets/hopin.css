@@ -320,10 +320,6 @@ textarea {
     color: #e0e0e0;
     font-size: 0.85rem;
 }
-.chat-input-row button {
-    padding: 0.5rem 1rem;
-    border-radius: 6px;
-}
 @media (max-width: 600px) {
     .chat-panel {
         width: 100%;
