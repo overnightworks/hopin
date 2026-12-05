@@ -26,9 +26,9 @@ export class Table {
         this.#send = send;
     }
 
-    /** Whether this seat may remove the table: the host, the opener, or anyone once the opener has left. */
+    /** Whether this seat may remove the table: the host or the opener. */
     get mayRemove() {
-        return this.#isHost || this.#openerId === this.#seatId || this.#openerId === null;
+        return this.#isHost || this.#openerId === this.#seatId;
     }
 
     /** The table attached now, or null while none is. */
