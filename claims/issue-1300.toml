@@ -1,0 +1,8 @@
+claim_id = "4f3ef600607b47fb8ca36c103a447236"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "e5c8f6a9bd2b7b95fe2931c2368918e2913dbc96"
+branch = "claude/issue-1300-types-carry-invariant-game-agent"
+scope = ["src/hopin/agent/fleet_keys.py", "src/hopin/agent/speech.py", "src/hopin/agent/video_session.py", "src/hopin/game/table.py", "src/hopin/game/voice.py", "tests/config/test_constants_line_limits.py", "tests/game"]
+opened_commit = "3b9562c9bb245c4c5319a1fb605d28ab815f9eb6"
+whole_reason = "One slice of #1290: nine markers in game and agent, one idea (types carry the invariant)"
