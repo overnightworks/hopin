@@ -146,15 +146,15 @@ Ruled by the operator:
   - CALL-292: The agent's removal or leave and its lease's end, the seat's leaving for good, and the call's end and shutdown each end hearing at once, so nothing that finishes afterwards is appended.
   - CALL-293: Pausing an agent does not end hearing and a parked seat is not an end; a rejoined agent hears only what began after its new join.
   - CALL-294: While the setting that lets agents hear is off, the frame is refused as unknown, no switch is ever on and nobody is heard.
-  - CALL-295: Only the sponsor's browser gets the `agent_hearing` record and shows it as design's switch „Agent darf mich hören“; a browser that gets no record, a non-sponsor's or any with the setting off, shows no switch; what the record means for a tile reaches everyone as the ear mark (CALL-359).
+  - CALL-295: Only the sponsor's browser gets the `agent_hearing` record and shows it as design's switch „Agent darf mich hören“; a browser that gets no record, a non-sponsor's or any with the setting off, shows no switch.
   - CALL-296: Outside a chair (ST-24) the switch is never hidden while the agent's tile shows, a strip tile included, and from 97 px of tile width it stands at the top left, 8 px from the tile's edges.
   - CALL-297: Outside a chair, under 97 px of tile width, as a strip tile can be, it stands at the tile's lower right, 2 px from its right and bottom edges.
   - CALL-298: There it takes the compact form, shrunk to its track with the icon on the knob.
   - CALL-299: Outside a chair, under 97 px of tile width and a coarse pointer, the switch's touch margin is given back, so its drawn chip keeps its place and its target is clipped by the tile.
 - CALL-359: Everyone in the call sees, on the tile of each person a joined agent hears (the heard person's own tile included), design's ear mark with the agent's name: „{agent} hört dich“ on one's own tile, „{agent} hört {name}“ on another's.
-  - CALL-360: The mark stands while the server's record (CALL-286) has the agent hearing that seat, the agent is joined and the seat is not parked. A muted microphone keeps it. Another seat of the same account never carries it. With the setting that lets agents hear off, none shows (CALL-294).
-  - CALL-361: Every seat, one that joins later included, is told a `heard_seats` frame: each heard seat with the ids of the agents that hear it, and no token, sound or text. It comes at an agent's join, at each switch change, at a seat's join and at a seat's park and resume.
-  - CALL-362: The mark goes at once with the switch off, the agent's removal, leave or lease end, the seat's leave or park and the call's end, and comes back with the seat's resume. A re-added agent starts from the join default (CALL-284).
+  - CALL-360: The mark stands while the server's record (CALL-286) has the joined agent hearing a seat that is not parked, a muted microphone included; another seat of the same account never carries it. With the setting off, none shows (CALL-294).
+  - CALL-361: Every seat, a later one included, is told a `heard_seats` frame, holding no token, sound or text: each heard seat with the ids of its agents, at an agent's join, a switch change and a seat's join, park and resume.
+  - CALL-362: The mark goes at once with the switch off, the agent's removal, leave or lease end, the seat's leave or park and the call's end, and returns with the seat's resume. A re-added agent starts from the join default (CALL-284).
   - CALL-363: Several agents' marks stack in one column at the tile's top left, at the switch's inset (CALL-296), in the order the agents joined, each with its name.
   - CALL-364: No mark stands on an agent's tile, a screen-share tile or the own tile while it is the picture-in-picture window.
   - CALL-365: On a tile under 97 px wide, as a strip tile can be, the mark is never hidden and is only its ear (the kit's compact form), with its sentence as its name.
