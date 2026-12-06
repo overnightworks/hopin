@@ -12,10 +12,7 @@ import types
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Union, get_args, get_origin
 
-REPOSITORY = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPOSITORY / "src"))
-
-from hopin.config.constants import (  # noqa: E402
+from hopin.config.constants import (
     ACCOUNT_CONSOLE_PATH,
     ACCOUNT_PATH,
     AUTH_START_PATH,
@@ -32,12 +29,12 @@ from hopin.config.constants import (  # noqa: E402
     RoomClosedReason,
     SignalType,
 )
-from hopin.config.web_policy import RETURN_TO_QUERY_PARAMETER  # noqa: E402
-from hopin.game.frames import BROWSER_FRAMES  # noqa: E402  # game
-from hopin.game.vocabulary import BROWSER_ENUMS  # noqa: E402  # game
-from hopin.participation.frames import BROWSER_FRAMES as PARTICIPATION_FRAMES  # noqa: E402  # participation
-from hopin.participation.vocabulary import BROWSER_ENUMS as PARTICIPATION_BROWSER_ENUMS  # noqa: E402
-from hopin.participation.vocabulary import (  # noqa: E402
+from hopin.config.web_policy import RETURN_TO_QUERY_PARAMETER
+from hopin.game.frames import BROWSER_FRAMES  # game
+from hopin.game.vocabulary import BROWSER_ENUMS  # game
+from hopin.participation.frames import BROWSER_FRAMES as PARTICIPATION_FRAMES  # participation
+from hopin.participation.vocabulary import BROWSER_ENUMS as PARTICIPATION_BROWSER_ENUMS
+from hopin.participation.vocabulary import (
     HEARING_PATH,
     LOOK_ANSWER_SECONDS,
     LOOK_MAX_BYTES,
@@ -45,7 +42,8 @@ from hopin.participation.vocabulary import (  # noqa: E402
     LOOK_PART_CHARACTERS,
     VOICE_PATH,
 )
-from hopin.signaling.frames import (  # noqa: E402
+from hopin.signaling.features import values_by_member_name
+from hopin.signaling.frames import (
     SEQUENCE_KEY,
     WIRE_FIELD_NAMES,
     AnswerRelayFrame,
@@ -66,15 +64,16 @@ from hopin.signaling.frames import (  # noqa: E402
     WireFrame,
     is_omitted_when_none,
 )
-from hopin.signaling.replay import DESCRIPTION_TYPES, SUPERSEDED_BY_A_DESCRIPTION  # noqa: E402
-from hopin.stage.frames import BROWSER_FRAMES as STAGE_FRAMES  # noqa: E402  # stage
-from hopin.stage.vocabulary import BROWSER_ENUMS as STAGE_BROWSER_ENUMS  # noqa: E402  # stage
+from hopin.signaling.replay import DESCRIPTION_TYPES, SUPERSEDED_BY_A_DESCRIPTION
+from hopin.stage.frames import BROWSER_FRAMES as STAGE_FRAMES  # stage
+from hopin.stage.vocabulary import BROWSER_ENUMS as STAGE_BROWSER_ENUMS  # stage
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from enum import IntEnum, StrEnum
 
 
+REPOSITORY = Path(__file__).resolve().parent.parent
 CORE_OUTPUT = Path("frontend/src/lib/wire.ts")
 CHECK_FLAG = "--check"
 HEADER = "// Generated from the Python wire owners by scripts/generate_wire.py. Do not edit.\n"
@@ -88,7 +87,7 @@ def _literal(value: str | int) -> str:
 
 def _enum(exported_name: str, vocabulary: type[StrEnum | IntEnum]) -> str:
     members = "".join(
-        f"{INDENT}{name} = {_literal(member.value)},\n" for name, member in vocabulary.__members__.items()
+        f"{INDENT}{name} = {_literal(value)},\n" for name, value in values_by_member_name(vocabulary).items()
     )
     return f"export enum {exported_name} {{\n{members}}}\n"
 

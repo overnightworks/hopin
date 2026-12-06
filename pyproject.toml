@@ -144,7 +144,7 @@ pythonpath = [".", "src"]
 addopts = [
     "--import-mode=importlib",
     "-p",
-    "tests.assert_rewriting",
+    "tests.stores.support.assert_rewriting",
     "--strict-markers",
     "--strict-config",
     "--durations=0",
