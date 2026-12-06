@@ -4,6 +4,8 @@ from typing import ClassVar, Final
 
 from agents.calling import CallOutcome, InviteRefusal
 
+from hopin.signaling.features import values_by_member_name
+
 FEATURE_NAME = "participation"
 # The page installs this browser module beside the feature's own when agents may show figures.
 FIGURE_MODULE = "figure"
@@ -336,11 +338,7 @@ class FigureRefusal(StrEnum):
     BAD_HEADER = "bad_header"
 
 
-def _members(vocabulary: type[StrEnum]) -> dict[str, str]:
-    return {name: member.value for name, member in vocabulary.__members__.items()}
-
-
-SIGNAL_TYPES = _members(ParticipationSignal)
+SIGNAL_TYPES = values_by_member_name(ParticipationSignal)
 # The enums the generator renders into the feature's own browser wire, by their exported name.
 BROWSER_ENUMS: dict[str, type[StrEnum | IntEnum]] = {
     "PARTICIPATION_SIGNAL": ParticipationSignal,
