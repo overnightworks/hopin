@@ -4,7 +4,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e.support.dialed_agent import AGENT_HEARING_SWITCH, room_of_link
-from tests.e2e.support.hearing_hops import Hops, open_person, settle, until  # noqa: F401 - the fixture is used by name
+from tests.e2e.support.hearing_hops import Hops, settle, until
 from tests.e2e.support.people import FORM_FACTORS
 from tests.support.fake_speech import a_sentence
 
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from tests.e2e.support.server import RunningServer
     from tests.support.fake_speech import FakeSpeech, Session
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.page_clock]
 
 SWITCH = AGENT_HEARING_SWITCH
 MUTE = "#muteBtn"

@@ -1,7 +1,7 @@
 """What an e2e test sees of the hearing sockets a page opens, and the waits that go with it."""
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -53,23 +53,6 @@ def until(page: Page, condition: Callable[[], bool], what: str) -> None:
             return
         page.wait_for_timeout(POLL_MILLISECONDS)
     pytest.fail(f"{what} did not happen within {HOP_SECONDS} seconds")
-
-
-def on_the_page_clock(open_person: Callable[..., Page]) -> Callable[..., Page]:
-    """`open_person` whose pages run on the page clock from their first load, which `settle` moves."""
-
-    def open_clocked(**options: Any) -> Page:
-        page = open_person(**options)
-        page.clock.install()
-        return page
-
-    return open_clocked
-
-
-@pytest.fixture
-def open_person(open_person: Callable[..., Page]) -> Callable[..., Page]:
-    """Overrides the suite's `open_person` in a module that imports it: its pages run on the page clock."""
-    return on_the_page_clock(open_person)
 
 
 def settle(page: Page) -> None:
