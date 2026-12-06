@@ -57,9 +57,15 @@ class Scene:
         self.member.send({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": key})
 
     def invite(self):
-        """The member adds the agent, and the invitation is open once the offers have been told again."""
+        """The member adds the agent, and the invitation is open once the offers show it as pending."""
         self.add(self.key_of_offer())
-        self.member.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)
+        self.until_pending()
+
+    def until_pending(self, name=None):
+        """Read the offers until one lists the agent (the one of that name, when given) as pending: an offers frame
+        sent before the add was decided does not show the invitation open."""
+        while not any(offer["pending"] and name in (None, offer["name"]) for offer in self.offered()):
+            pass
 
     def standings(self):
         return self.call.standing(self.token)
