@@ -14,7 +14,7 @@ from hopin.participation.vocabulary import (
 from hopin.signaling.transition import RoomView, Transition
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS, HeldClose, Hold, host_and_guest
-from tests.support.call_state import call_store_over
+from tests.support.call_state import agent_ids, call_store_over
 
 pytestmark = pytest.mark.integration
 
@@ -483,7 +483,7 @@ class TestAgentsTakePlaces:
         await leaving
 
         assert [latecomer.frames(SignalType.ERROR) for latecomer in joined] == [[], []]
-        assert len((await call_store.get_room(room_of(people[0]))).agent_ids) == 1
+        assert len(agent_ids(await call_store.get_room(room_of(people[0])))) == 1
 
 
 @pytest.mark.asyncio

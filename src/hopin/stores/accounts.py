@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sqlalchemy import delete, insert, select, update
-from webauth.ports import AccountKind
+from webauth.ports import AccountKind, SubjectUserStore
 
 from hopin.stores.schema import accounts
 
@@ -25,7 +25,7 @@ def _record(row: Row[tuple[str, str, str, str]]) -> AccountRecord:
     return AccountRecord(id=row.id, username=row.username, role=row.role, kind=AccountKind(row.kind))
 
 
-class PostgresSubjectUserStore:
+class PostgresSubjectUserStore(SubjectUserStore):
     """Accounts keyed by the issuer's subject, which Postgres compares byte for byte.
 
     A username is not unique, so no call raises `UsernameTakenError`.
