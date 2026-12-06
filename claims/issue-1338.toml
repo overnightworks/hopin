@@ -3,6 +3,6 @@ agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
 role = "builder"
 base = "1b39850eb960632b2b43eb77e4158aca6355442c"
 branch = "claude/issue-1338-typed-state-in-participation"
-scope = ["src/hopin/participation/agent_speech.py", "src/hopin/participation/feature.py", "src/hopin/participation/speaking.py", "src/hopin/participation/speech_in_windows.py", "tests/participation"]
+scope = ["src/hopin/participation/agent_speech.py", "src/hopin/participation/feature.py", "src/hopin/participation/places.py", "src/hopin/participation/speaking.py", "src/hopin/participation/speaking_queue.py", "src/hopin/participation/speech_in_windows.py", "src/hopin/participation/stopping.py", "tests/participation"]
 opened_commit = "18b47e6feeb15888378baed755ae23ab385f0f21"
 whole_reason = "The markers stand for states the participation types should make unrepresentable; those four modules and their tests change together."
