@@ -3,5 +3,6 @@ agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
 role = "builder"
 base = "3c70b4de68b2cf4e6d58c07e8cf278528b3a39bb"
 branch = "claude/issue-1326-one-owner-withheld-kinds"
-scope = ["src/hopin/game/table.py", "src/hopin/participation/person_holdings.py", "src/hopin/people.py"]
+scope = ["src/hopin/game/table.py", "src/hopin/participation/person_holdings.py", "src/hopin/people.py", "src/hopin/signaling/features.py", "tests/participation/test_feature_export.py"]
 opened_commit = "ada2f4a9d35e286b2b4b18acd97bce9f1e1d9270"
+whole_reason = "One rule moves into PersonPart's merge and its three copies go, one test pins the order."
