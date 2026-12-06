@@ -57,9 +57,13 @@ class Scene:
         self.member.send({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": key})
 
     def invite(self):
-        """The member adds the agent, and the invitation is open once the offers have been told again."""
+        """The member adds the agent, and the invitation is open once the offers show it as pending."""
         self.add(self.key_of_offer())
-        self.member.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)
+        self.until_pending()
+
+    def until_pending(self, name=None):
+        """The member has been told the offer of the agent (the one of that name, when given) is pending."""
+        self.member.until_offer_pending(name)
 
     def standings(self):
         return self.call.standing(self.token)

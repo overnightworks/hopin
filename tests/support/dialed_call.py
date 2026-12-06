@@ -95,13 +95,22 @@ class Seat:
 
     def adds_the_offered_agent(self, agent_name=None):
         """The owner adds the agent its seat is offered, the one named `agent_name` else the first, once the agent's
-        listen on its standing has offered it; returns when the seat has been told the offers again."""
+        listen on its standing has offered it; returns when the offer is pending, the invitation open."""
         key = None
         while key is None:
             offers = self.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)["offers"]
             key = next((offer["agent_key"] for offer in offers if agent_name in (None, offer["name"])), None)
         self.send({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": key})
-        self.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)
+        self.until_offer_pending(agent_name)
+
+    def until_offer_pending(self, agent_name=None):
+        """Read the offers until one lists the agent (the one named `agent_name`, when given) as pending: an offers
+        frame sent before an add was decided does not show the invitation open."""
+        while not any(
+            offer["pending"] and agent_name in (None, offer["name"])
+            for offer in self.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)["offers"]
+        ):
+            pass
 
     def next_frame(self):
         frame = self._socket.receive_json()
