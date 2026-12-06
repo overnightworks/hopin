@@ -8,6 +8,7 @@ from hopin.participation.frames import AgentHearingFrame, AgentRefusedFrame, Age
 from hopin.participation.vocabulary import AgentRefusal, LookRefusal, ParticipationSignal, control_refusal_of
 
 if TYPE_CHECKING:
+    from hopin.participation.ear_marks import EarMarks
     from hopin.participation.hearing import Hearing
     from hopin.participation.participants import DialedAgent
     from hopin.participation.places import Places
@@ -20,11 +21,14 @@ if TYPE_CHECKING:
 class Switches:
     """Applies the sponsor's switch frames, each in the transition of the sponsor's room."""
 
-    def __init__(self, places: Places, hearing: Hearing, speech: SpeechInWindows, seeing: Seeing) -> None:
+    def __init__(
+        self, places: Places, hearing: Hearing, speech: SpeechInWindows, seeing: Seeing, ear_marks: EarMarks
+    ) -> None:
         self._places = places
         self._hearing = hearing
         self._speech = speech
         self._seeing = seeing
+        self._ear_marks = ear_marks
 
     def on_frame(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
         """Apply a switch frame to the agent it names and answer the sponsor with the record; a seat other than the
@@ -42,12 +46,18 @@ class Switches:
         elif frame.signal_type == ParticipationSignal.AGENT_HEARING:
             self._hearing.switch(agent, on=on)
             self._speech.hearing_switched(agent, on=on)
-            self.tell(agent, transition)
+            self.tell_with_ear_marks(view, agent, transition)
         else:
             self._hearing.switch_seeing(agent, on=on)
             if not on:
                 self._seeing.ended(agent, LookRefusal.NOT_ALLOWED)
             self.tell(agent, transition)
+
+    def tell_with_ear_marks(self, view: RoomView, agent: DialedAgent, transition: Transition) -> None:
+        """Tell the agent's sponsor its switches and every seat of the room the ear marks they leave, for an agent that
+        has just joined or whose hearing switch has just changed."""
+        self.tell(agent, transition)
+        self._ear_marks.tell(view, transition, view.members)
 
     def tell(self, agent: DialedAgent, transition: Transition) -> None:
         """Tell the agent's sponsor, who sits in the room, the server's record of the agent's switches: the hearing

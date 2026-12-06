@@ -13,10 +13,16 @@ from hopin.words import text
 from tests.e2e.support.calls import join_by_link, open_more
 from tests.e2e.support.dialed_agent import (
     AGENT_TILE,
+    CHIP_INSET_PIXELS,
     COUNT,
     HEARING_SWITCH_ON_A_TILE,
+    OWN_TILE,
     OWNER_SUBJECT,
+    TOLERANCE_PIXELS,
     OwnAccountAgent,
+    box_of,
+    ear_mark,
+    offset_in,
     room_of_link,
 )
 from tests.e2e.support.hearing_hops import Hops, settle, until
@@ -154,6 +160,23 @@ def test_a_seat_brings_both_of_its_owners_agents_and_each_hears_only_while_its_o
     sent = [session.audio_appends() for session in sessions]
     settle(seat.page)
     assert [session.audio_appends() for session in sessions] == sent
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_two_agents_marks_stack_top_left_in_join_order_each_named(seat_of: Callable[..., Seat]) -> None:
+    """CALL-363: The marks of two agents that hear one person stack in one column at the tile's top left, the agent that
+    joined first on top, each with its name."""
+    seat = seat_of(owner_adds=True)
+    own_tile = seat.page.locator(OWN_TILE)
+
+    first, second = (ear_mark(own_tile, agent.name) for agent in (seat.first, seat.second))
+
+    expect(first).to_be_visible()
+    expect(second).to_be_visible()
+    inset = CHIP_INSET_PIXELS
+    assert offset_in(first, own_tile) == pytest.approx((inset, inset), abs=TOLERANCE_PIXELS)
+    assert box_of(second)["x"] == pytest.approx(box_of(first)["x"], abs=TOLERANCE_PIXELS)
+    assert box_of(second)["y"] >= box_of(first)["y"] + box_of(first)["height"] - TOLERANCE_PIXELS
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)

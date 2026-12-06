@@ -1,0 +1,15 @@
+/* The ear marks of the agents that hear the tile's person: a column at the chips' top left, over the video, where only
+   the pill's name ends in an ellipsis. The kit's mark takes the stage accent, as the chips do. */
+.tile .ear-marks {
+    --accent: var(--accent-stage);
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 7;
+    max-width: calc(100% - 16px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    pointer-events: none;
+}

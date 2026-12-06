@@ -29,6 +29,14 @@ class Offer(WireRecord):
 
 
 @dataclass(frozen=True)
+class HeardSeat(WireRecord):
+    """A seat some joined agents hear, and their ids."""
+
+    seat: str
+    agent_ids: list[str]
+
+
+@dataclass(frozen=True)
 class AgentJoinedFrame(WireFrame):
     TYPE: ClassVar[ParticipationSignal] = ParticipationSignal.AGENT_JOINED
 
@@ -145,6 +153,15 @@ class AgentTurnStateFrame(WireFrame):
 
 
 @dataclass(frozen=True)
+class HeardSeatsFrame(WireFrame):
+    """Every seat of a room that some joined agent hears: the whole room's ear marks, as one snapshot."""
+
+    TYPE: ClassVar[ParticipationSignal] = ParticipationSignal.HEARD_SEATS
+
+    seats: list[HeardSeat]
+
+
+@dataclass(frozen=True)
 class AgentOffersFrame(WireFrame):
     TYPE: ClassVar[ParticipationSignal] = ParticipationSignal.AGENT_OFFERS
 
@@ -183,6 +200,7 @@ type ParticipationFrame = (
     AgentJoinedFrame
     | AgentLeftFrame
     | AgentHearingFrame
+    | HeardSeatsFrame
     | AgentSeeingFrame
     | AgentLookRequestFrame
     | AgentLookedFrame

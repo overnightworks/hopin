@@ -67,7 +67,6 @@ def report_of(person: Page) -> Locator:
     return person.frame_locator(FRAME).locator("#report")
 
 
-OWN_TILE = "#localContainer"
 OTHER_TILE = "#videoGrid .tile:not(.self)"
 PLACED = re.compile(r"\bplaced\b")
 # The stub table's backdrop, which is opaque everywhere but at its chairs.

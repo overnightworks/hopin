@@ -9,6 +9,8 @@ import { install } from "./index.ts";
 import { ME, installedParticipation, joined, tileActivities } from "./page.fixture.ts";
 import { FIGURE_END, HEARING_PATH, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
 
+type Page = Awaited<ReturnType<typeof installedParticipation>>;
+
 // The real chat module loads the call sounds, which build an audio context when first imported.
 vi.hoisted(() => {
     globalThis.AudioContext = function AudioContextStub() {} as unknown as typeof AudioContext;
@@ -424,6 +426,104 @@ describe("the sponsor's microphone capture", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
 
         expect([live(), captures.started]).toEqual([[], [expect.anything()]]);
+    });
+});
+
+describe("the ear mark on a heard person's tile", () => {
+    const PEER = "peer";
+
+    async function hearingPage() {
+        const page = await installedParticipation();
+        page.seat(false);
+        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a1"));
+        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, { ...joined("a2"), name: "Hal" });
+        return page;
+    }
+
+    const heardSeats = (...seats: { seat: string; agent_ids: string[] }[]) => ({ seats });
+
+    it("CALL-359: shows each agent's mark with its name on the tile of the person it hears, the own tile included", async () => {
+        const page = await hearingPage();
+
+        page.emit(
+            PARTICIPATION_SIGNAL.HEARD_SEATS,
+            heardSeats({ seat: ME, agent_ids: ["a1"] }, { seat: PEER, agent_ids: ["a2"] }),
+        );
+
+        expect(page.hearingMarks).toEqual(
+            new Map([
+                [null, [{ key: "agent-a1", agent: "Claude" }]],
+                [PEER, [{ key: "agent-a2", agent: "Hal" }]],
+            ]),
+        );
+    });
+
+    it("CALL-363: stacks the marks in the order the agents joined, whatever order the frame names them", async () => {
+        const page = await hearingPage();
+
+        page.emit(PARTICIPATION_SIGNAL.HEARD_SEATS, heardSeats({ seat: PEER, agent_ids: ["a2", "a1"] }));
+
+        expect(page.hearingMarks.get(PEER)?.map(({ agent }) => agent)).toEqual(["Claude", "Hal"]);
+    });
+
+    it("CALL-359: leaves out an agent the page does not show, and a seat then heard by none", async () => {
+        const page = await hearingPage();
+
+        page.emit(PARTICIPATION_SIGNAL.HEARD_SEATS, heardSeats({ seat: PEER, agent_ids: ["unknown"] }));
+
+        expect(page.hearingMarks.size).toBe(0);
+    });
+
+    it("CALL-362: takes a mark away at the next frame that no longer names its seat", async () => {
+        const page = await hearingPage();
+        page.emit(PARTICIPATION_SIGNAL.HEARD_SEATS, heardSeats({ seat: ME, agent_ids: ["a1"] }));
+
+        page.emit(PARTICIPATION_SIGNAL.HEARD_SEATS, heardSeats());
+
+        expect(page.hearingMarks.size).toBe(0);
+    });
+
+    it.each([
+        [
+            "an agent's leave",
+            (page: Page) => {
+                page.emit(PARTICIPATION_SIGNAL.AGENT_LEFT, { agent_id: "a1" });
+            },
+        ],
+        [
+            "a new seat announcement",
+            (page: Page) => {
+                page.seat(false, SIGNAL_TYPE.EXISTING_PARTICIPANTS);
+            },
+        ],
+        [
+            "the call's end",
+            (page: Page) => {
+                page.endCall();
+            },
+        ],
+    ])("CALL-362: %s takes the marks away, the own tile's included", async (_cause, act) => {
+        const page = await hearingPage();
+        page.emit(
+            PARTICIPATION_SIGNAL.HEARD_SEATS,
+            heardSeats({ seat: ME, agent_ids: ["a1"] }, { seat: PEER, agent_ids: ["a1"] }),
+        );
+
+        act(page);
+
+        expect(page.hearingMarks.size).toBe(0);
+    });
+
+    it("CALL-362: a participant's leave takes the marks of its seat away and keeps the others", async () => {
+        const page = await hearingPage();
+        page.emit(
+            PARTICIPATION_SIGNAL.HEARD_SEATS,
+            heardSeats({ seat: ME, agent_ids: ["a1"] }, { seat: PEER, agent_ids: ["a1"] }),
+        );
+
+        page.emit(SIGNAL_TYPE.PARTICIPANT_LEFT, { participant_id: PEER });
+
+        expect([...page.hearingMarks.keys()]).toEqual([null]);
     });
 });
 

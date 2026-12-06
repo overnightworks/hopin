@@ -618,8 +618,7 @@ textarea {
         transition: none;
         cursor: grabbing;
     }
-    .stage[data-count="2"]:not([data-surface]) .tile.self .name,
-    .stage[data-count="2"]:not([data-surface]) .tile.self .connection-quality {
+    .stage[data-count="2"]:not([data-surface]) .tile.self :is(.name, .connection-quality, .ear-marks) {
         display: none;
     }
     .stage[data-count="2"]:not([data-surface]) .tile:not(.self) .connection-quality {

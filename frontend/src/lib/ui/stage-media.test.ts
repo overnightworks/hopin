@@ -110,6 +110,18 @@ function trackedAssignments() {
     return { assigned, restore };
 }
 
+// jsdom has no ResizeObserver, which a tile's measured width needs.
+function stubResizeObserver() {
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+            unobserve() {}
+            disconnect() {}
+        },
+    );
+}
+
 describe("remote tiles in a component", () => {
     let restore = () => {};
     let component: ReturnType<typeof mount> | undefined;
@@ -117,6 +129,7 @@ describe("remote tiles in a component", () => {
 
     beforeEach(() => {
         vi.stubGlobal("MediaStream", FakeStream);
+        stubResizeObserver();
     });
 
     afterEach(() => {
@@ -389,14 +402,7 @@ describe("an agent tile's chips in a component", () => {
     // A wide tile: jsdom lays nothing out, so its width is the one the test gives.
     beforeEach(() => {
         vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
-        vi.stubGlobal(
-            "ResizeObserver",
-            class {
-                observe() {}
-                unobserve() {}
-                disconnect() {}
-            },
-        );
+        stubResizeObserver();
     });
 
     afterEach(() => {

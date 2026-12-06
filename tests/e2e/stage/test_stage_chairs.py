@@ -7,7 +7,6 @@ from tests.e2e.stage.stage_page import (
     BACKDROP_COLOR,
     FRAME,
     OTHER_TILE,
-    OWN_TILE,
     REMOVE_TABLE,
     TABLE_ID,
     TAG_VIDEOS,
@@ -25,6 +24,16 @@ from tests.e2e.stage.stage_page import (
     table_link,
 )
 from tests.e2e.support.calls import join_by_link, open_call, wait_until_in_the_call
+from tests.e2e.support.dialed_agent import (
+    EAR_MARK_PILL,
+    EAR_MARKS,
+    OWN_TILE,
+    box_of,
+    ear_mark,
+    offset_in,
+    person_name_on,
+    share_area,
+)
 from tests.e2e.support.media import (
     MEDIA_FLOWING_TIMEOUT_MILLISECONDS,
     SCREEN_TILE,
@@ -38,6 +47,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from tests.e2e.stage.stub_skat import StubSkat
+    from tests.e2e.support.dialed_agent import Agent
     from tests.e2e.support.server import RunningServer, SeededMember
 
     SeatedCall = Callable[..., tuple[Page, Page, str, list[str]]]
@@ -243,6 +253,35 @@ def test_a_chair_tile_shows_the_mute_mark_and_the_camera_off_state_and_no_name(
     expect(other.locator(".vid.off:not(.hidden)")).to_be_visible(timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
     expect(host.locator(OWN_TILE).locator(MUTE_MARK)).to_be_visible()
     expect(host.locator(OWN_TILE).locator(".name")).to_have_text("", use_inner_text=True)
+
+
+CHAIR_INSET_FRACTION = 0.12
+
+
+@pytest.mark.parametrize("hearing_on", [pytest.param(True, id="hearing-on")])
+def test_at_a_chair_the_ear_mark_is_only_the_ear_top_left_apart_from_the_mute_mark_and_a_tap_on_it_reaches_the_table(
+    seated_call: SeatedCall, agent_of: Callable[[Page], Agent]
+) -> None:
+    """CALL-366, ST-26: A chair tile shows the agent's ear mark as only its ear in its top left corner, clear of the
+    mute mark in the other corner, and a tap on the mark reaches the app's page."""
+    host, guest, _invite_link, _keys = seated_call(DESKTOP)
+    agent_of(host).dial_in("Claude")
+    host.click("#muteBtn")
+    tile = guest.locator(PLACED_OTHER)
+    expect(tile.locator(MUTE_MARK)).to_be_visible(timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
+
+    mark = ear_mark(tile, "Claude", person_name_on(tile))
+
+    expect(mark).to_be_visible()
+    expect(tile.locator(EAR_MARK_PILL)).to_have_count(0)
+    across, down = offset_in(mark, tile)
+    assert (across, down) == pytest.approx(
+        (box_of(tile)["width"] * CHAIR_INSET_FRACTION, box_of(tile)["height"] * CHAIR_INSET_FRACTION), abs=2
+    )
+    assert share_area(box_of(mark), box_of(tile.locator(MUTE_MARK))) == 0
+    centre = [box_of(mark)["x"] + box_of(mark)["width"] / 2, box_of(mark)["y"] + box_of(mark)["height"] / 2]
+    assert guest.evaluate(ELEMENT_AT_POINT, centre) == "IFRAME"
+    expect(host.locator(OWN_TILE).locator(EAR_MARKS)).to_have_count(1)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
