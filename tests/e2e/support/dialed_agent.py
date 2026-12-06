@@ -72,9 +72,12 @@ OFFER = "#agentOffers li"
 COUNT = "#participantCount .num"
 REQUEST_SECONDS = 30
 # The app closes a connection idle for five seconds; a client that reuses one in the same instant sends into the
-# close and gets no answer, so the agents' clients drop an idle connection well before that.
+# close and gets no answer, so the agents' clients drop an idle connection well before that. The caps are the
+# transport's own defaults, which a bare Limits() would lift.
 IDLE_CONNECTION_SECONDS = 1
-AGENT_CONNECTIONS = httpx2.Limits(keepalive_expiry=IDLE_CONNECTION_SECONDS)
+AGENT_CONNECTIONS = httpx2.Limits(
+    max_connections=100, max_keepalive_connections=20, keepalive_expiry=IDLE_CONNECTION_SECONDS
+)
 TOLERANCE_PIXELS = 1
 TILES_ABOVE_THE_CONTROLS = """
 () => {
