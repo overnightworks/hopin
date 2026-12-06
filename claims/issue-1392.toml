@@ -1,0 +1,7 @@
+claim_id = "97902dd2656d43af9e8147a2049e8401"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "d847e7a6eb82f9f8b7b9b7229eeaef20000eae37"
+branch = "claude/issue-1392-browser-tests-set-session-cookies-from-w"
+scope = ["pyproject.toml", "tests/e2e/support/people.py", "uv.lock"]
+opened_commit = "e5eb03160d550a21f97d90795bc70c24b3831a5b"
