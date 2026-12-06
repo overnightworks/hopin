@@ -56,7 +56,8 @@ class PersonPart:
     @classmethod
     def merged(cls, parts: Iterable[PersonPart]) -> PersonPart:
         """The parts as one: counts of one kind (and action) summed, entries of one key joined, so a person who sits in
-        two rooms loses nothing from the export."""
+        two rooms loses nothing from the export. A data key without entries and a withheld kind without a count are
+        left out: the export lists only what is there."""
         kinds: Counter[str] = Counter()
         others: Counter[tuple[str, OthersAction]] = Counter()
         withheld: Counter[tuple[str, WithheldReason]] = Counter()
@@ -67,13 +68,14 @@ class PersonPart:
             for other in part.affects_others:
                 others[other.kind, other.action] += other.count
             for entry in part.withheld:
-                withheld[entry.kind, entry.reason] += entry.count
+                if entry.count > 0:
+                    withheld[entry.kind, entry.reason] += entry.count
             for key, entries in part.data.items():
                 data.setdefault(key, []).extend(entries)
         return cls(
             kinds=tuple(KindCount(kind, count) for kind, count in kinds.items()),
             affects_others=tuple(OthersCount(kind, count, action) for (kind, action), count in others.items()),
-            data=MappingProxyType(data),
+            data=MappingProxyType({key: entries for key, entries in data.items() if entries}),
             withheld=tuple(Withheld(kind, count, reason) for (kind, reason), count in withheld.items()),
         )
 

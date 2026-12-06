@@ -344,8 +344,8 @@ class Game(TransitionFeature):
         return PersonPart(
             kinds=(KindCount(QUIZ_PART_KIND, len(entries)),),
             affects_others=(OthersCount(QUIZ_KIND, len(entries) * int(not call_ends), OthersAction.END),),
-            data={QUIZ_DATA_KEY: entries} if entries else {},
-            withheld=(Withheld(QUIZ_TRANSCRIPT_KIND, len(entries), WithheldReason.OTHERS),) if entries else (),
+            data={QUIZ_DATA_KEY: entries},
+            withheld=(Withheld(QUIZ_TRANSCRIPT_KIND, len(entries), WithheldReason.OTHERS),),
         )
 
     def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:
