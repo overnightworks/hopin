@@ -64,7 +64,7 @@ Caption: what each part may import, from the `layers` contract in `pyproject.tom
 | `stores` | the Redis every process shares (windows, place signals and every running call), the ports `create_app` takes (`SharedStores`, `IdentityStores`), and the Postgres engine, its schema, `hopin migrate` and the accounts and sessions |
 | `rooms` | the records of a call (rooms, participants, seats, the places people and agents share, the lock) and the pure rules that decide on them; no registry |
 | `signaling` | the WebSocket: identity, frames, the call store and its one commit, the process's lease and the lapse that frees a lost process's seats, seats, timers, the feature port |
-| `web` | the request's language, the routes that answer the page, health, the ICE server list; webauth's page shell serves the build |
+| `web` | the app's offered languages (webauth decides each request's language), the routes that answer the page, health, the ICE server list; webauth's page shell serves the build |
 | `auth` | sign-in against Keycloak through webauth, built once by `WebAuth.build` before the routes and installed by `auth.install` after the last, and the session gate |
 | `people` | what HopIn holds about one person, for webauth's people routes, which `app` hands to webauth's installer, and webauth mounts them |
 | `game` | optional: one quiz per call |
