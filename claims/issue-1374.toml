@@ -1,7 +1,0 @@
-claim_id = "7056f54130ad46aba2e0ee2f1ac7749d"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "b9f16ae4d3612e1d5089c172b8c25f60a6407604"
-branch = "claude/issue-1374-late-hold-report"
-scope = ["src/hopin/participation/stopping.py", "tests/participation/test_feature_hold_stopping.py"]
-opened_commit = "22aeb6f03843fad2f3d16496bc2a691f70b2df47"
