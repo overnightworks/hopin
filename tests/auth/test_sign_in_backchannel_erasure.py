@@ -1,16 +1,13 @@
 import secrets
 from contextlib import ExitStack
-from datetime import timedelta
 from urllib.parse import urlencode
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import AppRole
 from webauth.config import installed_web_auth_config
 from webauth.ports import AccountKind
-from webauth.sessions import new_session_id
 
 from hopin.app import create_app
 from hopin.config.constants import (
@@ -32,7 +29,7 @@ from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
 from tests.support.signaling_fakes import ManualScheduler
-from tests.support.signed_in import handshake_headers, signed_in_member
+from tests.support.signed_in import an_older_session, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 ABNORMAL_CLOSE_CODE = 4999
@@ -316,20 +313,12 @@ class TestExportAfterTheErasure:
 
 
 class TestExportOfASessionHoldingPerson:
-    def test_lists_each_session_oldest_first_and_counts_the_tokens_it_holds(self, client, stores, members, issuer):
+    def test_lists_each_session_oldest_first_and_counts_the_tokens_it_holds(self, app, client, stores, members, issuer):
         token = people_token(issuer)
-        current = stores.sessions.load(members("anna").session.session_id)
-        older_start = current.created_at - timedelta(hours=1)
-        older_expiry = current.expires_at - timedelta(hours=2)
-        stores.sessions.create(
-            "anna",
-            session_id=new_session_id(),
-            now=older_start,
-            expires_at=older_expiry,
-            refresh_token=SecretStr(secrets.token_urlsafe()),
-            id_token=SecretStr(secrets.token_urlsafe()),
-            account_language=None,
-        )
+        anna = members("anna")
+        current = stores.sessions.load(anna.session.session_id)
+        older = an_older_session(stores, installed_web_auth_config(app), anna, refresh_token=secrets.token_urlsafe())
+        older_start, older_expiry = older.created_at, older.expires_at
 
         data, withheld = export_of(client, token, "anna")
 

@@ -1,5 +1,6 @@
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from pydantic import SecretStr
@@ -11,6 +12,7 @@ from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from datetime import datetime
 
     from webauth.config import WebAuthConfig
     from webauth.single_process_stores import StoredAccount
@@ -56,21 +58,44 @@ def signed_in_member(
     account: StoredAccount | None = None,
     refresh_token: str | None = None,
     account_language: str | None = None,
+    opened_at: datetime | None = None,
 ) -> SignedInMember:
     """A member signed in as sign-in opens a session: webauth's `signed_in_session` for `account`, or for a fresh one.
 
     The account row is HopIn's, which webauth's helper takes as an existing id. With `account` the session is a
     further device of that account. Without `refresh_token` the session holds none, as one opened before HopIn kept
-    them. `account_language` is the tag the issuer gave at sign-in.
+    them. `account_language` is the tag the issuer gave at sign-in. With `opened_at` the session is opened as if the
+    config's clock read that instant, which makes it older, or already expired; the app keeps its own clock.
     """
     if account is None:
         account = new_account(stores)
     session = signed_in_session(
         stores.sign_in_transaction,
-        config,
+        config if opened_at is None else replace(config, wall_clock=opened_at.timestamp),
         account.id,
         refresh_token=None if refresh_token is None else SecretStr(refresh_token),
         id_token=SecretStr(secrets.token_urlsafe()),
         account_language=account_language,
     )
     return SignedInMember(account=account, session=session)
+
+
+def an_older_session(
+    stores: InThreadIdentity,
+    config: WebAuthConfig,
+    member: SignedInMember,
+    *,
+    refresh_token: str,
+    account_language: str | None = None,
+):
+    """The stored row of a further session of the member's account, opened an hour before the current one."""
+    current = stores.sessions.load(member.session.session_id)
+    older = signed_in_member(
+        stores,
+        config,
+        account=member.account,
+        refresh_token=refresh_token,
+        account_language=account_language,
+        opened_at=current.created_at - timedelta(hours=1),
+    )
+    return stores.sessions.load(older.session.session_id)

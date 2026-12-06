@@ -4,17 +4,15 @@ import secrets
 import time
 import zipfile
 from contextlib import ExitStack
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from fakeredis import FakeServer
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import AppRole
 from webauth.config import installed_web_auth_config
 from webauth.ports import AccountKind
-from webauth.sessions import new_session_id
 
 from hopin.agent.tools import JOIN_CALL
 from hopin.app import create_app
@@ -32,7 +30,7 @@ from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, bearer, erase, people_token, read_archive, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
-from tests.support.signed_in import handshake_headers, signed_in_member
+from tests.support.signed_in import an_older_session, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 pytestmark = pytest.mark.integration
@@ -125,20 +123,6 @@ def token(issuer):
     return people_token(issuer)
 
 
-def an_older_session(stores, anna, refresh_token):
-    """A session of anna's that began an hour before her current one and ends two hours before it."""
-    current = stores.sessions.load(anna.session.session_id)
-    return stores.sessions.create(
-        "anna",
-        session_id=new_session_id(),
-        now=current.created_at - timedelta(hours=1),
-        expires_at=current.expires_at - timedelta(hours=2),
-        refresh_token=SecretStr(refresh_token),
-        id_token=SecretStr(secrets.token_urlsafe()),
-        account_language="de",
-    )
-
-
 @pytest.fixture
 def call_of(client, open_sockets):
     """Seats the host and then the guest in one call, with every frame of the joining read; returns both sockets."""
@@ -161,10 +145,10 @@ def call_of(client, open_sockets):
 
 
 @pytest.fixture
-def two_sessions(stores, person):
+def two_sessions(stores, config, person):
     """Anna with an account and two sessions, one with a refresh token, and no seat."""
     anna = person("anna")
-    an_older_session(stores, anna, secrets.token_urlsafe())
+    an_older_session(stores, config, anna, refresh_token=secrets.token_urlsafe(), account_language="de")
     return anna
 
 
@@ -256,11 +240,11 @@ class TestWhoMayCall:
 
 
 @pytest.fixture
-def scene(client, stores, person):
+def scene(client, stores, config, person):
     """Anna hosts a call with ben in it and has two sessions, one of them with a refresh token."""
     anna = person("anna")
     ben = person("ben")
-    older = an_older_session(stores, anna, secrets.token_urlsafe())
+    older = an_older_session(stores, config, anna, refresh_token=secrets.token_urlsafe(), account_language="de")
     current = stores.sessions.load(anna.session.session_id)
     with ExitStack() as open_sockets:
         anna_socket = open_sockets.enter_context(

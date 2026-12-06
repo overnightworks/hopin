@@ -3,7 +3,7 @@ import logging
 import re
 import secrets
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from functools import partial
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urlsplit
@@ -15,7 +15,6 @@ from webauth.admission import AppRole
 from webauth.dependencies import ConnectionRefusal, admit_session
 from webauth.languages import AppLanguages
 from webauth.ports import AccountEventKind, AccountKind
-from webauth.sessions import new_session_id
 
 from hopin.auth.sign_in import (
     LoggingAuditSink,
@@ -386,22 +385,13 @@ class TestBackchannelLogout:
 
     def test_an_unreachable_key_set_answers_400_and_ends_nothing(self, harness):
         account = harness.accounts.create_for_subject("anna", USERNAME, role="user", kind=AccountKind.PERSON)
-        now = datetime.now(UTC)
-        session = harness.sessions.create(
-            account.id,
-            session_id=new_session_id(),
-            now=now,
-            expires_at=now + timedelta(hours=1),
-            refresh_token=None,
-            id_token=None,
-            account_language=None,
-        )
+        session = signed_in_member(harness, harness.config, account=account).session
         harness.issuer.key_set_down = True
 
         response = harness.post_logout_token(harness.issuer.logout_token("anna"))
 
         assert response.status_code == 400
-        assert harness.sessions.load(session.id) is not None
+        assert harness.sessions.load(session.session_id) is not None
         assert harness.accounts.get("anna") == account
 
     def test_an_audit_failure_after_the_deletion_answers_400_and_every_session_stands(self, make_harness):
