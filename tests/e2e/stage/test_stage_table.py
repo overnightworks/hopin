@@ -34,7 +34,7 @@ from tests.e2e.support.calls import (
     record_page_errors,
     start_call,
 )
-from tests.e2e.support.dialed_agent import AGENT_TILE, send_away_button
+from tests.e2e.support.dialed_agent import AGENT_TILE, OWN_TILE, send_away_button
 from tests.e2e.support.media import (
     MEDIA_FLOWING_TIMEOUT_MILLISECONDS,
     RECORD_MEDIA_TRACKS,
@@ -58,7 +58,7 @@ pytestmark = pytest.mark.e2e
 
 STRIP_BOTTOM_LIMIT_PIXELS = 170
 DRAGGING = re.compile(r"\bdragging\b")
-OWN_TILE_IS_STILL = "() => document.getElementById('localContainer').getAnimations().length === 0"
+OWN_TILE_IS_STILL = f"() => document.querySelector('{OWN_TILE}').getAnimations().length === 0"
 FIRST_REMOTE_TIME = "() => document.querySelector('#videoGrid .tile:not(.self) video').currentTime"
 PLACEHOLDER_FITS = """async (field) => {
     await document.fonts.ready;
@@ -408,7 +408,7 @@ def test_a_tile_held_in_the_corner_is_released_when_a_table_comes_and_the_pip_is
 ) -> None:
     """ST-02."""
     host, guest, _ = open_call(open_person, e2e_server.base_url, page_errors, PHONE)
-    own_tile = guest.locator("#localContainer")
+    own_tile = guest.locator(OWN_TILE)
     guest.wait_for_function(OWN_TILE_IS_STILL)
     box = own_tile.bounding_box()
     assert box is not None
