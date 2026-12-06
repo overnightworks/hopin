@@ -211,7 +211,7 @@ class DialedMember(PortalAgent[MemberSession]):
             open_member_session(
                 f"{server.base_url}{MCP_ENDPOINT_PATH}",
                 lambda: SecretStr(token),
-                # The loopback certificate is self-signed.
+                # A throwaway authority issues the loopback certificate and this client does not trust it.
                 transport=httpx2.AsyncHTTPTransport(
                     verify=False, limits=httpx2.Limits(keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS)
                 ),
@@ -359,7 +359,7 @@ class OwnAccountAgent(DialedMember):
 async def _plain_client(url: str, token: str) -> AsyncIterator[Client]:
     http = policy_client(
         timeout=httpx2.Timeout(REQUEST_SECONDS, read=None),
-        verify=False,  # the loopback certificate is self-signed
+        verify=False,  # a throwaway authority issues the loopback certificate and this client does not trust it
     )
     http.headers["authorization"] = f"Bearer {token}"
     async with http, Client(streamable_http_client(url, http_client=http)) as client:
