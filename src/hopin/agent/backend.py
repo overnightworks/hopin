@@ -37,6 +37,8 @@ from hopin.game.vocabulary import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from agents.tools import JsonObject
     from pydantic import SecretStr
     from starlette.requests import HTTPConnection
@@ -46,7 +48,6 @@ if TYPE_CHECKING:
 
     from hopin.agent.settings import AgentSettings
     from hopin.game.frames import OtherRefusal
-    from hopin.web.request_language import RequestLanguage
 
 
 _STEPS: Final = logging.getLogger(__name__)
@@ -153,7 +154,7 @@ class StarterPerson:
         relying_party: OidcRelyingParty,
         session_transaction: SessionTransaction,
         web_auth: WebAuthConfig,
-        request_language: RequestLanguage,
+        request_language: Callable[[HTTPConnection], str],
     ) -> None:
         self._relying_party = relying_party
         self._web_auth = web_auth

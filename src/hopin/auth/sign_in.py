@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
 import structlog
-from fastapi import APIRouter, Request
+from fastapi import APIRouter
 from webauth.admission import AdmissionConfig
 from webauth.config import SessionLifetime, WebAuthConfig
 from webauth.oidc import OidcClientConfig
@@ -14,7 +14,6 @@ from webauth.sign_in_routes import LogoutPageText
 from webauth.web_auth import IssuerCalls, OidcSignIn, SignInPages, WebAuth, WebAuthSettings, WebAuthStores
 
 from hopin.config.constants import (
-    AUTH_CALLBACK_PATH,
     LOGIN_PATH,
     NO_ACCESS_PATH,
     OIDC_LEEWAY_SECONDS,
@@ -23,13 +22,15 @@ from hopin.config.constants import (
     SESSION_LIFETIME_SECONDS,
 )
 from hopin.config.secret_files import StartRefusedError, read_secret_file
-from hopin.config.web_policy import RATE_LIMIT_EXEMPT_PATH_RULES, SIGN_IN_PATHS
+from hopin.config.web_policy import AUTH_CALLBACK_PATH, RATE_LIMIT_EXEMPT_PATH_RULES, SIGN_IN_PATHS
 from hopin.words import text
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from pydantic import SecretStr
+    from starlette.requests import HTTPConnection
+    from webauth.languages import AppLanguages
     from webauth.middleware import SessionGate
     from webauth.page_shell import BuiltSignInPages
     from webauth.policies import SecurityHeadersPolicy
@@ -140,7 +141,8 @@ def build_web_auth(
     sign_in_configs: SignInConfigs,
     stores: WebAuthStores,
     sign_in_pages: BuiltSignInPages,
-    request_language: Callable[[Request], str],
+    languages: AppLanguages,
+    request_language: Callable[[HTTPConnection], str],
     security_headers: SecurityHeadersPolicy,
     issuer_calls: IssuerCalls | None = None,
     gate: SessionGate | None = None,
@@ -155,6 +157,7 @@ def build_web_auth(
             security_headers=security_headers,
             csrf_origin=CsrfPolicy(),
             rate_limit=RateLimitPolicy(exempt=RATE_LIMIT_EXEMPT_PATH_RULES),
+            languages=languages,
         ),
         oidc=OidcSignIn(
             client=sign_in_configs.oidc_client,

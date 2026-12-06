@@ -15,12 +15,10 @@ from typing import TYPE_CHECKING, Literal, Union, get_args, get_origin
 from hopin.config.constants import (
     ACCOUNT_CONSOLE_PATH,
     ACCOUNT_PATH,
-    AUTH_START_PATH,
     CALL_FEATURES_PATH,
     FILE_LIMITS,
     ICE_SERVERS_PATH,
     LINE_LIMITS,
-    LOGOUT_PATH,
     REPLAY_LOG_LIMIT,
     SESSION_ENDED_CLOSE_CODE,
     WEBSOCKET_PATH,
@@ -29,7 +27,7 @@ from hopin.config.constants import (
     RoomClosedReason,
     SignalType,
 )
-from hopin.config.web_policy import RETURN_TO_QUERY_PARAMETER
+from hopin.config.web_policy import AUTH_START_PATH, LOGOUT_PATH, RETURN_TO_QUERY_PARAMETER
 from hopin.game.frames import BROWSER_FRAMES  # game
 from hopin.game.vocabulary import BROWSER_ENUMS  # game
 from hopin.participation.frames import BROWSER_FRAMES as PARTICIPATION_FRAMES  # participation

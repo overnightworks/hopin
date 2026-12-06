@@ -4,13 +4,13 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi.testclient import TestClient
 
-from hopin.config.constants import (
+from hopin.config.web_policy import (
     AUTH_CALLBACK_PATH,
     AUTH_START_PATH,
     BACKCHANNEL_LOGOUT_PATH,
     LOGOUT_PATH,
+    RETURN_TO_QUERY_PARAMETER,
 )
-from hopin.config.web_policy import RETURN_TO_QUERY_PARAMETER
 from tests.support.issuer import person_claims
 from tests.support.page_build import SOURCE_LANGUAGE_DIRECTORY
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM, SignInSettings

@@ -15,9 +15,9 @@ from hopin.config.constants import (
     HOME_PATH,
     START_LINK_PATH,
 )
+from hopin.config.web_policy import APP_LANGUAGES
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import AsyncioScheduler, InMemoryDeadlines
-from hopin.web.request_language import APP_LANGUAGES
 from hopin.web.routes import create_router
 from tests.support.call_state import host_room
 from tests.support.in_thread_stores import in_thread_stores

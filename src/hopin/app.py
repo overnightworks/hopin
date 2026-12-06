@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING, Protocol
 
 import structlog
 from fastapi import APIRouter, FastAPI
+from webauth import dependencies
 from webauth.config import WebAuthSettingError
 from webauth.page_shell import PageShell, SignInPageAddresses
-from webauth.people import install_people_routes
 from webauth.policies import (
     CacheControlRule,
     CspDirective,
@@ -18,7 +18,7 @@ from webauth.policies import (
 )
 from webauth.ports import StoreUnavailableError
 from webauth.postgres import SessionStoreError
-from webauth.web_auth import IssuerCalls, WebAuthStores
+from webauth.web_auth import IssuerCalls, WebAuth, WebAuthStores
 
 from hopin.auth.account import create_account_router
 from hopin.auth.gate import bearer_gate, session_gate
@@ -36,9 +36,7 @@ from hopin.config.constants import (
     SESSION_SWEEP_SECONDS,
 )
 from hopin.config.secret_files import StartRefusedError
-from hopin.config.web_policy import (
-    NO_CACHE_PATH_RULES,
-)
+from hopin.config.web_policy import APP_LANGUAGES, NO_CACHE_PATH_RULES
 from hopin.people import HopinHoldings
 from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import CallStore, ProcessLease, call_leases
@@ -47,7 +45,6 @@ from hopin.signaling.identity import SessionIdentityResolver
 from hopin.signaling.scheduler import AsyncioScheduler, Deadlines, InMemoryDeadlines, Scheduler, TimerHandle
 from hopin.web.call_features import create_call_features_router
 from hopin.web.ice_servers import create_ice_servers_router
-from hopin.web.request_language import APP_LANGUAGES, RequestLanguage
 from hopin.web.routes import create_router
 from hopin.web.turn_relay import TURN_OVER_HTTPS, TurnCredentialsPost, build_turn_relay
 
@@ -55,6 +52,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Sequence
     from pathlib import Path
 
+    from starlette.requests import HTTPConnection
     from starlette.routing import BaseRoute
     from webauth.config import WebAuthConfig
     from webauth.languages import AppLanguages
@@ -113,7 +111,7 @@ class CallFeatureBuilder(Protocol):
         auth_config: WebAuthConfig,
         scheduler: Scheduler,
         deadlines: Deadlines,
-        request_language: RequestLanguage,
+        request_language: Callable[[HTTPConnection], str],
         page_shell: PageShell,
         turn_relay: TurnRelay | None,
     ) -> BuiltCallFeature:
@@ -259,9 +257,9 @@ def _bearer_of(built_features: list[BuiltCallFeature], people_client_id: str | N
     return bearer_gate(resources[0] if resources else None, people_client_id)
 
 
-def _install_people_routes(app: FastAPI, identity: IdentityStores, signaling_handler: SignalingHandler) -> None:
+def _install_auth(auth: WebAuth, app: FastAPI, bearer: BearerGate | None, people: HopinHoldings | None) -> None:
     try:
-        install_people_routes(app, holdings=HopinHoldings(identity, signaling_handler))
+        auth.install(app, bearer=bearer, people=people)
     except WebAuthSettingError as refusal:
         if refusal.field != LOGIN_GROUP_FIELD:
             raise
@@ -305,7 +303,7 @@ def _build_features(
     auth_config: WebAuthConfig,
     timers: Scheduler,
     deadlines: Deadlines,
-    request_language: RequestLanguage,
+    request_language: Callable[[HTTPConnection], str],
     shell: PageShell,
     turn_relay: TurnRelay | None,
 ) -> list[BuiltCallFeature]:
@@ -325,7 +323,7 @@ def _build_features(
 
 
 def load_pages(
-    page_build: Path, languages: AppLanguages, request_language: RequestLanguage
+    page_build: Path, languages: AppLanguages, request_language: Callable[[HTTPConnection], str]
 ) -> tuple[PageShell, BuiltSignInPages]:
     """The build's shell and its sign-in pages, read once; a build the page shell refuses ends the start."""
     shell = PageShell.load(page_build, languages, language_of=request_language)
@@ -380,12 +378,13 @@ def _assemble_app(
     people_client_id: str | None,
 ) -> FastAPI:
     session_transaction = identity.session_transaction
-    request_language = RequestLanguage(languages, session_transaction, sign_in_configs.web_auth)
+    request_language = dependencies.request_language
     shell, sign_in_pages = load_pages(page_build, languages, request_language)
     auth = build_web_auth(
         sign_in_configs,
         WebAuthStores(sign_in=identity.sign_in_transaction, sessions=session_transaction),
         sign_in_pages,
+        languages,
         request_language,
         _security_headers(shell, call_features),
         issuer_calls,
@@ -415,9 +414,8 @@ def _assemble_app(
         sign_in_pages,
         turn_relay,
     )
-    auth.install(app, bearer=bearer)
-    if people_client_id is not None:
-        _install_people_routes(app, identity, signaling_handler)
+    people = HopinHoldings(identity, signaling_handler) if people_client_id is not None else None
+    _install_auth(auth, app, bearer, people)
     return app
 
 

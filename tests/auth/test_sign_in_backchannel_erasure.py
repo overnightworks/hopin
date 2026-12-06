@@ -15,7 +15,6 @@ from webauth.sessions import new_session_id
 from hopin.app import create_app
 from hopin.config.constants import (
     ACCOUNT_PATH,
-    BACKCHANNEL_LOGOUT_PATH,
     HOME_PATH,
     HOST_GRACE_SECONDS,
     POLICY_VIOLATION_CLOSE_CODE,
@@ -26,6 +25,7 @@ from hopin.config.constants import (
     RoomClosedReason,
     SignalType,
 )
+from hopin.config.web_policy import BACKCHANNEL_LOGOUT_PATH
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build

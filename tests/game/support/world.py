@@ -7,8 +7,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from agents.config import AgentConfig, ChatGateway
+from fastapi import FastAPI
 from starlette.requests import HTTPConnection
 from webauth.admission import AppRole
+from webauth.dependencies import request_language
 from webauth.languages import AppLanguages
 from webauth.policies import SecurityHeadersPolicy, default_content_security_policy
 from webauth.ports import AccountKind
@@ -18,8 +20,8 @@ from hopin.agent.backend import QuizGameMaster, StarterPerson
 from hopin.agent.settings import AgentSettings
 from hopin.app import load_pages
 from hopin.auth.sign_in import build_sign_in_configs, build_web_auth
+from hopin.config.web_policy import APP_LANGUAGES
 from hopin.game.quiz import QUIZ_TOPICS, Speaker, Turn, question_request
-from hopin.web.request_language import APP_LANGUAGES, RequestLanguage
 from tests.game.support.fake_agent_backend import FakeAgentBackend
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, refresh_token_for
@@ -68,7 +70,7 @@ class World:
     sessions: StoreSpy
     relying_party: object
     web_auth: object
-    languages: AppLanguages
+    app: FastAPI
 
     @property
     def game_master(self):
@@ -76,13 +78,7 @@ class World:
 
     @property
     def starter_person(self):
-        return StarterPerson(
-            self.relying_party, session_transaction_of(self.sessions), self.web_auth, self.request_language
-        )
-
-    @property
-    def request_language(self):
-        return RequestLanguage(self.languages, session_transaction_of(self.sessions), self.web_auth)
+        return StarterPerson(self.relying_party, session_transaction_of(self.sessions), self.web_auth, request_language)
 
     def starter(self, name="anna", *, with_refresh_token=True, role=None, account_language=None):
         """A socket's connection carrying the session cookie of a member, whose account has `account_language` as
@@ -94,15 +90,14 @@ class World:
         member = seed_member(
             self.stores, self.web_auth, account=account, refresh_token=refresh_token, account_language=account_language
         )
-        return connection_with(cookie_header(member.set_cookie_headers)), member
+        return self.connection_with(cookie_header(member.set_cookie_headers)), member
+
+    def connection_with(self, cookie):
+        headers = [] if cookie is None else [(b"cookie", cookie.encode())]
+        return HTTPConnection({"type": "websocket", "app": self.app, "headers": headers})
 
     def grant_types(self):
         return [request.form["grant_type"] for request in self.issuer.requests]
-
-
-def connection_with(cookie):
-    headers = [] if cookie is None else [(b"cookie", cookie.encode())]
-    return HTTPConnection({"type": "websocket", "headers": headers})
 
 
 def build_world(sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES) -> World:
@@ -110,16 +105,19 @@ def build_world(sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES
     configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits)
     stores = single_process_stores()
     sessions = StoreSpy(stores.sessions)
-    _, sign_in_pages = load_pages(fixture_page_build(), languages, lambda _request: languages.default)
+    _, sign_in_pages = load_pages(fixture_page_build(), languages, request_language)
     auth = build_web_auth(
         configs,
         WebAuthStores(sign_in=stores.transaction, sessions=session_transaction_of(sessions)),
         sign_in_pages,
-        lambda _request: languages.default,
+        languages,
+        request_language,
         SecurityHeadersPolicy(content_security_policy=default_content_security_policy()),
         issuer_calls(issuer),
     )
-    return World(issuer, FakeAgentBackend(), stores, sessions, auth.relying_party, configs.web_auth, languages)
+    app = FastAPI()
+    auth.install(app, bearer=None, people=None)
+    return World(issuer, FakeAgentBackend(), stores, sessions, auth.relying_party, configs.web_auth, app)
 
 
 async def wait_in_a_worker(event):

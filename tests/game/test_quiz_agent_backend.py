@@ -28,7 +28,6 @@ from tests.game.support.world import (
     OPENING,
     build_world,
     cancelled,
-    connection_with,
     wait_in_a_worker,
 )
 from tests.support.issuer import grant_groups, hold_grants
@@ -68,7 +67,7 @@ class TestThePerson:
 
     @pytest.mark.parametrize("cookie", [None, "__Host-session_id=forged"])
     async def test_ask_without_a_session_cookie_is_sign_in_again_before_any_grant(self, world, cookie):
-        outcome = await world.game_master.ask(connection_with(cookie), OPENING)
+        outcome = await world.game_master.ask(world.connection_with(cookie), OPENING)
 
         assert outcome == Refused(GameRefusal.SIGN_IN_AGAIN)
         assert (world.issuer.requests, world.backend.runs) == ([], [])

@@ -20,14 +20,8 @@ from webauth.sessions import new_session_id
 from hopin.auth.sign_in import (
     LoggingAuditSink,
 )
-from hopin.config.constants import (
-    AUTH_CALLBACK_PATH,
-    HOME_PATH,
-    LOGIN_PATH,
-    LOGOUT_PATH,
-    NO_ACCESS_PATH,
-    SESSION_LIFETIME_SECONDS,
-)
+from hopin.config.constants import HOME_PATH, LOGIN_PATH, NO_ACCESS_PATH, SESSION_LIFETIME_SECONDS
+from hopin.config.web_policy import AUTH_CALLBACK_PATH, LOGOUT_PATH
 from hopin.words import text
 from tests.support.issuer import build_issuer, person_claims
 from tests.support.sign_in_harness import (

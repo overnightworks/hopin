@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from agents.backend import HeldAgentBackend
+    from starlette.requests import HTTPConnection
     from webauth.config import WebAuthConfig
     from webauth.middleware import ProtectedResource
     from webauth.oidc import OidcRelyingParty
@@ -27,7 +28,6 @@ if TYPE_CHECKING:
     from hopin.signaling.features import TransitionFeature
     from hopin.signaling.scheduler import Deadlines, Scheduler
     from hopin.web.ice_servers import TurnRelay
-    from hopin.web.request_language import RequestLanguage
 
 
 def draw_quiz_topics() -> tuple[str, ...]:
@@ -72,7 +72,7 @@ class GameFeature:
         auth_config: WebAuthConfig,
         scheduler: Scheduler,
         deadlines: Deadlines,
-        request_language: RequestLanguage,
+        request_language: Callable[[HTTPConnection], str],
         page_shell: PageShell,
         turn_relay: TurnRelay | None,
     ) -> BuiltGameFeature:

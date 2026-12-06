@@ -7,17 +7,8 @@ from fastapi.testclient import TestClient
 
 from hopin.app import create_app
 from hopin.auth.sign_in import SignInConfigurationError, build_sign_in_configs
-from hopin.config.constants import (
-    ACCOUNT_PATH,
-    AUTH_CALLBACK_PATH,
-    AUTH_START_PATH,
-    BACKCHANNEL_LOGOUT_PATH,
-    HEALTH_LIVE_PATH,
-    HEALTH_PATH,
-    LOGIN_PATH,
-    LOGOUT_PATH,
-    NO_ACCESS_PATH,
-)
+from hopin.config.constants import ACCOUNT_PATH, HEALTH_LIVE_PATH, HEALTH_PATH, LOGIN_PATH, NO_ACCESS_PATH
+from hopin.config.web_policy import AUTH_CALLBACK_PATH, AUTH_START_PATH, BACKCHANNEL_LOGOUT_PATH, LOGOUT_PATH
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import fixture_page_build

@@ -22,21 +22,24 @@ from hopin.auth.sign_in import SignInConfigs, build_sign_in_configs, build_web_a
 from hopin.config.constants import (
     ACCOUNT_CONSOLE_PATH,
     ACCOUNT_PATH,
-    AUTH_CALLBACK_PATH,
-    AUTH_START_PATH,
-    BACKCHANNEL_LOGOUT_PATH,
     CALL_FEATURES_PATH,
     HEALTH_LIVE_PATH,
     HEALTH_PATH,
     ICE_SERVERS_PATH,
     LOGIN_PATH,
-    LOGOUT_PATH,
     NO_ACCESS_PATH,
     PERMISSIONS_POLICY,
     WEBSOCKET_PATH,
     SignalType,
 )
-from hopin.web.request_language import APP_LANGUAGES
+from hopin.config.web_policy import (
+    APP_LANGUAGES,
+    AUTH_CALLBACK_PATH,
+    AUTH_START_PATH,
+    BACKCHANNEL_LOGOUT_PATH,
+    LOGOUT_PATH,
+    SIGN_IN_PATHS,
+)
 from hopin.words import SOURCE_LANGUAGE
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, person_claims
@@ -616,6 +619,7 @@ def install_gate(app: FastAPI, sign_in: SignInSettings, configs: SignInConfigs, 
         configs,
         WebAuthStores(sign_in=stores.transaction, sessions=session_transaction_of(stores.sessions)),
         sign_in_pages,
+        APP_LANGUAGES,
         lambda _request: "de",
         SecurityHeadersPolicy(
             content_security_policy=default_content_security_policy(), permissions_policy=PERMISSIONS_POLICY
@@ -623,7 +627,7 @@ def install_gate(app: FastAPI, sign_in: SignInSettings, configs: SignInConfigs, 
         issuer_calls(build_issuer(sign_in)),
         gate=session_gate(sign_in_pages.public_rule),
     )
-    web_auth.install(app, bearer=None)
+    web_auth.install(app, bearer=None, people=None)
 
 
 class TestSecurityHeaders:
@@ -647,12 +651,14 @@ class TestSecurityHeaders:
                 for path in [*SIGN_IN_PAGES, SIGN_IN_STYLESHEET, SIGN_IN_FONT, SIGN_IN_ICON]
             ],
             ("POST", LOGOUT_PATH, False, CROSS_SITE_FORM_POST, 403),
+            ("GET", SIGN_IN_PATHS.session, False, FETCH_ACCEPT, 401),
             *[("GET", path, False, BROWSER_ACCEPT, 302) for path in LOOKALIKE_PATHS],
             ("GET", "/", True, BROWSER_ACCEPT, 200),
             ("GET", ACCOUNT_CONSOLE_PATH, True, BROWSER_ACCEPT, 303),
             ("GET", ICE_SERVERS_PATH, True, FETCH_ACCEPT, 200),
             ("GET", CALL_FEATURES_PATH, True, FETCH_ACCEPT, 200),
             ("GET", IMMUTABLE_FILE, True, FETCH_ACCEPT, 200),
+            ("GET", SIGN_IN_PATHS.session, True, FETCH_ACCEPT, 204),
             ("GET", "/c/{room}", True, BROWSER_ACCEPT, 200),
             ("GET", "/c/unknown", True, BROWSER_ACCEPT, 200),
         ],
