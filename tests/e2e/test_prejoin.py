@@ -50,7 +50,7 @@ from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 pytestmark = pytest.mark.e2e
 
@@ -459,7 +459,7 @@ def test_prejoin_texts_fit_the_kind_and_the_form_factor(
     kind: Kind,
     form_factor: dict[str, Any],
     expect_the_texts: Callable[[Locator, KindTexts, str], None],
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
 ) -> None:
     """CALL-30, CALL-32: Prejoin texts fit the kind and the form factor."""
     person = open_recorded(form_factor)

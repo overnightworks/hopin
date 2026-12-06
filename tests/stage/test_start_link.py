@@ -16,7 +16,7 @@ from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import FIXTURE_DIRECTORY, fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import RecordingFeature
-from tests.support.signed_in import cookie_header, handshake_headers, seed_member
+from tests.support.signed_in import handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 pytestmark = pytest.mark.integration
@@ -60,13 +60,13 @@ class World:
             call_features=call_features,
         )
         config = installed_web_auth_config(self.app)
-        self.member = seed_member(self.stores, config)
+        self.member = signed_in_member(self.stores, config)
         self.browser = TestClient(self.app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False)
         self.signed_in = TestClient(
             self.app,
             base_url=TEST_PUBLIC_ORIGIN,
             follow_redirects=False,
-            headers={"cookie": cookie_header(self.member.set_cookie_headers)},
+            headers={"cookie": self.member.session.cookie_header},
         )
 
     def __enter__(self):

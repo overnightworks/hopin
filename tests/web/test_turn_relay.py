@@ -25,7 +25,7 @@ from tests.support.in_thread_stores import in_thread_stores
 from tests.support.log_lines import captured_lines, ended_steps
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
-from tests.support.signed_in import cookie_header, seed_member
+from tests.support.signed_in import signed_in_member
 from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:
@@ -66,7 +66,7 @@ def member_client(settings, transport, *, signed_in: bool = True) -> TestClient:
     )
     headers = dict(FETCH_ACCEPT)
     if signed_in:
-        headers["cookie"] = cookie_header(seed_member(stores, installed_web_auth_config(app)).set_cookie_headers)
+        headers["cookie"] = signed_in_member(stores, installed_web_auth_config(app)).session.cookie_header
     return TestClient(app, base_url=TEST_PUBLIC_ORIGIN, headers=headers, follow_redirects=False)
 
 

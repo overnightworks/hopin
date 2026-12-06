@@ -9,7 +9,7 @@ from hopin.signaling.identity import SessionIdentityResolver
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
-from tests.support.signed_in import cookie_header, seed_member
+from tests.support.signed_in import signed_in_member
 from tests.support.stores import single_process_stores
 
 pytestmark = pytest.mark.integration
@@ -37,13 +37,11 @@ class TestSessionIdentityResolver:
             shared_stores=in_thread_stores(),
             identity=stores,
         )
-        member = seed_member(stores, installed_web_auth_config(app))
+        member = signed_in_member(stores, installed_web_auth_config(app))
         resolver = SessionIdentityResolver()
         origin = {"origin": TEST_PUBLIC_ORIGIN}
 
-        admitted = await resolver.resolve(
-            handshake(app, {**origin, "cookie": cookie_header(member.set_cookie_headers)})
-        )
+        admitted = await resolver.resolve(handshake(app, {**origin, "cookie": member.session.cookie_header}))
         refused = await resolver.resolve(handshake(app, origin))
 
         assert admitted == Account(id=member.account.id, name=member.account.username)

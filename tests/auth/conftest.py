@@ -85,7 +85,7 @@ def make_harness(sign_in_settings) -> Callable[..., SignInHarness]:
             return {"user": {"id": admitted.id, "username": admitted.username}, "session_id": session_id}
 
         web_auth.install(app, bearer=None, people=None)
-        return SignInHarness(sign_in, issuer, accounts, sessions, configs.web_auth, app)
+        return SignInHarness(sign_in, issuer, accounts, sessions, configs.web_auth, app, stores.sign_in_transaction)
 
     return make
 

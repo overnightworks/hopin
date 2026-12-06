@@ -21,7 +21,7 @@ from tests.support.issuer import grant_groups
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 pytestmark = pytest.mark.e2e
 
@@ -55,7 +55,7 @@ def test_a_member_of_the_api_group_starts_a_quiz_and_both_browsers_read_the_gate
     open_person: Callable[..., Page],
     e2e_server: RunningServer,
     gateway: FakeGateway,
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
     page_errors: list[str],
 ) -> None:
     """GM-19: A member of the api group starts a quiz and both browsers read the gateways question."""

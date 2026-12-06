@@ -54,7 +54,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from tests.e2e.support.browser_coverage import BrowserCoverage
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 pytestmark = pytest.mark.e2e
 
@@ -381,7 +381,7 @@ def test_host_who_reloads_the_call_link_with_the_same_account_leaves_without_rej
 
 
 def test_guest_sees_the_call_ended_when_the_host_ends_it_for_everyone(
-    call: Call, member_of: Callable[[Page], SeededMember]
+    call: Call, member_of: Callable[[Page], SignedInMember]
 ) -> None:
     """CALL-17, CALL-46: Guest sees the host, by name, ended the call for everyone."""
     call.host_frames.send({"type": SignalType.END_ROOM})
@@ -550,7 +550,7 @@ def test_guest_sees_the_grace_seconds_when_the_host_did_not_come_back(
     hosted_call: HostedCall,
     open_person: Callable[..., Page],
     form_factor: dict[str, Any],
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
     host_has_name: bool,
 ) -> None:
     """CALL-01, CALL-46: Guest sees the grace seconds when the host did not come back, named or unnamed."""

@@ -21,10 +21,10 @@ from hopin.config.constants import (
 from tests.stores.support.call_client import Browser, candidate_to, heard, lock_round_trip, received
 from tests.stores.support.call_redis import call_keys, everything_stored
 from tests.stores.support.waiting import wait_for
-from tests.support.signed_in import seed_member
+from tests.support.signed_in import signed_in_member
 
 if TYPE_CHECKING:
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
@@ -39,13 +39,13 @@ STALL_SECONDS = CALL_LEASE_LASTS_SECONDS + 3
 
 
 @pytest.fixture
-def member(pod, postgres_stores, web_auth_config) -> SeededMember:
-    return seed_member(postgres_stores, web_auth_config)
+def member(pod, postgres_stores, web_auth_config) -> SignedInMember:
+    return signed_in_member(postgres_stores, web_auth_config)
 
 
 @pytest.fixture
-def other_member(pod, postgres_stores, web_auth_config) -> SeededMember:
-    return seed_member(postgres_stores, web_auth_config)
+def other_member(pod, postgres_stores, web_auth_config) -> SignedInMember:
+    return signed_in_member(postgres_stores, web_auth_config)
 
 
 @pytest.fixture

@@ -16,7 +16,7 @@ from hopin.signaling.frames import SEQUENCE_KEY
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_REALM
-from tests.support.signed_in import SeededMember, handshake_headers, seed_member
+from tests.support.signed_in import SignedInMember, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:
@@ -35,7 +35,7 @@ class Call:
     host: websockets.ClientConnection
     guest: websockets.ClientConnection
     seat: dict[str, object]
-    guest_member: SeededMember
+    guest_member: SignedInMember
 
     async def resume_connection(self) -> websockets.ClientConnection:
         return await connect_as(self.port, self.guest_member)
@@ -55,7 +55,7 @@ class Call:
         return json.loads(await asyncio.wait_for(self.host.recv(), ARRIVAL_CAP_SECONDS))
 
 
-async def connect_as(port: int, member: SeededMember | None) -> websockets.ClientConnection:
+async def connect_as(port: int, member: SignedInMember | None) -> websockets.ClientConnection:
     return await websockets.connect(f"ws://{LOCALHOST}:{port}/ws", additional_headers=handshake_headers(member))
 
 
@@ -79,8 +79,8 @@ async def call(sign_in_settings) -> AsyncIterator[Call]:
         identity=stores,
     )
     web_auth = installed_web_auth_config(app)
-    host_member = seed_member(stores, web_auth)
-    guest_member = seed_member(stores, web_auth)
+    host_member = signed_in_member(stores, web_auth)
+    guest_member = signed_in_member(stores, web_auth)
     config = uvicorn.Config(
         app,
         ws=UVICORN_WEBSOCKET_IMPLEMENTATION,

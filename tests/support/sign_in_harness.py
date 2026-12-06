@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from httpx2 import Response
     from webauth.config import WebAuthConfig
-    from webauth.ports import SessionRecordStore, SubjectUserStore
+    from webauth.ports import SessionRecordStore, SignInTransaction, SubjectUserStore
     from webauth_testing import FakeIssuer
 
 SESSION_COOKIE = "__Host-session_id"
@@ -37,6 +37,7 @@ class SignInHarness:
     sessions: SessionRecordStore
     config: WebAuthConfig
     app: FastAPI
+    sign_in_transaction: SignInTransaction
     started: list[Response] = field(default_factory=list)
 
     def browser(self, *, raise_server_exceptions: bool = True) -> TestClient:

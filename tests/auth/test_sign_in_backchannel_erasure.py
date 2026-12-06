@@ -32,7 +32,7 @@ from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
 from tests.support.signaling_fakes import ManualScheduler
-from tests.support.signed_in import cookie_header, handshake_headers, new_id_token, seed_member
+from tests.support.signed_in import handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 ABNORMAL_CLOSE_CODE = 4999
@@ -86,7 +86,7 @@ def members(app, stores):
             account = stores.accounts.create_for_subject(
                 label, label, AppRole.USER if role is None else role, kind=AccountKind.PERSON
             )
-            seeded[label] = seed_member(stores, config, account=account)
+            seeded[label] = signed_in_member(stores, config, account=account)
         return seeded[label]
 
     return member_named
@@ -234,7 +234,7 @@ class TestSeatsOfAnErasedPerson:
 
         assert next_media_state(third)["audio"] is True
         assert stores.accounts.get("ben") == members("ben").account
-        assert stores.sessions.load(members("ben").session.id) is not None
+        assert stores.sessions.load(members("ben").session.session_id) is not None
 
     def test_both_seats_of_a_person_in_two_calls_are_closed(self, sockets, erase, advance):
         _, first_call = host_a_call(sockets, "ben")
@@ -253,13 +253,13 @@ class TestAccountAfterTheLogout:
     def test_every_session_of_the_person_ends_and_the_account_stays(self, app, stores, erase):
         config = installed_web_auth_config(app)
         account = stores.accounts.create_for_subject("anna", "anna", AppRole.USER, kind=AccountKind.PERSON)
-        first = seed_member(stores, config, account=account)
-        second = seed_member(stores, config, account=account)
+        first = signed_in_member(stores, config, account=account)
+        second = signed_in_member(stores, config, account=account)
 
         assert erase("anna").is_success
 
-        assert stores.sessions.load(first.session.id) is None
-        assert stores.sessions.load(second.session.id) is None
+        assert stores.sessions.load(first.session.session_id) is None
+        assert stores.sessions.load(second.session.session_id) is None
         assert stores.accounts.get("anna") == account
 
     def test_a_repeat_and_an_unknown_person_change_nothing_and_are_no_error(self, members, stores, erase):
@@ -275,7 +275,7 @@ class TestRequestsOfAnErasedPerson:
     def test_a_navigation_is_sent_to_the_sign_in_and_an_api_call_is_refused_never_a_server_error(
         self, client, members, erase
     ):
-        cookies = {"cookie": cookie_header(members("anna").set_cookie_headers)}
+        cookies = {"cookie": members("anna").session.cookie_header}
         assert client.get(ACCOUNT_PATH, headers=cookies).status_code == 200
         erase("anna")
 
@@ -318,7 +318,7 @@ class TestExportAfterTheErasure:
 class TestExportOfASessionHoldingPerson:
     def test_lists_each_session_oldest_first_and_counts_the_tokens_it_holds(self, client, stores, members, issuer):
         token = people_token(issuer)
-        current = members("anna").session
+        current = stores.sessions.load(members("anna").session.session_id)
         older_start = current.created_at - timedelta(hours=1)
         older_expiry = current.expires_at - timedelta(hours=2)
         stores.sessions.create(
@@ -327,7 +327,7 @@ class TestExportOfASessionHoldingPerson:
             now=older_start,
             expires_at=older_expiry,
             refresh_token=SecretStr(secrets.token_urlsafe()),
-            id_token=new_id_token(),
+            id_token=SecretStr(secrets.token_urlsafe()),
             account_language=None,
         )
 

@@ -18,7 +18,7 @@ from tests.support.issuer import build_issuer, issuer_calls, refresh_token_for
 from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, erase, people_token, read_archive, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
-from tests.support.signed_in import handshake_headers, seed_member
+from tests.support.signed_in import handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 pytestmark = pytest.mark.integration
@@ -53,7 +53,7 @@ def quiz_call(sign_in_settings, stores):
 def anna_in_a_started_quiz(client, issuer, config, stores, open_sockets):
     """Anna, who started a quiz in her call, with the three frames the start sent her read."""
     account = stores.accounts.create_for_subject("anna", "anna", AppRole.USER, kind=AccountKind.PERSON)
-    anna = seed_member(stores, config, account=account, refresh_token=refresh_token_for(issuer, "anna"))
+    anna = signed_in_member(stores, config, account=account, refresh_token=refresh_token_for(issuer, "anna"))
     socket = open_sockets.enter_context(client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(anna)))
     socket.send_json({"type": SignalType.JOIN.value})
     room_id = socket.receive_json()["room_id"]

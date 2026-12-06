@@ -38,7 +38,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from tests.e2e.stage.stub_skat import StubSkat
-    from tests.e2e.support.server import RunningServer, SeededMember
+    from tests.e2e.support.server import RunningServer
+    from tests.support.signed_in import SignedInMember
 
     SeatedCall = Callable[..., tuple[Page, Page, str, list[str]]]
 
@@ -82,7 +83,7 @@ def seated_call(
     e2e_server: RunningServer,
     stub_skat: StubSkat,
     page_errors: list[str],
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
 ) -> SeatedCall:
     """Opens a call of two, seats both at the stub table's first two chairs (host, then guest), shows the table on
     both stages and answers the host, the guest, the invite link and the two person keys."""
@@ -164,7 +165,7 @@ def test_the_video_shows_through_the_chairs_cut_out_and_nowhere_else_in_either_t
 
 
 def test_a_key_the_next_seats_drops_a_new_hello_and_a_detach_put_the_tile_back_without_restarting_its_video(
-    seated_call: SeatedCall, e2e_server: RunningServer, stub_skat: StubSkat, member_of: Callable[[Page], SeededMember]
+    seated_call: SeatedCall, e2e_server: RunningServer, stub_skat: StubSkat, member_of: Callable[[Page], SignedInMember]
 ) -> None:
     """ST-23, ST-25."""
     host, guest, _invite_link, keys = seated_call(DESKTOP)
@@ -205,7 +206,7 @@ def test_placed_names_the_keys_after_a_seat_with_a_listed_key_joins_and_after_a_
     open_person: Callable[..., Page],
     e2e_server: RunningServer,
     stub_skat: StubSkat,
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
 ) -> None:
     """ST-27."""
     host, guest, invite_link, keys = seated_call(DESKTOP)
