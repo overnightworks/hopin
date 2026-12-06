@@ -6,7 +6,7 @@ import { SIGNAL_TYPE } from "#lib/wire.ts";
 import type { CaptureOptions } from "overnightworks-speech-browser";
 import { fakeCaptures } from "./capture.fixture.ts";
 import { install } from "./index.ts";
-import { ME, installedParticipation, joined, tileActivities } from "./page.fixture.ts";
+import { ME, hereRowsOf, installedParticipation, joined, tileActivities } from "./page.fixture.ts";
 import { FIGURE_END, HEARING_PATH, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
 
 type Page = Awaited<ReturnType<typeof installedParticipation>>;
@@ -185,12 +185,12 @@ describe("dialed-in agents", () => {
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a1"));
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [], send_away: ["a1", "a2"] });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [], here: hereRowsOf("a1", "a2") });
 
         page.emit(SIGNAL_TYPE.EXISTING_PARTICIPANTS, { participant_id: "new-seat", is_host: false });
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a1"));
         const beforeItsFrame = page.offers().length;
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [], send_away: ["a1"] });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [], here: hereRowsOf("a1") });
         page.buttons()[0]?.click();
 
         expect([[...page.tiles.keys()], beforeItsFrame, page.offers().length, page.sent]).toEqual([

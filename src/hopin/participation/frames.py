@@ -29,6 +29,14 @@ class Offer(WireRecord):
 
 
 @dataclass(frozen=True)
+class HereRow(WireRecord):
+    """A joined agent a seat may send away: the key of its row and the id of its tile."""
+
+    agent_key: str
+    agent_id: str
+
+
+@dataclass(frozen=True)
 class HeardSeat(WireRecord):
     """A seat some joined agents hear, and their ids."""
 
@@ -168,7 +176,7 @@ class AgentOffersFrame(WireFrame):
     shown: bool
     full: bool
     offers: list[Offer]
-    send_away: list[str]
+    here: list[HereRow]
 
 
 @dataclass(frozen=True)

@@ -4,7 +4,7 @@ from agents.calling import ControlRefusal
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
-from tests.participation.support.own_accounts import send_away_told_to
+from tests.participation.support.own_accounts import here_told_to
 from tests.participation.support.people import person_named, room_of
 
 pytestmark = pytest.mark.integration
@@ -80,7 +80,7 @@ class TestRemovalFromTheTile:
         """CALL-328: the frame lists a person's own agent only for the seats that may remove it."""
         host, guest, bystander, agent = await three_in_a_call_with_an_agent_of_the_guest(link, participation)
 
-        told = send_away_told_to({"guest": guest, "host": host, "bystander": bystander}[who]) or []
+        told = here_told_to({"guest": guest, "host": host, "bystander": bystander}[who]) or []
 
         assert told == ([agent.agent_id] if named else [])
 

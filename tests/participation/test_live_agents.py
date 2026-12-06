@@ -9,7 +9,7 @@ PERSON = Person("issuer", "agent-subject")
 
 def admitted(agents, *, now, owner="owner", name="Claude", person=PERSON):
     key = f"key-{agents.registrations + 1}"
-    return agents.admit(person, owner, name, now=now, lease_seconds=LEASE, new_key=lambda: key)
+    return agents.admit(person, owner, name, now=now, lease_seconds=LEASE, key=key)
 
 
 class TestAdmit:

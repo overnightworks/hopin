@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Mapping
 
     from hopin.participation.participants import Person
 
@@ -76,16 +76,16 @@ class LiveAgents:
         *,
         now: float,
         lease_seconds: float,
-        new_key: Callable[[], str],
+        key: str,
     ) -> Admission:
         """Admit a call: register the agent, or renew its lease. A lease that ran out before its timer did, or another
-        owner, ends the old registration and starts a new one under a key from `new_key`."""
+        owner, ends the old registration and starts a new one under `key`."""
         current = self.by_person.get(person)
         deadline = now + lease_seconds
         if current is not None and current.owner_subject == owner_subject and now < current.deadline:
             renewed = LiveAgent(person, owner_subject, name, current.key, deadline, current.generation)
             return Admission(self._with(renewed), renewed, ended=None, registered=False)
-        registered = LiveAgent(person, owner_subject, name, new_key(), deadline, self.registrations + 1)
+        registered = LiveAgent(person, owner_subject, name, key, deadline, self.registrations + 1)
         agents = LiveAgents({**self.by_person, person: registered}, self.registrations + 1)
         return Admission(agents, registered, ended=current, registered=True)
 

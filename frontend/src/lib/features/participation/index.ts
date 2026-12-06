@@ -28,6 +28,7 @@ import {
     HEARING_PATH,
     HOLD_OUTCOME,
     PARTICIPATION_SIGNAL,
+    type HereRow,
     type Offer,
     type ParticipationFrameByType,
     type FIGURE_FRAMING,
@@ -89,8 +90,9 @@ export async function installWith(
     const kitWords = await loadKitWords(language);
     let seatId = "";
     const shown = new Map<string, ShownAgent>();
-    // The ids of the agents the last offers frame says this seat may send away: the control lists only them as here.
-    let sendAway = new Set<string>();
+    // The agents the last offers frame says this seat may send away, by the agent's id: the control lists only them as
+    // here, under the row key the frame gave them.
+    let hereRows = new Map<string, HereRow>();
     const capture = createHearingCapture(
         () => `${location.protocol.replace("http", "ws")}//${location.host}${HEARING_PATH}/${seatId}`,
         startCapture,
@@ -258,9 +260,10 @@ export async function installWith(
                 clearRefusal();
                 core.send({ type: PARTICIPATION_SIGNAL.AGENT_ADD, agent_key: agentKey });
             },
-            onSendAway: (agentId: string) => {
+            onSendAway: (rowKey: string) => {
                 clearRefusal();
-                core.send({ type: PARTICIPATION_SIGNAL.AGENT_REMOVE, agent_id: agentId });
+                const row = [...hereRows.values()].find((candidate) => candidate.agent_key === rowKey);
+                if (row !== undefined) core.send({ type: PARTICIPATION_SIGNAL.AGENT_REMOVE, agent_id: row.agent_id });
             },
         },
     });
@@ -283,16 +286,17 @@ export async function installWith(
         offersView.full = false;
         offersView.rows = [];
         offered = [];
-        sendAway = new Set();
+        hereRows = new Map();
         endings.clear();
         clearRefusal();
     }
 
     function drawOffers() {
         offersView.rows = rowsOf(
-            [...shown.values()]
-                .filter(({ joined }) => sendAway.has(joined.agent_id))
-                .map(({ joined, turnOutcome }) => hereRowOf(joined.agent_id, joined.name, turnOutcome)),
+            [...shown.values()].flatMap(({ joined, turnOutcome }) => {
+                const row = hereRows.get(joined.agent_id);
+                return row === undefined ? [] : [hereRowOf(row.agent_key, joined.name, turnOutcome)];
+            }),
             offered,
             endings,
         );
@@ -301,10 +305,10 @@ export async function installWith(
     function showOffers(frame: ParticipationFrameByType[PARTICIPATION_SIGNAL.AGENT_OFFERS]) {
         clearRefusal();
         offered = frame.offers;
-        keepStandingEndings(endings, offered);
+        hereRows = new Map(frame.here.map((row) => [row.agent_id, row]));
+        keepStandingEndings(endings, offered, frame.here);
         offersView.shown = frame.shown;
         offersView.full = frame.full;
-        sendAway = new Set(frame.send_away);
         redrawKeepingFocus(offers, drawOffers);
     }
 

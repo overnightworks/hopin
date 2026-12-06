@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from agents.calling import ControlRefusal
 from agents.member import INVITATION_SECONDS
@@ -20,6 +22,7 @@ from tests.participation.support.own_accounts import (
     offers_sent_to,
 )
 from tests.participation.support.people import person_named
+from tests.participation.support.speaking import announced_since
 from tests.signaling.support.browsers import clear_sent
 from tests.support.signaling_fakes import ROOM_LIMIT
 
@@ -397,9 +400,10 @@ class TestAnAdd:
 
         assert refusals_sent_to(member) == [ControlRefusal.OWNER_ABSENT.value]
 
-    async def test_an_add_while_the_owner_is_away_is_refused_sponsor_away_and_the_offer_stays(
+    async def test_an_add_of_the_row_shown_before_the_owners_seat_dropped_is_refused_owner_absent(
         self, link, participation, listeners
     ):
+        """CALL-324: An add from a row shown just before the owner's seat waited to resume reads owner absent."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
@@ -408,7 +412,42 @@ class TestAnAdd:
 
         await add(member, offer["agent_key"])
 
-        assert (refusals_sent_to(member), len(offers_sent_to(member))) == ([ControlRefusal.OWNER_ABSENT.value], 1)
+        assert refusals_sent_to(member) == [ControlRefusal.OWNER_ABSENT.value]
+
+    async def test_the_offer_goes_while_the_owners_seat_waits_to_resume_and_returns_when_it_resumes(
+        self, link, participation, listeners
+    ):
+        """CALL-324: While the owner's one seat waits to resume the agent is not listed; it is listed again when the
+        seat resumes."""
+        owner, member = await owner_and_member(link)
+        await agent_calls_and_listens(participation, listeners)
+        await let_reads_finish()
+        known = asyncio.all_tasks()
+        await owner.drop()
+        await announced_since(known)
+        waiting = offers_sent_to(member)
+        known = asyncio.all_tasks()
+        await owner.resume()
+        await owner.accept_resumption()
+        await announced_since(known | set(link.tasks.values()))
+
+        assert (waiting, [offer["name"] for offer in offers_sent_to(member)]) == ([], [NAME])
+
+    async def test_the_inviters_row_stays_inviting_when_the_owner_takes_a_second_seat(
+        self, link, participation, listeners
+    ):
+        """CALL-325 (CALLING-5): The row of the seat whose invitation is open stays inviting, whatever the owner's
+        seats."""
+        owner, member = await owner_and_member(link)
+        await agent_calls_and_listens(participation, listeners)
+        await let_reads_finish()
+        [offer] = offers_sent_to(member)
+        await add(member, offer["agent_key"])
+
+        await link.join(OWNER, owner.room_id)
+        await let_reads_finish()
+
+        assert [(each["name"], each["pending"]) for each in offers_sent_to(member)] == [(NAME, True)]
 
     async def test_an_add_while_the_owner_has_no_seat_is_refused_no_seat(self, link, participation, listeners):
         """CALL-332: An add while the agent's owner has no seat in the call is refused."""

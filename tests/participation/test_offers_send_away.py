@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from hopin.participation.memberships import Membership, SeatViews
 from hopin.participation.offers import Offers
 from hopin.participation.participants import DialedAgent
@@ -7,6 +9,7 @@ from hopin.signaling.transition import RoomView
 from tests.participation.support.own_accounts import AGENT, OWNER
 
 ROOM = "room"
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
 SENDER = PeerId("sender")
 OWNERS_SEAT = PeerId("owners-seat")
 
@@ -15,7 +18,9 @@ def offers_with_the_agent_joined():
     places = Places()
     agent = DialedAgent("a1", "Claude", AGENT, OWNERS_SEAT, ROOM, owner=OWNER)
     places.put(AGENT, ROOM, agent)
-    return Offers(places, lambda person: True, lambda key: False, SeatViews()), agent
+    return Offers(
+        places, lambda person: True, lambda key: False, SeatViews(), lambda person: f"row-{person.subject}"
+    ), agent
 
 
 def view_of(*, hosts):
@@ -30,6 +35,6 @@ def view_of(*, hosts):
 def test_call_84_a_failed_read_decides_on_the_facts_of_the_call_so_a_seat_that_is_host_by_then_is_not_refused():
     offers, agent = offers_with_the_agent_joined()
 
-    decided = offers.after_send_away_read(view_of(hosts={SENDER}), SENDER, agent, Membership.FAILED)
+    decided = offers.after_send_away_read(view_of(hosts={SENDER}), SENDER, agent, Membership.FAILED, now=NOW)
 
     assert decided is agent

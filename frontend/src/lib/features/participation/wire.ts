@@ -110,6 +110,11 @@ export interface Offer {
     pending: boolean;
 }
 
+export interface HereRow {
+    agent_key: string;
+    agent_id: string;
+}
+
 export type AgentJoinedFrame = {
     type: PARTICIPATION_SIGNAL.AGENT_JOINED;
     agent_id: string;
@@ -208,7 +213,7 @@ export type AgentOffersFrame = {
     shown: boolean;
     full: boolean;
     offers: Offer[];
-    send_away: string[];
+    here: HereRow[];
 };
 
 export type AgentInvitationEndedFrame = {

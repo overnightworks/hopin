@@ -13,12 +13,13 @@ import asyncio
 import logging
 import time
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import structlog
+from agents.calling import row_key
 from agents.mcp_server import Caller as FrontCaller
 from agents.mcp_server import McpPersonFront, PersonRequest, PersonTool, PlaceStore, PlaceStoreError, ResourceChanges
 from agents.mcp_server.hearing import MemberHearing
@@ -140,6 +141,8 @@ class _BuiltParticipation:
     voices: VoiceStore
     places: PlaceStore
     hearing_tokens: HeldHearing
+    # An init-only variable, so no field, repr or comparison of this record holds the function and the secret it binds.
+    row_key_of: InitVar[Callable[[str], str]]
     changes: ResourceChanges = field(init=False)
     participation: Participation = field(init=False)
     # Who listens to the standing, as the place store last said; empty while it cannot say, so no agent is offered.
@@ -147,7 +150,7 @@ class _BuiltParticipation:
     _listeners_reads: int = field(init=False, default=0)
     _tasks: OwnTurns = field(init=False, default_factory=OwnTurns)
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, row_key_of: Callable[[str], str]) -> None:
         self.changes = ResourceChanges(
             self.places, listening_changed=self._listening_changed, listening_resynced=self._listening_resynced
         )
@@ -163,6 +166,7 @@ class _BuiltParticipation:
             Hearing(MemberHearingRecord(MemberHearing(now=self.deadlines.now)), enabled=self.hears),
             self.voices,
             self.hearing_tokens,
+            row_key_of,
         )
 
     async def _groups_of(self, connection: HTTPConnection) -> frozenset[str] | None:
@@ -502,6 +506,7 @@ class ParticipationFeature:
             voices=self.voices,
             places=RedisPlaceStore(self.redis, key_prefix=REDIS_FAMILY_PREFIX),
             hearing_tokens=_HeldHearingOf(relying_party.issuer, hearing_tokens),
+            row_key_of=partial(row_key, auth_config.signing_key),
         )
         voice = self._voice(relying_party, hearing_tokens)
         stores = {kind: self._store_of(kind) for kind in SERVED_FILE_KINDS}

@@ -18,7 +18,7 @@ Every setting is an environment variable with the `HOPIN_` prefix, except the te
 | `HOPIN_OIDC_ISSUER` | required | The Keycloak realm URL, https, without a trailing slash |
 | `HOPIN_OIDC_CLIENT_SECRET_FILE` | required | Absolute path of the file holding the secret of the client `REALM_CLIENT_ID` names |
 | `HOPIN_PUBLIC_ORIGIN` | required | HopIn's own https origin, without a path or trailing slash |
-| `HOPIN_SESSION_SECRET_FILE` | required | Absolute path of the file holding the session signing key, at least 32 characters |
+| `HOPIN_SESSION_SECRET_FILE` | required | Absolute path of the file holding the session signing key, at least 32 characters; it also keys the agent control's row keys, so every process reads the same file, and changing it signs everyone out and renames every agent's row |
 | `HOPIN_TRUSTED_PROXIES` | empty | Comma-separated addresses and CIDR blocks of the proxies whose `X-Forwarded-For` names the person's address for the rate limits and the request log; empty trusts none, so every request counts against its direct peer |
 | `REALM_CLIENT_ID` | required | The Keycloak client HopIn signs in as |
 | `REALM_LOGIN_GROUP` | required | The Keycloak group path whose members sign in, such as `/apps/hopin`, compared exactly; a group below it admits too |

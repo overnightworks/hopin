@@ -1,0 +1,69 @@
+"""CALL-323: an agent's row key is the calling standard's `row_key` under the session signing key, so every process
+that reads the key's file names the agent's row alike, and the row keeps its key through a new registration and its
+here row, at HopIn's real composition."""
+
+import pytest
+from agents.member import LEASE_SECONDS, STANDING_URI
+
+from hopin.participation.vocabulary import ParticipationSignal
+from tests.support.dialed_call import serving_dialed_call
+from tests.support.issuer import build_issuer
+from tests.support.own_account_scene import Scene
+from tests.support.sign_in_settings import build_sign_in_settings
+
+pytestmark = pytest.mark.integration
+
+OFFERS = ParticipationSignal.AGENT_OFFERS.value
+
+
+def key_offered_by_a_process_started_on(sign_in):
+    """The key the owner's agent is offered under by a process whose settings are these."""
+    with serving_dialed_call(sign_in, build_issuer(sign_in)) as call:
+        return Scene(call).key_of_offer()
+
+
+def here_row_of(browser):
+    """The here row of the next offers frame that lists one."""
+    while not (rows := browser.frame_of_type(OFFERS)["here"]):
+        pass
+    [row] = rows
+    return row
+
+
+def settings_in(tmp_path, process, **overrides):
+    """The sign-in settings of a process of its own, whose secret files lie in a directory of their own."""
+    directory = tmp_path / process
+    directory.mkdir()
+    return build_sign_in_settings(directory, **overrides)
+
+
+def test_two_processes_built_from_one_session_secret_offer_the_agent_under_one_key(tmp_path):
+    first = settings_in(tmp_path, "first")
+    second = settings_in(tmp_path, "second", session_secret_file=first.settings.session_secret_file)
+
+    assert key_offered_by_a_process_started_on(first) == key_offered_by_a_process_started_on(second)
+
+
+def test_another_session_secret_offers_another_key(tmp_path):
+    first = settings_in(tmp_path, "first")
+    second = settings_in(tmp_path, "second")
+
+    assert key_offered_by_a_process_started_on(first) != key_offered_by_a_process_started_on(second)
+
+
+def test_a_new_registration_keeps_the_agents_key(scene):
+    first = scene.key_of_offer()
+    scene.call.pass_time(LEASE_SECONDS)
+    scene.call.standing(scene.token)
+    scene.call.listen(scene.token, [STANDING_URI])
+
+    assert scene.key_of_offer() == first
+
+
+def test_the_here_row_keeps_the_key_the_agent_was_offered_under(scene):
+    offered = scene.key_of_offer()
+    scene.add(offered)
+    scene.until_pending()
+    scene.agent_accepts()
+
+    assert here_row_of(scene.owner)["agent_key"] == offered

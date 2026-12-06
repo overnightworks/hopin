@@ -17,6 +17,10 @@ export const joined = (agentId = "a1") => ({
     sponsor: "Ada",
 });
 
+/** The here rows an offers frame lists for the agents with these ids, each under a row key of its own. */
+export const hereRowsOf = (...agentIds: string[]) =>
+    agentIds.map((agentId) => ({ agent_key: `row-${agentId}`, agent_id: agentId }));
+
 export const tileActivities = (page: { tiles: Map<string, AgentTile> }) =>
     [...page.tiles.values()].map(({ activity }) => activity);
 

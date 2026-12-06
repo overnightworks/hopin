@@ -94,8 +94,16 @@ if TYPE_CHECKING:
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
+OFFERS_FAILED_EVENT: Final = "agent_offers.failed"
+"""The log event of a telling of the room's offers that failed after a seat parked or resumed."""
+
 INVITATION_CLOSED_EVENT: Final = "agent_invitation.closed"
 """The log event of an invitation that ends, with the reason it ended."""
+
+
+def _log_offers_failed(error: BaseException) -> None:
+    """A telling of the room's offers that failed, by the error's type alone."""
+    logger.error(OFFERS_FAILED_EVENT, error_type=type(error).__name__)
 
 
 class Participation(TransitionFeature):
@@ -115,10 +123,12 @@ class Participation(TransitionFeature):
         hearing: Hearing,
         voices: VoiceStore,
         held_hearing: HeldHearing,
+        row_key_of: Callable[[str], str],
     ) -> None:
         self._transitions: FeatureTransitions
         self._deadlines = deadlines
         deadlines.register(DeadlineKind.INVITATION, self._invitation_timer)
+        self._row_key_of = row_key_of
         self._on_changed = on_changed
         self._on_window_changed = on_window_changed
         self._wall_clock = wall_clock
@@ -128,7 +138,7 @@ class Participation(TransitionFeature):
         self._held_hearing = held_hearing
         self._places = Places()
         self._seat_views = SeatViews()
-        self._offers = Offers(self._places, listens_to_standing, self._is_working, self._seat_views)
+        self._offers = Offers(self._places, listens_to_standing, self._is_working, self._seat_views, self._row_key)
         self.speech = SpeechInWindows(
             self._places, hearing, self._seat_views, self._seat_view, on_window_changed, deadlines
         )
@@ -141,7 +151,13 @@ class Participation(TransitionFeature):
         self._ear_marks = EarMarks(self._places, hearing)
         self._switches = Switches(self._places, hearing, self.speech, self._seeing, self._ear_marks)
         self._leases = Leases(
-            deadlines, lease_seconds, self._places, on_changed, self._agent_ended, self._update_every_room_offers
+            deadlines,
+            lease_seconds,
+            self._places,
+            on_changed,
+            self._agent_ended,
+            self._update_every_room_offers,
+            self._row_key,
         )
         self._holdings = PersonHoldings(
             self._places, self._leases, held_hearing, on_window_changed, on_changed, self._now
@@ -418,7 +434,7 @@ class Participation(TransitionFeature):
     def on_frame(self, view: RoomView, peer_id: PeerId, frame: ForeignFrame, transition: Transition) -> bool:
         match frame.signal_type:
             case ParticipationSignal.AGENT_REMOVE:
-                if agent := self._offers.on_send_away(peer_id, frame, view, transition):
+                if agent := self._offers.on_send_away(peer_id, frame, view, transition, now=self._now()):
                     self._send_away(view, agent, transition)
             case ParticipationSignal.AGENT_ADD:
                 self._offers.on_add(self._leases.agents, peer_id, frame, view, transition)
@@ -467,6 +483,7 @@ class Participation(TransitionFeature):
                     self._agent_speech.park(place)
                     self._seeing.ended(place)
         self._ear_marks.seat_changed(view, self._transitions)
+        self._transitions.in_own_turn(self._update_offers(view.room_id), _log_offers_failed)
         self._tell_sponsors(bound)
 
     def _tell_sponsors(self, bound: list[tuple[Person, str, Place]]) -> None:
@@ -622,7 +639,7 @@ class Participation(TransitionFeature):
         self, view: RoomView, seat: PeerId, sending: SendingAway, membership: Membership, transition: Transition
     ) -> None:
         """Send the agent away when the call as the read leaves it allows it, else the offers go before any refusal."""
-        decided = self._offers.after_send_away_read(view, seat, sending.agent, membership)
+        decided = self._offers.after_send_away_read(view, seat, sending.agent, membership, now=self._now())
         if isinstance(decided, DialedAgent):
             self._send_away(view, decided, transition)
             return
@@ -747,6 +764,10 @@ class Participation(TransitionFeature):
         self.figures.agent_ended(agent)
         self.video_looks.agent_ended(agent)
 
+    def _row_key(self, person: Person) -> str:
+        """The key of the person's agent's row: the one rule that names a row by its account."""
+        return self._row_key_of(person.subject)
+
     def _now(self) -> datetime:
         """The wall clock's time, which every decision of the calling standard reads."""
         return datetime.fromtimestamp(self._wall_clock(), UTC)
@@ -792,8 +813,8 @@ class Participation(TransitionFeature):
         for room_id in self._seat_views.rooms():
             await self._update_offers(room_id)
 
-    async def _update_offers(self, room_id: str, *, read: bool = True) -> None:
+    async def _update_offers(self, room_id: str | None, *, read: bool = True) -> None:
         await self._transitions.apply(room_id, partial(self._offer, read=read))
 
     def _offer(self, view: RoomView, transition: Transition, *, read: bool = True) -> None:
-        self._offers.send(view, transition, self._leases.agents, read=read)
+        self._offers.send(view, transition, self._leases.agents, now=self._now(), read=read)

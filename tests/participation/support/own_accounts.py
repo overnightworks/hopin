@@ -129,11 +129,18 @@ def offers_sent_to(browser):
     return frames[-1]["offers"] if frames else None
 
 
-def send_away_told_to(browser):
-    """The ids of the agents the last `agent_offers` frame the browser was sent names as ones it may send away, or
-    nothing when it got none."""
+def here_rows_told_to(browser):
+    """The here rows of the last `agent_offers` frame the browser was sent, which name the joined agents it may send
+    away, or nothing when it got none."""
     frames = browser.frames(ParticipationSignal.AGENT_OFFERS)
-    return frames[-1]["send_away"] if frames else None
+    return frames[-1]["here"] if frames else None
+
+
+def here_told_to(browser):
+    """The ids of the agents the last `agent_offers` frame the browser was sent lists here, or nothing when it got
+    none."""
+    rows = here_rows_told_to(browser)
+    return None if rows is None else [row["agent_id"] for row in rows]
 
 
 def full_told_to(browser):
