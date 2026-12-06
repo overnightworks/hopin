@@ -1,8 +1,0 @@
-claim_id = "e7e5eba24e1c4f93b1c125bf940e3bae"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "1b09755aa9071c7307e5fee54a770e447733cb4a"
-branch = "claude/issue-1347-pin-agents-0103"
-scope = ["pyproject.toml", "src/hopin/agent/hearing.py", "src/hopin/agent/mcp.py", "src/hopin/participation/hearing.py", "src/hopin/participation/vocabulary.py", "tests/e2e/support/dialed_agent.py", "tests/participation", "uv.lock"]
-opened_commit = "9827c5d33c3d839a87f313844b57e40e38a3468d"
-whole_reason = "One pin move whose breaks span the Sense owner, the request caller and the test transport; split, each half would relock the same lock and re-run the same suites."
