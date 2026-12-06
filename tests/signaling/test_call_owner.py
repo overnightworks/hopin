@@ -485,23 +485,18 @@ class TestAStopAfterTheLapseServiceDied:
         host = await other.link.join("host")
         guest = await stopping.link.join("guest", host.room_id)
 
+        lapse_service = asyncio.get_running_loop().create_future()
+
         async def failing(_handle, *, every):
+            lapse_service.set_result(asyncio.current_task())
             raise RuntimeError("the lapse service failed")
 
         monkeypatch.setattr(stopping.process.lease.leases, "serve_lapses", failing)
-        ended = asyncio.Event()
-        real_logger = call_owner.logger
-
-        class NotingLogger:
-            def error(self, event, **fields):
-                real_logger.error(event, **fields)
-                ended.set()
-
-        monkeypatch.setattr(call_owner, "logger", NotingLogger())
         tasks_before = asyncio.all_tasks()
 
         async with stopping.owner.serving():
-            await happened(ended)
+            async with asyncio.timeout(WAIT_SECONDS):
+                await asyncio.wait({await lapse_service})
             assert not stopping.owner.alive
 
         told = await other.process.store.read_log(host.peer_id, 0)
