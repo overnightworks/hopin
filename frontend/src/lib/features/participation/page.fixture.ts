@@ -1,6 +1,6 @@
 import { flushSync } from "svelte";
 import { expect, vi } from "vitest";
-import type { AgentSentence, AgentTile, FeatureCore, PictureBounds } from "#lib/call/feature-port.ts";
+import type { AgentSentence, AgentTile, FeatureCore, HearingMark, PictureBounds } from "#lib/call/feature-port.ts";
 import type { AgentLink } from "#lib/call/lines.ts";
 import type { FeatureView } from "#lib/ui/chat.svelte.ts";
 import { TOAST_KIND } from "#lib/ui/toast.svelte.ts";
@@ -27,6 +27,8 @@ export async function installedParticipation(installOn?: typeof install) {
     // The frames sent as transient: the parts of a look's picture, which nothing keeps.
     const sentTransient: unknown[] = [];
     const tiles = new Map<string, AgentTile>();
+    // The marks each person's tile shows now, by participant (null is the own tile); a tile with none is not in it.
+    const hearingMarks = new Map<string | null, readonly HearingMark[]>();
     // The tile key and gesture of each call the page made to an agent's figure.
     const gestures: [string, string][] = [];
     // The tile key and sentence of each call the page made to an agent's figure's speak, null for none.
@@ -61,6 +63,10 @@ export async function installedParticipation(installOn?: typeof install) {
         },
         toastKind: TOAST_KIND,
         ...NO_STAGE,
+        showHearingMarks: (participantId, marks) => {
+            if (marks.length === 0) hearingMarks.delete(participantId);
+            else hearingMarks.set(participantId, marks);
+        },
         drawAgentFigures: vi.fn(),
         onAgentFigureEnded: (hook) => {
             figureEndedHooks.push(hook);
@@ -124,6 +130,7 @@ export async function installedParticipation(installOn?: typeof install) {
         sent,
         sentTransient,
         tiles,
+        hearingMarks,
         gestures,
         framings,
         figureSentences,

@@ -50,6 +50,7 @@ class ParticipationSignal(StrEnum):
     AGENT_LINE = "agent_line"
     LINE_FOR_AGENTS = "line_for_agents"
     AGENT_HEARING = "agent_hearing"
+    HEARD_SEATS = "heard_seats"
     AGENT_VOICE = "agent_voice"
     AGENT_STOP = "agent_stop"
     AGENT_HELD = "agent_held"

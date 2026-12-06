@@ -1,15 +1,19 @@
 <script lang="ts">
     import { HearingSwitch, loadKitWords, TurnState, type KitWords } from "overnightworks-design";
-    import { onMount } from "svelte";
+    import { onMount, untrack } from "svelte";
     import { qualityPill, remoteMedia } from "#lib/ui/stage-media.ts";
     import { language, words } from "#lib/words.ts";
     import { AGENT_ACTIVITY } from "#lib/call/feature-port.ts";
+    import HearingMarks from "#lib/ui/HearingMarks.svelte";
     import {
         agentFigure,
         agentTiles,
         atChair,
         chairStyles,
         compactChips,
+        hearingMarksOf,
+        isCompactEarMark,
+        NARROW_TILE_WIDTH,
         remoteTiles,
         tileIdOf,
     } from "#lib/ui/stage.svelte.ts";
@@ -21,16 +25,26 @@
         [AGENT_ACTIVITY.PRESENT]: words["tile.agentPresentLabel"],
     };
 
-    // On a narrow tile hopin.css puts every chip, shrunk to its track, into a corner; 97px is the narrowest hearing chip
-    // (hopin.css's --hear-narrowest, 81px) plus the tile's two 8px insets.
     // A tile not yet measured has no width, and Number(undefined) is NaN, which is never narrow.
-    const NARROW_TILE_WIDTH = 97;
     // From this width the listen chip's whole label fits (the chip may take the tile's width less its two 8px insets);
     // a tile not yet measured is not spacious, so its chip starts compact.
     const SPACIOUS_TILE_WIDTH = 292;
 
     let kitWords = $state<KitWords>();
     let agentTileWidths = $state<Record<string, number>>({});
+    let remoteTileWidths = $state<Record<string, number>>({});
+
+    // A record of widths keeps only the tiles still shown; the effect follows the tiles, not the widths it prunes.
+    $effect(() => {
+        const shown = new Set(remoteTiles.map((tile) => tile.id));
+        const shownAgents = new Set(agentTiles.keys());
+        untrack(() => {
+            remoteTileWidths = Object.fromEntries(Object.entries(remoteTileWidths).filter(([id]) => shown.has(id)));
+            agentTileWidths = Object.fromEntries(
+                Object.entries(agentTileWidths).filter(([key]) => shownAgents.has(key)),
+            );
+        });
+    });
     onMount(async () => {
         kitWords = await loadKitWords(language);
     });
@@ -38,6 +52,7 @@
 
 {#each remoteTiles as tile (tile.id)}
     <div
+        bind:clientWidth={remoteTileWidths[tile.id]}
         class="tile"
         class:speaking={tile.isSpeaking}
         class:placed={chairStyles.has(tileIdOf(tile.id))}
@@ -73,6 +88,14 @@
             <div class="quality-bar"></div>
             <div class="quality-bar"></div>
         </div>
+        {#if kitWords !== undefined}
+            <HearingMarks
+                marks={hearingMarksOf(tile.id)}
+                person={tile.name}
+                compact={isCompactEarMark(remoteTileWidths[tile.id], chairStyles.has(tileIdOf(tile.id)))}
+                words={kitWords}
+            />
+        {/if}
     </div>
 {/each}
 {#each [...agentTiles] as [key, agent] (key)}

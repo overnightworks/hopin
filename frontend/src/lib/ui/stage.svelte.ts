@@ -12,6 +12,7 @@ import {
     type AgentFigureHandle,
     type AgentGestureClips,
     type AgentTile,
+    type HearingMark,
     type TilePlacement,
 } from "#lib/call/feature-port.ts";
 import type { ConnectionQuality, RemoteMediaState } from "#lib/call/stage-port.ts";
@@ -82,6 +83,27 @@ export function showAgentTile(tile: AgentTile | null, key: string = DEFAULT_AGEN
         forgetThinking(key);
     } else agentTiles.set(key, tile);
     refreshListening();
+}
+
+// The ear marks each person's tile shows, by participant id and the own tile by `OWN_TILE_ID`: a mark can arrive before its tile and goes with it.
+const hearingMarks = new SvelteMap<string, readonly HearingMark[]>();
+
+export function showHearingMarks(participantId: string | null, marks: readonly HearingMark[]) {
+    const key = participantId ?? OWN_TILE_ID;
+    if (marks.length === 0) hearingMarks.delete(key);
+    else hearingMarks.set(key, marks);
+}
+
+export function hearingMarksOf(participantId: string | null): readonly HearingMark[] {
+    return hearingMarks.get(participantId ?? OWN_TILE_ID) ?? [];
+}
+
+// The narrowest tile that shows an ear mark's pill: hopin.css puts every chip, shrunk to its track, into a corner below it. It is the narrowest hearing chip (hopin.css's --hear-narrowest, 81px) plus the tile's two 8px insets.
+export const NARROW_TILE_WIDTH = 97;
+
+/** Whether a person's ear mark is only its ear: on a tile under `NARROW_TILE_WIDTH`, and at a chair. A tile not yet measured has no width and is not narrow. */
+export function isCompactEarMark(tileWidth: number | undefined, placed: boolean) {
+    return placed || Number(tileWidth) < NARROW_TILE_WIDTH;
 }
 
 /** The id of the person's own tile in the layout. */
@@ -342,6 +364,7 @@ export function addRemoteTile(participantId: string) {
 export function removeRemoteTile(participantId: string) {
     mediaStates.delete(participantId);
     speakingByParticipant.delete(participantId);
+    hearingMarks.delete(participantId);
     dropRemoteStreamAndQuality(participantId);
     showRemoteScreen(participantId, null);
     const index = remoteTiles.findIndex((tile) => tile.id === participantId);

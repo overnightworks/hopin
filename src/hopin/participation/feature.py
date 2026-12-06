@@ -20,6 +20,7 @@ from agents.member import DeclineInvitationRefusal
 
 from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
+from hopin.participation.ear_marks import EarMarks
 from hopin.participation.figures import Figure, FigureSource, judge_figure
 from hopin.participation.frames import AgentInvitationEndedFrame, AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
@@ -93,6 +94,12 @@ if TYPE_CHECKING:
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
+
+def _log_ear_marks_failed(error: BaseException) -> None:
+    """A telling of the room's ear marks that failed, by the error's type alone."""
+    logger.error("ear_marks.failed", error_type=type(error).__name__)
+
+
 INVITATION_CLOSED_EVENT: Final = "agent_invitation.closed"
 """The log event of an invitation that ends, with the reason it ended."""
 
@@ -137,7 +144,8 @@ class Participation(TransitionFeature):
         )
         self._seeing = Seeing(hearing, self._places, deadlines, self._tell, self._recipients)
         self.video_looks = VideoLooks(self._places)
-        self._switches = Switches(self._places, hearing, self.speech, self._seeing)
+        self._ear_marks = EarMarks(self._places, hearing)
+        self._switches = Switches(self._places, hearing, self.speech, self._seeing, self._ear_marks)
         self._leases = Leases(
             deadlines, lease_seconds, self._places, on_changed, self._agent_ended, self._update_every_room_offers
         )
@@ -205,6 +213,7 @@ class Participation(TransitionFeature):
         self._on_changed(agent.person)
         tell_joined(view, agent, self.figures.framing_of(agent), view.members, transition)
         self._switches.tell(agent, transition)
+        self._ear_marks.tell(view, transition, view.members)
 
     async def leave(self, person: Person, room_id: str) -> AgentRefusal | None:
         """Take the person's agent out of the room's call; the refusal, or nothing when it is out. An open invitation
@@ -447,6 +456,7 @@ class Participation(TransitionFeature):
             tell_joined(view, agent, self.figures.framing_of(agent), [peer_id], transition)
             self.figures.tell_turn_state(agent, peer_id, transition)
             self._agent_speech.tell_held(view, transition, agent, peer_id)
+        self._ear_marks.tell(view, transition, [peer_id])
         self._offer(view, transition)
 
     def seat_changed(self, view: RoomView, peer_id: PeerId, change: Change) -> None:
@@ -463,6 +473,8 @@ class Participation(TransitionFeature):
                 if isinstance(place, DialedAgent):
                     self._agent_speech.park(place)
                     self._seeing.ended(place)
+        if view.room_id is not None:
+            self._transitions.in_own_turn(self._tell_ear_marks(view.room_id), _log_ear_marks_failed)
         self._tell_sponsors(bound)
 
     def _tell_sponsors(self, bound: list[tuple[Person, str, Place]]) -> None:
@@ -774,6 +786,12 @@ class Participation(TransitionFeature):
         """Send the frame to every seat in the agent's room."""
         send = partial(send_in_room, frame=frame, supersedes=supersedes)
         await self._transitions.apply(agent.room_id, lambda view, transition: send(view, transition, view.members))
+
+    async def _tell_ear_marks(self, room_id: str) -> None:
+        """Tell every seat of the room its ear marks, as a seat's park or resume leaves them when this runs."""
+        await self._transitions.apply(
+            room_id, lambda view, transition: self._ear_marks.tell(view, transition, view.members)
+        )
 
     async def _tell(
         self, room_id: str, peer_ids: Sequence[str], frame: ParticipationFrame, supersedes: Supersedes | None = None

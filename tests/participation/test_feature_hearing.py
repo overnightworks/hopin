@@ -1,5 +1,7 @@
 """Whom a joined agent may hear, at participation's real feature and handler and the agents library's real record."""
 
+import asyncio
+
 import pytest
 import pytest_asyncio
 from agents.mcp_server import Caller as FrontCaller
@@ -33,6 +35,7 @@ from tests.participation.support.own_accounts import (
     offers_sent_to,
 )
 from tests.participation.support.people import person_named, room_of
+from tests.participation.support.speaking import announced_since
 from tests.participation.support.windows import dial
 from tests.signaling.support.browsers import host_and_guest
 
@@ -53,6 +56,11 @@ def switch(agent_id, *, on):
 
 def hearing_frames(browser):
     return [(frame["agent_id"], frame["on"]) for frame in browser.frames(ParticipationSignal.AGENT_HEARING)]
+
+
+def heard_seats(browser):
+    """The seats each `heard_seats` frame the browser was sent marks, as the frames name them, in order."""
+    return [frame["seats"] for frame in browser.frames(ParticipationSignal.HEARD_SEATS)]
 
 
 def lines_of(participation, person, room_id):
@@ -149,6 +157,66 @@ class TestTheDefault:
         await invitation_of(adder)
 
         assert recorded.decisions == [decision]
+
+
+class TestTheEarMark:
+    async def test_call_359_at_an_agents_join_every_seat_is_told_only_the_heard_seats_and_agent_ids(
+        self, link, participation
+    ):
+        """CALL-361: Every seat is told each heard seat with the ids of the agents that hear it, and no token, sound or
+        text."""
+        host, guest = await host_and_guest(link)
+
+        agent = await dial(participation, guest)
+
+        marked = [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}]
+        assert [
+            [
+                {key: value for key, value in frame.items() if key != "seq"}
+                for frame in browser.frames(ParticipationSignal.HEARD_SEATS)
+            ]
+            for browser in (host, guest)
+        ] == [[{"type": "heard_seats", "seats": marked}]] * 2
+
+    async def test_call_359_an_agent_another_member_added_marks_no_seat(self, invitation_of):
+        """CALL-360, CALL-284: An agent whose switch starts off marks no seat."""
+        owner, member, _agent = await invitation_of("guest")
+
+        assert (heard_seats(owner)[-1:], heard_seats(member)[-1:]) == ([[]], [[]])
+
+    async def test_call_359_a_parked_seat_is_marked_by_nobody_until_it_resumes(self, link, participation, dialed):
+        """CALL-362: The mark goes with the seat's park and comes back with its resume."""
+        host, guest, agent = dialed
+        known = asyncio.all_tasks()
+
+        await guest.drop()
+        await announced_since(known)
+
+        parked = heard_seats(host)[-1]
+        known = asyncio.all_tasks()
+        await guest.resume()
+        await guest.accept_resumption()
+        await announced_since(known | set(link.tasks.values()))
+        assert (parked, heard_seats(host)[-1]) == ([], [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}])
+
+    async def test_call_359_another_seat_of_the_same_account_carries_no_mark(self, link, dialed):
+        """CALL-360: The record is the seat's, so the account's other seat is never marked."""
+        host, guest, agent = dialed
+
+        other = await link.join("guest", host.room_id)
+
+        assert heard_seats(other)[-1] == [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}]
+
+    @pytest.mark.parametrize("on", [False, True], ids=["off", "back_on"])
+    async def test_call_359_the_sponsors_switch_takes_the_mark_from_every_seat_and_gives_it_back(self, dialed, on):
+        """CALL-362: A mark goes at once with the switch off and comes back with it on."""
+        host, guest, agent = dialed
+        await guest.say(switch(agent.agent_id, on=False))
+
+        await guest.say(switch(agent.agent_id, on=on))
+
+        expected = [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}] if on else []
+        assert (heard_seats(host)[-2:], heard_seats(guest)[-1]) == ([[], expected], expected)
 
 
 class TestTheSwitch:
@@ -576,6 +644,14 @@ class TestTheSettingOff:
         assert await open_hearing(participation, GUEST, guest.peer_id) is HearingRefusal.NOBODY_HEARS
         await heard(participation, guest.peer_id, "hello", began_at=0.0)
         assert (lines_of(participation, GUEST, room_of(host)), window_changes) == ((), [])
+
+    async def test_call_359_with_hearing_off_no_seat_is_told_a_mark(self, link, participation):
+        """CALL-294, CALL-360: With the setting off no seat is told a mark."""
+        host, guest = await host_and_guest(link)
+
+        await dial(participation, guest)
+
+        assert (heard_seats(host), heard_seats(guest)) == ([], [])
 
     async def test_call_57_a_switch_turned_on_by_any_caller_records_nothing(
         self, link, participation, hearing, member_hearing

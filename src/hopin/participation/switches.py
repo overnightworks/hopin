@@ -8,6 +8,7 @@ from hopin.participation.frames import AgentHearingFrame, AgentRefusedFrame, Age
 from hopin.participation.vocabulary import AgentRefusal, LookRefusal, ParticipationSignal, control_refusal_of
 
 if TYPE_CHECKING:
+    from hopin.participation.ear_marks import EarMarks
     from hopin.participation.hearing import Hearing
     from hopin.participation.participants import DialedAgent
     from hopin.participation.places import Places
@@ -20,11 +21,14 @@ if TYPE_CHECKING:
 class Switches:
     """Applies the sponsor's switch frames, each in the transition of the sponsor's room."""
 
-    def __init__(self, places: Places, hearing: Hearing, speech: SpeechInWindows, seeing: Seeing) -> None:
+    def __init__(
+        self, places: Places, hearing: Hearing, speech: SpeechInWindows, seeing: Seeing, ear_marks: EarMarks
+    ) -> None:
         self._places = places
         self._hearing = hearing
         self._speech = speech
         self._seeing = seeing
+        self._ear_marks = ear_marks
 
     def on_frame(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
         """Apply a switch frame to the agent it names and answer the sponsor with the record; a seat other than the
@@ -43,6 +47,7 @@ class Switches:
             self._hearing.switch(agent, on=on)
             self._speech.hearing_switched(agent, on=on)
             self.tell(agent, transition)
+            self._ear_marks.tell(view, transition, view.members)
         else:
             self._hearing.switch_seeing(agent, on=on)
             if not on:
