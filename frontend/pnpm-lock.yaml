@@ -200,8 +200,8 @@ importers:
         specifier: ^31.0.1
         version: 31.0.1
       monocart-coverage-reports:
-        specifier: ^3.3.0
-        version: 3.3.0
+        specifier: ^3.3.1
+        version: 3.3.1
       overnightworks-design:
         specifier: https://github.com/overnightworks/design/releases/download/v0.46.0/overnightworks-design-0.46.0.tgz
         version: https://github.com/overnightworks/design/releases/download/v0.46.0/overnightworks-design-0.46.0.tgz(svelte@5.59.2(@typescript-eslint/types@8.74.0))
@@ -1199,8 +1199,8 @@ packages:
     resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
     engines: {node: 20 || >=22}
 
-  monocart-coverage-reports@3.3.0:
-    resolution: {integrity: sha512-6w4M1+W/VL/Zf84EoHO8hfZ7zAjQnux+GWI4eolUF8HA9L5+EPdAMv3itNVGjugJqpb/pO70AIQx4NHtlQMI7g==}
+  monocart-coverage-reports@3.3.1:
+    resolution: {integrity: sha512-olkC62pK7wWX/Ygd1Ls5pZiBo0DxObmdfkE1NWN83eeDbWjIryViG4C6wPFkWCXhjewbLoD2L72r0hrzLNJeCQ==}
     engines: {node: '>=22.18.0'}
     hasBin: true
 
@@ -2573,7 +2573,7 @@ snapshots:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.12
 
-  monocart-coverage-reports@3.3.0:
+  monocart-coverage-reports@3.3.1:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
       acorn: 8.19.0
