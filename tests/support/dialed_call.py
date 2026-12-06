@@ -474,6 +474,11 @@ def accept_arguments(standing):
     return {"place": standing["place"], "invitation": invitation["id"], "epoch": invitation["epoch"]}
 
 
+def decline_arguments(standing):
+    """The shared arguments of declining, as busy, the invitation a read standing carries."""
+    return accept_arguments(standing) | {"reason": "busy"}
+
+
 def admin_groups():
     return (str(TEST_REALM.login_group), str(TEST_REALM.admin_group), str(TEST_REALM.mcp_group))
 
