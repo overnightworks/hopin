@@ -22,6 +22,7 @@ from tests.e2e.support.calls import (
     start_call,
     wait_until_the_prejoin_media_answered,
 )
+from tests.e2e.support.dialed_agent import OWN_TILE
 from tests.e2e.support.media import (
     COUNT_SOCKETS,
     HOLD_MEDIA,
@@ -69,7 +70,7 @@ PREJOIN_SCREEN = "[data-screen=prejoin]"
 VISIBLE_SCREEN = "[data-screen]:visible"
 PREVIEW_VIDEO = "#prejoinVideo"
 PREVIEW_ICON = "#prejoinPlaceholder"
-OWN_MUTE_MARK = "#localContainer .name .muted"
+OWN_MUTE_MARK = f"{OWN_TILE} .name .muted"
 OTHER_MUTE_MARK = f"{OTHER_TILE} .name .muted"
 MEDIA_REFUSED = text("de", "prejoin.mediaRefused", errorName="NotAllowedError")
 REFUSE_ALL_MEDIA = """

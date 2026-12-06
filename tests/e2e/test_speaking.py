@@ -4,6 +4,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e.support.calls import add_init_scripts, join, record_page_errors, start_call
+from tests.e2e.support.dialed_agent import OWN_TILE
 from tests.e2e.support.media import LOUD, OTHER_TILE, RECORD_PEER_CONNECTIONS, SILENCE, SPEAK_ON_DEMAND
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE
 
@@ -223,7 +224,7 @@ def test_speaking_host_rings_on_the_guests_page_and_never_on_the_hosts_own_tile(
 
     expect_a_ringing_tile(guest)
     expect_no_ringing_tile(host, "silent")
-    expect(host.locator("#localContainer .wave")).to_have_count(0)
+    expect(host.locator(f"{OWN_TILE} .wave")).to_have_count(0)
 
 
 def test_speaking_guest_with_the_camera_off_rings_around_the_person_icon(

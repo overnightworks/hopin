@@ -8,6 +8,7 @@ from playwright.sync_api import Locator, Page, Route, WebSocketRoute, expect
 from hopin.config.constants import SignalType
 from hopin.words import text
 from tests.e2e.support.calls import join_by_link, record_page_errors, say_in_chat, start_call, wait_until_in_the_call
+from tests.e2e.support.dialed_agent import OWN_TILE
 from tests.e2e.support.media import MEDIA_FLOWING_TIMEOUT_MILLISECONDS, OTHER_TILE, poll_until
 from tests.e2e.support.people import DESKTOP, PHONE
 from tests.support.sign_in_settings import TEST_ISSUER
@@ -24,7 +25,6 @@ pytestmark = pytest.mark.e2e
 HOME_HEADING = "#homeGreeting"
 TILE_NAME = f"{OTHER_TILE} .name"
 TILE_NAME_TEXT = f"{TILE_NAME} .name-text"
-SELF_TILE = "#videoGrid .tile.self"
 CHAT_SENDER = "#chatMessages .chat-msg.other .chat-sender"
 MARKUP_NAME = "<b>x</b>"
 # Long enough to overflow the label at 390 and at 1280 px in a call of two.
@@ -199,7 +199,7 @@ def test_a_long_name_ends_with_an_ellipsis_in_a_label_that_clears_the_own_tile(
     )
     poll_until(
         host,
-        lambda: not boxes_overlap(host.locator(TILE_NAME), host.locator(SELF_TILE)),
+        lambda: not boxes_overlap(host.locator(TILE_NAME), host.locator(OWN_TILE)),
         bool,
         "the long name's label cleared the own tile",
     )

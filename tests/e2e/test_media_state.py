@@ -4,6 +4,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from tests.e2e.support.calls import join, start_call
+from tests.e2e.support.dialed_agent import OWN_TILE
 from tests.e2e.support.media import (
     MEDIA_FLOWING_TIMEOUT_MILLISECONDS,
     OTHER_CAMERA_OFF,
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.e2e
 
 OTHER_MUTE_MARK = f"{OTHER_TILE} .name .muted"
-OWN_MUTE_MARK = "#localContainer .name .muted"
+OWN_MUTE_MARK = f"{OWN_TILE} .name .muted"
 OTHER_VIDEO_HAS_A_PICTURE = """
 (selector) => document.querySelector(selector).videoWidth > 0
 """
