@@ -203,8 +203,8 @@ importers:
         specifier: ^3.3.0
         version: 3.3.0
       overnightworks-design:
-        specifier: https://github.com/overnightworks/design/releases/download/v0.43.1/overnightworks-design-0.43.1.tgz
-        version: https://github.com/overnightworks/design/releases/download/v0.43.1/overnightworks-design-0.43.1.tgz(svelte@5.59.2(@typescript-eslint/types@8.74.0))
+        specifier: https://github.com/overnightworks/design/releases/download/v0.46.0/overnightworks-design-0.46.0.tgz
+        version: https://github.com/overnightworks/design/releases/download/v0.46.0/overnightworks-design-0.46.0.tgz(svelte@5.59.2(@typescript-eslint/types@8.74.0))
       overnightworks-figure:
         specifier: https://github.com/overnightworks/figure/releases/download/v0.10.0/overnightworks-figure-0.10.0.tgz
         version: https://github.com/overnightworks/figure/releases/download/v0.10.0/overnightworks-figure-0.10.0.tgz
@@ -1248,9 +1248,9 @@ packages:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
     engines: {node: '>= 0.8.0'}
 
-  overnightworks-design@https://github.com/overnightworks/design/releases/download/v0.43.1/overnightworks-design-0.43.1.tgz:
-    resolution: {integrity: sha512-MxE81rOi+OtsVET/6mT6sduthbnB92Hg1DxiYjbfkjhfmC/qjWtV+WOFKO32OB2TJlOpNtDlEqD6qZJEU1J8tQ==, tarball: https://github.com/overnightworks/design/releases/download/v0.43.1/overnightworks-design-0.43.1.tgz}
-    version: 0.43.1
+  overnightworks-design@https://github.com/overnightworks/design/releases/download/v0.46.0/overnightworks-design-0.46.0.tgz:
+    resolution: {integrity: sha512-l06+vdR39SfjvX2X3Lqp6MpII3x3SPJpd/8ec0D23sz3AHPziZlJYBUGcLaNwOn7t0VDKFsCGmV6n56bQwmlog==, tarball: https://github.com/overnightworks/design/releases/download/v0.46.0/overnightworks-design-0.46.0.tgz}
+    version: 0.46.0
     peerDependencies:
       svelte: ^5.20.0
 
@@ -2629,7 +2629,7 @@ snapshots:
       type-check: 0.4.0
       word-wrap: 1.2.5
 
-  overnightworks-design@https://github.com/overnightworks/design/releases/download/v0.43.1/overnightworks-design-0.43.1.tgz(svelte@5.59.2(@typescript-eslint/types@8.74.0)):
+  overnightworks-design@https://github.com/overnightworks/design/releases/download/v0.46.0/overnightworks-design-0.46.0.tgz(svelte@5.59.2(@typescript-eslint/types@8.74.0)):
     dependencies:
       svelte: 5.59.2(@typescript-eslint/types@8.74.0)
 

@@ -343,7 +343,7 @@ dev = [
     "fakeredis[lua]>=2.35,<3",
     "httpx2>=2.13.1",
     "mypy>=1.19.1",
-    "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.43.1",
+    "overnightworks-design[catalogs] @ git+https://github.com/overnightworks/design@v0.46.0",
     "overnightworks-webauth-testing @ git+https://github.com/overnightworks/webauth@v0.54.0#subdirectory=packages/testing",
     "pyjwt>=2.15.1",
     "pytest>=9.0.2",

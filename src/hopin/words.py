@@ -1,10 +1,8 @@
 # Generated from the catalogs by design-catalogs. Do not edit.
 # fmt: off
+from collections.abc import Mapping
 from string import Formatter
-from typing import TYPE_CHECKING, Final, Literal
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
+from typing import Final, Literal, TypedDict, Unpack, cast, overload
 
 type Key = Literal[
     'call.unexpectedError',
@@ -62,6 +60,176 @@ type Key = Literal[
     'home.accountButton',
     'home.greetingUnnamed',
     'home.greetingNamed',
+    'home.invitation',
+    'home.startButton',
+    'prejoin.accountButton',
+    'prejoin.backButton',
+    'prejoin.muteButton',
+    'prejoin.cameraOffButton',
+    'prejoin.unopenedHeading',
+    'prejoin.hostTitle',
+    'prejoin.hostHeading',
+    'prejoin.hostSubLine',
+    'prejoin.hostStartCameraAndMicrophone',
+    'prejoin.hostStartCameraOnly',
+    'prejoin.hostStartMicrophoneOnly',
+    'prejoin.hostStartWithoutDevices',
+    'prejoin.guestTitle',
+    'prejoin.guestHeading',
+    'prejoin.guestJoinCameraAndMicrophone',
+    'prejoin.guestJoinCameraOnly',
+    'prejoin.guestJoinMicrophoneOnly',
+    'prejoin.guestJoinWithoutDevices',
+    'prejoin.mediaRefused',
+    'more.menuLabel',
+    'more.lockSwitch',
+    'more.lockLineLocked',
+    'more.lockLineUnlocked',
+    'more.lockedToast',
+    'more.unlockedToast',
+    'invite.menuLabel',
+    'invite.heading',
+    'invite.closeButton',
+    'invite.copyButton',
+    'invite.membersNote',
+    'invite.copyLinkButton',
+    'invite.shareButton',
+    'invite.linkCopiedToast',
+    'invite.copyFailedToast',
+    'invite.shareFailedToast',
+    'chat.header',
+    'chat.inputPlaceholder',
+    'chat.inputLabel',
+    'chat.sendButton',
+    'chat.closeButton',
+    'chat.lineTooLong',
+    'chat.lineRefusedCharacter',
+    'chat.lineUndelivered',
+    'chat.readersNote',
+    'chat.attachButton',
+    'chat.fileLoadButton',
+    'chat.fileDownloadLink',
+    'chat.fileLoading',
+    'chat.fileIncomplete',
+    'chat.fileRefused',
+    'chat.fileBusyReceiving',
+    'chat.fileTotalReceived',
+    'chat.fileTooLarge',
+    'chat.fileEmpty',
+    'chat.fileBusy',
+    'chat.fileSizeKilobytes',
+    'chat.fileSizeMegabytes',
+    'account.menuLabel',
+    'account.unnamedMenuName',
+    'account.unnamedRowName',
+    'signIn.logOutButton',
+    'tile.aiBadge',
+    'tile.lookMarkLabel',
+    'tile.agentThinkingLabel',
+    'tile.agentWaitingLabel',
+    'tile.agentSpeakingLabel',
+    'tile.agentPresentLabel',
+    'game.masterName',
+    'game.startButton',
+    'game.startHint',
+    'game.runningLabel',
+    'game.endButton',
+    'game.thinkingButton',
+    'game.thinkingLabel',
+    'game.voiceLabel',
+    'game.voiceOn',
+    'game.voiceOff',
+    'game.questionCardLabel',
+    'game.revealButton',
+    'game.answerLabel',
+    'game.sendButton',
+    'game.questionProgress',
+    'game.scoreLine',
+    'game.finalScoreLine',
+    'game.scoreEntry',
+    'game.answerCountStatus',
+    'game.answerSentCountStatus',
+    'game.busyRetryToast',
+    'game.unavailableToast',
+    'game.noAccessToast',
+    'game.signInAgainToast',
+    'game.signInButton',
+    'game.budgetSpentToast',
+    'game.alreadyAnsweringToast',
+    'game.quizRunningToast',
+    'game.notStarterToast',
+    'game.notStarterOrHostToast',
+    'game.answerClosedToast',
+    'game.answerTooLongToast',
+    'game.endedToast',
+    'game.endedByLeaverToast',
+    'stage.menuTitle',
+    'stage.menuHint',
+    'stage.linkLabel',
+    'stage.showButton',
+    'stage.badLinkToast',
+    'stage.busyToast',
+    'stage.notRemovedToast',
+    'stage.frameTitle',
+    'stage.removeButton',
+    'agent.badge',
+    'chat.closeGlyph',
+]
+type MessageKey = Literal[
+    'call.unexpectedError',
+    'call.pageTitle',
+    'call.brandName',
+    'call.leaveQuestion',
+    'call.leaveCancelButton',
+    'call.leaveConfirmButton',
+    'call.lockedTag',
+    'call.participantCountLabel',
+    'call.ownTileName',
+    'call.waitingTitle',
+    'call.waitingText',
+    'call.waitingCopyLinkButton',
+    'call.waitingShareButton',
+    'call.controlBarLabel',
+    'call.muteButton',
+    'call.cameraOffButton',
+    'call.shareScreenButton',
+    'call.inviteButton',
+    'call.chatButton',
+    'call.moreButton',
+    'call.leaveButton',
+    'call.statusNotConnected',
+    'call.statusJoining',
+    'call.statusInCall',
+    'call.statusReconnecting',
+    'call.statusConnectionLost',
+    'call.statusDisconnected',
+    'call.statusConnectionError',
+    'call.statusCameraMissing',
+    'call.statusScreenShareFailed',
+    'call.statusIceServersFailed',
+    'call.addOnLoadFailedToast',
+    'end.accountButton',
+    'end.retryButton',
+    'end.homeButton',
+    'end.rejoinButton',
+    'end.callEndedTitle',
+    'end.endedByHostNamedText',
+    'end.endedByHostUnnamedText',
+    'end.hostGoneNamedText',
+    'end.hostGoneUnnamedText',
+    'end.leftTitle',
+    'end.leftText',
+    'end.expiredTitle',
+    'end.expiredText',
+    'end.lockedTitle',
+    'end.lockedText',
+    'end.fullTitle',
+    'end.fullPill',
+    'end.fullText',
+    'end.tooManyCallsTitle',
+    'end.tooManyCallsText',
+    'home.accountButton',
+    'home.greetingUnnamed',
     'home.invitation',
     'home.startButton',
     'prejoin.accountButton',
@@ -566,7 +734,7 @@ def plural_category(language: Language, count: int) -> Category:
             return 'other'
 
 
-def text(language: Language, key: Key, /, *, count: int | None = None, **gaps: str) -> str:
+def _sentence(language: Language, key: Key, values: Mapping[str, str | int], /) -> str:
     if language not in WORDS:
         raise KeyError(f'unknown language {language!r}; the languages are {list(WORDS)}')
     if key not in WORDS[language]:
@@ -575,13 +743,13 @@ def text(language: Language, key: Key, /, *, count: int | None = None, **gaps: s
         hint = f'; a plural family is named by its family key {family!r}' if is_family else ''
         raise KeyError(f'unknown key {key!r}{hint}')
     words = WORDS[language][key]
+    count = values.get('count')
     if isinstance(words, str):
         sentence, counted = words, False
-    elif count is None:
+    elif not isinstance(count, int):
         raise TypeError(f'{key!r} is a plural family: pass count')
     else:
         sentence, counted = words.get(plural_category(language, count), words['other']), True
-    values = gaps if count is None else {**gaps, 'count': str(count)}
     named = {name for _, name, _, _ in Formatter().parse(sentence) if name is not None}
     # A family's sentence may leave out the count.
     unknown = values.keys() - named - ({'count'} if counted else set())
@@ -590,3 +758,449 @@ def text(language: Language, key: Key, /, *, count: int | None = None, **gaps: s
     if unknown:
         raise TypeError(f'{key!r} in {language!r} has no gaps {sorted(unknown)}')
     return sentence.format(**values)
+
+
+def text(language: Language, key: Key, /, *, count: int | None = None, **gaps: str) -> str:
+    return _sentence(language, key, gaps if count is None else {**gaps, 'count': count})
+
+
+_MARKED_KEYS: Final[frozenset[str]] = frozenset({
+    'home.greetingNamed',
+})
+
+
+class Message(TypedDict):
+    """The token of a text for a person: a catalog key and its values."""
+
+    key: MessageKey
+    values: dict[str, str | int]
+
+
+def _check_values(key: Key, values: Mapping[str, str | int], /) -> None:
+    for name, value in values.items():
+        if not isinstance(cast('object', name), str):
+            raise TypeError(f'{key!r}: the gap name {name!r} is no string')
+        if name == 'count':
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f'{key!r}: the gap {name!r} takes an integer, not {value!r}')
+        elif not isinstance(value, str):
+            raise TypeError(f'{key!r}: the gap {name!r} takes a string, not {value!r}')
+
+
+class _Values1(TypedDict):
+    count: int
+
+
+class _Values2(TypedDict):
+    errorName: str
+
+
+class _Values3(TypedDict):
+    status: str
+
+
+class _Values4(TypedDict):
+    name: str
+
+
+class _Values5(TypedDict):
+    name: str
+    seconds: str
+
+
+class _Values6(TypedDict):
+    seconds: str
+
+
+class _Values7(TypedDict):
+    capacity: str
+
+
+class _Values8(TypedDict):
+    limit: str
+
+
+class _Values9(TypedDict):
+    max: str
+
+
+class _Values10(TypedDict):
+    names: str
+
+
+class _Values11(TypedDict):
+    max: str
+    name: str
+
+
+class _Values12(TypedDict):
+    size: str
+
+
+class _Values13(TypedDict):
+    round: str
+    rounds: str
+
+
+class _Values14(TypedDict):
+    scores: str
+
+
+class _Values15(TypedDict):
+    correct: str
+    name: str
+
+
+class _Values16(TypedDict):
+    answered: str
+    players: str
+
+
+class _Values17(TypedDict):
+    count: int
+    name: str
+
+
+class _Values18(TypedDict):
+    leaver: str
+
+
+class _Values19(TypedDict):
+    title: str
+
+
+@overload
+def message(
+    key: Literal[
+        'call.unexpectedError',
+        'call.pageTitle',
+        'call.brandName',
+        'call.leaveQuestion',
+        'call.leaveCancelButton',
+        'call.leaveConfirmButton',
+        'call.lockedTag',
+        'call.participantCountLabel',
+        'call.ownTileName',
+        'call.waitingTitle',
+        'call.waitingText',
+        'call.waitingCopyLinkButton',
+        'call.waitingShareButton',
+        'call.controlBarLabel',
+        'call.muteButton',
+        'call.cameraOffButton',
+        'call.shareScreenButton',
+        'call.inviteButton',
+        'call.chatButton',
+        'call.moreButton',
+        'call.leaveButton',
+        'call.statusNotConnected',
+        'call.statusJoining',
+        'call.statusInCall',
+        'call.statusConnectionLost',
+        'call.statusDisconnected',
+        'call.statusConnectionError',
+        'call.addOnLoadFailedToast',
+        'end.accountButton',
+        'end.retryButton',
+        'end.homeButton',
+        'end.rejoinButton',
+        'end.callEndedTitle',
+        'end.endedByHostUnnamedText',
+        'end.leftTitle',
+        'end.leftText',
+        'end.expiredTitle',
+        'end.expiredText',
+        'end.lockedTitle',
+        'end.lockedText',
+        'end.fullTitle',
+        'end.tooManyCallsTitle',
+        'home.accountButton',
+        'home.greetingUnnamed',
+        'home.invitation',
+        'home.startButton',
+        'prejoin.accountButton',
+        'prejoin.backButton',
+        'prejoin.muteButton',
+        'prejoin.cameraOffButton',
+        'prejoin.unopenedHeading',
+        'prejoin.hostTitle',
+        'prejoin.hostHeading',
+        'prejoin.hostSubLine',
+        'prejoin.hostStartCameraAndMicrophone',
+        'prejoin.hostStartCameraOnly',
+        'prejoin.hostStartMicrophoneOnly',
+        'prejoin.hostStartWithoutDevices',
+        'prejoin.guestTitle',
+        'prejoin.guestHeading',
+        'prejoin.guestJoinCameraAndMicrophone',
+        'prejoin.guestJoinCameraOnly',
+        'prejoin.guestJoinMicrophoneOnly',
+        'prejoin.guestJoinWithoutDevices',
+        'more.menuLabel',
+        'more.lockSwitch',
+        'more.lockLineLocked',
+        'more.lockLineUnlocked',
+        'more.lockedToast',
+        'more.unlockedToast',
+        'invite.menuLabel',
+        'invite.heading',
+        'invite.closeButton',
+        'invite.copyButton',
+        'invite.membersNote',
+        'invite.copyLinkButton',
+        'invite.shareButton',
+        'invite.linkCopiedToast',
+        'invite.copyFailedToast',
+        'invite.shareFailedToast',
+        'chat.header',
+        'chat.inputPlaceholder',
+        'chat.inputLabel',
+        'chat.sendButton',
+        'chat.closeButton',
+        'chat.lineRefusedCharacter',
+        'chat.attachButton',
+        'chat.fileLoadButton',
+        'chat.fileDownloadLink',
+        'chat.fileLoading',
+        'chat.fileIncomplete',
+        'chat.fileBusy',
+        'account.menuLabel',
+        'account.unnamedMenuName',
+        'account.unnamedRowName',
+        'signIn.logOutButton',
+        'tile.aiBadge',
+        'game.masterName',
+        'game.startButton',
+        'game.runningLabel',
+        'game.endButton',
+        'game.voiceOn',
+        'game.voiceOff',
+        'game.questionCardLabel',
+        'game.revealButton',
+        'game.answerLabel',
+        'game.sendButton',
+        'game.noAccessToast',
+        'game.signInButton',
+        'game.budgetSpentToast',
+        'game.quizRunningToast',
+        'game.notStarterToast',
+        'game.notStarterOrHostToast',
+        'game.answerClosedToast',
+        'game.answerTooLongToast',
+        'game.endedToast',
+        'stage.menuHint',
+        'stage.showButton',
+        'stage.notRemovedToast',
+        'stage.removeButton',
+        'agent.badge',
+        'chat.closeGlyph',
+    ],
+    /,
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'call.statusReconnecting',
+    ],
+    /,
+    **values: Unpack[_Values1],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'call.statusCameraMissing',
+        'call.statusScreenShareFailed',
+        'prejoin.mediaRefused',
+    ],
+    /,
+    **values: Unpack[_Values2],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'call.statusIceServersFailed',
+    ],
+    /,
+    **values: Unpack[_Values3],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'end.endedByHostNamedText',
+        'chat.fileBusyReceiving',
+        'chat.fileEmpty',
+        'tile.lookMarkLabel',
+        'tile.agentThinkingLabel',
+        'tile.agentWaitingLabel',
+        'tile.agentSpeakingLabel',
+        'tile.agentPresentLabel',
+        'game.startHint',
+        'game.thinkingButton',
+        'game.thinkingLabel',
+        'game.voiceLabel',
+        'game.unavailableToast',
+        'game.signInAgainToast',
+        'game.alreadyAnsweringToast',
+    ],
+    /,
+    **values: Unpack[_Values4],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'end.hostGoneNamedText',
+    ],
+    /,
+    **values: Unpack[_Values5],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'end.hostGoneUnnamedText',
+    ],
+    /,
+    **values: Unpack[_Values6],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'end.fullPill',
+        'end.fullText',
+    ],
+    /,
+    **values: Unpack[_Values7],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'end.tooManyCallsText',
+    ],
+    /,
+    **values: Unpack[_Values8],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'chat.lineTooLong',
+        'chat.fileRefused',
+        'chat.fileTotalReceived',
+    ],
+    /,
+    **values: Unpack[_Values9],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'chat.lineUndelivered',
+        'chat.readersNote',
+    ],
+    /,
+    **values: Unpack[_Values10],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'chat.fileTooLarge',
+    ],
+    /,
+    **values: Unpack[_Values11],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'chat.fileSizeKilobytes',
+        'chat.fileSizeMegabytes',
+    ],
+    /,
+    **values: Unpack[_Values12],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'game.questionProgress',
+    ],
+    /,
+    **values: Unpack[_Values13],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'game.scoreLine',
+        'game.finalScoreLine',
+    ],
+    /,
+    **values: Unpack[_Values14],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'game.scoreEntry',
+    ],
+    /,
+    **values: Unpack[_Values15],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'game.answerCountStatus',
+        'game.answerSentCountStatus',
+    ],
+    /,
+    **values: Unpack[_Values16],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'game.busyRetryToast',
+    ],
+    /,
+    **values: Unpack[_Values17],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'game.endedByLeaverToast',
+    ],
+    /,
+    **values: Unpack[_Values18],
+) -> Message: ...
+@overload
+def message(
+    key: Literal[
+        'stage.menuTitle',
+        'stage.linkLabel',
+        'stage.badLinkToast',
+        'stage.busyToast',
+        'stage.frameTitle',
+    ],
+    /,
+    **values: Unpack[_Values19],
+) -> Message: ...
+def message(key: MessageKey, /, **values: str | int) -> Message:
+    return message_of(key, values)
+
+
+def _check_shape(key: object, values: object, shown: object, /) -> None:
+    if not isinstance(key, str) or not isinstance(values, Mapping):
+        raise TypeError(f'a message is a key and its values, not {shown!r}')
+
+
+def message_of(key: MessageKey, values: Mapping[str, str | int], /) -> Message:
+    _check_shape(key, values, (key, values))
+    if key in _MARKED_KEYS:
+        raise TypeError(f'{key!r} has a marked part, which a message does not carry')
+    _check_values(key, values)
+    _sentence(SOURCE_LANGUAGE, key, values)
+    return {'key': key, 'values': dict(values)}
+
+
+def _check_message(message: object, /) -> None:
+    shown: object = message
+    row: Mapping[object, object] = cast('Mapping[object, object]', message) if isinstance(message, Mapping) else {}
+    _check_shape(row.get('key'), row.get('values'), shown)
+
+
+def message_text(language: Language, message: Message, /) -> str:
+    _check_message(message)
+    _check_values(message['key'], message['values'])
+    return _sentence(language, message['key'], message['values'])

@@ -59,7 +59,7 @@ AGENT_NAME = "Mozart"
 SECOND_AGENT_NAME = "Leonardo"
 AGENT_TILE = '#stage [id^="container-agent-"]'
 # The tile holds the kit's hearing, listen and see chips; each is told by its accessible name.
-SEE_SWITCH_ON_A_TILE = f'role=switch[name="{kit_text("de", "hearing.agentMaySeeMe")}"]'
+SEE_SWITCH_ON_A_TILE = f'role=switch[name="{kit_text("de", "hearing.seeSwitchName", agent=AGENT_NAME)}"]'
 HEARING_SWITCH_ON_A_TILE = f'role=switch[name="{kit_text("de", "hearing.agentMayHearMe")}"]'
 LISTEN_SWITCH_ON_A_TILE = f'role=switch[name="{kit_text("de", "hearing.iWantToHearAgent")}"]'
 AGENT_HEARING_SWITCH = f"{AGENT_TILE} >> {HEARING_SWITCH_ON_A_TILE}"
