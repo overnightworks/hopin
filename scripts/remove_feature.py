@@ -50,6 +50,7 @@ GAME = Removal(
         "tests/conftest.py",
         "scripts/generate_wire.py",
         "tests/e2e/support/drive_hopin.py",
+        "tests/stores/support/assert_rewriting.py",
     ),
 )
 STAGE = Removal(

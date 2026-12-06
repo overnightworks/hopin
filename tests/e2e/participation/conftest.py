@@ -80,6 +80,21 @@ def speaking_server(tmp_path_factory: pytest.TempPathFactory, fake_speech: FakeS
 
 
 @pytest.fixture
+def open_person(request: pytest.FixtureRequest, open_person: Callable[..., Page]) -> Callable[..., Page]:
+    """The suite's `open_person`; in a test marked `page_clock` its pages run on the page clock from their first load,
+    which `settle` moves."""
+    if request.node.get_closest_marker("page_clock") is None:
+        return open_person
+
+    def open_clocked(**options: Any) -> Page:
+        page = open_person(**options)
+        page.clock.install()
+        return page
+
+    return open_clocked
+
+
+@pytest.fixture
 def e2e_server(participation_server: RunningServer) -> RunningServer:
     return participation_server
 

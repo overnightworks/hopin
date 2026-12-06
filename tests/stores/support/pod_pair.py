@@ -59,7 +59,7 @@ class Pod:
 
     def signal_server(self, signal_name: str) -> None:
         """A signal to the server's process, not to the wrapper that caps it."""
-        subprocess.run(["pkill", f"-{signal_name}", "-P", str(self.process.pid)], check=True)  # noqa: S603, S607 - fixed arguments
+        subprocess.run(["pkill", f"-{signal_name}", "-P", str(self.process.pid)], check=True)
 
     def kill(self) -> None:
         """End the server with no chance to say goodbye."""
@@ -86,7 +86,7 @@ class Pod:
 def _start_pod(environment: dict[str, str], directory: Path, name: str, launcher_options: Sequence[str] = ()) -> Pod:
     port = _free_port()
     log = directory / f"{name}.log"
-    process = subprocess.Popen(  # noqa: S603 - fixed argument list
+    process = subprocess.Popen(
         [*DIE_WITH_PYTEST, sys.executable, str(LAUNCHER), str(FIXTURE_DIRECTORY), *launcher_options],
         env={**environment, "HOPIN_HOST": LOCALHOST, "HOPIN_PORT": str(port)},
         stdout=log.open("wb"),

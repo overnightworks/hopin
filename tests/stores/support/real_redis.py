@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import pytest
+from fakeredis import FakeServer
 from redis import Redis
 
 if TYPE_CHECKING:
@@ -36,3 +37,9 @@ ON_FAKEREDIS_AND_REAL_REDIS = pytest.mark.parametrize(
     "redis_server", [FAKEREDIS, pytest.param("real redis", marks=pytest.mark.shared_stores)], indirect=True
 )
 """For a module whose tests run on fakeredis and, under the `shared_stores` marker, on the job's real Redis."""
+
+
+@pytest.fixture
+def redis_server(request: pytest.FixtureRequest) -> FakeServer | str:
+    """The Redis a test's processes share: a fakeredis server, or the url of the job's real Redis."""
+    return FakeServer() if getattr(request, "param", FAKEREDIS) == FAKEREDIS else request.getfixturevalue("redis_url")
