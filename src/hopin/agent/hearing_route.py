@@ -26,14 +26,15 @@ import structlog
 from logline import StepTimer, unit_trace
 from speech_client.hearing import (
     NEEDED_HOLD_BYTES,
+    CallerTokens,
     Closed,
+    HearingBounds,
+    HearingOpening,
     NoToken,
     Reconnected,
     ReconnectFailed,
-    Refused,
-    SessionTokens,
 )
-from speech_client.outcomes import Busy, Cut, Malformed, OverCap, PastDeadline, Unreachable
+from speech_client.outcomes import Busy, Cut, Malformed, OverCap, PastDeadline, Refused, Unreachable
 from speech_client.relay import HOP_FRAME_BYTES, AppEnded, BrowserLeft, RuleBroken
 from speech_client.utterances import (
     HearingCallbacks,
@@ -218,7 +219,7 @@ class HearingRoute:
             recheck.close()
             self._participation().speech.turn_ended(handle.room_id, handle.seat)
 
-    async def _tokens_for_opening(self, handle: HearingHandle) -> SessionTokens | None:
+    async def _tokens_for_opening(self, handle: HearingHandle) -> CallerTokens | None:
         """The tokens of one opening of the service's session, the first and each reopening: the agent's held token as
         it stands now and HopIn's workload token. None once the hop ended, the agent holds none or the issuer
         refuses."""
@@ -228,7 +229,7 @@ class HearingRoute:
         workload = await self._workload_token_unless(handle.ended)
         if workload is None or isinstance(workload, OidcRefusal):
             return None
-        return SessionTokens(workload_token=workload.get_secret_value(), person_token=person_token.get_secret_value())
+        return CallerTokens(workload_token=workload.get_secret_value(), person_token=person_token.get_secret_value())
 
     async def _hear(self, websocket: WebSocket, handle: HearingHandle) -> None:
         async with StepTimer(
@@ -236,13 +237,9 @@ class HearingRoute:
         ) as step:
             outcome = await hear_utterances(
                 websocket,
-                self._service.origin,
-                token_source=lambda: self._tokens_for_opening(handle),
-                languages=HEARING_LANGUAGES,
-                deadline_seconds=HEARING_DEADLINE_SECONDS,
-                held_limit_bytes=HELD_LIMIT_BYTES,
-                ended=handle.ended,
-                callbacks=self._callbacks(handle),
+                HearingBounds(self._service.origin, HEARING_DEADLINE_SECONDS, HELD_LIMIT_BYTES),
+                HearingOpening(lambda: self._tokens_for_opening(handle), HEARING_LANGUAGES),
+                self._callbacks(handle),
             )
             reason = ending_reason(outcome)
             if reason is not None:
@@ -289,6 +286,7 @@ class HearingRoute:
 
         return HearingCallbacks(
             on_utterance=on_utterance,
+            ended=handle.ended,
             on_partial=on_partial,
             on_speech_started=on_speech_started,
             on_speech_sustained=on_speech_sustained,
@@ -319,7 +317,7 @@ def ending_reason(outcome: UtteranceOutcome) -> str | None:
     browser left or the app ended it."""
     match outcome:
         case Refused(code=refusal_code):
-            return "refused" if refusal_code is None else refusal_code.value
+            return refusal_code.value
         case ServiceFailed(code=failure_code):
             return failure_code.value
         case RuleBroken(close=hop_close):
