@@ -8,6 +8,7 @@ from typing import NamedTuple
 import pytest
 import pytest_asyncio
 from agents.mcp_server.hearing import MemberHearing
+from agents.mcp_server.redis_place_store import RedisPlaceStore
 from agents.member import LEASE_SECONDS
 from speech_client.wire import VoiceId
 
@@ -359,6 +360,27 @@ def adding_call(
         realm=realm,
     ) as call:
         yield call
+
+
+@pytest.fixture
+def front_dies(monkeypatch):
+    """The call that kills the agents' front from the test's thread: the lapse service ends on an exception that is no
+    store failure. Request it before the call."""
+    dies = asyncio.Event()
+    loop_of_front = []
+    serve = RedisPlaceStore.serve_stream_lapses
+
+    async def failing_once_told(store, lapsed, *, every):
+        loop_of_front.append(asyncio.get_running_loop())
+        serving = asyncio.create_task(serve(store, lapsed, every=every))
+        try:
+            await dies.wait()
+        finally:
+            serving.cancel()
+        raise RuntimeError
+
+    monkeypatch.setattr(RedisPlaceStore, "serve_stream_lapses", failing_once_told)
+    return lambda: loop_of_front[0].call_soon_threadsafe(dies.set)
 
 
 @pytest.fixture

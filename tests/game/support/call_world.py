@@ -30,7 +30,7 @@ from tests.support.stores import InThreadIdentity, single_process_stores
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from agents.backend import AgentBackend
+    from agents.backend import HeldAgentBackend
     from webauth_testing import FakeIssuer
 
     from hopin.agent.speech_settings import SpeechSettings
@@ -88,7 +88,7 @@ class Call:
     """A HopIn instance whose issuer is a fake, and a way to seat its members."""
 
     issuer: FakeIssuer
-    backend: AgentBackend
+    backend: HeldAgentBackend
     stores: InThreadIdentity
     client: TestClient
     sockets: ExitStack
@@ -138,7 +138,7 @@ class Call:
 
 @contextmanager
 def serving_call(
-    sign_in: SignInSettings, issuer: FakeIssuer, backend: AgentBackend, speech: SpeechSettings | None = None
+    sign_in: SignInSettings, issuer: FakeIssuer, backend: HeldAgentBackend, speech: SpeechSettings | None = None
 ) -> Iterator[Call]:
     stores = single_process_stores()
     shared_stores = in_thread_stores()

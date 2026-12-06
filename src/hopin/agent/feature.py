@@ -16,13 +16,13 @@ from hopin.web.routes import always_alive
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from agents.backend import HeldAgentBackend
     from webauth.config import WebAuthConfig
     from webauth.middleware import ProtectedResource
     from webauth.oidc import OidcRelyingParty
     from webauth.page_shell import PageShell
     from webauth.ports import SessionTransaction
 
-    from hopin.agent.backend import QuizBackend
     from hopin.game.voice import VoiceShelf
     from hopin.signaling.features import TransitionFeature
     from hopin.signaling.scheduler import Deadlines, Scheduler
@@ -49,7 +49,7 @@ class BuiltGameFeature:
 class GameFeature:
     """The game, built inside `create_app` on the app's own sign-in and deadlines."""
 
-    backend: QuizBackend
+    backend: HeldAgentBackend
     voices: VoiceShelf
     speech: SpeechSettings = field(default_factory=SpeechSettings)
 

@@ -19,6 +19,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import structlog
+from agents.mcp_server import Caller as FrontCaller
 from agents.mcp_server import McpPersonFront, PersonRequest, PersonTool, PlaceStore, PlaceStoreError, ResourceChanges
 from agents.mcp_server.hearing import MemberHearing
 from agents.mcp_server.redis_place_store import RedisPlaceStore
@@ -93,7 +94,7 @@ if TYPE_CHECKING:
 
     from fastapi import FastAPI
     from redis.asyncio import Redis as AsyncRedis
-    from starlette.types import ASGIApp, Receive, Scope, Send
+    from starlette.types import Scope
     from webauth.config import WebAuthConfig
     from webauth.oidc import OidcRelyingParty
     from webauth.page_shell import PageShell
@@ -239,11 +240,11 @@ class _BuiltParticipation:
         await self._tasks.wait()
 
     async def offered_tools(  # NOSONAR(S7503) OfferedTools is async
-        self, declared: Collection[str], principal: Principal
+        self, declared: Collection[str], caller: FrontCaller
     ) -> Collection[str]:
-        """Every declared tool, and the gesture and framing tools only while the principal's agent shows a figure in
+        """Every declared tool, and the gesture and framing tools only while the caller's agent shows a figure in
         some call."""
-        shown = self.participation.figures.shown_by(Person(principal.iss, principal.sub))
+        shown = self.participation.figures.shown_by(Person(caller.principal.iss, caller.principal.sub))
         return tuple(name for name in declared if name not in FIGURE_TOOLS or shown)
 
     def current(self) -> Participation:
@@ -306,24 +307,17 @@ class _HeldHearingOf:
         self.tokens.forget(Person(self.issuer, account))
 
 
-@dataclass(frozen=True)
-class _LeaseRenewingFront:
-    """The person front behind a lease: every admitted call of an agent with an account of its own renews that agent's
-    lease and keeps its exchanged hearing token before the front serves it, the opening of a listen included."""
-
-    front: ASGIApp
-    issuer: str
-    participation: Callable[[], Participation]
-    hearing_tokens: HearingTokens
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        own_account = _own_account_of(scope)
-        if own_account is not None:
-            principal = _principal_of(self.issuer, scope)
-            person = Person(principal.iss, principal.sub)
-            await self.participation().agent_called(person, own_account)
-            await self.hearing_tokens.keep(person, HTTPConnection(scope))
-        await self.front(scope, receive, send)
+async def _agent_admitted(
+    participation: Callable[[], Participation], hearing_tokens: HearingTokens, caller: FrontCaller, scope: Scope
+) -> None:
+    """An admitted call of an agent with an account of its own renews that agent's lease and keeps its exchanged hearing
+    token before the front serves it, the opening of a listen included. The front awaits this only for a request it
+    serves, so a refused request or a dead front renews and keeps nothing."""
+    own_account = _own_account_of(scope)
+    if own_account is not None:
+        person = Person(caller.principal.iss, caller.principal.sub)
+        await participation().agent_called(person, own_account)
+        await hearing_tokens.keep(person, HTTPConnection(scope))
 
 
 def _as_person_tool(tool: CallerTool, opening: VideoOpening | None) -> PersonTool:
@@ -392,20 +386,20 @@ def _talked_over_of(record: WindowTalkedOver) -> TalkedOver:
 
 @dataclass(frozen=True)
 class MemberResources:
-    """What a principal reads: the standing of an agent with an account of its own, and the chat window of every call
-    where the principal holds a joined agent."""
+    """What a caller reads: the standing of an agent with an account of its own, and the chat window of every call
+    where the caller holds a joined agent."""
 
     participation: Callable[[], Participation]
 
-    async def current(self, principal: Principal) -> Collection[str]:  # NOSONAR(S7503) MemberResources is async
-        person = Person(principal.iss, principal.sub)
+    async def current(self, caller: FrontCaller) -> Collection[str]:  # NOSONAR(S7503) MemberResources is async
+        person = Person(caller.principal.iss, caller.principal.sub)
         windows = tuple(_call_window_uri(room_id) for room_id in self.participation().window_rooms_of(person))
         return (STANDING_URI, *windows) if self.participation().is_live_agent(person) else windows
 
     async def read(  # NOSONAR(S7503) MemberResources is async
-        self, principal: Principal, uri: str
+        self, caller: FrontCaller, uri: str
     ) -> MemberStanding | PlaceWindow | None:
-        person = Person(principal.iss, principal.sub)
+        person = Person(caller.principal.iss, caller.principal.sub)
         if uri == STANDING_URI:
             if not self.participation().is_live_agent(person):
                 return None
@@ -513,7 +507,7 @@ class ParticipationFeature:
         voice = self._voice(relying_party, hearing_tokens)
         stores = {kind: self._store_of(kind) for kind in SERVED_FILE_KINDS}
         opening = self._opening(relying_party, turn_relay, built, scheduler, auth_config)
-        front = self._front(built, relying_party, voice, opening)
+        front = self._front(built, relying_party, voice, opening, hearing_tokens)
 
         @asynccontextmanager
         async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -530,12 +524,7 @@ class ParticipationFeature:
 
         router = APIRouter(lifespan=lifespan)
         # No methods named, so every method reaches the front, which refuses all but POST itself.
-        router.routes.append(
-            Route(
-                MCP_ENDPOINT_PATH,
-                endpoint=_LeaseRenewingFront(front, relying_party.issuer, built.current, hearing_tokens),
-            )
-        )
+        router.routes.append(Route(MCP_ENDPOINT_PATH, endpoint=front))
         _add_file_routes(router, stores, built.current)
         self._add_voice_route(router, built.current)
         self._add_hearing_route(router, built.current, relying_party, scheduler, hearing_tokens)
@@ -607,6 +596,7 @@ class ParticipationFeature:
         relying_party: OidcRelyingParty,
         voice: AgentVoice | None,
         opening: VideoOpening | None,
+        hearing_tokens: HearingTokens,
     ) -> McpPersonFront:
         tools = [_as_person_tool(tool, opening) for tool in participation_tools(built.current, voice)]
         return McpPersonFront(
@@ -615,6 +605,7 @@ class ParticipationFeature:
             resources=MemberResources(built.current),
             changes=built.changes,
             offered_tools=partial(built.offered_tools, [tool.declaration.name for tool in tools]),
+            admitted=partial(_agent_admitted, built.current, hearing_tokens),
         )
 
     def _add_voice_route(self, router: APIRouter, participation: Callable[[], Participation]) -> None:

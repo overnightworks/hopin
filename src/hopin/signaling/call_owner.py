@@ -68,30 +68,45 @@ class CallOwner:
         self._handler = handler
         self._lease = lease
         self._previous_round: set[PeerId] = set()
+        self._lapse_service_stopped = False
+
+    @property
+    def alive(self) -> bool:
+        """False once the lapse service ended on its own; it runs until the stop, and without it this process frees no
+        lost process's calls."""
+        return not self._lapse_service_stopped
 
     @contextlib.asynccontextmanager
     async def serving(self) -> AsyncIterator[None]:
-        """Hold the lease, serve the lapses and watch the process while the block runs. A graceful stop frees its own
-        generation's calls before the lease ends, so a stop and a lapse free by one path. The block starts after the
-        first try at the lease; a Redis that does not answer then keeps the process running, and it is not ready until
-        the lease is held."""
+        """Hold the lease and watch the process, and serve the lapses from the first try at the lease to the stop, apart
+        from the hold. A graceful stop frees its own generation's calls before the lease ends, so a stop and a lapse
+        free by one path: the lapse service stops first, because the end of the lease queues this process's own lapse.
+        The block starts after the first try at the lease; a Redis that does not answer then keeps the process running,
+        and it is not ready until the lease is held."""
         first_try = asyncio.Event()
         holding = asyncio.create_task(self._hold(first_try))
+        lapses: asyncio.Task[None] | None = None
         try:
             await first_try.wait()
             if holding.done():
                 holding.result()  # a failure other than an unanswering Redis ends the start
+            lapses = asyncio.create_task(self._serve_lapses())
+            lapses.add_done_callback(self._note_lapse_service_end)
             yield
         finally:
-            holding.cancel()
-            await asyncio.gather(holding, return_exceptions=True)
+            try:
+                if lapses is not None:
+                    lapses.cancel()
+                    await asyncio.gather(lapses, return_exceptions=True)
+            finally:
+                holding.cancel()
+                await asyncio.gather(holding, return_exceptions=True)
 
     async def _hold(self, first_try: asyncio.Event) -> None:
         async with contextlib.AsyncExitStack() as kept:
             hold = await self._acquire(kept, first_try)
             self._lease.held_as(hold)
             background = [
-                asyncio.create_task(self._serve_lapses()),
                 asyncio.create_task(self._every(CALL_LEASE_RENEWAL_SECONDS, self._watch(hold))),
                 asyncio.create_task(self._every(SESSION_RECHECK_SECONDS, self.sweep)),
             ]
@@ -133,6 +148,13 @@ class CallOwner:
             await self.free(lapse.generation)
 
         await self._lease.leases.serve_lapses(handle, every=timedelta(seconds=CALL_LAPSE_SWEEP_SECONDS))
+
+    def _note_lapse_service_end(self, lapse_service: asyncio.Task[None]) -> None:
+        """The lapse service runs until its stop; it ending otherwise is loud, and the process stops being live."""
+        if lapse_service.cancelled():
+            return
+        self._lapse_service_stopped = True
+        logger.error("call_lapse_service.stopped", exc_info=lapse_service.exception())
 
     @staticmethod
     async def _every(seconds: float, step: Callable[[], Awaitable[None]]) -> None:

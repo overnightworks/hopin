@@ -7,12 +7,12 @@ import secrets
 import threading
 import time
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import anyio
-from agents.mcp_wire import MCP_ENDPOINT_PATH, PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER
+from agents.mcp_wire import PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER
 from agents.member import STANDING_URI, PlaceRef, place_window_uri
 from fastapi.testclient import TestClient
 from mcp_types import CLIENT_CAPABILITIES_META_KEY, PROTOCOL_VERSION_META_KEY
@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from webauth.single_process_stores import StoredAccount
     from webauth_testing import FakeIssuer
 
+    from hopin.agent.hearing_token import HearingTokens
     from hopin.agent.mcp import BuiltParticipationFeature
     from tests.support.sign_in_settings import SignInSettings
 
@@ -184,6 +185,7 @@ class DialedCall:
     scheduler: ManualScheduler
     participation: BuiltParticipationFeature
     voices: WatchedVoices
+    held_tokens: HearingTokens
 
     def member(self, *, role=AppRole.USER, subject=None, groups=None):
         """A person with a login. With `groups` the issuer holds those groups for them and their login holds a refresh
@@ -338,16 +340,11 @@ class DialedCall:
     def places_held_by(self, subject):
         """The places participation holds for the agent as it reads now; a call of the agent would first end a lease
         that has run out."""
-        participation = self._mcp_front().participation()
-        return self.client.portal.call(participation.standings_of, Person(TEST_ISSUER, subject))
+        return self.client.portal.call(self.participation.feature.standings_of, Person(TEST_ISSUER, subject))
 
     def voice(self, member, path):
         """What a seat's browser gets fetching the voice at the path its frame names, on its session cookie."""
         return self.client.get(path, headers={"cookie": cookie_header(member.set_cookie_headers)})
-
-    def hearing_tokens(self):
-        """The holder of the exchanged tokens, which the MCP route keeps."""
-        return self._mcp_front().hearing_tokens
 
     def shut_down(self):
         """Shut the call's features down as the app's lifespan does, while the sockets of the test are still open."""
@@ -388,10 +385,6 @@ class DialedCall:
         [route] = [route for route in _routes_of(self.client.app.router) if route.path == WEBSOCKET_PATH]
         return route.endpoint.__self__
 
-    def _mcp_front(self):
-        [route] = [route for route in self.participation.router.routes if route.path == MCP_ENDPOINT_PATH]
-        return route.endpoint
-
     def pass_time(self, seconds):
         """Move the app's clock on its own loop, running the timers that fall due."""
         self.client.portal.call(self.scheduler.advance, seconds)
@@ -426,12 +419,29 @@ class DialedCall:
         return Dialed(200, outcome, result["isError"], response, text)
 
 
+@dataclass(frozen=True)
+class _TokenKeepingParticipation(ParticipationFeature):
+    """Participation that keeps the holder of hearing tokens it builds, which the MCP route keeps tokens in."""
+
+    built_tokens: list[HearingTokens] = field(default_factory=list)
+
+    def _hearing_tokens(self, deadlines, scheduler, auth_config):
+        tokens = super()._hearing_tokens(deadlines, scheduler, auth_config)
+        self.built_tokens.append(tokens)
+        return tokens
+
+
 class _ParticipationBuilt:
     """The participation feature as the app builds it, keeping what it built."""
 
-    def __init__(self, feature: ParticipationFeature) -> None:
+    def __init__(self, feature: _TokenKeepingParticipation) -> None:
         self._feature = feature
         self.built: BuiltParticipationFeature | None = None
+
+    @property
+    def tokens(self) -> HearingTokens:
+        [tokens] = self._feature.built_tokens
+        return tokens
 
     @property
     def sign_in_scopes(self):
@@ -515,7 +525,7 @@ def serving_dialed_call(
     shared_stores = shared_stores or in_thread_stores()
     participation_stores = participation_stores or shared_stores
     participation = _ParticipationBuilt(
-        ParticipationFeature(
+        _TokenKeepingParticipation(
             sign_in.settings.public_origin,
             figure_sources,
             figure_transport or _no_figure_source,
@@ -540,4 +550,6 @@ def serving_dialed_call(
     )
     with TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False) as client, ExitStack() as sockets:
         audience = client.get(METADATA_PATH).json()["resource"]
-        yield DialedCall(issuer, stores, client, sockets, audience, scheduler, participation.built, voices)
+        yield DialedCall(
+            issuer, stores, client, sockets, audience, scheduler, participation.built, voices, participation.tokens
+        )

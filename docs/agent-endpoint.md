@@ -6,7 +6,7 @@ This page is for the engineer or operator who connects an agent to HopIn: how an
 
 A person's own agent (first the operator's Claude Code) dials into a call the person sits in, through HopIn's MCP endpoint `POST /mcp` (`src/hopin/agent/mcp.py`, `src/hopin/agent/tools.py` and `src/hopin/participation/`). Everyone in the call then sees a tile with the name the person gave the agent, a "KI" badge and the person's name; the person or the host removes it (CALL-49). The agent joins only a call in which its person holds exactly one live seat, and it leaves when that seat leaves for good or when it calls `leave_call` with the call's id (CALL-48). It has no host or admin right.
 
-An agent with an account of its own is a second kind: a member of the realm group `/agent-adders` adds it from their seat's "Mehr" while the owner holds exactly one seat in the same call (CALL-51, CALL-52). It shows under the name its token carries, never its account's username, and leaves when it is sent away (CALL-84), when its owner's seat leaves for good, or when it has made no call for 120 seconds.
+An agent with an account of its own is a second kind: a member of the realm group `/agent-adders` adds it from their seat's "Mehr" while the owner holds exactly one seat in the same call (CALL-51, CALL-52). It shows under the name its token carries, never its account's username, and leaves when it is sent away (CALL-84), when its owner's seat leaves for good, or when it has made no call for 120 seconds; a request the endpoint refuses, or answers while its front is dead, is no call.
 
 ## The bearer
 

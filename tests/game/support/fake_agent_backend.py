@@ -12,7 +12,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from agents.backend import AgentBackend, TurnStopKind, TurnStopped
+from agents.backend import HeldAgentBackend, TurnPerson, TurnStopKind, TurnStopped
 from agents.turn import FailureCode, RejectionCode, RunFile
 from agents.turn_events import AssistantTextEvent, FinalEvent, ToolCallEvent
 
@@ -131,12 +131,15 @@ class Holds:
 type Answer = Succeeds | Rejects | Fails | CallsATool | EndsEarly | SaysThenStops | Holds
 
 
-class FakeAgentBackend(AgentBackend):
+class FakeAgentBackend(HeldAgentBackend):
     def __init__(self) -> None:
         self._guard = threading.Lock()
         self._script: deque[Answer] = deque()
         self._runs: list[SeenRun] = []
         self.closes = 0
+
+    async def admission(self, person: TurnPerson) -> RejectionCode | None:
+        return None
 
     async def aclose(self) -> None:
         self.closes += 1
