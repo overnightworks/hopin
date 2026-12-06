@@ -357,6 +357,18 @@ class TestALapseItsCommitRefused:
 
         assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
 
+    async def test_it_closes_every_socket_of_the_lapsed_generation_though_each_leave_is_refused(self, pods):
+        pod, _ = pods
+        host = await pod.link.join("host")
+        guest = await pod.link.join("guest", host.room_id)
+        generation = pod.generation
+        await pod.die()
+
+        with pytest.raises(CommitRefusedError):
+            await pod.owner.free(generation)
+
+        assert [browser.sockets[0].closed_with for browser in (host, guest)] == [SERVER_ERROR_CLOSE_CODE] * 2
+
 
 class TestALapseThatEndsAfterItsLeaveCommitted:
     @pytest.mark.parametrize(
