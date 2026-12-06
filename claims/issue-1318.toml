@@ -1,0 +1,8 @@
+claim_id = "fbb91209b3d14e2a99fa17c221a4e888"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "1b39850eb960632b2b43eb77e4158aca6355442c"
+branch = "claude/issue-1318-design-0460"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/ui", "frontend/src/lib/ui/Tiles.svelte", "frontend/src/lib/words/de.ts", "pyproject.toml", "quality/config.toml", "src/hopin/words.py", "tests", "tests/e2e/support/dialed_agent.py", "uv.lock"]
+opened_commit = "56457667e83dd8979d51997b641d68e37fb94afe"
+whole_reason = "A kit pin move whose breaking changes land in the tile mounts, the generated words, the gate's generated-size entry and the tests that read the kit's words; split, both halves would relock the same two lockfiles."
