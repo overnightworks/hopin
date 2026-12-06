@@ -3,6 +3,6 @@ agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
 role = "builder"
 base = "0c0e73a7163c1a2fe79dbb93bb372ed15286ca94"
 branch = "claude/issue-1337-imports-before-code"
-scope = ["Makefile", "scripts/generate_wire.py", "src/hopin/signaling/features.py", "tests/conftest.py", "tests/e2e/participation/test_agent_hears_sponsor.py", "tests/e2e/participation/test_agent_held.py", "tests/e2e/participation/test_two_agents_one_seat.py", "tests/scripts/test_generate_wire.py", "tests/stores/support/pod_pair.py", "tests/web/test_routes.py"]
+scope = ["Makefile", "pyproject.toml", "scripts/generate_wire.py", "scripts/remove_feature.py", "src/hopin/signaling/features.py", "tests/conftest.py", "tests/e2e/participation/conftest.py", "tests/e2e/participation/test_agent_hears_sponsor.py", "tests/e2e/participation/test_agent_held.py", "tests/e2e/participation/test_two_agents_one_seat.py", "tests/e2e/support/hearing_hops.py", "tests/scripts/test_generate_wire.py", "tests/stores/support/assert_rewriting.py", "tests/stores/support/pod_pair.py", "tests/stores/support/real_redis.py", "tests/web/test_routes.py"]
 opened_commit = "539b0b07a08f698c2842f01a1e456d5eebe32f2b"
 whole_reason = "One marker family leaves every file that carries it; the generator's move onto values_by_member_name widens that helper in the same change as its caller."
