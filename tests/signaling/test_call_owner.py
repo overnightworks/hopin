@@ -10,7 +10,13 @@ from tandem import Hold, StoreError
 from hopin.config.constants import HOST_GRACE_SECONDS, SERVER_ERROR_CLOSE_CODE, SignalType
 from hopin.signaling import call_owner, call_store
 from hopin.signaling.call_owner import CallOwner
-from hopin.signaling.call_store import Commit, HostGraceCleared, HostGraceStarted, ParticipantRemoved
+from hopin.signaling.call_store import (
+    Commit,
+    CommitRefusedError,
+    HostGraceCleared,
+    HostGraceStarted,
+    ParticipantRemoved,
+)
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import InMemoryDeadlines
 from tests.signaling.support.browsers import Link, clear_sent, places_told
@@ -317,6 +323,19 @@ class TestAStalledProcess:
 
         await pod.owner.close_sockets_of_old_generations()
         await asyncio.sleep(0)
+
+        assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
+
+
+class TestALapseItsCommitRefused:
+    async def test_it_still_closes_the_socket_of_the_lapsed_seat_with_a_server_error(self, pods):
+        pod, _ = pods
+        browser = await pod.link.join("host")
+        generation = pod.generation
+        await pod.die()
+
+        with pytest.raises(CommitRefusedError):
+            await pod.owner.free(generation)
 
         assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
 
