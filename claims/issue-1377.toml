@@ -1,7 +1,0 @@
-claim_id = "821388be3bd54a50a676da1854496f2d"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "1b09755aa9071c7307e5fee54a770e447733cb4a"
-branch = "claude/issue-1377-lapse-commit-refused"
-scope = ["src/hopin/signaling/call_owner.py", "src/hopin/signaling/call_store.py", "tests/signaling/test_call_owner.py"]
-opened_commit = "1c56453a4841c8bfabf307990e0bbaa36b90ceed"
