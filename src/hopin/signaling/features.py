@@ -43,9 +43,8 @@ if TYPE_CHECKING:
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
-def values_by_member_name[Vocabulary: Enum](vocabulary: type[Vocabulary]) -> dict[str, Vocabulary]:
-    """The enum's members under their names, aliases included, in declaration order: a feature's `signal_types` is such
-    a map of its signal enum, and each member is its own value."""
+def members_by_name[Vocabulary: Enum](vocabulary: type[Vocabulary]) -> dict[str, Vocabulary]:
+    """The enum's members by name, aliases included, in declaration order."""
     return dict(vocabulary.__members__)
 
 

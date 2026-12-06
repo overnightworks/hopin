@@ -1,6 +1,6 @@
 from enum import StrEnum
 
-from hopin.signaling.features import values_by_member_name
+from hopin.signaling.features import members_by_name
 
 FEATURE_NAME = "game"
 GAME_ANSWER_MAX_CHARACTERS = 200
@@ -43,6 +43,6 @@ class GameRefusal(StrEnum):
     UNAVAILABLE = "unavailable"
 
 
-SIGNAL_TYPES = values_by_member_name(GameSignal)
+SIGNAL_TYPES = members_by_name(GameSignal)
 # The enums the generator renders into the game's own browser wire, by their exported name.
 BROWSER_ENUMS = {"GAME_SIGNAL": GameSignal, "GAME_PHASE": GamePhase, "GAME_REFUSAL": GameRefusal}
