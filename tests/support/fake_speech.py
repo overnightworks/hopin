@@ -77,6 +77,10 @@ class Session:
         """End the connection from the service's side with no close handshake, as a reset does."""
         self._outgoing.put(DROPPED)
 
+    def next_outgoing(self) -> str | int | None:
+        """The next thing to send the app, `None` for the hang-up; `queue.Empty` when nothing waits."""
+        return self._outgoing.get_nowait()
+
     def audio_appends(self) -> int:
         with self._arrived:
             return sum(AUDIO_APPEND_TYPE in message for message in self.client_messages)
@@ -252,7 +256,7 @@ class FakeSpeech:
             # makes the app's update fail on a connection that is already shut.
             while session.app_has_spoken():
                 try:
-                    outgoing = session._outgoing.get_nowait()  # noqa: SLF001 - the fake's own session
+                    outgoing = session.next_outgoing()
                 except queue.Empty:
                     break
                 if outgoing is None:
