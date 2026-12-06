@@ -9,7 +9,9 @@ from tests.e2e.support.calls import join, open_call, open_host, wait_until_in_th
 from tests.e2e.support.dialed_agent import (
     AGENT_HEARING_SWITCH,
     AGENT_TILE,
+    CHIP_INSET_PIXELS,
     EAR_MARKS,
+    OWN_TILE,
     PERSON_TILE,
     assert_the_pill_is_whole_and_clear_of_the_chips,
     box_of,
@@ -17,7 +19,14 @@ from tests.e2e.support.dialed_agent import (
     offset_in,
     person_name_on,
 )
-from tests.e2e.support.media import RECORD_PEER_CONNECTIONS, wait_for_peer_count
+from tests.e2e.support.media import (
+    MEDIA_FLOWING_TIMEOUT_MILLISECONDS,
+    RECORD_PEER_CONNECTIONS,
+    SCREEN_TILE,
+    SHARE_THE_SCREEN_FROM_A_CANVAS,
+    share_the_screen,
+    wait_for_peer_count,
+)
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE
 
 if TYPE_CHECKING:
@@ -31,7 +40,6 @@ pytestmark = pytest.mark.e2e
 
 SWITCH = AGENT_HEARING_SWITCH
 SWITCH_NAME = kit_text("de", "hearing.agentMayHearMe")
-CHIP_INSET_PIXELS = 8
 TOLERANCE_PIXELS = 1
 MINIMUM_NON_TEXT_CONTRAST = 3
 CHANNELS = re.compile(r"[\d.]+")
@@ -85,9 +93,10 @@ def dial_in_by_the_third_person(
     page_errors: list[str],
     agent_of: Callable[[Page], Agent],
     form_factor: dict[str, Any],
+    *scripts: str,
 ) -> tuple[Page, Page, Page]:
     host, guest, invite_link = open_call(open_person, e2e_server.base_url, page_errors, form_factor)
-    sponsor = join(open_person, invite_link, form_factor, (RECORD_PEER_CONNECTIONS,), page_errors)
+    sponsor = join(open_person, invite_link, form_factor, (RECORD_PEER_CONNECTIONS, *scripts), page_errors)
     wait_for_peer_count(sponsor, 2)
     agent_of(sponsor).dial_in("Claude")
     return host, guest, sponsor
@@ -171,7 +180,6 @@ def test_the_switch_stands_out_from_the_glass_over_a_dark_video(
 
 
 AGENT_NAME = "Claude"
-OWN_TILE = "#localContainer"
 
 
 def the_ear_mark_on_the_heard_persons_tile(person: Page) -> Locator:
@@ -189,8 +197,9 @@ def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on
     agent_of: Callable[[Page], Agent],
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-359, CALL-361: Every seat sees the agent's ear mark with its name on the tile of the person it hears, at the
-    tile's top left, the heard person on their own tile as "hears you", and no agent's tile carries one."""
+    """CALL-359, CALL-361, CALL-364: Every seat sees the agent's ear mark with its name on the tile of the person it
+    hears, at the tile's top left, the heard person on their own tile as "hears you", and no agent's tile carries
+    one."""
     host, guest, sponsor = dial_in_by_the_third_person(open_person, e2e_server, page_errors, agent_of, form_factor)
 
     own = ear_mark(sponsor.locator(OWN_TILE), AGENT_NAME)
@@ -205,6 +214,26 @@ def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on
     for person in (host, guest, sponsor):
         expect(person.locator(f"{AGENT_TILE} {EAR_MARKS}")).to_have_count(0)
         expect(person.locator(f"#stage {EAR_MARKS}")).to_have_count(1)
+
+
+def test_a_screen_share_of_the_heard_person_carries_no_ear_mark(
+    open_person: Callable[..., Page],
+    e2e_server: RunningServer,
+    page_errors: list[str],
+    agent_of: Callable[[Page], Agent],
+) -> None:
+    """CALL-364: The screen the heard person shares is a tile of its own, and it carries no mark, while the person's
+    own tile keeps theirs."""
+    host, guest, sponsor = dial_in_by_the_third_person(
+        open_person, e2e_server, page_errors, agent_of, DESKTOP, SHARE_THE_SCREEN_FROM_A_CANVAS
+    )
+
+    share_the_screen(sponsor)
+
+    for other in (host, guest):
+        expect(other.locator(SCREEN_TILE)).to_have_count(1, timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
+        expect(other.locator(f"{SCREEN_TILE} {EAR_MARKS}")).to_have_count(0)
+        expect(other.locator(f"#stage {EAR_MARKS}")).to_have_count(1)
 
 
 def test_the_ear_mark_stays_with_the_microphone_muted_and_leaves_and_returns_with_the_switch(
