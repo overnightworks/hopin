@@ -922,7 +922,7 @@ textarea {
     position: absolute;
     left: 50%;
     top: 42%;
-    height: min(520px, 100%);
+    width: min(520px, 100%);
     aspect-ratio: 1;
     transform: translate(-50%, -50%);
     background: radial-gradient(closest-side, var(--accent-soft), transparent);
