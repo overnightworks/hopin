@@ -67,8 +67,6 @@ pytestmark = pytest.mark.integration
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from webauth.languages import AppLanguages
-
 
 BROWSER_ACCEPT = {"accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
 FETCH_ACCEPT = {"accept": "application/json"}
@@ -118,14 +116,14 @@ SESSION_LIFETIME = timedelta(hours=12)
 class Application:
     """create_app over stores the test holds, reached through an https client like a browser's."""
 
-    def __init__(self, sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES, **options) -> None:
+    def __init__(self, sign_in: SignInSettings, **options) -> None:
         self.stores = single_process_stores()
         self.issuer = build_issuer(sign_in)
         self.app = create_app(
             sign_in.settings,
             TEST_REALM,
             page_build=fixture_page_build(),
-            languages=languages,
+            languages=APP_LANGUAGES,
             shared_stores=in_thread_stores(),
             identity=self.stores,
             issuer_calls=issuer_calls(self.issuer),
