@@ -14,10 +14,10 @@ lint:
 	uv run design-catalogs --check
 
 wire:
-	uv run python scripts/generate_wire.py
+	PYTHONPATH=src uv run python scripts/generate_wire.py
 
 wire-check:
-	uv run python scripts/generate_wire.py --check
+	PYTHONPATH=src uv run python scripts/generate_wire.py --check
 
 catalogs:
 	uv run design-catalogs

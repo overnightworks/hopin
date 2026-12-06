@@ -172,11 +172,11 @@ def motion_tokens_left_running_under_reduced_motion(stylesheet: str) -> set[str]
 
 class TestPageShell:
     def test_the_icon_is_an_svg_document_in_utf8_with_the_brand_mark_viewbox(self):
-        root = []
+        elements = []
         icon = expat.ParserCreate("utf-8", namespace_separator=" ")
-        icon.StartElementHandler = lambda name, attributes: root.append((name, attributes.get("viewBox")))
+        icon.StartElementHandler = lambda name, attributes: elements.append((name, attributes.get("viewBox")))
         icon.Parse(FAVICON_FILE.read_bytes(), True)
-        assert root[0] == ("http://www.w3.org/2000/svg svg", "0 0 24 24")
+        assert elements[0] == ("http://www.w3.org/2000/svg svg", "0 0 24 24")
 
     @pytest.mark.parametrize("stylesheet_path", OWN_STYLESHEETS, ids=lambda path: path.name)
     def test_gives_every_transition_and_animation_its_duration_from_a_motion_token(self, stylesheet_path):
