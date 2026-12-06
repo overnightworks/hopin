@@ -48,7 +48,7 @@ from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import FIXTURE_SCRIPT_HASH, SIGN_IN_ICON, SIGN_IN_STYLESHEET, fixture_page_build
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import RecordingFeature, WitnessFeatureBuilder
-from tests.support.signed_in import handshake_headers, signed_in_member
+from tests.support.signed_in import browser_handshake_headers, handshake_headers, signed_in_member
 from tests.support.stores import InThreadIdentity, single_process_stores
 
 pytestmark = pytest.mark.integration
@@ -289,10 +289,7 @@ class TestCreateApp:
             claims=person_claims(groups=[str(TEST_REALM.login_group)], username="alice"),
         )
         callback = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
-        handshake = {
-            "origin": TEST_PUBLIC_ORIGIN,
-            "cookie": "; ".join(f"{name}={value}" for name, value in callback.cookies.items()),
-        }
+        handshake = browser_handshake_headers(callback.cookies)
         with browser, browser.websocket_connect(WEBSOCKET_PATH, headers=handshake) as socket:
             socket.send_json({"type": SignalType.JOIN.value})
             room_id = socket.receive_json()["room_id"]

@@ -10,6 +10,8 @@ from webauth_testing import SignedInSession, signed_in_session
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from webauth.config import WebAuthConfig
     from webauth.single_process_stores import StoredAccount
 
@@ -32,6 +34,11 @@ def handshake_headers(member: SignedInMember | None, origin: str | None = TEST_P
     if member is not None:
         headers["cookie"] = member.session.cookie_header
     return headers
+
+
+def browser_handshake_headers(cookies: Mapping[str, str]) -> dict[str, str]:
+    """The headers of a socket handshake from a browser that holds these cookies, as a sign-in callback set them."""
+    return {"origin": TEST_PUBLIC_ORIGIN, "cookie": "; ".join(f"{name}={value}" for name, value in cookies.items())}
 
 
 def new_account(stores: InThreadIdentity) -> StoredAccount:

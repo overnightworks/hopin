@@ -21,6 +21,7 @@ from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
+from tests.support.signed_in import browser_handshake_headers
 from tests.support.stores import single_process_stores
 
 
@@ -107,10 +108,7 @@ class TestProductionWiring:
                 claims=person_claims(groups=[str(TEST_REALM.login_group)], username="alice"),
             )
             callback = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
-            headers = {
-                "origin": TEST_PUBLIC_ORIGIN,
-                "cookie": "; ".join(f"{name}={value}" for name, value in callback.cookies.items()),
-            }
+            headers = browser_handshake_headers(callback.cookies)
 
             with browser.websocket_connect(WEBSOCKET_PATH, headers=headers) as ws:
                 ws.send_json({"type": SignalType.JOIN.value})
