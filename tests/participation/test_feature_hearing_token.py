@@ -7,14 +7,16 @@ import threading
 import pytest
 from agents.member import LEASE_SECONDS
 from logline import Outcome
-from speech_client.wire import VoiceId
+from speech_client.wire import AUTHORIZATION_HEADER, VoiceId
 
 from hopin.agent.speech_settings import SpeechService
 from tests.participation.support.own_accounts import FRONT_REFUSALS, OWNER
+from tests.support.agent_speak import SENTENCE_SECONDS, speak
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, hold_grants, next_token
 from tests.support.log_lines import captured_lines
 from tests.support.people_export import erase, people_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
+from tests.support.speech_origin import header_of, speech_requests
 
 pytestmark = pytest.mark.integration
 
@@ -342,6 +344,13 @@ class TestNoHearing:
         assert (response.status_code, adding_call.issuer.requests) == (200, [])
 
 
+def speak_until_it_ends(scene):
+    """A sentence spoken to its end, so that the next one does not wait behind it."""
+    spoken = speak(scene)
+    scene.call.pass_time(SENTENCE_SECONDS)
+    return spoken
+
+
 def refusals(logs):
     return [entry for entry in logs if entry["event"] == "token_exchange.ended" and entry["outcome"] == Outcome.REFUSED]
 
@@ -376,16 +385,41 @@ class TestRefusedExchange:
 
         assert (within_the_lease, len(exchanges(adding_call))) == (1, 2)
 
-    def test_a_refusal_of_a_renewal_leaves_the_expiry_of_the_holding_pending(self, adding_call, agent):
-        token = agent.token()
-        agent.calls(token)
+
+class TestARenewalRefusedWhileSpeaking:
+    @pytest.fixture
+    def hearing_service(self):
+        return None
+
+    @pytest.fixture
+    def speaking_service(self, speech_origin):
+        return SpeechService(speech_origin.base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE)
+
+    @pytest.fixture
+    def held_token(self, adding_call):
+        """The access token the agent's exchange is answered with while the scene is built."""
+        return next_token(adding_call.issuer.exchange_answer_members)
+
+    @pytest.fixture
+    def joined_agent(self, held_token, joined_agent):
+        return joined_agent
+
+    def test_a_refusal_of_a_renewal_keeps_the_holding_until_it_expires(
+        self, adding_call, joined_agent, speech_origin, held_token
+    ):
+        speak_until_it_ends(joined_agent)
         adding_call.issuer.standard_token_exchange_enabled = False
-        holding = timers_pending(adding_call)
+        # a call within each lease keeps the agent joined while the token ages to the edge of its renewal
+        adding_call.pass_time(LEASE_SECONDS - SENTENCE_SECONDS - 1)
+        speak_until_it_ends(joined_agent)
+        adding_call.pass_time(TOKEN_LIFETIME_SECONDS - 2 * LEASE_SECONDS + 1)
+        speak_until_it_ends(joined_agent)
+        speak_until_it_ends(joined_agent)
 
-        adding_call.pass_time(TOKEN_LIFETIME_SECONDS - LEASE_SECONDS)
-        agent.calls_and_renews(token)
-
-        assert (timers_pending(adding_call), len(exchanges(adding_call))) == (holding, 2)
+        assert (
+            [header_of(request, AUTHORIZATION_HEADER) for request in speech_requests(speech_origin)],
+            len(exchanges(adding_call)),
+        ) == ([f"Bearer {held_token}"] * 4, 2)
 
 
 class TestNoTokenInALog:
