@@ -145,10 +145,6 @@ class FakeVideo:
         assert self._server is not None
         self._server.shutdown()
 
-    def next_session(self, number: int = 1) -> Session:
-        """Block until the service holds `number` sessions, and answer that one."""
-        return self.sessions.wait_for(number)
-
     def health(self) -> Health:
         return Health(
             ready=True,

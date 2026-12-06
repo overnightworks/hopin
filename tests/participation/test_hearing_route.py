@@ -99,7 +99,7 @@ class TestAFinishedSentence:
         """CALL-58."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
             session.hang_up()
             closed_with(socket)
@@ -113,7 +113,7 @@ class TestAFinishedSentence:
         """CALL-54."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
             session.hang_up()
             closed_with(socket)
@@ -128,7 +128,7 @@ class TestAFinishedSentence:
         workload = next_token(sponsored.call.issuer.workload_answer_members)
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             session.hang_up()
             closed = closed_with(socket)
 
@@ -149,7 +149,7 @@ class TestAFinishedSentence:
         """CALL-58."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             for event in events():
                 session.say(event)
             session.hang_up()
@@ -173,7 +173,7 @@ class TestAFinishedSentence:
         sponsored.call.pass_time(40)
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             for event in (
                 *a_sentence("Erster", started_ms=500, stopped_ms=900),
                 *a_sentence("Zweiter", started_ms=None, stopped_ms=None),
@@ -188,7 +188,7 @@ class TestAFinishedSentence:
         """CALL-58."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             for event in (*a_sentence("Erster"), *a_sentence("Zweiter", started_ms=None, stopped_ms=None)):
                 session.say(event)
             session.hang_up()
@@ -257,7 +257,7 @@ class TestTwoAgentsOfOneSponsor:
         """CALL-58: The hop ends with the agent whose token it uses; the other agent keeps hearing on a new hop."""
         with hop(two_agents) as socket:
             socket.send_bytes(SOUND)
-            fake_speech.next_session(1).wait_for_audio(1)
+            fake_speech.sessions.wait_for(1).wait_for_audio(1)
             agent_hears_no_more(two_agents, two_agents.agent_id)
             ended = closed_with(socket)
 
@@ -275,7 +275,7 @@ class TestTwoAgentsOfOneSponsor:
         """CALL-58."""
         with hop(two_agents) as socket:
             socket.send_bytes(SOUND)
-            fake_speech.next_session(1).wait_for_audio(1)
+            fake_speech.sessions.wait_for(1).wait_for_audio(1)
             agent_hears_no_more(two_agents, two_agents.second_agent_id)
             agent_hears_no_more(two_agents, two_agents.agent_id)
             ended = closed_with(socket)
@@ -392,7 +392,7 @@ class TestWhatTheServiceAnswers:
         """CALL-58."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            fake_speech.next_session().say(failing(RefusalCode.UNAVAILABLE))
+            fake_speech.sessions.wait_for(1).say(failing(RefusalCode.UNAVAILABLE))
             closed = closed_with(socket)
 
         assert (closed, entries_of(sponsored)) == (HearingClose.SERVICE_FAILED, [])
@@ -455,7 +455,7 @@ class TestWhatTheServiceAnswers:
                 for _ in range(frames_of_the_opening_bound):
                     socket.send_bytes(bytes(hearing_route.HOP_FRAME_BYTES))
                 fake_speech.opening.set()
-                session = fake_speech.next_session()
+                session = fake_speech.sessions.wait_for(1)
                 for event in a_sentence("Guten Tag"):
                     session.say(event)
                 session.hang_up()
@@ -494,7 +494,7 @@ class TestEveryEndStopsTheHopAtOnce:
         """CALL-58: Each end of hearing ends the hop at once."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
 
             end(sponsored)
@@ -523,7 +523,7 @@ class TestEveryEndStopsTheHopAtOnce:
         """CALL-58."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
             switch_off(sponsored)
             closed_with(socket)
@@ -537,11 +537,11 @@ class TestEveryEndStopsTheHopAtOnce:
         """CALL-58."""
         with hop(sponsored) as older:
             older.send_bytes(SOUND)
-            fake_speech.next_session(1).wait_for_audio(1)
+            fake_speech.sessions.wait_for(1).wait_for_audio(1)
 
             with hop(sponsored) as newer:
                 newer.send_bytes(SOUND)
-                second = fake_speech.next_session(2)
+                second = fake_speech.sessions.wait_for(2)
                 second.wait_for_audio(1)
                 older_closed = closed_with(older)
                 second.hang_up()
@@ -563,7 +563,7 @@ class TestTheSessionIsRechecked:
         hop_login = call.another_device(sponsored.owner_account)
         with hop(sponsored, login=hop_login) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
 
             call.stores.sessions.delete(hop_login.session.id)
@@ -577,7 +577,7 @@ class TestTheSessionIsRechecked:
         """CALL-58."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
 
             sponsored.call.pass_time(SESSION_RECHECK_SECONDS)
@@ -593,7 +593,7 @@ class TestTheSessionIsRechecked:
         hop_login = call.another_device(sponsored.owner_account)
         with hop(sponsored, login=hop_login) as socket:
             socket.send_bytes(SOUND)
-            fake_speech.next_session().wait_for_audio(1)
+            fake_speech.sessions.wait_for(1).wait_for_audio(1)
 
             call.stores.sessions.fail_loads_of(hop_login.session.id)
             with pytest.raises(ConnectionError):
@@ -609,7 +609,7 @@ class TestTheSessionIsRechecked:
         hop_login = call.another_device(sponsored.owner_account)
         with hop(sponsored, login=hop_login) as socket:
             socket.send_bytes(SOUND)
-            fake_speech.next_session().wait_for_audio(1)
+            fake_speech.sessions.wait_for(1).wait_for_audio(1)
             switch_off(sponsored)
             closed_with(socket)
         looked_up = call.stores.sessions.loaded.count(hop_login.session.id)
@@ -627,7 +627,7 @@ class TestTheSessionIsRechecked:
         of_the_seats = len(_rechecks_waiting(call))
         with hop(sponsored, login=hop_login) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
             hold = call.stores.sessions.hold_loads_of(hop_login.session.id)
             checking = call.client.portal.start_task_soon(call.scheduler.advance, SESSION_RECHECK_SECONDS)

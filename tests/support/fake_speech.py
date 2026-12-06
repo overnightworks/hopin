@@ -224,10 +224,6 @@ class FakeSpeech:
             self._front.close()
         self._server.shutdown()
 
-    def next_session(self, number: int = 1) -> Session:
-        """Block until the service holds `number` sessions, and answer the newest."""
-        return self.sessions.wait_for(number)
-
     def _maybe_refuse(self, connection: ServerConnection, request: Request) -> Response | None:
         assert request.path.startswith(REALTIME_PATH)
         assert self.opening.wait(WAIT_SECONDS), "an upgrade was held for good"
