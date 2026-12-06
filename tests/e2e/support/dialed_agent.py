@@ -58,10 +58,11 @@ OWNER_SUBJECT = f"subject-{OWNER_USERNAME}"
 AGENT_NAME = "Mozart"
 SECOND_AGENT_NAME = "Leonardo"
 AGENT_TILE = '#stage [id^="container-agent-"]'
-# The tile holds the kit's hearing, listen and see chips; each is told by its accessible name.
-SEE_SWITCH_ON_A_TILE = f'role=switch[name="{kit_text("de", "hearing.agentMaySeeMe")}"]'
-HEARING_SWITCH_ON_A_TILE = f'role=switch[name="{kit_text("de", "hearing.agentMayHearMe")}"]'
-LISTEN_SWITCH_ON_A_TILE = f'role=switch[name="{kit_text("de", "hearing.iWantToHearAgent")}"]'
+# The tile holds the kit's hearing, listen and see chips; each is told by its accessible name, which ends in the
+# agent's name, so a chip is found by the name's start.
+SEE_SWITCH_ON_A_TILE = f'role=switch[name^="{kit_text("de", "hearing.seeSwitchName", agent="")}"]'
+HEARING_SWITCH_ON_A_TILE = f'role=switch[name^="{kit_text("de", "hearing.hearSwitchName", agent="")}"]'
+LISTEN_SWITCH_ON_A_TILE = f'role=switch[name^="{kit_text("de", "hearing.listenSwitchName", agent="")}"]'
 AGENT_HEARING_SWITCH = f"{AGENT_TILE} >> {HEARING_SWITCH_ON_A_TILE}"
 AGENT_LISTEN_SWITCH = f"{AGENT_TILE} >> {LISTEN_SWITCH_ON_A_TILE}"
 AGENT_SEE_SWITCH = f"{AGENT_TILE} >> {SEE_SWITCH_ON_A_TILE}"

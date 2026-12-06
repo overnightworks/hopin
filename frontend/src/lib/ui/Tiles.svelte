@@ -130,6 +130,7 @@
                         on={agent.hearing.on}
                         onChange={agent.hearing.onChange}
                         words={kitWords}
+                        agent={agent.name}
                         compact={chips.hearing}
                     />
                 {/if}
@@ -141,6 +142,7 @@
                                 on={agent.listening.on}
                                 onChange={agent.listening.onChange}
                                 words={kitWords}
+                                agent={agent.name}
                                 compact={chips.listening}
                             />
                         </div>
@@ -151,6 +153,7 @@
                             on={agent.seeing.on}
                             onChange={agent.seeing.onChange}
                             words={kitWords}
+                            agent={agent.name}
                             compact={chips.seeing}
                         />
                     {/if}
