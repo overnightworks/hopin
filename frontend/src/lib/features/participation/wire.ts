@@ -10,6 +10,7 @@ export enum PARTICIPATION_SIGNAL {
     AGENT_LINE = "agent_line",
     LINE_FOR_AGENTS = "line_for_agents",
     AGENT_HEARING = "agent_hearing",
+    HEARD_SEATS = "heard_seats",
     AGENT_VOICE = "agent_voice",
     AGENT_STOP = "agent_stop",
     AGENT_HELD = "agent_held",
@@ -98,6 +99,11 @@ export enum HOLD_OUTCOME {
     OVERTAKEN = "overtaken",
 }
 
+export interface HeardSeat {
+    seat: string;
+    agent_ids: string[];
+}
+
 export interface Offer {
     agent_key: string;
     name: string;
@@ -124,6 +130,11 @@ export type AgentHearingFrame = {
     type: PARTICIPATION_SIGNAL.AGENT_HEARING;
     agent_id: string;
     on: boolean;
+};
+
+export type HeardSeatsFrame = {
+    type: PARTICIPATION_SIGNAL.HEARD_SEATS;
+    seats: HeardSeat[];
 };
 
 export type AgentSeeingFrame = {
@@ -223,6 +234,7 @@ export type ParticipationFrameByType = {
     [PARTICIPATION_SIGNAL.AGENT_JOINED]: AgentJoinedFrame;
     [PARTICIPATION_SIGNAL.AGENT_LEFT]: AgentLeftFrame;
     [PARTICIPATION_SIGNAL.AGENT_HEARING]: AgentHearingFrame;
+    [PARTICIPATION_SIGNAL.HEARD_SEATS]: HeardSeatsFrame;
     [PARTICIPATION_SIGNAL.AGENT_SEEING]: AgentSeeingFrame;
     [PARTICIPATION_SIGNAL.AGENT_LOOK_REQUEST]: AgentLookRequestFrame;
     [PARTICIPATION_SIGNAL.AGENT_LOOKED]: AgentLookedFrame;

@@ -20,6 +20,7 @@ from agents.member import DeclineInvitationRefusal
 
 from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
+from hopin.participation.ear_marks import EarMarks
 from hopin.participation.figures import Figure, FigureSource, judge_figure
 from hopin.participation.frames import AgentInvitationEndedFrame, AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
@@ -137,7 +138,8 @@ class Participation(TransitionFeature):
         )
         self._seeing = Seeing(hearing, self._places, deadlines, self._tell, self._recipients)
         self.video_looks = VideoLooks(self._places)
-        self._switches = Switches(self._places, hearing, self.speech, self._seeing)
+        self._ear_marks = EarMarks(self._places, hearing)
+        self._switches = Switches(self._places, hearing, self.speech, self._seeing, self._ear_marks)
         self._leases = Leases(
             deadlines, lease_seconds, self._places, on_changed, self._agent_ended, self._update_every_room_offers
         )
@@ -204,7 +206,7 @@ class Participation(TransitionFeature):
         self._hearing.joined(agent, brought_by_sponsor=brought_by_sponsor)
         self._on_changed(agent.person)
         tell_joined(view, agent, self.figures.framing_of(agent), view.members, transition)
-        self._switches.tell(agent, transition)
+        self._switches.tell_with_ear_marks(view, agent, transition)
 
     async def leave(self, person: Person, room_id: str) -> AgentRefusal | None:
         """Take the person's agent out of the room's call; the refusal, or nothing when it is out. An open invitation
@@ -447,6 +449,7 @@ class Participation(TransitionFeature):
             tell_joined(view, agent, self.figures.framing_of(agent), [peer_id], transition)
             self.figures.tell_turn_state(agent, peer_id, transition)
             self._agent_speech.tell_held(view, transition, agent, peer_id)
+        self._ear_marks.tell(view, transition, [peer_id])
         self._offer(view, transition)
 
     def seat_changed(self, view: RoomView, peer_id: PeerId, change: Change) -> None:
@@ -463,6 +466,7 @@ class Participation(TransitionFeature):
                 if isinstance(place, DialedAgent):
                     self._agent_speech.park(place)
                     self._seeing.ended(place)
+        self._ear_marks.seat_changed(view, self._transitions)
         self._tell_sponsors(bound)
 
     def _tell_sponsors(self, bound: list[tuple[Person, str, Place]]) -> None:

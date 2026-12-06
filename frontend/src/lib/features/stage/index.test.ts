@@ -41,6 +41,7 @@ function recordingCore(recorded: Recorded, startLink: StartLink | null): Feature
         showToast: (text) => void recorded.toasts.push(text),
         toastKind: TOAST_KIND,
         showAgentTile: () => undefined,
+        showHearingMarks: () => undefined,
         showStage: (view) => void recorded.stage.push(view),
         placeTiles: (placement) => {
             recorded.placements.push(placement);

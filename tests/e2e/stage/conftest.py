@@ -42,8 +42,15 @@ def skat_hearing_server(stub_skat: StubSkat, tmp_path_factory: pytest.TempPathFa
 
 
 @pytest.fixture
-def e2e_server(skat_server: RunningServer) -> RunningServer:
-    return skat_server
+def hearing_on() -> bool:
+    """Whether the call lets agents hear."""
+    return False
+
+
+@pytest.fixture
+def e2e_server(hearing_on: bool, request: pytest.FixtureRequest) -> RunningServer:
+    """The server a test runs against, started only when a test asks for it."""
+    return request.getfixturevalue("skat_hearing_server" if hearing_on else "skat_server")
 
 
 @pytest.fixture(autouse=True)

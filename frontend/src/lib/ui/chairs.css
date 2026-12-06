@@ -23,3 +23,7 @@
 .stage[data-surface] .tile.placed .wave {
     display: none;
 }
+/* The ear mark is only its ear at a chair, in the corner the mute mark leaves. */
+.stage[data-surface] .tile.placed .ear-marks {
+    inset: 12% auto auto 12%;
+}
