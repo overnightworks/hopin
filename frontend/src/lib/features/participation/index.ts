@@ -12,6 +12,7 @@ import { installEarMarks } from "./earMarks.ts";
 import { createHearingCapture } from "./hearing.ts";
 import { createLooks } from "./looking.ts";
 import {
+    agentIdOfRow,
     createAgentOffers,
     dropLapsedEnding,
     hereRowOf,
@@ -90,8 +91,7 @@ export async function installWith(
     const kitWords = await loadKitWords(language);
     let seatId = "";
     const shown = new Map<string, ShownAgent>();
-    // The agents the last offers frame says this seat may send away, by the agent's id: the control lists only them as
-    // here, under the row key the frame gave them.
+    // The agents the last offers frame says this seat may send away, by id, each under the row key the frame gave it.
     let hereRows = new Map<string, HereRow>();
     const capture = createHearingCapture(
         () => `${location.protocol.replace("http", "ws")}//${location.host}${HEARING_PATH}/${seatId}`,
@@ -262,8 +262,7 @@ export async function installWith(
             },
             onSendAway: (rowKey: string) => {
                 clearRefusal();
-                const row = [...hereRows.values()].find((candidate) => candidate.agent_key === rowKey);
-                if (row !== undefined) core.send({ type: PARTICIPATION_SIGNAL.AGENT_REMOVE, agent_id: row.agent_id });
+                core.send({ type: PARTICIPATION_SIGNAL.AGENT_REMOVE, agent_id: agentIdOfRow(hereRows, rowKey) });
             },
         },
     });

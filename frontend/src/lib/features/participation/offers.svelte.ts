@@ -40,6 +40,12 @@ export function hereRowOf(rowKey: string, name: string, outcome: TURN_OUTCOME | 
     return { key: rowKey, name, state: "here", turnState: turnStateOf(outcome) };
 }
 
+/** The id of the agent whose here row the control sent away under `rowKey`: the control lists only the rows of the last
+ * offers frame. */
+export function agentIdOfRow(here: ReadonlyMap<string, HereRow>, rowKey: string): string {
+    return ([...here.values()].find((row) => row.agent_key === rowKey) as HereRow).agent_id;
+}
+
 /** The rows of the control: the agents in the call first, then those of an offers frame; an agent whose last invitation
  * ended shows that outcome until it is invited again, and an ended agent that is not offered keeps its ended row after
  * the offered ones. */
