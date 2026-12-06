@@ -12,6 +12,7 @@ from tests.e2e.support.calls import (
     start_call,
     wait_until_in_the_call,
 )
+from tests.e2e.support.dialed_agent import OWN_TILE
 from tests.e2e.support.media import (
     OTHER_TILE,
     REFUSE_THE_CAMERA,
@@ -53,18 +54,18 @@ VIGNETTE_STACKING = """
     };
 }
 """
-BOXES_OF_THE_STAGE = """
-() => {
-    const boxOf = (element) => {
-        const { x, y, width, height, right, bottom } = element.getBoundingClientRect();
-        return { x, y, width, height, right, bottom };
-    };
-    return {
+BOXES_OF_THE_STAGE = f"""
+() => {{
+    const boxOf = (element) => {{
+        const {{ x, y, width, height, right, bottom }} = element.getBoundingClientRect();
+        return {{ x, y, width, height, right, bottom }};
+    }};
+    return {{
         stage: boxOf(document.getElementById("stage")),
-        self: boxOf(document.getElementById("localContainer")),
+        self: boxOf(document.querySelector("{OWN_TILE}")),
         tiles: [...document.querySelectorAll("#videoGrid .tile")].map(boxOf),
-    };
-}
+    }};
+}}
 """
 BOXES_OF_THE_GUESTS_QUALITY_BARS_AND_COUNT_PILL = """
 () => {
@@ -80,19 +81,19 @@ BOXES_OF_THE_GUESTS_QUALITY_BARS_AND_COUNT_PILL = """
     };
 }
 """
-ELEMENT_AT_THE_CENTER_OF_THE_OWN_TILE_IS_ITS_OWN = """
-() => {
-    const own = document.getElementById("localContainer");
-    const { x, y, width, height } = own.getBoundingClientRect();
+ELEMENT_AT_THE_CENTER_OF_THE_OWN_TILE_IS_ITS_OWN = f"""
+() => {{
+    const own = document.querySelector("{OWN_TILE}");
+    const {{ x, y, width, height }} = own.getBoundingClientRect();
     return own.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-}
+}}
 """
 STAGE_BOTTOM_IN_PIXELS = """
 () => parseFloat(getComputedStyle(document.getElementById("stage")).getPropertyValue("--stage-bottom"))
 """
-NO_ANIMATION_IS_RUNNING = "() => document.getElementById('localContainer').getAnimations().length === 0"
-EVERY_BUTTON_AND_THE_OWN_TILE_TAKE_NO_TIME = """
-() => [...document.querySelectorAll(".button, #localContainer")].every((button) =>
+NO_ANIMATION_IS_RUNNING = f"() => document.querySelector('{OWN_TILE}').getAnimations().length === 0"
+EVERY_BUTTON_AND_THE_OWN_TILE_TAKE_NO_TIME = f"""
+() => [...document.querySelectorAll(".button, {OWN_TILE}")].every((button) =>
     getComputedStyle(button).transitionDuration.split(", ").every((duration) => duration === "0s")
 )
 """
@@ -276,7 +277,7 @@ def test_stage_without_a_camera_shows_the_person_icon_on_the_own_tile(
 
 def _hold_own_tile_towards(host: Page, stage: Box, corner: str) -> None:
     host.wait_for_function(NO_ANIMATION_IS_RUNNING)
-    own = host.locator("#localContainer").bounding_box()
+    own = host.locator(OWN_TILE).bounding_box()
     assert own is not None
     target_x = stage["x"] + stage["width"] * (0.25 if corner[1] == "l" else 0.75)
     target_y = stage["y"] + stage["height"] * (0.25 if corner[0] == "t" else 0.75)
@@ -373,10 +374,10 @@ def test_stage_drops_a_drag_that_the_call_outgrows_without_moving_a_grid_tile_or
         host.mouse.move(0, 0, steps=3)
     host.mouse.up()
 
-    own = host.locator("#localContainer")
+    own = host.locator(OWN_TILE)
     expect(own).not_to_have_attribute("data-corner", re.compile(".+"))
     expect(own).not_to_have_class(re.compile("dragging"))
-    assert host.evaluate("document.getElementById('localContainer').style.translate") == ""
+    assert host.evaluate(f"document.querySelector('{OWN_TILE}').style.translate") == ""
 
 
 def test_stage_drops_every_transition_when_motion_is_reduced(open_person: Callable[..., Page], base_url: str) -> None:
