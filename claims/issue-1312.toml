@@ -1,0 +1,7 @@
+claim_id = "9685f49327734041899e73e3fc1d0444"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "d92ecdfdbf379c70d96006f34447a7cf0458c6a1"
+branch = "claude/issue-1312-gate-tests-own-choices"
+scope = ["tests/auth/test_gate.py"]
+opened_commit = "c0343dab532feada0209bac0ece16528228638a6"
