@@ -20,7 +20,7 @@ from tests.e2e.support.camera_less_call import (
 from tests.e2e.support.dialed_agent import Agent
 from tests.e2e.support.media import FAKE_MEDIA_BROWSER_ARGS, MEDIA_PERMISSIONS, NO_SOUND_DEVICE_ENVIRONMENT
 from tests.e2e.support.mesh_pair import ConnectedPair, pair_connector
-from tests.e2e.support.people import DESKTOP, PERSON_ADDRESS_BASE, person_address_offsets, playwright_cookies
+from tests.e2e.support.people import DESKTOP, PERSON_ADDRESS_BASE, person_address_offsets
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.e2e.support.shards import select_shard
 from tests.support.issuer import refresh_token_for
@@ -154,9 +154,7 @@ def open_person(
             member = signed_in_member(
                 e2e_server.stores, e2e_server.config, account=account, refresh_token=refresh_token
             )
-            context.add_cookies(
-                playwright_cookies(member.session.session_id, e2e_server.config, urlsplit(e2e_server.base_url).hostname)
-            )
+            context.add_cookies(member.session.browser_cookies(urlsplit(e2e_server.base_url).hostname))
             seeded_members[page] = member
         return page
 

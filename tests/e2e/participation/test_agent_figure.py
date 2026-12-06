@@ -14,7 +14,7 @@ from hopin.agent.tools import CALL_KIND
 from hopin.participation.figures import CLIP_FILES
 from hopin.participation.vocabulary import FIGURE_MODULE, VOICE_PATH, FigureMood
 from tests.e2e.support.client_manifest import entry_of, urls_of_the_chunks_of
-from tests.e2e.support.dialed_agent import AGENT_TILE, room_of_link
+from tests.e2e.support.dialed_agent import AGENT_TILE, OWN_TILE, room_of_link
 from tests.e2e.support.media import LOUD, SILENCE, SPEAK_ON_DEMAND
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker
@@ -376,7 +376,6 @@ def test_a_clip_that_cannot_play_leaves_the_neutral_wave_and_the_figure_drawn(
 
 # The tile of a person that rings as speaking on another seat's page, never an agent's.
 SPEAKING_PERSON_TILE = "#videoGrid .tile.speaking:not(.agent):not(.self)"
-OWN_TILE = "#videoGrid .tile.self"
 
 
 @pytest.mark.parametrize("figure_faked", [True])

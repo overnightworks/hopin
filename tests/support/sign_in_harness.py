@@ -73,7 +73,7 @@ class SignInHarness:
         """What the issuer's back-channel logout sends: a form post with no cookie."""
         fields = {"logout_token": token}
         return self.browser(raise_server_exceptions=False).post(
-            SIGN_IN_PATHS.backchannel_logout, content=urlencode(fields), headers={"content-type": content_type}
+            SIGN_IN_PATHS.backchannel_logout_path, content=urlencode(fields), headers={"content-type": content_type}
         )
 
     def log_out(self, browser: TestClient) -> Response:

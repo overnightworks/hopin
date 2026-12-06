@@ -93,7 +93,9 @@ class Deployment:
         assert (account.status_code, account.json()) == (HTTPStatus.OK, {"name": "anna"})
         return callback.status_code
 
-    def post_malformed_logout_token(self, browser: TestClient, path: str = SIGN_IN_PATHS.backchannel_logout) -> int:
+    def post_malformed_logout_token(
+        self, browser: TestClient, path: str = SIGN_IN_PATHS.backchannel_logout_path
+    ) -> int:
         return browser.post(path, content="logout_token=not-a-token", headers=FORM_POST).status_code
 
 
@@ -206,8 +208,8 @@ class TestExemptions:
     @pytest.mark.parametrize(
         ("method", "path"),
         [
-            ("POST", f"{SIGN_IN_PATHS.backchannel_logout}/"),
-            ("POST", f"{SIGN_IN_PATHS.backchannel_logout}x"),
+            ("POST", f"{SIGN_IN_PATHS.backchannel_logout_path}/"),
+            ("POST", f"{SIGN_IN_PATHS.backchannel_logout_path}x"),
             ("GET", f"{HEALTH_PATH}/"),
             ("GET", f"{HEALTH_PATH}x"),
             ("GET", f"{HEALTH_LIVE_PATH}/"),

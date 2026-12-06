@@ -14,8 +14,6 @@ of them here: webauth derives from it the sign-in budget's paths (logout include
   is exempt, and there is no CSRF token or cookie.
 """
 
-from typing import cast
-
 from webauth.people import PEOPLE_PATH_PREFIX
 from webauth.policies import PathRules
 from webauth.sign_in_routes import SignInPaths
@@ -25,8 +23,7 @@ from hopin.config.constants import CALL_FEATURES_PATH, CALL_PATH, HEALTH_LIVE_PA
 SIGN_IN_PATHS = SignInPaths()
 AUTH_START_PATH = SIGN_IN_PATHS.start
 AUTH_CALLBACK_PATH = SIGN_IN_PATHS.callback
-# The defaults serve it, so the `None` answer of `SignInPaths` never occurs here.
-LOGOUT_PATH = cast("str", SIGN_IN_PATHS.logout)
+LOGOUT_PATH = SIGN_IN_PATHS.logout_path
 RETURN_TO_QUERY_PARAMETER = SIGN_IN_PATHS.login_redirect.redirect_query_param
 # The health check is the edge's readiness probe and `/health/live` its liveness probe.
 RATE_LIMIT_EXEMPT_PATH_RULES = PathRules(exact=frozenset({HEALTH_PATH, HEALTH_LIVE_PATH}))
