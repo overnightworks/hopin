@@ -1,8 +1,0 @@
-claim_id = "86366ec690c44adcb35d1e1cbe6e328f"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "ffb52b7a588f737c855d95ec1ee925b03ca1fe76"
-branch = "claude/issue-1391-session-clock"
-scope = ["tests/auth/test_sign_in_backchannel_erasure.py", "tests/auth/test_sign_in_routes.py", "tests/support/signed_in.py", "tests/test_app.py", "tests/test_people.py"]
-opened_commit = "695d3b4ddbd37de985aa8d30c96ea3d6a8d999dd"
-whole_reason = "One session-row builder and the four test modules that repeat it move together."
