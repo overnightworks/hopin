@@ -197,7 +197,7 @@ def test_a_refusal_after_the_adders_right_was_revoked_shows_alone_and_leaves_whe
     member_of: Callable[[Page], Any],
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-51: A refused add on an empty list shows alone and leaves when the person closes More."""
+    """CALL-330: A refused add on an empty list shows alone and leaves when the person closes More."""
     scene = scene_of(form_factor)
     scene.agent_listens()
     open_more(scene.member)
@@ -220,7 +220,7 @@ def test_a_refusal_after_the_adders_right_was_revoked_shows_alone_and_leaves_whe
 def test_a_refusal_leaves_when_the_offers_change_after_it(
     scene_of: Callable[[dict[str, Any]], Scene], e2e_server: RunningServer
 ) -> None:
-    """CALL-51: A refused add stays until the person calls again, closes "Mehr" or an offers frame follows it."""
+    """CALL-342: A refused add stays until the person calls again, closes "Mehr" or an offers frame follows it."""
     scene = scene_of(DESKTOP)
     scene.agent_listens()
     open_more(scene.member)
@@ -272,7 +272,7 @@ def test_a_member_whose_group_was_revoked_is_refused_above_the_rows_and_the_row_
     member_of: Callable[[Page], Any],
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-84: A member whose right was revoked after the display still sees the here row; the press is refused with
+    """CALL-350, CALL-356: A member whose right was revoked after the display still sees the here row; the press is refused with
     the kit's not-allowed sentence above the rows and no toast, the agent stays and the row goes with the next offers
     frame."""
     scene = scene_of(form_factor)

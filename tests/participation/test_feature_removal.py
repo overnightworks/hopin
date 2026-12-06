@@ -45,7 +45,7 @@ class TestRemovalFromTheTile:
         assert await participation.leave(person_named("guest"), room_of(host)) is AgentRefusal.GONE
 
     async def test_call_49_anyone_else_is_refused_and_the_agent_stays(self, link, participation):
-        """CALL-49: A removal by anyone but the sponsor or the host is refused to the one who asked."""
+        """CALL-327: A removal by anyone but the sponsor or the host is refused to the one who asked."""
         host, guest, bystander, agent = await three_in_a_call_with_an_agent_of_the_guest(link, participation)
 
         await remove(bystander, agent)
@@ -58,7 +58,7 @@ class TestRemovalFromTheTile:
     async def test_call_49_a_member_who_is_not_its_sponsor_is_refused_and_no_read_is_dispatched(
         self, link, participation, groups_of_seat, group_reads
     ):
-        """CALL-49: a person's own agent is the sponsor's and the host's alone; a member of the adders group is not."""
+        """CALL-327: a person's own agent is the sponsor's and the host's alone; a member of the adders group is not."""
         groups_of_seat["bystander"] = frozenset({AGENT_ADDERS_GROUP})
         host, _guest, bystander, agent = await three_in_a_call_with_an_agent_of_the_guest(link, participation)
         reads_before = len(group_reads)
@@ -77,7 +77,7 @@ class TestRemovalFromTheTile:
     async def test_call_49_the_offers_frame_names_a_persons_own_agent_to_its_sponsor_and_the_host_only(
         self, link, participation, who, named
     ):
-        """CALL-49: the frame lists a person's own agent only for the seats that may remove it."""
+        """CALL-328: the frame lists a person's own agent only for the seats that may remove it."""
         host, guest, bystander, agent = await three_in_a_call_with_an_agent_of_the_guest(link, participation)
 
         told = send_away_told_to({"guest": guest, "host": host, "bystander": bystander}[who]) or []

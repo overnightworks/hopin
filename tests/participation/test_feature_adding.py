@@ -70,7 +70,7 @@ class TestWhoIsOfferedTheAgent:
 
     @pytest.mark.usefixtures("members")
     async def test_an_agent_with_a_lease_and_no_listen_is_offered_to_nobody(self, link, participation):
-        """CALL-51: An agent whose lease runs but which listens on no stream of its standing is offered to no seat."""
+        """CALL-335: An agent whose lease runs but which listens on no stream of its standing is offered to no seat."""
         _owner, member = await owner_and_member(link)
 
         await agent_calls(participation)
@@ -128,7 +128,7 @@ class TestWhoIsOfferedTheAgent:
 
     @pytest.mark.usefixtures("members")
     async def test_a_member_of_the_adders_group_and_the_host_are_shown_the_control_while_no_agent_is_listed(self, link):
-        """CALL-51: A member of the adders group and the call's host are shown the control with no agent listed."""
+        """CALL-329: A member of the adders group and the call's host are shown the control with no agent listed."""
         owner = await link.join("host")
         member = await link.join("guest", owner.room_id)
         stranger = await link.join("stranger", owner.room_id)
@@ -211,7 +211,7 @@ class TestAnAdd:
     async def test_an_add_of_an_agent_that_does_not_listen_is_refused_not_listening_and_opens_no_invitation(
         self, link, participation, listeners
     ):
-        """CALL-51 (CALLING-1): An add of an agent that does not listen on its standing is refused."""
+        """CALL-336 (CALLING-1): An add of an agent that does not listen on its standing is refused."""
         _owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
@@ -245,7 +245,7 @@ class TestAnAdd:
     async def test_a_repeated_add_by_the_inviting_seat_returns_its_invitation_with_its_id_and_timer_and_no_refusal(
         self, link, participation, listeners, scheduler
     ):
-        """CALL-51 (CALLING-6): A repeated add by the seat that made the open invitation returns that invitation and
+        """CALL-338 (CALLING-6): A repeated add by the seat that made the open invitation returns that invitation and
         changes nothing."""
         _owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
@@ -340,7 +340,7 @@ class TestAnAdd:
     async def test_an_add_while_the_owners_seat_sponsors_another_agent_opens_an_invitation(
         self, link, participation, listeners
     ):
-        """CALL-51: A seat sponsors every agent of its owner the call has places for, so the other agent is offered."""
+        """CALL-333: A seat sponsors every agent of its owner the call has places for, so the other agent is offered."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await participation.dial_in(person_named(OWNER), owner.room_id, "Codex")
@@ -360,7 +360,7 @@ class TestAnAdd:
     async def test_an_add_into_a_full_call_is_busy_and_the_offer_is_gone_and_the_call_is_told_full(
         self, link, participation, listeners
     ):
-        """CALL-51: Place full is shown when no place of the call is free, for people and agents alike."""
+        """CALL-334: Place full is shown when no place of the call is free, for people and agents alike."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
@@ -411,7 +411,7 @@ class TestAnAdd:
         assert (refusals_sent_to(member), len(offers_sent_to(member))) == ([ControlRefusal.OWNER_ABSENT.value], 1)
 
     async def test_an_add_while_the_owner_has_no_seat_is_refused_no_seat(self, link, participation, listeners):
-        """CALL-51: An add while the agent's owner has no seat in the call is refused."""
+        """CALL-332: An add while the agent's owner has no seat in the call is refused."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
@@ -441,7 +441,7 @@ class TestAnAdd:
     async def test_when_several_refusals_hold_the_first_in_the_standards_order_shows(
         self, link, participation, groups_of_seat, listeners, arrange, refusal
     ):
-        """CALL-51 (CALLING-1 to 6): The adder's membership, the agent's listen and the open invitation of another
+        """CALL-337 (CALLING-1 to 6): The adder's membership, the agent's listen and the open invitation of another
         seat come before the owner's seat and a free place."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
@@ -489,7 +489,7 @@ class TestAnAdd:
     async def test_a_refused_add_that_changes_the_offers_sends_the_offers_before_the_refusal(
         self, link, participation, groups_of_seat, listeners
     ):
-        """CALL-51: A refusal that changes the offers follows the offers frame, so a later offers frame is later."""
+        """CALL-343: A refusal that changes the offers follows the offers frame, so a later offers frame is later."""
         _owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()

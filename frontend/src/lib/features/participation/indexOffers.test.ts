@@ -34,7 +34,7 @@ describe("calling an agent that has an account of its own", () => {
         ]);
     });
 
-    it("CALL-51: shows an open invitation as a row with no button, so it cannot be called again", async () => {
+    it("CALL-339: shows an open invitation as a row with no button, so it cannot be called again", async () => {
         const page = await installedParticipation();
 
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart", true)] });
@@ -277,7 +277,7 @@ describe("calling an agent that has an account of its own", () => {
         expect([whileEmpty, page.shown()]).toEqual([true, false]);
     });
 
-    it("CALL-51: says that no place is free, in place of the empty sentence, when the frame tells the call is full", async () => {
+    it("CALL-334: says that no place is free, in place of the empty sentence, when the frame tells the call is full", async () => {
         const page = await installedParticipation();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, full: false, offers: [] });
         const whileFree = page.sentence();
@@ -326,11 +326,11 @@ describe("calling an agent that has an account of its own", () => {
         expect(page.focused()?.id).toBe("agentOffers");
     });
 
-    it("CALL-51: reads the refusal token the kit has no sentence for as a failed try", () => {
+    it("CALL-340, CALL-341: reads the refusal token the kit has no sentence for as a failed try", () => {
         expect(refusalOf(CONTROL_REFUSAL.NOT_EVERYONE_AGREED)).toBe("try-again");
     });
 
-    it("CALL-279: reads the outcome token the kit has no row for as no answer", () => {
+    it("CALL-358: reads the outcome token the kit has no row for as no answer", () => {
         expect(outcomeOf(CONTROL_OUTCOME.NOT_EVERYONE_AGREED)).toBe("no-answer");
     });
 
@@ -349,7 +349,7 @@ describe("calling an agent that has an account of its own", () => {
         expect(page.alert()).toContain(words);
     });
 
-    it("CALL-51: keeps a refusal that follows the offers frame taking the control away", async () => {
+    it("CALL-343: keeps a refusal that follows the offers frame taking the control away", async () => {
         const page = await installedParticipation();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")] });
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [] });
@@ -405,7 +405,7 @@ describe("sending an agent away", () => {
     const askToLeave = (page: Awaited<ReturnType<typeof installedParticipation>>) =>
         page.buttons().filter((button) => button.getAttribute("aria-label")?.includes("Claude"));
 
-    it("CALL-84: lists as here only the agents the last offers frame names for sending away, and a press asks the server to send that agent away", async () => {
+    it("CALL-354, CALL-355: lists as here only the agents the last offers frame names for sending away, and a press asks the server to send that agent away", async () => {
         const page = await withTwoAgents(["a2"]);
 
         page.buttons()[0]?.click();
