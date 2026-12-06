@@ -194,8 +194,7 @@ class AgentSpeech:
         before = self._speaking.hold_of(agent)
         change = self._speaking.turn(agent, seat, event, text)
         if change is not HoldChange.NONE:
-            window = self._places.window_of(agent.person, agent.room_id)
-            assert window is not None  # noqa: S101 - only a joined agent hears
+            window = self._places.joined_at(agent.person, agent.room_id).window
             if change is HoldChange.ARISEN:
                 self._speaking.hold(agent, window.new_hold_id())
             else:
