@@ -50,7 +50,8 @@ def values_by_member_name(vocabulary: type[IntEnum]) -> dict[str, int]: ...
 def values_by_member_name(vocabulary: type[StrEnum] | type[IntEnum]) -> dict[str, str] | dict[str, int]:
     """The enum's members as their name and value, in declaration order: a feature's `signal_types` is such a map of
     its signal enum, and the wire generator renders every browser enum from one."""
-    return cast("dict[str, str]", {name: member.value for name, member in vocabulary.__members__.items()})
+    values = {name: member.value for name, member in vocabulary.__members__.items()}
+    return cast("dict[str, str] | dict[str, int]", values)
 
 
 @dataclass(frozen=True)
