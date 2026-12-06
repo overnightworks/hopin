@@ -1,0 +1,8 @@
+claim_id = "34c8a23daa0c42a0a95b6e432d46337f"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "d847e7a6eb82f9f8b7b9b7229eeaef20000eae37"
+branch = "claude/issue-1406-remaining-e2e-own-tile-selectors"
+scope = ["tests/e2e/participation/test_agent_figure.py", "tests/e2e/test_media_state.py", "tests/e2e/test_prejoin.py", "tests/e2e/test_speaking.py"]
+opened_commit = "9e994012433475364c4da5251dc630253fcd2d32"
+whole_reason = "One selector owner taken up by the four e2e modules that still copy it."
