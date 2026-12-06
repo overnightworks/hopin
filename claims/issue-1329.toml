@@ -1,0 +1,7 @@
+claim_id = "693cd3ca77a6445d9ff20dfe57505c4e"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "5e9fd451bf70fd22948863d7cafb2c4f0965db36"
+branch = "claude/issue-1329-late-thinking-figure-under-load"
+scope = ["tests/e2e/participation/test_agent_figure.py"]
+opened_commit = "5e9c983315e546332da38e81b81f04bddd754add"
