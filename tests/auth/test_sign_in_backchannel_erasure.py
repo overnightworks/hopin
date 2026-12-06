@@ -111,7 +111,7 @@ def advance(client, scheduler):
 def erase(client, issuer):
     def post_logout_token(subject):
         return client.post(
-            SIGN_IN_PATHS.backchannel_logout,
+            SIGN_IN_PATHS.backchannel_logout_path,
             content=urlencode({"logout_token": issuer.logout_token(subject)}),
             headers={"content-type": "application/x-www-form-urlencoded"},
         )
