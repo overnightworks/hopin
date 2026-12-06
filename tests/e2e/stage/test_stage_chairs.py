@@ -7,7 +7,6 @@ from tests.e2e.stage.stage_page import (
     BACKDROP_COLOR,
     FRAME,
     OTHER_TILE,
-    OWN_TILE,
     REMOVE_TABLE,
     TABLE_ID,
     TAG_VIDEOS,
@@ -28,6 +27,7 @@ from tests.e2e.support.calls import join_by_link, open_call, wait_until_in_the_c
 from tests.e2e.support.dialed_agent import (
     EAR_MARK_PILL,
     EAR_MARKS,
+    OWN_TILE,
     box_of,
     ear_mark,
     offset_in,

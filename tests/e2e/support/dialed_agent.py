@@ -440,6 +440,9 @@ def box_of(locator: Locator) -> dict[str, float]:
 
 # The tiles of people, the own one apart.
 PERSON_TILE = "#stage .tile:not(.self):not(.agent):not(.screen)"
+OWN_TILE = "#localContainer"
+# How far the chips and marks on a tile stand in from its corner.
+CHIP_INSET_PIXELS = 8
 EAR_MARKS = ".ear-marks"
 EAR_MARK_PILL = ".ear-marks .pill"
 

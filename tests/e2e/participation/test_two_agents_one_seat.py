@@ -13,8 +13,10 @@ from hopin.words import text
 from tests.e2e.support.calls import join_by_link, open_more
 from tests.e2e.support.dialed_agent import (
     AGENT_TILE,
+    CHIP_INSET_PIXELS,
     COUNT,
     HEARING_SWITCH_ON_A_TILE,
+    OWN_TILE,
     OWNER_SUBJECT,
     TOLERANCE_PIXELS,
     OwnAccountAgent,
@@ -37,8 +39,6 @@ if TYPE_CHECKING:
 pytestmark = [pytest.mark.e2e, pytest.mark.page_clock]
 
 OWN_SWITCH = HEARING_SWITCH_ON_A_TILE
-OWN_TILE = "#localContainer"
-CHIP_INSET_PIXELS = 8
 SENTENCE = "Guten Tag"
 LATER_SENTENCE = "Auf Wiedersehen"
 THIRD_AGENT_NAME = "Raphael"

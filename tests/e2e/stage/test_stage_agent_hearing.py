@@ -10,17 +10,18 @@ from tests.e2e.support.dialed_agent import (
     AGENT_LISTEN_SWITCH,
     AGENT_SEE_SWITCH,
     AGENT_TILE,
+    CHIP_INSET_PIXELS,
     EAR_MARK_PILL,
     EAR_MARKS,
     LABEL_IS_WHOLE_OR_HIDDEN,
     PERSON_TILE,
     TOLERANCE_PIXELS,
+    box_of,
     ear_mark,
     lies_inside,
     person_name_on,
     share_area,
 )
-from tests.e2e.support.dialed_agent import box_of as box_of_locator
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE
 
 if TYPE_CHECKING:
@@ -36,7 +37,6 @@ SWITCH = AGENT_HEARING_SWITCH
 TRACK = SWITCH + ' >> span[aria-hidden="true"]'
 SEE_TRACK = AGENT_SEE_SWITCH + ' >> span[aria-hidden="true"]'
 SEE_ICON = AGENT_SEE_SWITCH + " >> .icon svg"
-CHIP_INSET_PIXELS = 8
 WHOLE_CHIP_FITS_FROM_PIXELS = 97
 MIN_TARGET_PIXELS = 24
 CORNER_INSET_PIXELS = 2
@@ -48,12 +48,6 @@ IS_COMPACT = "chip => chip.classList.contains('compact')"
 @pytest.fixture
 def hearing_on() -> bool:
     return True
-
-
-def box_of(selector: str, page: Page) -> dict[str, float]:
-    box = page.locator(selector).bounding_box()
-    assert box is not None
-    return box
 
 
 LAYOUT_SETTLED_SCRIPT = """([tileSelector, fitsFrom]) => {
@@ -105,21 +99,21 @@ def test_the_switch_stays_on_a_strip_tile_while_a_table_shows_and_still_answers_
     host = host_with_a_table_and_an_agent
     switch = host.locator(SWITCH)
     expect(switch).to_be_visible()
-    tile_box = box_of(AGENT_TILE, host)
-    track_box = box_of(TRACK, host)
+    tile_box = box_of(host.locator(AGENT_TILE))
+    track_box = box_of(host.locator(TRACK))
     assert lies_inside(track_box, tile_box)
     narrow = tile_box["width"] < WHOLE_CHIP_FITS_FROM_PIXELS
     expect(host.locator(AGENT_LISTEN_SWITCH)).to_have_count(1)
-    listen_box = box_of(AGENT_LISTEN_SWITCH, host)
+    listen_box = box_of(host.locator(AGENT_LISTEN_SWITCH))
     assert lies_inside(listen_box, tile_box)
-    assert share_area(listen_box, box_of(AGENT_SEE_SWITCH, host)) == 0
+    assert share_area(listen_box, box_of(host.locator(AGENT_SEE_SWITCH))) == 0
     assert share_area(listen_box, track_box) == 0
-    hearing_box = box_of(SWITCH, host)
+    hearing_box = box_of(host.locator(SWITCH))
     assert lies_inside(hearing_box, tile_box)
-    assert share_area(hearing_box, box_of(AGENT_SEE_SWITCH, host)) == 0
+    assert share_area(hearing_box, box_of(host.locator(AGENT_SEE_SWITCH))) == 0
     assert share_area(hearing_box, listen_box) == 0
     if not narrow:
-        chip_box = box_of(SWITCH, host)
+        chip_box = box_of(host.locator(SWITCH))
         assert chip_box["x"] - tile_box["x"] == pytest.approx(CHIP_INSET_PIXELS, abs=TOLERANCE_PIXELS)
         assert chip_box["y"] - tile_box["y"] == pytest.approx(CHIP_INSET_PIXELS, abs=TOLERANCE_PIXELS)
         assert lies_inside(chip_box, tile_box)
@@ -139,14 +133,14 @@ def test_the_see_switch_stays_on_a_strip_tile_while_a_table_shows_and_the_sponso
     host = host_with_a_table_and_an_agent
     see_switch = host.locator(AGENT_SEE_SWITCH)
     expect(see_switch).to_be_visible()
-    tile_box = box_of(AGENT_TILE, host)
-    see_box = box_of(SEE_TRACK, host)
+    tile_box = box_of(host.locator(AGENT_TILE))
+    see_box = box_of(host.locator(SEE_TRACK))
     assert lies_inside(see_box, tile_box)
-    assert share_area(see_box, box_of(TRACK, host)) == 0
+    assert share_area(see_box, box_of(host.locator(TRACK))) == 0
     expect(host.locator(SEE_ICON)).to_be_visible()
-    icon_box = box_of(SEE_ICON, host)
+    icon_box = box_of(host.locator(SEE_ICON))
     assert lies_inside(icon_box, tile_box)
-    assert lies_inside(icon_box, box_of(AGENT_SEE_SWITCH, host))
+    assert lies_inside(icon_box, box_of(host.locator(AGENT_SEE_SWITCH)))
     see_switch.click()
     expect(see_switch).to_have_attribute("aria-checked", "true")
     see_switch.click()
@@ -273,7 +267,7 @@ def test_the_listen_chip_stands_in_one_row_with_the_see_switch_under_the_hearing
         show_a_table(host, guest, stub_skat)
     expect(host.locator(AGENT_LISTEN_SWITCH)).to_be_visible()
     wait_for_chips_to_follow_the_tile_width(host)
-    assert box_of(AGENT_TILE, host)["width"] >= WHOLE_CHIP_FITS_FROM_PIXELS
+    assert box_of(host.locator(AGENT_TILE))["width"] >= WHOLE_CHIP_FITS_FROM_PIXELS
     layout, listen, see = row_measures(host)
     assert listen["width"] + layout["rowColumnGap"] + see["width"] <= layout["contentWidth"] + TOLERANCE_PIXELS
     assert host.locator(AGENT_LISTEN_SWITCH).evaluate(IS_COMPACT)
@@ -304,7 +298,7 @@ def test_the_see_switch_wraps_below_the_listen_chip_where_the_row_is_too_narrow(
     expect(host.locator("#stage .tile")).to_have_count(4)
     expect(host.locator(AGENT_LISTEN_SWITCH)).to_be_visible()
     wait_for_chips_to_follow_the_tile_width(host)
-    assert box_of(AGENT_TILE, host)["width"] >= WHOLE_CHIP_FITS_FROM_PIXELS
+    assert box_of(host.locator(AGENT_TILE))["width"] >= WHOLE_CHIP_FITS_FROM_PIXELS
     layout, listen, see = row_measures(host)
     assert listen["width"] + layout["rowColumnGap"] + see["width"] > layout["contentWidth"] + TOLERANCE_PIXELS
     assert see["y"] == pytest.approx(listen["y"] + listen["height"] + layout["rowRowGap"], abs=TOLERANCE_PIXELS)
@@ -337,9 +331,9 @@ def test_each_switch_stands_in_its_corner_of_a_narrow_strip_tile(
     show_a_table(host, guest, stub_skat)
     page = host if viewer == "sponsor" else guest
     expect(page.locator(AGENT_LISTEN_SWITCH)).to_be_visible()
-    tile = box_of(AGENT_TILE, page)
+    tile = box_of(page.locator(AGENT_TILE))
     assert tile["width"] < WHOLE_CHIP_FITS_FROM_PIXELS
-    listen_box = box_of(AGENT_LISTEN_SWITCH, page)
+    listen_box = box_of(page.locator(AGENT_LISTEN_SWITCH))
     assert page.locator(AGENT_LISTEN_SWITCH).evaluate(IS_COMPACT)
     see_chips = page.locator(AGENT_SEE_SWITCH)
     hearing_chips = page.locator(AGENT_HEARING_SWITCH)
@@ -349,7 +343,7 @@ def test_each_switch_stands_in_its_corner_of_a_narrow_strip_tile(
         return
     expect(see_chips).to_have_count(1)
     assert see_chips.evaluate(IS_COMPACT)
-    see_box = box_of(AGENT_SEE_SWITCH, page)
+    see_box = box_of(page.locator(AGENT_SEE_SWITCH))
     assert_stands_in_the_corner(see_box, tile, "left", "top")
     assert_stands_in_the_corner(listen_box, tile, "left", "bottom")
     assert share_area(listen_box, see_box) == 0
@@ -357,7 +351,7 @@ def test_each_switch_stands_in_its_corner_of_a_narrow_strip_tile(
     if not hearing_on:
         return
     assert hearing_chips.evaluate(IS_COMPACT)
-    hearing_box = box_of(AGENT_HEARING_SWITCH, page)
+    hearing_box = box_of(page.locator(AGENT_HEARING_SWITCH))
     assert_stands_in_the_corner(hearing_box, tile, "right", "bottom")
     assert share_area(hearing_box, listen_box) == 0
     assert share_area(hearing_box, see_box) == 0
@@ -373,10 +367,10 @@ def test_the_ear_mark_on_a_narrow_strip_tile_is_only_the_ear_named_by_its_senten
     show_a_table(host, guest, stub_skat)
     tile = guest.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
     expect(tile).to_have_count(1)
-    assert box_of_locator(tile)["width"] < WHOLE_CHIP_FITS_FROM_PIXELS
+    assert box_of(tile)["width"] < WHOLE_CHIP_FITS_FROM_PIXELS
 
     mark = ear_mark(tile, "Claude", person_name_on(tile))
 
     expect(mark).to_be_visible()
     expect(tile.locator(EAR_MARK_PILL)).to_have_count(0)
-    assert lies_inside(box_of_locator(mark), box_of_locator(tile))
+    assert lies_inside(box_of(mark), box_of(tile))

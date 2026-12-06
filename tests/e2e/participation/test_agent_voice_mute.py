@@ -9,6 +9,7 @@ from tests.e2e.support.dialed_agent import (
     AGENT_LISTEN_SWITCH,
     AGENT_TILE,
     LABEL_IS_WHOLE_OR_HIDDEN,
+    box_of,
     lies_inside,
     share_area,
 )
@@ -17,8 +18,6 @@ from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.speaker import RECORD_PLAYBACK, SPEAKING_TILE, Speaker
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Locator
-
     from tests.e2e.support.server import RunningServer
 
 pytestmark = pytest.mark.e2e
@@ -33,12 +32,6 @@ IN_CALL = text("de", "call.statusInCall")
 @pytest.fixture
 def e2e_server(voicing_server: RunningServer) -> RunningServer:
     return voicing_server
-
-
-def box_of(locator: Locator) -> dict[str, float]:
-    box = locator.bounding_box()
-    assert box is not None
-    return box
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
