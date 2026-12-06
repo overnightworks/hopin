@@ -516,10 +516,12 @@ class TestAStopCancelledWhileTheLapseServiceEnds:
         host = await other.link.join("host")
         guest = await stopping.link.join("guest", host.room_id)
 
+        serving_lapses = asyncio.Event()
         ending = asyncio.Event()
         release = asyncio.Event()
 
         async def blocking(_handle, *, every):
+            serving_lapses.set()
             try:
                 await asyncio.Event().wait()
             except asyncio.CancelledError:
@@ -534,12 +536,13 @@ class TestAStopCancelledWhileTheLapseServiceEnds:
                 await asyncio.Event().wait()
 
         lifespan_task = asyncio.create_task(lifespan())
-        await asyncio.sleep(FAST_SECONDS)
+        await happened(serving_lapses)
         lifespan_task.cancel()
         await happened(ending)
         lifespan_task.cancel()
         release.set()
-        await asyncio.wait({lifespan_task}, timeout=WAIT_SECONDS)
+        async with asyncio.timeout(WAIT_SECONDS):
+            await asyncio.wait({lifespan_task})
 
         assert (
             await stopping.process.store.find_record(guest.peer_id),
