@@ -2,15 +2,13 @@
 
 import base64
 import logging
-from http import HTTPStatus
 
 import pytest
 import structlog.testing
 from logline import Outcome
-from speech_client.hearing import Refused
-from speech_client.outcomes import Cut, Unreachable
+from speech_client.outcomes import Cut, Refused, Unreachable
 from speech_client.relay import HopClose, RuleBroken
-from speech_client.wire import RefusalCode
+from speech_client.wire import RefusalCode, refusal
 
 from hopin.agent import hearing_route
 from hopin.rooms.reference import room_reference
@@ -71,7 +69,7 @@ class TestHowAHopEndsInTheLog:
         [
             (Cut(), "cut"),
             (Unreachable(), "unreachable"),
-            (Refused(HTTPStatus.BAD_REQUEST, None), "refused"),
+            (Refused(refusal(RefusalCode.INVALID_REQUEST)), "invalid_request"),
             (RuleBroken(HopClose.TEXT_FRAME), "text_frame"),
             (RuleBroken(HopClose.FRAME_TOO_LARGE), "frame_too_large"),
         ],
