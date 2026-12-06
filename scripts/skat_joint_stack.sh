@@ -93,22 +93,19 @@ skat_origin="https://skat.drive.localhost:${skat_tls_port}"
 issuer_url="https://auth.drive.localhost:${issuer_port}/realms/drive"
 hopin_python="${hopin}/.venv/bin/python"
 
-# One self-signed certificate for the three hosts; Skat trusts it for its issuer calls through SSL_CERT_FILE.
+# One certificate of a throwaway authority for the three hosts; Skat trusts the authority for its issuer calls through
+# SSL_CERT_FILE.
 PYTHONPATH="${hopin}" "${hopin_python}" - "${scratch}" <<'PY'
 import sys
 from pathlib import Path
 
-from tests.e2e.support.server import write_self_signed_certificate
+from tests.support.served_certificate import ServedCertificate
 
-directory = Path(sys.argv[1])
-key, certificate = write_self_signed_certificate(
-    directory, ("hopin.drive.localhost", "skat.drive.localhost", "auth.drive.localhost")
-)
-key.rename(directory / "drive-key.pem")
-certificate.rename(directory / "drive-ca.pem")
+ServedCertificate.write(Path(sys.argv[1]), ("hopin.drive.localhost", "skat.drive.localhost", "auth.drive.localhost"))
 PY
-drive_key="${scratch}/drive-key.pem"
-drive_ca="${scratch}/drive-ca.pem"
+drive_key="${scratch}/key.pem"
+drive_certificate="${scratch}/certificate.pem"
+drive_ca="${scratch}/authority.pem"
 
 umask 077
 python3 -c 'import secrets; print(secrets.token_urlsafe(32))' >"${scratch}/skat-client-secret"
@@ -140,7 +137,7 @@ wait_for "HopIn" test -s "${scratch}/hopin-people.json"
 hopin_origin=$("${hopin_python}" -c 'import json, sys; print(json.load(open(sys.argv[1]))["baseUrl"])' "${scratch}/hopin-people.json")
 
 start issuer env PYTHONPATH="${hopin}" "${hopin_python}" -m tests.e2e.support.drive_issuer \
-    --port "${issuer_port}" --certificate "${drive_ca}" --key "${drive_key}" --issuer "${issuer_url}" \
+    --port "${issuer_port}" --certificate "${drive_certificate}" --key "${drive_key}" --issuer "${issuer_url}" \
     --client-secret-file "${scratch}/skat-client-secret"
 
 mapfile -t realm_environment < <(PYTHONPATH="${hopin}" "${hopin_python}" -c '
@@ -166,10 +163,10 @@ skat_environment=(
 (cd "${skat}" && env "${skat_environment[@]}" .venv/bin/skat migrate) >"${scratch}/skat-migrate.log" 2>&1
 (cd "${skat}" && start skat env "${skat_environment[@]}" .venv/bin/skat serve)
 start terminator "${hopin_python}" "${hopin}/tests/e2e/support/tls_terminator.py" \
-    --listen-port "${skat_tls_port}" --target-port "${skat_port}" --certificate "${drive_ca}" --key "${drive_key}"
+    --listen-port "${skat_tls_port}" --target-port "${skat_port}" --certificate "${drive_certificate}" --key "${drive_key}"
 
 hosts() { echo "hopin.drive.localhost:${hopin_origin##*:} skat.drive.localhost:${skat_tls_port} auth.drive.localhost:${issuer_port}"; }
-answers() { # answers <host:port> <path>: the HTTP status over HTTPS, trusting only the drive certificate
+answers() { # answers <host:port> <path>: the HTTP status over HTTPS, trusting only the drive authority
     curl --silent --output /dev/null --write-out '%{http_code}' --cacert "${drive_ca}" \
         --resolve "$1:127.0.0.1" "https://$1$2"
 }
