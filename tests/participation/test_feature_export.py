@@ -101,27 +101,32 @@ class TestTheAgentPlaces:
         return scene
 
     @pytest.mark.parametrize(
-        ("then", "state", "epoch", "shown"),
+        ("then", "state", "epoch", "shown", "owners"),
         [
-            pytest.param(lambda scene, seat_changes: None, "active", 0, True, id="joined"),
-            pytest.param(lambda scene, seat_changes: scene.owner_parks(seat_changes), "paused", 0, True, id="paused"),
+            pytest.param(lambda scene, seat_changes: None, "active", 0, True, 2, id="joined"),
+            pytest.param(
+                lambda scene, seat_changes: scene.owner_parks(seat_changes), "paused", 0, True, 2, id="paused"
+            ),
             pytest.param(
                 lambda scene, seat_changes: scene.call.call(scene.token, LEAVE_CALL, {"room": scene.owner.room_id}),
                 "ended",
                 1,
                 False,
+                1,
                 id="left",
             ),
         ],
     )
     def test_call_320_a_place_lists_its_state_and_epoch_and_a_joined_agent_what_the_call_shows_of_it(
-        self, joined, figure, seat_changes, then, state, epoch, shown
+        self, joined, figure, seat_changes, then, state, epoch, shown, owners
     ):
         """CALL-320: A joined agent lists its name, voices, figure with clips and persona room, and no digest (the exact
-        equality keeps every digest out); once it left only its epoch is listed, as `ended`."""
+        equality keeps every digest out); once it left only its epoch is listed, as `ended`. CALL-322: Only a place
+        withholds its owner, so a row of an epoch alone adds none to the registration's."""
         then(joined, seat_changes)
 
-        [entry] = places_of(export_of(joined.call, joined.agent_subject))
+        export = export_of(joined.call, joined.agent_subject)
+        [entry] = places_of(export)
 
         assert entry == {"call_id": joined.owner.room_id, "state": state, "epoch": epoch} | (
             {
@@ -136,15 +141,19 @@ class TestTheAgentPlaces:
             if shown
             else {}
         )
+        assert withheld_of(export)[("agent_owner", "others")] == owners
 
     def test_call_320_an_agent_that_declined_an_invitation_lists_the_epoch_it_kept_as_ended(self, scene):
-        """CALL-320: A decline keeps the epoch, so the row lists epoch 0 and no end."""
+        """CALL-320, CALL-322: A decline keeps the epoch, so the row lists epoch 0 and no end, and it withholds no owner
+        beyond the registration's."""
         scene.invite()
         scene.call.call(scene.token, DECLINE_INVITATION_TOOL, decline_arguments(scene.standings()[0]))
 
-        [entry] = places_of(export_of(scene.call, scene.agent_subject))
+        export = export_of(scene.call, scene.agent_subject)
 
+        [entry] = places_of(export)
         assert entry == {"call_id": scene.owner.room_id, "state": "ended", "epoch": 0}
+        assert withheld_of(export)[("agent_owner", "others")] == 1
 
     def test_call_320_the_persons_own_agent_is_listed_and_the_dry_run_counts_as_many_places(self, adding_call):
         """CALL-320: A person's own agent, dialed on the person's token, is one entry of its export and one place of
