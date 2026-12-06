@@ -20,6 +20,13 @@ def refused_with_code(client, headers, path=WEBSOCKET_PATH):
     return refused.value.code
 
 
+def seed_one_hour_short_of_the_cap(seed, stores):
+    """A member whose session expires an hour before the cap, so a renewal shows as a later expiry."""
+    member = seed()
+    stores.sessions.touch(member.session.session_id, expires_at=expires_at(stores, member) - timedelta(hours=1))
+    return member
+
+
 def joined_room(client, member):
     with client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(member)) as ws:
         ws.send_json({"type": SignalType.JOIN.value})
@@ -55,7 +62,7 @@ class TestConnect:
     def test_connect_from_a_page_that_is_not_hopins_is_refused_without_renewing_the_session(
         self, client, stores, seed, logs, origin, reason
     ):
-        member = seed()
+        member = seed_one_hour_short_of_the_cap(seed, stores)
         before = expires_at(stores, member)
 
         assert refused_with_code(client, handshake_headers(member, origin)) == POLICY_VIOLATION_CODE
@@ -66,8 +73,7 @@ class TestConnect:
     def test_connect_with_a_session_admits_the_member_as_its_account_and_renews_the_session(
         self, client, stores, seed, logs
     ):
-        member = seed()
-        stores.sessions.touch(member.session.session_id, expires_at=expires_at(stores, member) - timedelta(hours=1))
+        member = seed_one_hour_short_of_the_cap(seed, stores)
         before = expires_at(stores, member)
 
         room = joined_room(client, member)
