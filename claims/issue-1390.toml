@@ -1,0 +1,7 @@
+claim_id = "e887dfd1d147450da37715fed615efc2"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "ffb52b7a588f737c855d95ec1ee925b03ca1fe76"
+branch = "claude/issue-1390-refused-lapse-sockets"
+scope = ["docs/ARCHITECTURE.md", "src/hopin/signaling/call_owner.py", "tests/signaling/test_call_owner.py"]
+opened_commit = "4a6f0f83550d7c440ad5e228ecd8aa0110003fe5"
