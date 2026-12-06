@@ -84,6 +84,10 @@ class Session:
         """End the connection from the service's side, in order."""
         self._outgoing.put(None)
 
+    def next_outgoing(self) -> ServerEvent | str | bytes | None:
+        """The next thing to send the app, `None` for the hang-up; `queue.Empty` when nothing waits."""
+        return self._outgoing.get_nowait()
+
     def wait_until_closed(self) -> None:
         assert self.closed.wait(WAIT_SECONDS), "the connection to the service stayed open"
 
@@ -141,10 +145,6 @@ class FakeVideo:
         assert self._server is not None
         self._server.shutdown()
 
-    def next_session(self, number: int = 1) -> Session:
-        """Block until the service holds `number` sessions, and answer that one."""
-        return self.sessions.wait_for(number)
-
     def health(self) -> Health:
         return Health(
             ready=True,
@@ -196,7 +196,7 @@ class FakeVideo:
         answered = False
         while True:
             try:
-                outgoing = session._outgoing.get_nowait()  # noqa: SLF001 - the fake's own session
+                outgoing = session.next_outgoing()
             except queue.Empty:
                 outgoing = ""
             if outgoing is None:

@@ -733,7 +733,7 @@ class TestTokenStaysSecret:
         assert issued_token not in json.dumps(browser.sockets[-1].sent)
 
     async def test_a_seat_record_keeps_only_the_hash_of_the_token(self):
-        token = "plaintext-token"  # noqa: S105 - a value the record must never hold
+        token = "plaintext-token"
         record = SeatRecord(account=ADMITTED_ACCOUNT, token_hash=hash_token(token), generation="g")
 
         assert token not in repr(record)

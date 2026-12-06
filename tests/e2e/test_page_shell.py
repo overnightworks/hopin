@@ -9,10 +9,8 @@ import design
 import pytest
 from playwright.sync_api import Page, expect
 
-from hopin.config.constants import (
-    ACCOUNT_CONSOLE_PATH,
-    LOGOUT_PATH,
-)
+from hopin.config.constants import ACCOUNT_CONSOLE_PATH
+from hopin.config.web_policy import LOGOUT_PATH
 from hopin.words import text
 from tests.e2e.support.people import DESKTOP
 from tests.support.page_inventory import (

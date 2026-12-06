@@ -48,7 +48,7 @@ class TestHowAHopEndsInTheLog:
         """CALL-58."""
         with captured_lines() as lines, hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
             end(sponsored, session, socket)
             assert lines.wait_for_event("hearing.ended", WAIT_SECONDS), "the hop's ending was never logged"
@@ -120,7 +120,7 @@ class TestNothingIsLogged:
 
         with caplog.at_level(logging.DEBUG), structlog.testing.capture_logs() as logs, hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session() if ending == "a_sentence" else None
+            session = fake_speech.sessions.wait_for(1) if ending == "a_sentence" else None
             if session is not None:
                 for event in a_sentence(text):
                     session.say(event)

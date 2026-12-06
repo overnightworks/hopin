@@ -15,7 +15,6 @@ from webauth.sessions import new_session_id
 from hopin.app import create_app
 from hopin.config.constants import (
     ACCOUNT_PATH,
-    BACKCHANNEL_LOGOUT_PATH,
     HOME_PATH,
     HOST_GRACE_SECONDS,
     POLICY_VIOLATION_CLOSE_CODE,
@@ -26,6 +25,7 @@ from hopin.config.constants import (
     RoomClosedReason,
     SignalType,
 )
+from hopin.config.web_policy import SIGN_IN_PATHS
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
@@ -114,7 +114,7 @@ def advance(client, scheduler):
 def erase(client, issuer):
     def post_logout_token(subject):
         return client.post(
-            BACKCHANNEL_LOGOUT_PATH,
+            SIGN_IN_PATHS.backchannel_logout,
             content=urlencode({"logout_token": issuer.logout_token(subject)}),
             headers={"content-type": "application/x-www-form-urlencoded"},
         )

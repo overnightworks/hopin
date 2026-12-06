@@ -134,28 +134,24 @@ class RecordingDeadlines(InMemoryDeadlines):
         self.pending_keys.discard((kind, key))
 
 
-class RoomGate:
-    """Holds the next `parks` actions of one room as they arrive, until the test opens the gate; the held actions then
-    take the room's lock in the order they arrived. `until_held` waits for that many to be held."""
+class _Held:
+    """Holds the next `parks` accesses of one room or seat to the call store as they arrive, until the test opens the
+    gate; the held ones then go on in the order they arrived. `until_held` waits for that many to be held."""
 
-    def __init__(self, call_store, monkeypatch, room_id, parks):
-        self._room_id = room_id
+    def __init__(self, key, parks):
+        self._key = key
         self._parks = parks
         self._held = 0
         self._arrival = asyncio.Event()
         self._opened = asyncio.Event()
-        original = call_store.action
 
-        @contextlib.asynccontextmanager
-        async def gated(room_id):
-            if room_id == self._room_id and self._held < self._parks:
-                self._held += 1
-                self._arrival.set()
-                await self._opened.wait()
-            async with original(room_id) as scope:
-                yield scope
-
-        monkeypatch.setattr(call_store, "action", gated)
+    async def _holds(self, key):
+        """Parks the arrival of an access to `key` until the gate opens, as long as the gate has parks left."""
+        if key != self._key or self._held >= self._parks:
+            return
+        self._held += 1
+        self._arrival.set()
+        await self._opened.wait()
 
     async def until_held(self, count):
         async with asyncio.timeout(ARRIVAL_CAP_SECONDS):
@@ -165,6 +161,51 @@ class RoomGate:
 
     def open(self):
         self._opened.set()
+
+
+class RoomGate(_Held):
+    """Holds the next `parks` actions of one room; the held ones then take its lock in the order they arrived."""
+
+    def __init__(self, call_store, monkeypatch, room_id, parks):
+        super().__init__(room_id, parks)
+        original = call_store.action
+
+        @contextlib.asynccontextmanager
+        async def gated(room_id):
+            await self._holds(room_id)
+            async with original(room_id) as scope:
+                yield scope
+
+        monkeypatch.setattr(call_store, "action", gated)
+
+
+class RoomReadGate(_Held):
+    """Holds the next `parks` reads of one room's record."""
+
+    def __init__(self, call_store, monkeypatch, room_id, parks):
+        super().__init__(room_id, parks)
+        original = call_store.find_room
+
+        async def gated(room_id):
+            await self._holds(room_id)
+            return await original(room_id)
+
+        monkeypatch.setattr(call_store, "find_room", gated)
+
+
+class SeatReadGate(_Held):
+    """Holds the answers of the next `parks` reads of one seat's record, which the read of its room waits for."""
+
+    def __init__(self, call_store, monkeypatch, peer_id, parks):
+        super().__init__(peer_id, parks)
+        original = call_store.record_of
+
+        async def gated(peer_id):
+            record = await original(peer_id)
+            await self._holds(peer_id)
+            return record
+
+        monkeypatch.setattr(call_store, "record_of", gated)
 
 
 def make_ws_mock():

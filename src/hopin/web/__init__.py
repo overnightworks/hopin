@@ -1,4 +1,4 @@
-"""The request's language, the routes that answer the page, health, the ICE server list and the TURN provider adapter.
+"""The app's offered languages, the routes that answer the page, health, the ICE server list and the TURN adapter.
 
 webauth's page shell reads the page build once at start and serves its files at `/_app`: it caches the immutable files
 `private, max-age=31536000, immutable` on their successful answers only, because the files are behind the session gate,

@@ -169,7 +169,7 @@ class TestAVideoSessionOpens:
         """CALL-81."""
         accepted(scene, with_a_figure_after)
 
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
 
         assert (session.look, len(fake_video.sessions)) == (ESTABLISHED, 1)
 
@@ -179,7 +179,7 @@ class TestAVideoSessionOpens:
         """CALL-81."""
         video_token = accepted(scene, with_a_figure_after)
 
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
 
         [request] = exchanges_for(scene.call, VIDEO_SCOPE)
         assert (request.form["subject_token"], session.header(AUTHORIZATION_HEADER)) == (
@@ -194,7 +194,7 @@ class TestAVideoSessionOpens:
         workload = next_token(scene.call.issuer.workload_answer_members)
         accepted(scene, with_a_figure_after)
 
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
 
         assert session.header(WORKLOAD_TOKEN_HEADER) == workload
 
@@ -204,7 +204,7 @@ class TestAVideoSessionOpens:
         """CALL-83."""
         accepted(scene, with_a_figure_after)
 
-        update = SessionUpdate.model_validate(fake_video.next_session().wait_for_update())
+        update = SessionUpdate.model_validate(fake_video.sessions.wait_for(1).wait_for_update())
 
         assert update.session.ice_transport_policy == "relay"
         [server] = update.session.ice_servers
@@ -215,7 +215,7 @@ class TestAVideoSessionOpens:
     ):
         """CALL-81."""
         accepted(scene, with_a_figure_after)
-        fake_video.next_session()
+        fake_video.sessions.wait_for(1)
 
         exchanged = [
             request.form["scope"]
@@ -229,7 +229,7 @@ class TestAVideoSessionOpens:
 
         with configured("hopin"), unit_trace(f"00-{trace_id}-{secrets.token_hex(8)}-01"):
             accepted(scene, with_a_figure_after)
-            session = fake_video.next_session()
+            session = fake_video.sessions.wait_for(1)
 
         assert session.header(TRACEPARENT_HEADER).split("-")[1] == trace_id
 
@@ -240,7 +240,7 @@ class TestAVideoSessionOpens:
         fake_video.looks[ESTABLISHED] = False
         accepted(scene, [FIRST, SECOND, figure_look(figure_url())])
 
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
 
         assert (session.look, ended_lines(lines)) == (OTHER, [])
 
@@ -262,7 +262,7 @@ class TestAVideoSessionOpens:
     ):
         """CALL-82."""
         accepted(scene, with_a_figure_after)
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
         session.wait_for_update()
 
         fail(session)
@@ -441,7 +441,7 @@ class TestASessionThatDoesNotOpen:
 
         [line] = ended_lines(lines)
         assert (line["outcome"], line["reason"], figure_is_still_shown(scene)) == ("refused", reason.value, True)
-        fake_video.next_session().wait_until_closed()
+        fake_video.sessions.wait_for(1).wait_until_closed()
 
     def test_call_82_a_service_that_nothing_listens_on_ends_the_open_as_unreachable(self):
         """CALL-82."""
@@ -466,7 +466,7 @@ class TestASessionThatDoesNotOpen:
             VideoFailure.PAST_DEADLINE.value,
             True,
         )
-        fake_video.next_session().wait_until_closed()
+        fake_video.sessions.wait_for(1).wait_until_closed()
 
     def test_call_82_the_line_carries_the_room_and_the_agent_beyond_the_standard_step_fields(
         self, scene, fake_video, with_a_figure_after, lines
@@ -530,7 +530,7 @@ class TestThePlaceEnds:
     ):
         """CALL-81."""
         accepted(scene, with_a_figure_after)
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
         session.wait_for_update()
 
         ends(scene)
@@ -544,7 +544,7 @@ class TestThePlaceEnds:
     def test_call_81_a_parked_sponsor_keeps_the_session(self, scene, fake_video, with_a_figure_after, lines):
         """CALL-81."""
         accepted(scene, with_a_figure_after)
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
         session.wait_for_update()
 
         scene.owner.drop()
@@ -570,7 +570,7 @@ class TestThePlaceEnds:
         fake_video.opening.set()
         opening.join(10)
 
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
         session.wait_until_closed()
         assert lines.wait_for_event(ENDED_EVENT, 10)
         [line] = ended_lines(lines)
@@ -585,7 +585,7 @@ class TestTheAppsShutdown:
         fake_video.updates = False
         opening = threading.Thread(target=accepted, args=(scene, with_a_figure_after))
         opening.start()
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
         session.wait_for_update()
 
         scene.call.stop()
@@ -667,7 +667,7 @@ class TestTheVoiceAndTheAcceptNeverWaitOnVideo:
             opening.join(10)
 
         assert not spoken.is_error
-        assert fake_video.next_session().look == ESTABLISHED
+        assert fake_video.sessions.wait_for(1).look == ESTABLISHED
 
 
 def held_back(gate, call, fake_video, turn_gate):
@@ -698,7 +698,7 @@ class TestNoCredentialLeaksToALog:
         """CALL-81."""
         workload = next_token(scene.call.issuer.workload_answer_members)
         video_token = accepted(scene, with_a_figure_after)
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
         session.wait_for_update()
         leaves(scene)
         session.wait_until_closed()
@@ -718,7 +718,7 @@ class TestEachAudienceHasItsOwnToken:
     ):
         """CALL-81."""
         video_token = accepted(scene, with_a_figure_after)
-        session = fake_video.next_session()
+        session = fake_video.sessions.wait_for(1)
         speak(scene)
 
         spoken_with = [header_of(request, AUTHORIZATION_HEADER) for request in speech_requests(speech_origin)]

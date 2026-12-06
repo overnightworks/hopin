@@ -17,7 +17,7 @@ from hopin.config.constants import (
 )
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import AsyncioScheduler, InMemoryDeadlines
-from hopin.web.request_language import APP_LANGUAGES
+from hopin.web.languages import APP_LANGUAGES
 from hopin.web.routes import create_router
 from tests.support.call_state import host_room
 from tests.support.in_thread_stores import in_thread_stores

@@ -66,7 +66,7 @@ def hear_the_turn(scene, fake_speech, turn):
     """A hop in which the service hears one sentence of the turn that its transcript names the trace of."""
     with hop(scene) as socket:
         socket.send_bytes(SOUND)
-        session = fake_speech.next_session()
+        session = fake_speech.sessions.wait_for(1)
         for event in a_sentence("Guten Tag", item_id=turn.item_id, traceparent=turn.traceparent):
             session.say(event)
         session.hang_up()
@@ -202,7 +202,7 @@ def test_the_hearing_session_opens_its_socket_to_the_speech_service_in_a_trace(s
     with configured("hopin"):
         hear_the_turn(sponsored, fake_speech, turn)
 
-    assert fake_speech.next_session().headers.get(TRACEPARENT_HEADER) is not None
+    assert fake_speech.sessions.wait_for(1).headers.get(TRACEPARENT_HEADER) is not None
 
 
 def test_the_hearing_hops_lines_and_its_socket_end_share_the_trace_of_its_upgrade_to_the_service(
@@ -210,7 +210,7 @@ def test_the_hearing_hops_lines_and_its_socket_end_share_the_trace_of_its_upgrad
 ):
     with configured("hopin"):
         hear_the_turn(sponsored, fake_speech, turn)
-    upgrade_trace = trace_id_of(fake_speech.next_session().headers[TRACEPARENT_HEADER])
+    upgrade_trace = trace_id_of(fake_speech.sessions.wait_for(1).headers[TRACEPARENT_HEADER])
 
     [socket_end] = [line for line in logged(capsys) if line["event"] == WEBSOCKET_EVENT]
     assert socket_end["trace_id"] == upgrade_trace

@@ -4,7 +4,8 @@ import pytest
 from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId
 
 from hopin.agent.speech_settings import SpeechSettings
-from hopin.config.constants import AUTH_START_PATH, SignalType
+from hopin.config.constants import SignalType
+from hopin.config.web_policy import AUTH_START_PATH
 from hopin.game.vocabulary import GameRefusal, GameSignal
 from hopin.participation.vocabulary import VOICE_PATH
 from tests.game.support.call_world import asked, serving_call

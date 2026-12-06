@@ -48,6 +48,7 @@ from tests.support.call_state import (
     host_room,
     lock_room,
     open_seat,
+    process_over,
     redis_client,
     seat_in,
     seat_of,
@@ -165,7 +166,7 @@ class TestTheCommit:
 
     async def test_no_key_holds_a_resume_token(self, redis_server, call_store):
         # A value the store must never write.
-        token = "plaintext-token"  # noqa: S105
+        token = "plaintext-token"
         record = SeatRecord(Account(id="host", name="host"), hash_token(token), call_store.generation)
         await call_store.commit(Commit(edits=(SeatOpened(PeerId("host-seat"), record),)))
 
@@ -219,10 +220,11 @@ class TestAFrameBeyondTheCap:
 
 
 class TestTheLeaseFence:
-    async def test_a_commit_after_the_lease_lapsed_opens_no_seat_and_takes_no_place(self, redis_server, call_store):
+    async def test_a_commit_after_the_lease_lapsed_opens_no_seat_and_takes_no_place(self, redis_server):
+        process = process_over(redis_server)
+        call_store = process.store
         room = await host_room(call_store, "host")
-        # The lease the store commits under.
-        lease = call_store._lease  # noqa: SLF001
+        lease = process.lease
         await lease.leases.end(lease.holder, lease.generation)
 
         with pytest.raises(CommitRefusedError) as refusal:

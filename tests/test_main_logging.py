@@ -15,8 +15,9 @@ import websockets
 from logline import REQUEST_EVENT
 from webauth.config import installed_web_auth_config
 
-from hopin.config.constants import AUTH_CALLBACK_PATH, HEALTH_PATH, WEBSOCKET_PATH, SignalType
+from hopin.config.constants import HEALTH_PATH, WEBSOCKET_PATH, SignalType
 from hopin.config.settings import RealmSettings, ServerSettings
+from hopin.config.web_policy import AUTH_CALLBACK_PATH
 from hopin.main import serve, uvicorn_config
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import fixture_page_build
