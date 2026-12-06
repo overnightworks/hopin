@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import pytest
 import pytest_asyncio
 import structlog.testing
-from agents.calling import CallOutcome
+from agents.calling import ControlOutcome
 from agents.member import INVITATION_SECONDS, LEASE_SECONDS, DeclineInvitationRefusal
 
 from hopin.config.constants import SESSION_RECHECK_SECONDS, SignalType
@@ -190,7 +190,7 @@ class TestAnInvitation:
             invited.owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED),
         ) == (
             [ParticipationSignal.AGENT_OFFERS.value, ParticipationSignal.AGENT_INVITATION_ENDED.value],
-            CallOutcome.NO_ANSWER.value,
+            ControlOutcome.NO_ANSWER.value,
             True,
             True,
             [],
@@ -212,7 +212,7 @@ class TestAnInvitation:
 
         [ended] = invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED)
         assert (ended["outcome"], ended["agent_key"], ended["name"]) == (
-            CallOutcome.NO_ANSWER.value,
+            ControlOutcome.NO_ANSWER.value,
             offer["agent_key"],
             offer["name"],
         )
@@ -270,7 +270,7 @@ class TestAnInvitation:
             told[-1].get("name") == offer["name"],
         ) == (
             [ParticipationSignal.AGENT_OFFERS.value, ParticipationSignal.AGENT_INVITATION_ENDED.value],
-            CallOutcome.OWNER_AWAY.value,
+            ControlOutcome.OWNER_ABSENT.value,
             True,
             True,
         )
@@ -311,7 +311,7 @@ class TestAnInvitation:
         assert (states_at_the_timer, ended_before, ended["outcome"], await participation.standings_of(AGENT)) == (
             [PlaceState.INVITED],
             [],
-            CallOutcome.NO_ANSWER.value,
+            ControlOutcome.NO_ANSWER.value,
             (),
         )
 
@@ -340,7 +340,7 @@ class TestAnInvitation:
         [ended] = invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED)
         assert (accepted, ended["outcome"], await participation.standings_of(AGENT)) == (
             AgentRefusal.STALE_INVITATION,
-            CallOutcome.NO_ANSWER.value,
+            ControlOutcome.NO_ANSWER.value,
             (),
         )
 
@@ -354,7 +354,7 @@ class TestAnInvitation:
         await invited.owner.drop(code=1000)
 
         [ended] = invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED)
-        assert (ended["outcome"], await participation.standings_of(AGENT)) == (CallOutcome.NO_ANSWER.value, ())
+        assert (ended["outcome"], await participation.standings_of(AGENT)) == (ControlOutcome.NO_ANSWER.value, ())
 
     async def test_a_call_by_another_seat_after_the_wall_clock_lapsed_the_invitation_tells_the_adder_no_answer(
         self, invited, link, groups_of_seat, wall_clock
@@ -373,7 +373,7 @@ class TestAnInvitation:
         told = invited.member.frames(ParticipationSignal.AGENT_OFFERS, ParticipationSignal.AGENT_INVITATION_ENDED)
         assert (told[-1]["type"], told[-1].get("outcome")) == (
             ParticipationSignal.AGENT_INVITATION_ENDED.value,
-            CallOutcome.NO_ANSWER.value,
+            ControlOutcome.NO_ANSWER.value,
         )
 
     async def test_a_room_that_ends_while_its_owners_cleanup_is_pending_tells_the_adder_nothing(
@@ -409,7 +409,7 @@ class TestAnInvitation:
             invited.owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED),
             await invited.participation.standings_of(AGENT),
             offers_sent_to(invited.member)[0]["pending"],
-        ) == (None, CallOutcome.BUSY.value, True, True, [], (), False)
+        ) == (None, ControlOutcome.BUSY.value, True, True, [], (), False)
 
     async def test_a_decline_after_the_room_ended_is_stale(self, invited):
         await invited.owner.link.handler.erase(OWNER)
@@ -462,9 +462,9 @@ class TestAnInvitation:
     @pytest.mark.parametrize(
         ("arrange", "refusal", "outcome"),
         [
-            (_owner_away, AgentRefusal.SPONSOR_AWAY, CallOutcome.OWNER_AWAY),
-            (_owner_on_two_seats, AgentRefusal.TWO_SEATS, CallOutcome.OWNER_AWAY),
-            (_no_place_free, AgentRefusal.BUSY, CallOutcome.BUSY),
+            (_owner_away, AgentRefusal.SPONSOR_AWAY, ControlOutcome.OWNER_ABSENT),
+            (_owner_on_two_seats, AgentRefusal.TWO_SEATS, ControlOutcome.OWNER_ABSENT),
+            (_no_place_free, AgentRefusal.BUSY, ControlOutcome.BUSY),
         ],
         ids=["owner_away", "owner_on_two_seats", "no_place_free"],
     )

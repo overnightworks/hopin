@@ -3,9 +3,16 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: daily
+      interval: cron
+      cronjob: "0 5 * * *"
     cooldown:
       default-days: 7
+      exclude:
+        - "overnightworks/quality*"
+    groups:
+      quality:
+        patterns:
+          - "overnightworks/quality*"
   - package-ecosystem: uv
     directory: /
     schedule:

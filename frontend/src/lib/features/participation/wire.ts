@@ -28,32 +28,20 @@ export enum PARTICIPATION_SIGNAL {
     AGENT_HOLD_PLAYED = "agent_hold_played",
 }
 
-export enum AGENT_REFUSAL {
-    BAD_NAME = "bad_name",
-    NO_SEAT = "no_seat",
-    TWO_SEATS = "two_seats",
-    BUSY = "busy",
-    SPONSOR_AWAY = "sponsor_away",
-    GONE = "gone",
-    NOT_ALLOWED_TO_SEND_AWAY = "not_allowed_to_send_away",
-    SEND_AWAY_UNAVAILABLE = "send_away_unavailable",
-    NOT_SPONSOR = "not_sponsor",
-    INVITATION_ONLY = "invitation_only",
-    OWN_ACCOUNT_ONLY = "own_account_only",
-    NOT_ADDER = "not_adder",
-    ALREADY_THERE = "already_there",
-    NOT_LISTENING = "not_listening",
-    INVITED_BY_ANOTHER = "invited_by_another",
-    STALE_INVITATION = "stale_invitation",
-    UNAVAILABLE = "unavailable",
-    BAD_LINE = "bad_line",
+export enum CONTROL_REFUSAL {
+    NOT_ALLOWED = "not-allowed",
+    OWNER_ABSENT = "owner-absent",
+    PLACE_FULL = "place-full",
+    AGENT_UNAVAILABLE = "agent-unavailable",
+    NOT_EVERYONE_AGREED = "not-everyone-agreed",
+    TRY_AGAIN = "try-again",
 }
 
-export enum INVITATION_OUTCOME {
-    NO_ANSWER = "no_answer",
+export enum CONTROL_OUTCOME {
+    NO_ANSWER = "no-answer",
     BUSY = "busy",
-    OWNER_AWAY = "owner_away",
-    NOT_EVERYONE_AGREED = "not_everyone_agreed",
+    OWNER_ABSENT = "owner-absent",
+    NOT_EVERYONE_AGREED = "not-everyone-agreed",
 }
 
 export enum HEARING_CLOSE {
@@ -210,7 +198,7 @@ export type AgentInvitationEndedFrame = {
     type: PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED;
     agent_key: string;
     name: string;
-    outcome: INVITATION_OUTCOME;
+    outcome: CONTROL_OUTCOME;
 };
 
 export type AgentLineFrame = {
@@ -222,7 +210,7 @@ export type AgentLineFrame = {
 
 export type AgentRefusedFrame = {
     type: PARTICIPATION_SIGNAL.AGENT_REFUSED;
-    reason: AGENT_REFUSAL;
+    reason: CONTROL_REFUSAL;
 };
 
 export type ParticipationFrameByType = {

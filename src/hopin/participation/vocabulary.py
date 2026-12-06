@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 from typing import ClassVar, Final
 
-from agents.calling import CallOutcome, InviteRefusal
+from agents.calling import ControlOutcome, ControlRefusal, InviteRefusal, control_refusal
 
 from hopin.signaling.features import values_by_member_name
 
@@ -83,28 +83,26 @@ class AgentRefusal(StrEnum):
     NOT_SPONSOR = "not_sponsor"
     INVITATION_ONLY = "invitation_only"
     OWN_ACCOUNT_ONLY = "own_account_only"
-    NOT_ADDER = "not_adder"
-    ALREADY_THERE = "already_there"
-    NOT_LISTENING = "not_listening"
-    INVITED_BY_ANOTHER = "invited_by_another"
     STALE_INVITATION = "stale_invitation"
     UNAVAILABLE = "unavailable"
     BAD_LINE = "bad_line"
 
 
-# The calling standard's refusals of a call as the page and the tools know them; a call is always made from a seat, so
-# `NOT_PRESENT` stands for a refusal no frame meets.
-AGENT_REFUSAL_OF_INVITE_REFUSAL: Final = {
-    InviteRefusal.NOT_PRESENT: AgentRefusal.NO_SEAT,
-    InviteRefusal.NOT_A_MEMBER: AgentRefusal.NOT_ADDER,
-    InviteRefusal.ALREADY_THERE: AgentRefusal.ALREADY_THERE,
-    InviteRefusal.NOT_LISTENING: AgentRefusal.NOT_LISTENING,
-    InviteRefusal.INVITED_BY_ANOTHER: AgentRefusal.INVITED_BY_ANOTHER,
-    InviteRefusal.OWNER_ABSENT: AgentRefusal.NO_SEAT,
-    InviteRefusal.OWNER_AWAY: AgentRefusal.SPONSOR_AWAY,
-    InviteRefusal.OWNER_ELSEWHERE: AgentRefusal.TWO_SEATS,
-    InviteRefusal.NO_FREE_SEAT: AgentRefusal.BUSY,
+# What the control shows a refusal of hopin's own: the calling standard's refusals go through `control_refusal`.
+_CONTROL_REFUSAL_OF_OWN: Final = {
+    AgentRefusal.GONE: ControlRefusal.AGENT_UNAVAILABLE,
+    AgentRefusal.UNAVAILABLE: ControlRefusal.TRY_AGAIN,
+    AgentRefusal.NOT_ALLOWED_TO_SEND_AWAY: ControlRefusal.NOT_ALLOWED,
+    AgentRefusal.SEND_AWAY_UNAVAILABLE: ControlRefusal.TRY_AGAIN,
+    AgentRefusal.NOT_SPONSOR: ControlRefusal.NOT_ALLOWED,
 }
+
+
+def control_refusal_of(refusal: AgentRefusal | InviteRefusal) -> ControlRefusal:
+    """The token the control shows for a refusal a call frame carries."""
+    if isinstance(refusal, InviteRefusal):
+        return control_refusal(refusal)
+    return _CONTROL_REFUSAL_OF_OWN[refusal]
 
 
 class FigureGesture(StrEnum):
@@ -342,8 +340,8 @@ SIGNAL_TYPES = values_by_member_name(ParticipationSignal)
 # The enums the generator renders into the feature's own browser wire, by their exported name.
 BROWSER_ENUMS: dict[str, type[StrEnum | IntEnum]] = {
     "PARTICIPATION_SIGNAL": ParticipationSignal,
-    "AGENT_REFUSAL": AgentRefusal,
-    "INVITATION_OUTCOME": CallOutcome,
+    "CONTROL_REFUSAL": ControlRefusal,
+    "CONTROL_OUTCOME": ControlOutcome,
     "HEARING_CLOSE": HearingClose,
     "FIGURE_GESTURE": FigureGesture,
     "FIGURE_FRAMING": FigureFraming,
