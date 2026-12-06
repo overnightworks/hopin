@@ -185,7 +185,7 @@ class DialedCall:
     scheduler: ManualScheduler
     participation: BuiltParticipationFeature
     voices: WatchedVoices
-    held_tokens: HearingTokens
+    held_tokens: HearingTokens  # the holder of the exchanged tokens, which the MCP route keeps
 
     def member(self, *, role=AppRole.USER, subject=None, groups=None):
         """A person with a login. With `groups` the issuer holds those groups for them and their login holds a refresh
@@ -345,10 +345,6 @@ class DialedCall:
     def voice(self, member, path):
         """What a seat's browser gets fetching the voice at the path its frame names, on its session cookie."""
         return self.client.get(path, headers={"cookie": cookie_header(member.set_cookie_headers)})
-
-    def hearing_tokens(self):
-        """The holder of the exchanged tokens, which the MCP route keeps."""
-        return self.held_tokens
 
     def shut_down(self):
         """Shut the call's features down as the app's lifespan does, while the sockets of the test are still open."""

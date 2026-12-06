@@ -46,7 +46,7 @@ class Agent:
         return response
 
     def held(self):
-        token = self._call.hearing_tokens().held(Person(TEST_ISSUER, self.subject))
+        token = self._call.held_tokens.held(Person(TEST_ISSUER, self.subject))
         return None if token is None else token.get_secret_value()
 
 

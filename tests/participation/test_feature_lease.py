@@ -1,8 +1,6 @@
-import asyncio
 from http import HTTPStatus
 
 import pytest
-from agents.mcp_server.redis_place_store import RedisPlaceStore
 from agents.member import LEASE_SECONDS, STANDING_URI
 
 from hopin.agent.tools import JOIN_CALL, LEAVE_CALL
@@ -20,26 +18,6 @@ RENEWING_REQUESTS = {
     "a_list": lambda call, token: call.request(token, "resources/list"),
     "a_listen": lambda call, token: call.listen(token, [STANDING_URI]),
 }
-
-
-@pytest.fixture
-def front_dies(monkeypatch):
-    """What kills the agents' front from the test's thread: its lapse service ends on an exception once told to."""
-    dies = asyncio.Event()
-    loop_of_front = []
-    serve = RedisPlaceStore.serve_stream_lapses
-
-    async def failing_once_told(store, lapsed, *, every):
-        loop_of_front.append(asyncio.get_running_loop())
-        serving = asyncio.create_task(serve(store, lapsed, every=every))
-        try:
-            await dies.wait()
-        finally:
-            serving.cancel()
-        raise RuntimeError
-
-    monkeypatch.setattr(RedisPlaceStore, "serve_stream_lapses", failing_once_told)
-    return lambda: loop_of_front[0].call_soon_threadsafe(dies.set)
 
 
 @pytest.fixture
