@@ -8,7 +8,6 @@ from tests.e2e.support.calls import join, open_call
 from tests.e2e.support.dialed_agent import (
     AGENT_HEARING_SWITCH,
     AGENT_LISTEN_SWITCH,
-    AGENT_NAME,
     AGENT_SEE_SWITCH,
     AGENT_TILE,
     LABEL_IS_WHOLE_OR_HIDDEN,
@@ -78,7 +77,7 @@ def call_with_an_agent(
 ) -> tuple[Page, Page, str]:
     """The host, who is the agent's sponsor, a guest and the invite link, in a call the host dialled an agent into."""
     host, guest, invite_link = open_call(open_person, e2e_server.base_url, page_errors, form_factor)
-    agent_of(host).dial_in(AGENT_NAME)
+    agent_of(host).dial_in("Claude")
     return host, guest, invite_link
 
 
