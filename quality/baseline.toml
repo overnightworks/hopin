@@ -1,7 +1,7 @@
 # Measured by `quality check --fix`. Entries only ever go down.
 
 [file_lines]
-"frontend/src/lib/assets/hopin.css" = 2007
+"frontend/src/lib/assets/hopin.css" = 1769
 
 [function_lines."frontend/src/lib/call/files.ts"]
 "createFiles" = 313
