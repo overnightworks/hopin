@@ -1,7 +1,0 @@
-claim_id = "d8526192a08f418c9cdb76152da65960"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "6f866fa9f87574e496502e9496cbc2f955c35084"
-branch = "claude/issue-1307-a-stage-browser-test-sees-a-parked-seat"
-scope = ["tests/e2e/test_stage.py"]
-opened_commit = "1362fea03847455c908ba0af3b8482ca8a3c0d03"
