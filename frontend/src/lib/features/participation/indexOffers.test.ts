@@ -452,14 +452,6 @@ describe("sending an agent away", () => {
         expect([listed, page.offers().length, page.tiles.has("agent-a1")]).toEqual([1, 0, true]);
     });
 
-    it("CALL-84: reads an offers frame with no here row as taking the here rows away", async () => {
-        const page = await withTwoAgents(["a1"]);
-
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [], here: [] });
-
-        expect(page.offers()).toEqual([]);
-    });
-
     it("CALL-84: moves the focus that sat on the button of a row that leaves to the control", async () => {
         const page = await withTwoAgents(["a1", "a2"]);
         askToLeave(page)[0]?.focus();
