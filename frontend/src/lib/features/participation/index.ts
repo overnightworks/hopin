@@ -15,7 +15,7 @@ import {
     agentIdOfRow,
     createAgentOffers,
     dropLapsedEnding,
-    hereRowOf,
+    hereRowsOf,
     keepStandingEndings,
     outcomeOf,
     redrawKeepingFocus,
@@ -292,10 +292,9 @@ export async function installWith(
 
     function drawOffers() {
         offersView.rows = rowsOf(
-            [...shown.values()].flatMap(({ joined, turnOutcome }) => {
-                const row = hereRows.get(joined.agent_id);
-                return row === undefined ? [] : [hereRowOf(row.agent_key, joined.name, turnOutcome)];
-            }),
+            [...shown.values()].flatMap(({ joined, turnOutcome }) =>
+                hereRowsOf(hereRows.get(joined.agent_id), joined.name, turnOutcome),
+            ),
             offered,
             endings,
         );

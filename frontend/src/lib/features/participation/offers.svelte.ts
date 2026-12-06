@@ -34,10 +34,14 @@ export function turnStateOf(outcome: TURN_OUTCOME | undefined): TurnOutcome | un
     return outcome === undefined ? undefined : TURN_STATE_OF_OUTCOME[outcome];
 }
 
-/** The row of an agent that is in the call and that the seat may send away, under the key the server gave the agent's
- * row, with the outcome it stated, if any. */
-export function hereRowOf(rowKey: string, name: string, outcome: TURN_OUTCOME | undefined): AgentRow {
-    return { key: rowKey, name, state: "here", turnState: turnStateOf(outcome) };
+/** The rows of an agent that is in the call: the row of one that the seat may send away, given its `here` row, under the
+ * key the server gave the agent's row, with the outcome it stated, if any; none for any other. */
+export function hereRowsOf(
+    here: HereRow | undefined,
+    name: string,
+    outcome: TURN_OUTCOME | undefined,
+): readonly AgentRow[] {
+    return here === undefined ? [] : [{ key: here.agent_key, name, state: "here", turnState: turnStateOf(outcome) }];
 }
 
 /** The id of the agent whose here row the control sent away under `rowKey`: the control lists only the rows of the last
