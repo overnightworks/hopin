@@ -81,12 +81,12 @@ function playOn(fake: FakePlayer, sound: Sound): Playback {
 function pauseAtOf(fake: FakePlayer) {
     let overtakeable: ((held: Held) => void) | undefined;
     const overtake = () => {
-        overtakeable?.({ kind: "overtaken" });
+        overtakeable?.({ kind: HOLD_OUTCOME.OVERTAKEN });
         overtakeable = undefined;
     };
     const pauseAt = (playback: Playback, seconds: number): Promise<Held> => {
         const ending = endings.get(playback)?.kind;
-        if (ending === "stopped" || ending === "muted") return Promise.resolve({ kind: "overtaken" });
+        if (ending === "stopped" || ending === "muted") return Promise.resolve({ kind: HOLD_OUTCOME.OVERTAKEN });
         return new Promise<Held>((resolve) => {
             overtake();
             overtakeable = resolve;
@@ -98,7 +98,7 @@ function pauseAtOf(fake: FakePlayer) {
             };
             if (seconds === Infinity && ending === undefined) {
                 void playback.ended.then(() => {
-                    settle({ kind: "held_after_end" });
+                    settle({ kind: HOLD_OUTCOME.HELD_AFTER_END });
                 });
                 return;
             }
@@ -109,7 +109,7 @@ function pauseAtOf(fake: FakePlayer) {
                 settle(
                     ending === undefined
                         ? { kind: HOLD_OUTCOME.HELD, playedSeconds: playback.playedSeconds() }
-                        : { kind: "held_after_end" },
+                        : { kind: HOLD_OUTCOME.HELD_AFTER_END },
                 );
             });
         });

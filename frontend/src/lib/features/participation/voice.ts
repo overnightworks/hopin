@@ -141,12 +141,19 @@ async function holdAhead(
     seconds: number,
 ): Promise<Held> {
     const outcome = await held.player.pauseAt(playback, seconds);
-    if (outcome.kind !== "overtaken") {
+    if (HOLD_OUTCOME_OF[outcome.kind] !== HOLD_OUTCOME.OVERTAKEN) {
         held.paused = true;
         show(report, agentId, held);
     }
     return outcome;
 }
+
+// The speech library's hold kinds carry the wire's tokens; this names each as the wire's `HOLD_OUTCOME`.
+const HOLD_OUTCOME_OF: Record<Held["kind"], HOLD_OUTCOME> = {
+    [HOLD_OUTCOME.HELD]: HOLD_OUTCOME.HELD,
+    [HOLD_OUTCOME.HELD_AFTER_END]: HOLD_OUTCOME.HELD_AFTER_END,
+    [HOLD_OUTCOME.OVERTAKEN]: HOLD_OUTCOME.OVERTAKEN,
+};
 
 const OVERTAKEN: HoldAnswer = { kind: HOLD_OUTCOME.OVERTAKEN };
 
@@ -157,10 +164,10 @@ function heardTo(playback: Playback): HoldAnswer {
 // How the player's hold went, as the seat reports it: a sound that had not started playing by the hold, or one a stop, a resume or a close overtook, is `overtaken`; one a mute overtook after its start played to its mute point.
 async function answered(held: AgentPlayer, handed: Handed, started: boolean, hold: Promise<Held>): Promise<HoldAnswer> {
     const outcome = await hold;
-    if (outcome.kind === "overtaken")
+    if (HOLD_OUTCOME_OF[outcome.kind] === HOLD_OUTCOME.OVERTAKEN)
         return held.heard?.playback === handed.playback ? heardTo(handed.playback) : OVERTAKEN;
     if (!started) return OVERTAKEN;
-    return outcome.kind === "held"
+    return "playedSeconds" in outcome
         ? { kind: HOLD_OUTCOME.HELD, playedSeconds: outcome.playedSeconds }
         : heardTo(handed.playback);
 }
