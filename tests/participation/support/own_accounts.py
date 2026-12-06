@@ -1,7 +1,9 @@
 """An agent with an account of its own, an owner and the adders group, as the feature-level tests arrange them."""
 
 import asyncio
+from http import HTTPStatus
 
+from agents.mcp_wire import PROTOCOL_VERSION_HEADER
 from agents.member import (
     AcceptInvitationArguments,
     DeclineInvitationArguments,
@@ -21,6 +23,20 @@ OWNER = "owner"
 AGENT = person_named("agent-subject")
 NAME = "Claude"
 WALL_CLOCK_SECONDS = 1000.0
+
+# What the agents' front refuses itself, past the bearer gate: each sends one request as the token's agent and names the
+# status the front answers.
+FRONT_REFUSALS = {
+    "a_get": (lambda call, token: call.mcp("GET", token), HTTPStatus.METHOD_NOT_ALLOWED),
+    "a_post_with_an_origin": (
+        lambda call, token: call.request(token, "resources/list", origin="https://browser.example"),
+        HTTPStatus.FORBIDDEN,
+    ),
+    "a_post_with_an_unsupported_revision": (
+        lambda call, token: call.request(token, "resources/list", **{PROTOCOL_VERSION_HEADER: "2024-11-05"}),
+        HTTPStatus.BAD_REQUEST,
+    ),
+}
 
 
 class WallClock:

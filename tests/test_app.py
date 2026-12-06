@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, NamedTuple
 import pytest
 import structlog
 import structlog.testing
+import tandem
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from logline import REQUEST_EVENT, WEBSOCKET_EVENT
@@ -35,6 +36,7 @@ from hopin.config.constants import (
     SignalType,
 )
 from hopin.config.secret_files import StartRefusedError
+from tests.stores.support.waiting import wait_for
 from tests.support.forwarded_clients import (
     FORWARDED_CLIENT_CASES,
     TRUSTED_PROXY,
@@ -306,6 +308,28 @@ class TestCreateApp:
         with TestClient(app) as client:
             assert client.get("/health").status_code == 200
             assert client.get(HEALTH_LIVE_PATH).status_code == 200
+
+    def test_a_lapse_service_that_stops_says_so_and_turns_the_process_not_live_while_it_stays_ready(
+        self, sign_in_settings, monkeypatch
+    ):
+        async def failing(_leases, _handle, *, every):
+            raise RuntimeError
+
+        monkeypatch.setattr(tandem.Leases, "serve_lapses", failing)
+        app = create_app(
+            sign_in_settings().settings,
+            TEST_REALM,
+            page_build=fixture_page_build(),
+            shared_stores=in_thread_stores(),
+            identity=single_process_stores(),
+        )
+
+        with structlog.testing.capture_logs() as logs, TestClient(app) as client:
+            wait_for(lambda: client.get(HEALTH_LIVE_PATH).status_code == 503)
+
+            assert client.get("/health").status_code == 200
+        [stopped] = [entry for entry in logs if entry["event"] == "call_lapse_service.stopped"]
+        assert stopped["log_level"] == "error"
 
     def test_serves_the_configured_stun_server_as_ice_servers(self, sign_in_settings):
         settings = sign_in_settings(stun_server="stun:stun.example.test:3478").settings
