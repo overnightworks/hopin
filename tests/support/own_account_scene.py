@@ -62,10 +62,8 @@ class Scene:
         self.until_pending()
 
     def until_pending(self, name=None):
-        """Read the offers until one lists the agent (the one of that name, when given) as pending: an offers frame
-        sent before the add was decided does not show the invitation open."""
-        while not any(offer["pending"] and name in (None, offer["name"]) for offer in self.offered()):
-            pass
+        """The member has been told the offer of the agent (the one of that name, when given) is pending."""
+        self.member.until_offer_pending(name)
 
     def standings(self):
         return self.call.standing(self.token)
