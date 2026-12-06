@@ -184,7 +184,8 @@ class CallOwner:
     async def _leave_seats_by_lapse(self, generation: str) -> None:
         """Free every seat of a lapsed generation. A refused leave does not detach its seat, so one that raised would
         stop every retry at the same seat and leave the sockets of the rest open: each seat is tried and its socket
-        closed, and the first failure is raised after them for the lapse handler to log and return the lapse."""
+        closed, and the first failure is raised after them to the caller (the lapse handler logs it and returns the
+        lapse)."""
         first_failure: Exception | None = None
         for peer_id, _ in await self._handler.calls.store.seats_of_generation(generation):
             try:
