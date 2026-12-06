@@ -279,7 +279,8 @@ class TestAPressWhoseReadIsStillRunning:
 
 @pytest.mark.parametrize("ending", ["sent_away", "leave", "lease_ran_out", "owner_left_for_good"])
 async def test_every_ending_of_a_joined_agent_raises_the_places_epoch_by_one(call, scheduler, link, listeners, ending):
-    """CALL-351, CALL-352: a send-away writes the standard's row; leave, a lease's end and the owner's departure raise the epoch by
+    """CALL-351, CALL-352: a send-away writes the standard's row; leave, a lease's end and the owner's departure
+    raise the epoch by
     their own rule: the next invitation is the next epoch."""
     match ending:
         case "sent_away":

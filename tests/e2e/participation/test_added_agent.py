@@ -272,7 +272,8 @@ def test_a_member_whose_group_was_revoked_is_refused_above_the_rows_and_the_row_
     member_of: Callable[[Page], Any],
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-350, CALL-356: A member whose right was revoked after the display still sees the here row; the press is refused with
+    """CALL-350, CALL-356: A member whose right was revoked after the display still sees the here row;
+    the press is refused with
     the kit's not-allowed sentence above the rows and no toast, the agent stays and the row goes with the next offers
     frame."""
     scene = scene_of(form_factor)
