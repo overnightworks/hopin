@@ -1,6 +1,8 @@
 import re
 from enum import StrEnum
 
+from hopin.signaling.features import values_by_member_name
+
 FEATURE_NAME = "stage"
 APP_NAME_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,31}")
 # The key of a table in an app: opaque to HopIn, which keeps one bound for every app; the app answers an unknown one.
@@ -26,10 +28,6 @@ class StageRefusal(StrEnum):
     NOT_OPENER_OR_HOST = "not_opener_or_host"
 
 
-def _members(vocabulary: type[StrEnum]) -> dict[str, str]:
-    return {name: member.value for name, member in vocabulary.__members__.items()}
-
-
-SIGNAL_TYPES = _members(StageSignal)
+SIGNAL_TYPES = values_by_member_name(StageSignal)
 # The enums the generator renders into the feature's own browser wire, by their exported name.
 BROWSER_ENUMS = {"STAGE_SIGNAL": StageSignal, "STAGE_REFUSAL": StageRefusal}
