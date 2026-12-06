@@ -1,8 +1,0 @@
-claim_id = "64f06359b7674a69a18986909b2719f5"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "2e03d380bfc8665f62ce8b075a25d9bcc65caa7b"
-branch = "claude/issue-1306-f4a-agent-tile-css-and-kit-buttons"
-scope = ["frontend/src/lib/assets/hopin.css", "frontend/src/lib/features/participation/participation.css", "frontend/src/routes/(call)/+layout.svelte", "quality/baseline.toml"]
-opened_commit = "f3bb53a93d2dbb816ef84ab9ef94ebcbca432330"
-whole_reason = "One stylesheet move and one button swap in the call layout, both shrinking hopin.css; four files that change together."
