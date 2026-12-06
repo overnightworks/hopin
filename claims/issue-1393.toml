@@ -1,8 +1,0 @@
-claim_id = "4681d7705166475fa7e3305446d882b9"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "28a26b468ce5b1db5fa8837a02fe97bf531a7a13"
-branch = "claude/issue-1393-e2e-helper-imports"
-scope = ["quality/baseline.toml", "tests/e2e/participation/test_agent_voice_mute.py", "tests/e2e/stage/test_stage_table.py", "tests/e2e/test_stage.py"]
-opened_commit = "d15cda53bde2652475a6c1ba89ed1437d67beadd"
-whole_reason = "Three e2e modules import two helpers from one owner and the baseline that counts their copies falls with them."
