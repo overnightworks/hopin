@@ -1,0 +1,7 @@
+claim_id = "1911255f7b4a44a3acdbd0fa35ad367c"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "b17a1aad09ed785347cf5a0af8f03f2f54bd9ca2"
+branch = "claude/issue-1363-held-token-tests-assert-what-a-token-doe"
+scope = ["tests/participation/test_feature_hearing.py", "tests/participation/test_feature_hearing_token.py", "tests/support/dialed_call.py"]
+opened_commit = "2e0d99049bb8a8b1fec4acdfda8cb45376ba16f3"
