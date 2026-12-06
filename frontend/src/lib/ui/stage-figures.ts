@@ -9,7 +9,7 @@ interface DrawnFigure {
     listensTo: string | null;
 }
 
-// The drawn figures by the key of their tile, which is how a gesture finds its agent; not reactive, as the media maps.
+// The drawn figures by the key of their tile, which is how a gesture finds its agent; not reactive.
 const drawnFigures = new Map<string, DrawnFigure>();
 
 // The keys of the agent tiles whose agent thinks, kept apart from the drawn figures so a figure drawn later starts thinking.
