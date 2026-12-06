@@ -20,8 +20,8 @@ from hopin.agent.backend import QuizGameMaster, StarterPerson
 from hopin.agent.settings import AgentSettings
 from hopin.app import load_pages
 from hopin.auth.sign_in import build_sign_in_configs, build_web_auth
-from hopin.config.web_policy import APP_LANGUAGES
 from hopin.game.quiz import QUIZ_TOPICS, Speaker, Turn, question_request
+from hopin.web.languages import APP_LANGUAGES
 from tests.game.support.fake_agent_backend import FakeAgentBackend
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, refresh_token_for

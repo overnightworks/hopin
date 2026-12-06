@@ -15,7 +15,7 @@ from hopin.auth.sign_in import (
     create_pages_router,
     words_logout_button_label,
 )
-from hopin.config.web_policy import APP_LANGUAGES
+from hopin.web.languages import APP_LANGUAGES
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build

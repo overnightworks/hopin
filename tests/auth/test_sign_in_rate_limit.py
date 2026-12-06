@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from hopin.app import create_app
 from hopin.auth.sign_in import SignInConfigurationError, build_sign_in_configs
 from hopin.config.constants import ACCOUNT_PATH, HEALTH_LIVE_PATH, HEALTH_PATH, LOGIN_PATH, NO_ACCESS_PATH
-from hopin.config.web_policy import AUTH_CALLBACK_PATH, AUTH_START_PATH, BACKCHANNEL_LOGOUT_PATH, LOGOUT_PATH
+from hopin.config.web_policy import AUTH_CALLBACK_PATH, AUTH_START_PATH, LOGOUT_PATH, SIGN_IN_PATHS
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import fixture_page_build
@@ -93,7 +93,7 @@ class Deployment:
         assert (account.status_code, account.json()) == (HTTPStatus.OK, {"name": "anna"})
         return callback.status_code
 
-    def post_malformed_logout_token(self, browser: TestClient, path: str = BACKCHANNEL_LOGOUT_PATH) -> int:
+    def post_malformed_logout_token(self, browser: TestClient, path: str = SIGN_IN_PATHS.backchannel_logout) -> int:
         return browser.post(path, content="logout_token=not-a-token", headers=FORM_POST).status_code
 
 
@@ -206,8 +206,8 @@ class TestExemptions:
     @pytest.mark.parametrize(
         ("method", "path"),
         [
-            ("POST", f"{BACKCHANNEL_LOGOUT_PATH}/"),
-            ("POST", f"{BACKCHANNEL_LOGOUT_PATH}x"),
+            ("POST", f"{SIGN_IN_PATHS.backchannel_logout}/"),
+            ("POST", f"{SIGN_IN_PATHS.backchannel_logout}x"),
             ("GET", f"{HEALTH_PATH}/"),
             ("GET", f"{HEALTH_PATH}x"),
             ("GET", f"{HEALTH_LIVE_PATH}/"),

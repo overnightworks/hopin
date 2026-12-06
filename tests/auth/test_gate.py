@@ -33,13 +33,12 @@ from hopin.config.constants import (
     SignalType,
 )
 from hopin.config.web_policy import (
-    APP_LANGUAGES,
     AUTH_CALLBACK_PATH,
     AUTH_START_PATH,
-    BACKCHANNEL_LOGOUT_PATH,
     LOGOUT_PATH,
     SIGN_IN_PATHS,
 )
+from hopin.web.languages import APP_LANGUAGES
 from hopin.words import SOURCE_LANGUAGE
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, person_claims
@@ -91,9 +90,9 @@ LOOKALIKE_PATHS = [
     "/_app/immutable/assets/..%2Ffixture-font.woff2",
     "/_app/immutable/assets/..%2Fx.js",
     "/logout/",
-    f"{BACKCHANNEL_LOGOUT_PATH}/",
-    f"{BACKCHANNEL_LOGOUT_PATH}x",
-    BACKCHANNEL_LOGOUT_PATH.upper(),
+    f"{SIGN_IN_PATHS.backchannel_logout}/",
+    f"{SIGN_IN_PATHS.backchannel_logout}x",
+    SIGN_IN_PATHS.backchannel_logout.upper(),
 ]
 SIGN_IN_PAGES = {
     LOGIN_PATH: SOURCE_LANGUAGE_DIRECTORY / "login.html",
@@ -154,7 +153,7 @@ class Application:
     def post_logout_token(self, subject: str, **headers: str):
         """What the issuer's back-channel logout sends: a form post with no origin, cookie or fetch metadata."""
         body = urlencode({"logout_token": self.issuer.logout_token(subject)}).encode()
-        url = f"http://hopin:8080{BACKCHANNEL_LOGOUT_PATH}"
+        url = f"http://hopin:8080{SIGN_IN_PATHS.backchannel_logout}"
         return self.request("POST", url, body=body, **{**FORM_POST, **headers})
 
     def get(self, path: str, member: SeededMember | None = None, **headers: str):
@@ -445,7 +444,12 @@ class TestBackchannelLogout:
         assert member.account.username not in json.dumps(logs)
 
     @pytest.mark.parametrize(
-        "path", [f"{BACKCHANNEL_LOGOUT_PATH}/", f"{BACKCHANNEL_LOGOUT_PATH}x", BACKCHANNEL_LOGOUT_PATH.upper()]
+        "path",
+        [
+            f"{SIGN_IN_PATHS.backchannel_logout}/",
+            f"{SIGN_IN_PATHS.backchannel_logout}x",
+            SIGN_IN_PATHS.backchannel_logout.upper(),
+        ],
     )
     def test_a_lookalike_path_is_not_exempt_from_the_origin_check(self, application, path):
         assert application.request("POST", path, **FORM_POST).status_code == 403
@@ -454,7 +458,12 @@ class TestBackchannelLogout:
         assert application.request("POST", LOGOUT_PATH, **CROSS_SITE_FORM_POST).status_code == 403
 
     @pytest.mark.parametrize(
-        "path", [f"{BACKCHANNEL_LOGOUT_PATH}x", f"{BACKCHANNEL_LOGOUT_PATH}/", BACKCHANNEL_LOGOUT_PATH.upper()]
+        "path",
+        [
+            f"{SIGN_IN_PATHS.backchannel_logout}x",
+            f"{SIGN_IN_PATHS.backchannel_logout}/",
+            SIGN_IN_PATHS.backchannel_logout.upper(),
+        ],
     )
     def test_a_lookalike_path_is_not_public_for_a_post(self, application, path):
         response = application.request("POST", path, **{"sec-fetch-site": "same-origin"})
@@ -465,7 +474,7 @@ class TestBackchannelLogout:
         ("headers", "status"), [(BROWSER_ACCEPT, 302), (FETCH_ACCEPT, 401)], ids=["navigation", "fetch"]
     )
     def test_a_get_is_gated_and_never_reaches_the_route(self, application, headers, status):
-        response = application.get(BACKCHANNEL_LOGOUT_PATH, **headers)
+        response = application.get(SIGN_IN_PATHS.backchannel_logout, **headers)
         assert response.status_code == status
         if status == 401:
             assert "location" not in response.headers
@@ -475,7 +484,7 @@ class TestBackchannelLogout:
     def test_every_answer_of_the_path_is_not_cached(self, application):
         answers = {
             200: application.post_logout_token("nobody"),
-            400: application.request("POST", BACKCHANNEL_LOGOUT_PATH, **FORM_POST),
+            400: application.request("POST", SIGN_IN_PATHS.backchannel_logout, **FORM_POST),
         }
         for status, response in answers.items():
             assert response.status_code == status

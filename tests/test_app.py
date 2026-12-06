@@ -143,7 +143,7 @@ class TestCreateApp:
             "REALM_LOGIN_GROUP must be a group path /apps/<name> while REALM_PEOPLE_CLIENT_ID is set"
         )
 
-    def test_a_people_refusal_of_another_setting_than_the_login_group_ends_the_start_unchanged(
+    def test_a_webauth_refusal_of_another_setting_than_the_login_group_ends_the_start_unchanged(
         self, sign_in_settings, monkeypatch
     ):
         def refuse_machine_paths(_self, _app, *, bearer, people):

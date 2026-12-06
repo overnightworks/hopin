@@ -36,7 +36,7 @@ from hopin.config.constants import (
     SESSION_SWEEP_SECONDS,
 )
 from hopin.config.secret_files import StartRefusedError
-from hopin.config.web_policy import APP_LANGUAGES, NO_CACHE_PATH_RULES
+from hopin.config.web_policy import NO_CACHE_PATH_RULES
 from hopin.people import HopinHoldings
 from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import CallStore, ProcessLease, call_leases
@@ -45,6 +45,7 @@ from hopin.signaling.identity import SessionIdentityResolver
 from hopin.signaling.scheduler import AsyncioScheduler, Deadlines, InMemoryDeadlines, Scheduler, TimerHandle
 from hopin.web.call_features import create_call_features_router
 from hopin.web.ice_servers import create_ice_servers_router
+from hopin.web.languages import APP_LANGUAGES
 from hopin.web.routes import create_router
 from hopin.web.turn_relay import TURN_OVER_HTTPS, TurnCredentialsPost, build_turn_relay
 
