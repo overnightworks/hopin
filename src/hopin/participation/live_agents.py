@@ -89,13 +89,13 @@ class LiveAgents:
         agents = LiveAgents({**self.by_person, person: registered}, self.registrations + 1)
         return Admission(agents, registered, ended=current, registered=True)
 
-    def registered_as(self, account: str) -> int:
-        """How many registrations the account has: its own, which is 0 or 1."""
-        return sum(agent.is_held_under(account) for agent in self.by_person.values())
+    def registered_as(self, account: str) -> tuple[LiveAgent, ...]:
+        """The registrations the account has: its own, which is none or one."""
+        return tuple(agent for agent in self.by_person.values() if agent.is_held_under(account))
 
-    def owned_by(self, account: str) -> int:
-        """How many registrations name the account as their owner."""
-        return sum(agent.is_owned_by(account) for agent in self.by_person.values())
+    def owned_by(self, account: str) -> tuple[LiveAgent, ...]:
+        """The registrations that name the account as their owner."""
+        return tuple(agent for agent in self.by_person.values() if agent.is_owned_by(account))
 
     def forgetting(self, account: str) -> Forgotten:
         """The registry without the account's own registration and the registrations that name it as owner."""

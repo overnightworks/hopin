@@ -64,6 +64,12 @@ class Scene:
     def standings(self):
         return self.call.standing(self.token)
 
+    def owner_parks(self, seat_changes):
+        """The owner's seat drops and is parked once the call has told the change."""
+        seat_changes.clear()
+        self.owner.drop()
+        assert seat_changes.wait(timeout=10)
+
     def window(self):
         """The agent's chat window in the owner's call, as the agent reads it."""
         answer = self.call.window(self.token, self.owner.room_id)

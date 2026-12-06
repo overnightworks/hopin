@@ -22,9 +22,9 @@ from hopin.participation.places import (
     InvitationStanding,
     Places,
     PlaceStanding,
-    PlaceState,
     invitation_key,
     invitation_of,
+    state_of,
 )
 from hopin.participation.seeing import Seeing
 from hopin.participation.shown_figures import ShownFigures
@@ -128,7 +128,9 @@ class Participation(TransitionFeature):
         self._leases = Leases(
             deadlines, lease_seconds, self._places, on_changed, self._agent_ended, self._update_every_room_offers
         )
-        self._holdings = PersonHoldings(self._places, self._leases, held_hearing, on_window_changed, on_changed)
+        self._holdings = PersonHoldings(
+            self._places, self._leases, held_hearing, on_window_changed, on_changed, self._now
+        )
         self._departed: dict[PeerId, list[DialedAgent]] = {}
         self._abandoned: dict[PeerId, list[AbandonedInvitation]] = {}
 
@@ -689,11 +691,11 @@ class Participation(TransitionFeature):
         )
 
     async def _standing_in(self, person: Person, room_id: str, place: Place) -> PlaceStanding:
+        state = state_of(place, await self._transitions.view(room_id))
         if isinstance(place, OpenInvitation):
             invitation = InvitationStanding(place.id, self._places.epoch_of(person, room_id), place.expires_at)
-            return PlaceStanding(room_id, PlaceState.INVITED, invitation)
-        parked = (await self._transitions.view(room_id)).is_parked(place.sponsor)
-        return PlaceStanding(room_id, PlaceState.PAUSED if parked else PlaceState.ACTIVE)
+            return PlaceStanding(room_id, state, invitation)
+        return PlaceStanding(room_id, state)
 
     async def _write_line(self, agent: DialedAgent, line: str) -> None:
         """Show the agent's written line to every joined agent's window and every seat in its room."""
