@@ -483,7 +483,8 @@ class Participation(TransitionFeature):
                     self._agent_speech.park(place)
                     self._seeing.ended(place)
         self._ear_marks.seat_changed(view, self._transitions)
-        self._transitions.in_own_turn(self._update_offers(view.room_id), _log_offers_failed)
+        if view.room_id is not None:
+            self._transitions.in_own_turn(self._update_offers(view.room_id), _log_offers_failed)
         self._tell_sponsors(bound)
 
     def _tell_sponsors(self, bound: list[tuple[Person, str, Place]]) -> None:
@@ -813,7 +814,7 @@ class Participation(TransitionFeature):
         for room_id in self._seat_views.rooms():
             await self._update_offers(room_id)
 
-    async def _update_offers(self, room_id: str | None, *, read: bool = True) -> None:
+    async def _update_offers(self, room_id: str, *, read: bool = True) -> None:
         await self._transitions.apply(room_id, partial(self._offer, read=read))
 
     def _offer(self, view: RoomView, transition: Transition, *, read: bool = True) -> None:
