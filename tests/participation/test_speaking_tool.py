@@ -40,7 +40,7 @@ from tests.participation.support.speaking_scene import (
     still_waiting,
 )
 from tests.participation.support.tool_calls import call_in
-from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
+from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak, speak_until_it_ends
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, next_token
 from tests.support.log_lines import captured_lines
 from tests.support.loopback_origin import http_response
@@ -217,13 +217,6 @@ class TestSpeaking:
         dialed = speak(joined_agent, text)
 
         assert dialed.is_error is False
-
-
-def speak_until_it_ends(scene):
-    """A sentence that is spoken to its end, so that the next one does not wait behind it."""
-    spoken = speak(scene)
-    scene.call.pass_time(SENTENCE_SECONDS)
-    return spoken
 
 
 class TestTheWorkloadToken:

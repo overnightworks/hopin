@@ -25,3 +25,10 @@ def speak(scene, text=TEXT, room_id=None, token=None, *, seconds=SENTENCE_SECOND
     if seconds is not None and dialed.outcome == {"spoken": True}:
         assert scene.call.scheduler.wait_for_timer(seconds), "the sentence's length never came"
     return dialed
+
+
+def speak_until_it_ends(scene):
+    """A sentence that is spoken to its end, so that the next one does not wait behind it."""
+    spoken = speak(scene)
+    scene.call.pass_time(SENTENCE_SECONDS)
+    return spoken

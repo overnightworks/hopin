@@ -109,7 +109,6 @@ if TYPE_CHECKING:
     from hopin.signaling.features import TransitionFeature
     from hopin.signaling.scheduler import Deadlines, Scheduler
     from hopin.web.ice_servers import TurnRelay
-    from hopin.web.request_language import RequestLanguage
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 _STEPS: Final = logging.getLogger(__name__)
@@ -488,7 +487,7 @@ class ParticipationFeature:
         auth_config: WebAuthConfig,
         scheduler: Scheduler,
         deadlines: Deadlines,
-        request_language: RequestLanguage,
+        request_language: Callable[[HTTPConnection], str],
         page_shell: PageShell,
         turn_relay: TurnRelay | None,
     ) -> BuiltParticipationFeature:

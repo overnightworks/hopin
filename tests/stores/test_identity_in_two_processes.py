@@ -3,7 +3,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from hopin.config.constants import ACCOUNT_PATH, HEALTH_PATH, LOGOUT_PATH
+from hopin.config.constants import ACCOUNT_PATH, HEALTH_PATH
+from hopin.config.web_policy import LOGOUT_PATH
 from tests.stores.support.pod_pair import starting_pod
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 from tests.support.signed_in import cookie_header, seed_member

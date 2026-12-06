@@ -19,12 +19,8 @@ ICE_SERVERS_PATH = "/api/ice-servers"
 CALL_FEATURES_PATH = "/api/call-features"
 ACCOUNT_PATH = "/api/account"
 ACCOUNT_CONSOLE_PATH = "/account"
-AUTH_START_PATH = "/auth/start"
-AUTH_CALLBACK_PATH = "/auth/callback"
 LOGIN_PATH = "/login"
 NO_ACCESS_PATH = "/no-access"
-LOGOUT_PATH = "/logout"
-BACKCHANNEL_LOGOUT_PATH = "/auth/backchannel-logout"
 READ_METHODS = ["GET", "HEAD"]
 # Private, because the assets sit behind the sign-in and a shared cache would hand them out past it (RFC 9111 5.2.2.9).
 IMMUTABLE_ASSET_CACHE_CONTROL = "private, max-age=31536000, immutable"

@@ -4,13 +4,13 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from fastapi.testclient import TestClient
 
-from hopin.config.constants import (
+from hopin.config.web_policy import (
     AUTH_CALLBACK_PATH,
     AUTH_START_PATH,
-    BACKCHANNEL_LOGOUT_PATH,
     LOGOUT_PATH,
+    RETURN_TO_QUERY_PARAMETER,
+    SIGN_IN_PATHS,
 )
-from hopin.config.web_policy import RETURN_TO_QUERY_PARAMETER
 from tests.support.issuer import person_claims
 from tests.support.page_build import SOURCE_LANGUAGE_DIRECTORY
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM, SignInSettings
@@ -72,7 +72,7 @@ class SignInHarness:
         """What the issuer's back-channel logout sends: a form post with no cookie."""
         fields = {"logout_token": token}
         return self.browser(raise_server_exceptions=False).post(
-            BACKCHANNEL_LOGOUT_PATH, content=urlencode(fields), headers={"content-type": content_type}
+            SIGN_IN_PATHS.backchannel_logout, content=urlencode(fields), headers={"content-type": content_type}
         )
 
     def log_out(self, browser: TestClient) -> Response:
