@@ -247,10 +247,6 @@ def _include_routes(
     app.include_router(create_account_router(settings.oidc_issuer))
 
 
-# The parameter path webauth's refusal names for a login group that is no `/apps/<name>`.
-LOGIN_GROUP_FIELD = "oidc.groups.login_group"
-
-
 def _bearer_of(built_features: list[BuiltCallFeature], people_client_id: str | None) -> BearerGate | None:
     resources = [built.bearer_resource for built in built_features if built.bearer_resource is not None]
     if len(resources) > 1:
@@ -262,8 +258,7 @@ def _install_auth(auth: WebAuth, app: FastAPI, bearer: BearerGate | None, people
     try:
         auth.install(app, bearer=bearer, people=people)
     except WebAuthSettingError as refusal:
-        if refusal.field != LOGIN_GROUP_FIELD:
-            raise
+        # hopin's composition fixes every other setting install checks; only the login group is the operator's.
         raise StartRefusedError(
             "REALM_LOGIN_GROUP must be a group path /apps/<name> while REALM_PEOPLE_CLIENT_ID is set"
         ) from refusal
