@@ -11,6 +11,7 @@ from hopin.participation.vocabulary import (
     FigureGesture,
     ParticipationSignal,
 )
+from hopin.signaling.transition import RoomView, Transition
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS, HeldClose, Hold, host_and_guest
 from tests.support.call_state import call_store_over
@@ -97,6 +98,18 @@ class TestJoiningOneLiveSeat:
 
         [joined] = agent_frames(late, ParticipationSignal.AGENT_JOINED)
         assert (joined["agent_id"], joined["name"], joined["sponsor"]) == (agent.agent_id, NAME, "host")
+
+    async def test_a_seat_told_with_a_view_of_no_room_still_takes_its_agents_with_it_when_it_leaves(
+        self, link, participation
+    ):
+        """A seat shown a view without a room keeps the room it sat in, so its departure still ends its agents."""
+        host, guest = await host_and_guest(link)
+        await dial(participation, host)
+        participation.seat_joined(RoomView(), host.peer_id, Transition())
+
+        await host.drop(code=1000)
+
+        assert len(agent_frames(guest, ParticipationSignal.AGENT_LEFT)) == 1
 
     async def test_call_48_a_parked_seat_keeps_its_agent_whose_calls_answer_sponsor_away_until_it_resumes(
         self, link, participation

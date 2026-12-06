@@ -1,9 +1,10 @@
 import pytest
+from agents.calling import ControlRefusal
 from agents.member import LEASE_SECONDS
 
 from hopin.config.constants import SignalType
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
-from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
+from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.own_accounts import (
     AGENT,
     OWNER,
@@ -91,7 +92,7 @@ class TestAnAddWhoseFreshReadIsStillRunning:
     async def test_it_is_refused_when_the_owners_seat_left_meanwhile(
         self, link, participation, groups_of_seat, group_reads, listeners
     ):
-        """CALL-51 (CALLING-21): The call is decided on the call as the fresh read leaves it: an owner with no seat is
+        """CALL-331 (CALLING-21): The call is decided on the call as the fresh read leaves it: an owner with no seat is
         refused."""
         owner, member, release = await self.add_with_a_held_read(
             link, participation, groups_of_seat, group_reads, listeners
@@ -105,12 +106,12 @@ class TestAnAddWhoseFreshReadIsStillRunning:
         assert (
             await participation.standings_of(AGENT),
             [frame["reason"] for frame in member.frames(ParticipationSignal.AGENT_REFUSED)],
-        ) == ((), [AgentRefusal.NO_SEAT.value])
+        ) == ((), [ControlRefusal.OWNER_ABSENT.value])
 
     async def test_it_binds_the_invitation_to_the_seat_the_owner_holds_when_the_read_ends(
         self, link, participation, groups_of_seat, group_reads, listeners
     ):
-        """CALL-51 (CALLING-21): The call is decided on the call as the fresh read leaves it: an owner whose seat was
+        """CALL-331 (CALLING-21): The call is decided on the call as the fresh read leaves it: an owner whose seat was
         replaced meanwhile is at the new one."""
         owner, member, release = await self.add_with_a_held_read(
             link, participation, groups_of_seat, group_reads, listeners
@@ -141,7 +142,7 @@ class TestAnAddWhoseFreshReadIsStillRunning:
         await let_reads_finish()
 
         reasons = [frame["reason"] for frame in member.frames(ParticipationSignal.AGENT_REFUSED)]
-        assert (await participation.standings_of(AGENT), reasons) == ((), [AgentRefusal.GONE.value])
+        assert (await participation.standings_of(AGENT), reasons) == ((), [ControlRefusal.AGENT_UNAVAILABLE.value])
 
 
 class TestReadsThatAreAlreadyRunning:
@@ -168,4 +169,4 @@ class TestAnAddFromASeatInNoCall:
 
         await browser.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": "any"})
 
-        assert [frame.get("reason") for frame in browser.socket.sent] == [AgentRefusal.GONE.value]
+        assert [frame.get("reason") for frame in browser.socket.sent] == [ControlRefusal.AGENT_UNAVAILABLE.value]

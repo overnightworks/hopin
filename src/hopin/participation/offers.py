@@ -4,14 +4,23 @@ in the realm group of agent adders a read of their groups found it and the call'
 
 from typing import TYPE_CHECKING, cast
 
-from agents.calling import AcceptFacts, CallFacts, Invited, OpenInvitation, OwnerAt, invite, send_away_allowed
+from agents.calling import (
+    AcceptFacts,
+    CallFacts,
+    Invited,
+    InviteRefusal,
+    OpenInvitation,
+    OwnerAt,
+    invite,
+    send_away_allowed,
+)
 
 from hopin.errors import InvalidMessageError
 from hopin.participation.frames import AgentOffersFrame, AgentRefusedFrame, Offer
 from hopin.participation.group_reads import GroupReads
 from hopin.participation.memberships import AGENT_ADDERS_GROUP, Membership, membership_in
 from hopin.participation.participants import DialedAgent
-from hopin.participation.vocabulary import AGENT_REFUSAL_OF_INVITE_REFUSAL, AgentRefusal
+from hopin.participation.vocabulary import AgentRefusal, control_refusal_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -83,7 +92,7 @@ class Offers:
             raise InvalidMessageError("An add needs the agent's key")
         live = None if view.room_id is None else agents.by_key(agent_key)
         if live is None:
-            transition.send(peer_id, AgentRefusedFrame(AgentRefusal.GONE).to_json())
+            transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.GONE)).to_json())
             return
         transition.dispatch(self.group_reads.for_add(peer_id, live))
 
@@ -102,7 +111,9 @@ class Offers:
         if self._may_send_away(view, peer_id, agent, None):
             return agent
         if agent.owner is None:
-            transition.send(peer_id, AgentRefusedFrame(AgentRefusal.NOT_ALLOWED_TO_SEND_AWAY).to_json())
+            transition.send(
+                peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.NOT_ALLOWED_TO_SEND_AWAY)).to_json()
+            )
         else:
             transition.dispatch(self.group_reads.for_send_away(peer_id, agent))
         return None
@@ -133,7 +144,7 @@ class Offers:
         inviter_is_member: bool,
         invitation_id: str,
         now: datetime,
-    ) -> Invited | AgentRefusal:
+    ) -> Invited | InviteRefusal | AgentRefusal:
         """The call as it stands after the fresh read: gone when the registration it was read for was replaced
         meanwhile, else what the calling standard decides on the facts of the call now."""
         current = agents.by_person.get(live.person)
@@ -154,8 +165,7 @@ class Offers:
             bound_to=bound_to,
             seat_free=view.has_free_place,
         )
-        decided = invite(self._places.entry(live.person, room_id), facts, invitation_id=invitation_id, now=now)
-        return decided if isinstance(decided, Invited) else AGENT_REFUSAL_OF_INVITE_REFUSAL[decided]
+        return invite(self._places.entry(live.person, room_id), facts, invitation_id=invitation_id, now=now)
 
     def accept_facts(self, view: RoomView, live: LiveAgent, invitation: OpenInvitation) -> AcceptFacts:
         """What an accept of the invitation reads of the call now: the owner's presence is judged against the seat the

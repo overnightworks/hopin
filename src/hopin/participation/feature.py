@@ -4,7 +4,18 @@ from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
 import structlog
-from agents.calling import AcceptRefused, Ended, OpenInvitation, after_send_away, check_accept, check_decline, expired
+from agents.calling import (
+    AcceptRefused,
+    Ended,
+    Invited,
+    InviteRefusal,
+    OpenInvitation,
+    after_send_away,
+    check_accept,
+    check_decline,
+    control_outcome,
+    expired,
+)
 from agents.member import DeclineInvitationRefusal
 
 from hopin.participation.agent_speech import AgentSpeech
@@ -44,6 +55,7 @@ from hopin.participation.vocabulary import (
     LookRefusal,
     NamedHold,
     ParticipationSignal,
+    control_refusal_of,
 )
 from hopin.rooms.reference import room_reference
 from hopin.signaling.features import TransitionFeature
@@ -287,12 +299,12 @@ class Participation(TransitionFeature):
 
     def read_window(self, person: Person, room_id: str) -> WindowRead | None:
         """The chat window of the person's joined agent in the room, or nothing when it holds none there."""
-        window = self._places.window_of(person, room_id)
-        if window is None:
+        if self._places.window_of(person, room_id) is None:
             return None
-        agent = self._places.get(person, room_id)
-        assert isinstance(agent, DialedAgent)  # noqa: S101 - only a joined agent holds a window
-        return window.read(interrupted=self._agent_speech.hold_of(agent), playing=self._agent_speech.plays(agent))
+        joined = self._places.joined_at(person, room_id)
+        return joined.window.read(
+            interrupted=self._agent_speech.hold_of(joined.agent), playing=self._agent_speech.plays(joined.agent)
+        )
 
     async def standings_of(self, person: Person) -> tuple[PlaceStanding, ...]:
         """Every place the person holds as it reads now; a place it was removed from is absent."""
@@ -428,7 +440,7 @@ class Participation(TransitionFeature):
 
     def seat_joined(self, view: RoomView, peer_id: PeerId, transition: Transition) -> None:
         """Show a seat that just joined the agents already in its room, and the agents it may add."""
-        if view.room_id is None:  # pragma: no cover - a seat is in its room when it is announced
+        if view.room_id is None:
             return
         self._seat_views.joined(peer_id, view.room_id)
         for agent in self._places.joined_in(view.room_id):
@@ -496,7 +508,7 @@ class Participation(TransitionFeature):
                 view,
                 transition,
                 [invitation.inviter],
-                AgentInvitationEndedFrame(invitation.agent_key, invitation.name, invitation.outcome),
+                AgentInvitationEndedFrame(invitation.agent_key, invitation.name, control_outcome(invitation.outcome)),
             )
 
     def rooms_kept(self) -> tuple[str, ...]:
@@ -586,7 +598,7 @@ class Participation(TransitionFeature):
     def _added(
         self, view: RoomView, seat: PeerId, adding: Adding, membership: Membership, transition: Transition
     ) -> None:
-        refusal: AgentRefusal | None
+        refusal: AgentRefusal | InviteRefusal | None
         lapsed: Ended | None = None
         if membership is Membership.FAILED:
             refusal = AgentRefusal.UNAVAILABLE
@@ -600,7 +612,7 @@ class Participation(TransitionFeature):
             self._tell_outcome(view, adding.agent.person, lapsed, transition)
         if refusal is not None:
             # After the offers: every offers frame a seat gets after a refusal is a later one, which clears it.
-            transition.send(seat, AgentRefusedFrame(refusal).to_json())
+            transition.send(seat, AgentRefusedFrame(control_refusal_of(refusal)).to_json())
 
     def _sent_away(
         self, view: RoomView, seat: PeerId, sending: SendingAway, membership: Membership, transition: Transition
@@ -612,7 +624,7 @@ class Participation(TransitionFeature):
             return
         self._offer(view, transition)
         if decided is not None:
-            transition.send(seat, AgentRefusedFrame(decided).to_json())
+            transition.send(seat, AgentRefusedFrame(control_refusal_of(decided)).to_json())
 
     def _close_lapsed(self, view: RoomView, person: Person, now: datetime) -> Ended | None:
         """End the person's invitation in the room when the wall clock lapsed it, so the call replaces it with a new
@@ -626,7 +638,7 @@ class Participation(TransitionFeature):
 
     def _invite(
         self, view: RoomView, inviter: PeerId, live: LiveAgent, now: datetime, *, inviter_is_member: bool
-    ) -> AgentRefusal | None:
+    ) -> AgentRefusal | InviteRefusal | None:
         """Call the agent as the calling standard decides on the facts of the call now: the refusal, or nothing when an
         invitation stands. A repeated call by the seat that made the open invitation changes nothing."""
         room_id = cast("str", view.room_id)  # the inviter sits in it
@@ -640,7 +652,7 @@ class Participation(TransitionFeature):
             invitation_id=secrets.token_hex(AGENT_ID_BYTES),
             now=now,
         )
-        if isinstance(decided, AgentRefusal):
+        if not isinstance(decided, Invited):
             return decided
         if decided.entry != before:
             self._places.write(live.person, room_id, decided.entry)
@@ -692,7 +704,10 @@ class Participation(TransitionFeature):
         if agent is None:
             return
         send_in_room(
-            view, transition, [PeerId(ended.inviter)], AgentInvitationEndedFrame(agent.key, agent.name, ended.outcome)
+            view,
+            transition,
+            [PeerId(ended.inviter)],
+            AgentInvitationEndedFrame(agent.key, agent.name, control_outcome(ended.outcome)),
         )
 
     async def _standing_in(self, person: Person, room_id: str, place: Place) -> PlaceStanding:

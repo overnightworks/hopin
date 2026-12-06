@@ -31,13 +31,13 @@ from logline import StepTimer
 
 from hopin.participation.chat_window import utf8_length
 from hopin.participation.sentence_sound import (
-    MILLISECONDS_PER_SECOND,
     RenderedSentence,
     SoundMarks,
     fill,
 )
 from hopin.participation.speaking_queue import (
     ContinueResult,
+    PlayOut,
     QueuedSentence,
     SpeakingQueue,
     SpeakResult,
@@ -183,6 +183,7 @@ class Speaking:
     ) -> None:
         self._voices = voices
         self._deadlines = deadlines
+        self._timed_ends: dict[str, QueuedSentence] = {}
         self._stopping = Stopping(deadlines, StoppingCallbacks(self._sized, ended, hold_placed))
         deadlines.register(DeadlineKind.SENTENCE_END, self._played)
         deadlines.register(DeadlineKind.HOLD_REPORTS, self._report_bound_passed)
@@ -349,7 +350,7 @@ class Speaking:
         queue = self._queues.get(agent.agent_id)
         if queue is None or (hold_id := queue.hold_id) is None:
             return None
-        sentence = queue.finishing or queue.started
+        sentence = queue.started if queue.finishing is None else queue.finishing.sentence
         voice_id = None if sentence is None else sentence.voice.id
         plays_out = queue.finishing is not None
         word_ends_ms = () if sentence is None or plays_out else sentence.marks.known_ends_ms(sentence.text)
@@ -422,10 +423,7 @@ class Speaking:
         self._stopping.place(self._queues[agent.agent_id], hold_id, heard)
 
     async def _report_bound_passed(self, agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
-        queue = self._queues[agent_id]
-        stopping = queue.stopping
-        assert stopping is not None  # noqa: S101 - every end of a stopping hold cancels the report bound
-        self._stopping.place(queue, stopping, None)
+        self._stopping.report_bound_passed(self._queues[agent_id])
 
     async def continue_speaking(
         self, agent: DialedAgent, interrupted: NamedHold, *, finish: bool = False
@@ -528,8 +526,7 @@ class Speaking:
         started sentence had played, and the seats' report bound is over."""
         if hold_id is None:
             return
-        timer = self._stopping.over(queue)
-        assert timer is not None  # noqa: S101 - a hold stands only once `hold` started its timer
+        timer = self._stopping.over(queue, hold_id)
         self._hold_ended(agent, EndedHold(hold_id, ending, queue.played if started else None, timer))
 
     def _carry_out(self, agent: DialedAgent, queue: SpeakingQueue, dropped: Drop[WaitingSentence]) -> None:
@@ -565,6 +562,7 @@ class Speaking:
         sentence and each waiting continue answered as no active place; whether a hold stood over it or was stopping its
         sentence, whose sound the seats still keep paused."""
         queue = self._queues.pop(agent.agent_id, None)
+        self._timed_ends.pop(agent.agent_id, None)
         hold_id = None if queue is None else queue.hold_id
         if queue is not None:
             self._deadlines.cancel(DeadlineKind.SENTENCE_END, agent.agent_id)
@@ -626,26 +624,24 @@ class Speaking:
         if isinstance(outcome, VoiceFailure):
             self._in_own_turn(agent, self._cut(agent, sentence))
             return
-        remaining = queue.remainder(sentence, self._deadlines.now()) or 0
+        remaining = queue.remainder(outcome, self._deadlines.now())
+        self._timed_ends[agent.agent_id] = sentence
         self._deadlines.set(DeadlineKind.SENTENCE_END, agent.agent_id, max(remaining, 0))
 
     async def _played(self, agent_id: str) -> None:
         queue = self._queues[agent_id]
-        sentence = queue.started
-        assert sentence is not None  # noqa: S101 - every end of the playing sentence cancels its deadline
-        if queue.finishing is sentence:
-            self._played_out(queue, sentence)
+        if (play_out := queue.finishing) is not None:
+            self._played_out(queue, play_out)
             return
+        sentence = self._timed_ends.pop(agent_id)
         continues = any(isinstance(waiting, QueuedSentence) for waiting in queue.floor.waiting)
         await self._finish(queue.agent, queue, sentence, SentenceEnd.CONTINUED if continues else SentenceEnd.PLAYED)
 
-    def _played_out(self, queue: SpeakingQueue, sentence: QueuedSentence) -> None:
+    def _played_out(self, queue: SpeakingQueue, play_out: PlayOut) -> None:
         """The sentence a stopping hold lets play to its end ended: its sound is released and the floor is told."""
-        length_ms = sentence.stream_length_ms
-        assert length_ms is not None  # noqa: S101 - only a sentence whose stream finished whole is let finish
-        queue.played = length_ms / MILLISECONDS_PER_SECOND
+        queue.played = play_out.whole_seconds
         queue.resumed_at = None
-        self._voices.release(sentence.voice.id)
+        self._voices.release(play_out.sentence.voice.id)
         queue.floor.sentence_ended()
         self._stopping.sentence_played_out(queue)
 

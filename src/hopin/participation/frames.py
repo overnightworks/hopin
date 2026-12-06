@@ -3,11 +3,10 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, get_args
 
-from agents.calling import CallOutcome  # noqa: TC002 - the wire generator reads the field's type at runtime
+from agents.calling import ControlOutcome, ControlRefusal  # noqa: TC002 - the wire generator reads the field's type at runtime
 
 from hopin.participation.figures import CLIP_FILES, FIGURE_FILES, PERSONA_ROOM_FILES
 from hopin.participation.vocabulary import (
-    AgentRefusal,
     FigureFraming,
     FigureGesture,
     FigureMood,
@@ -161,7 +160,7 @@ class AgentInvitationEndedFrame(WireFrame):
 
     agent_key: str
     name: str
-    outcome: CallOutcome
+    outcome: ControlOutcome
 
 
 @dataclass(frozen=True)
@@ -177,7 +176,7 @@ class AgentLineFrame(WireFrame):
 class AgentRefusedFrame(WireFrame):
     TYPE: ClassVar[ParticipationSignal] = ParticipationSignal.AGENT_REFUSED
 
-    reason: AgentRefusal
+    reason: ControlRefusal
 
 
 type ParticipationFrame = (

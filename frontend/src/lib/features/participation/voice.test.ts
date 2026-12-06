@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { heldSound, speakingAgent, voices } from "./voice.fixture.ts";
-import { VOICE_PATH } from "./wire.ts";
+import { HOLD_OUTCOME, VOICE_PATH } from "./wire.ts";
 
 describe("an agent's voices", () => {
     it("CALL-158: plays an agent's voice from the route of its id through a player of its own", () => {
@@ -452,7 +452,7 @@ describe("how an agent's hold went in its player", () => {
 
         const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
-        expect([outcome, player?.paused]).toEqual([{ kind: "held", playedSeconds: 0.75 }, true]);
+        expect([outcome, player?.paused]).toEqual([{ kind: HOLD_OUTCOME.HELD, playedSeconds: 0.75 }, true]);
     });
 
     it("CALL-69, CALL-204: holds a named sound that is queued and not started yet and answers overtaken, for no sound of it had started", async () => {
@@ -461,7 +461,7 @@ describe("how an agent's hold went in its player", () => {
 
         const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
-        expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
+        expect([outcome, players.created[0]?.paused]).toEqual([{ kind: HOLD_OUTCOME.OVERTAKEN }, true]);
     });
 
     it("CALL-69, CALL-203: answers that the player holds after a named sound that had played out, with the seconds it played", async () => {
@@ -470,7 +470,10 @@ describe("how an agent's hold went in its player", () => {
 
         const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
-        expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "held_after_end", playedSeconds: 1 }, true]);
+        expect([outcome, players.created[0]?.paused]).toEqual([
+            { kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds: 1 },
+            true,
+        ]);
     });
 
     it("CALL-69: forgets a sound that played out once a later one played out, and keeps the one that ended last", async () => {
@@ -486,7 +489,10 @@ describe("how an agent's hold went in its player", () => {
             await agentVoices.hold("a1", heldSound("second", false)),
         ];
 
-        expect(outcomes).toEqual([{ kind: "overtaken" }, { kind: "held_after_end", playedSeconds: 1 }]);
+        expect(outcomes).toEqual([
+            { kind: HOLD_OUTCOME.OVERTAKEN },
+            { kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds: 1 },
+        ]);
     });
 
     it("CALL-69, CALL-204: leaves the player unpaused for a hold that is overtaken", async () => {
@@ -496,7 +502,7 @@ describe("how an agent's hold went in its player", () => {
 
         const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
-        expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, false]);
+        expect([outcome, players.created[0]?.paused]).toEqual([{ kind: HOLD_OUTCOME.OVERTAKEN }, false]);
     });
 
     it.each([
@@ -539,7 +545,7 @@ describe("how an agent's hold went in its player", () => {
             );
             agentVoices.play("a1", "later");
 
-            expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
+            expect([outcome, players.created[0]?.paused]).toEqual([{ kind: HOLD_OUTCOME.OVERTAKEN }, true]);
         },
     );
 });
@@ -555,7 +561,7 @@ describe("how far this browser heard the sentence a hold names", () => {
 
         const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
-        expect(outcome).toEqual({ kind: "overtaken" });
+        expect(outcome).toEqual({ kind: HOLD_OUTCOME.OVERTAKEN });
     });
 
     it("CALL-204: answers overtaken for a sound that still waits behind an earlier one, and holds it once it starts", async () => {
@@ -564,7 +570,7 @@ describe("how far this browser heard the sentence a hold names", () => {
 
         const outcome = await agentVoices.hold("a1", heldSound("second", false));
 
-        expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
+        expect([outcome, players.created[0]?.paused]).toEqual([{ kind: HOLD_OUTCOME.OVERTAKEN }, true]);
     });
 
     it("CALL-203: answers where a sound broke that failed after its start", async () => {
@@ -574,7 +580,7 @@ describe("how far this browser heard the sentence a hold names", () => {
 
         const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
-        expect(outcome).toEqual({ kind: "held_after_end", playedSeconds: 0.4 });
+        expect(outcome).toEqual({ kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds: 0.4 });
     });
 
     describe("a mute", () => {
@@ -593,7 +599,7 @@ describe("how far this browser heard the sentence a hold names", () => {
             const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
             expect([outcome, player?.paused]).toEqual([
-                { kind: "held_after_end", playedSeconds: MUTE_POINT_SECONDS },
+                { kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds: MUTE_POINT_SECONDS },
                 true,
             ]);
         });
@@ -610,7 +616,7 @@ describe("how far this browser heard the sentence a hold names", () => {
                 agentVoices.setMuted("a1", true);
 
                 expect([await holding, player?.paused]).toEqual([
-                    { kind: "held_after_end", playedSeconds: MUTE_POINT_SECONDS },
+                    { kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds: MUTE_POINT_SECONDS },
                     false,
                 ]);
             },
@@ -623,7 +629,7 @@ describe("how far this browser heard the sentence a hold names", () => {
 
             const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
-            expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
+            expect([outcome, players.created[0]?.paused]).toEqual([{ kind: HOLD_OUTCOME.OVERTAKEN }, true]);
         });
 
         it("CALL-204: keeps the point of the muted sound when a later sound ends", async () => {
@@ -636,7 +642,7 @@ describe("how far this browser heard the sentence a hold names", () => {
 
             const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
-            expect(outcome).toEqual({ kind: "held_after_end", playedSeconds: MUTE_POINT_SECONDS });
+            expect(outcome).toEqual({ kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds: MUTE_POINT_SECONDS });
         });
 
         it("CALL-204: forgets the muted sound at a stop", async () => {
@@ -646,7 +652,7 @@ describe("how far this browser heard the sentence a hold names", () => {
 
             const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
-            expect(outcome).toEqual({ kind: "overtaken" });
+            expect(outcome).toEqual({ kind: HOLD_OUTCOME.OVERTAKEN });
         });
 
         it("CALL-204: answers the whole seconds of a sound that ended on its own and was muted afterwards", async () => {
@@ -656,7 +662,7 @@ describe("how far this browser heard the sentence a hold names", () => {
 
             const outcome = await agentVoices.hold("a1", heldSound("first", false));
 
-            expect(outcome).toEqual({ kind: "held_after_end", playedSeconds: 1.5 });
+            expect(outcome).toEqual({ kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds: 1.5 });
         });
     });
 });
