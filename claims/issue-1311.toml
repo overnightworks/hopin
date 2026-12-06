@@ -1,0 +1,8 @@
+claim_id = "2e3fb55e47e54a099df23119b7116410"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "85aa219ba9d64f6b3f6748eccbc07c6dd4819de0"
+branch = "claude/issue-1311-signal-types-helper"
+scope = ["scripts/generate_wire.py", "src/hopin/game/vocabulary.py", "src/hopin/participation/vocabulary.py", "src/hopin/signaling/features.py", "src/hopin/stage/vocabulary.py"]
+opened_commit = "aa426738cd6b95b6b489db632ec3e484de48d593"
+whole_reason = "One helper beside the Feature contract and its four callers, one line each."
