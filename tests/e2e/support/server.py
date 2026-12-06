@@ -16,21 +16,21 @@ from cryptography.x509.oid import NameOID
 from speech_client.wire import VoiceId
 from webauth.config import installed_web_auth_config
 
+from hopin.agent import hearing_route
 from hopin.agent.mcp import ParticipationFeature
 from hopin.agent.speech_settings import SpeechService
 from hopin.app import create_app
-from hopin.config.constants import SESSION_RECHECK_SECONDS
 from hopin.main import BUILD_DIRECTORY, uvicorn_config, uvicorn_options
 from hopin.participation.figure_transport import get_figure_over_https
 from hopin.participation.voice import VoiceStore
-from hopin.signaling.scheduler import AsyncioScheduler
+from hopin.signaling import handler as signaling_handler
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.sign_in_settings import TEST_ISSUER, TEST_REALM, build_sign_in_settings
 from tests.support.stores import InThreadIdentity, single_process_stores
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterator, Sequence
+    from collections.abc import Iterator, Sequence
     from pathlib import Path
 
     from fastapi import FastAPI
@@ -40,7 +40,6 @@ if TYPE_CHECKING:
     from hopin.app import CallFeatureBuilder
     from hopin.config.settings import ServerSettings
     from hopin.participation.figures import FigureSource, FigureTransport
-    from hopin.signaling.scheduler import TimerHandle
     from hopin.stores.shared import SharedStores
     from tests.support.sign_in_settings import SignInSettings
 
@@ -56,14 +55,14 @@ SERVER_STOP_TIMEOUT_SECONDS = 10
 RECHECK_INTERVAL_IN_TESTS_SECONDS = 1
 
 
-class QuickRecheckScheduler(AsyncioScheduler):
-    """The server's scheduler with every session recheck, the signaling handler's and the hearing route's, due after
-    one second; every other timer keeps its delay."""
-
-    def call_later(self, delay_seconds: float, callback: Callable[[], Awaitable[None]]) -> TimerHandle:
-        if delay_seconds == SESSION_RECHECK_SECONDS:
-            delay_seconds = RECHECK_INTERVAL_IN_TESTS_SECONDS
-        return super().call_later(delay_seconds, callback)
+@contextmanager
+def quick_session_rechecks() -> Iterator[None]:
+    """Make the signaling handler's and the hearing route's session recheck due after one second while the block runs.
+    Each reads `SESSION_RECHECK_SECONDS` from its own module, so no other 60-second timer changes."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(signaling_handler, "SESSION_RECHECK_SECONDS", RECHECK_INTERVAL_IN_TESTS_SECONDS)
+        patch.setattr(hearing_route, "SESSION_RECHECK_SECONDS", RECHECK_INTERVAL_IN_TESTS_SECONDS)
+        yield
 
 
 def bound_loopback_socket() -> socket.socket:
@@ -236,7 +235,6 @@ def running_hopin(
         TEST_REALM,
         page_build=page_build_directory,
         shared_stores=loopback.shared_stores,
-        scheduler=QuickRecheckScheduler(),
         identity=loopback.stores,
         issuer_calls=issuer_calls(loopback.issuer),
         call_features=(
@@ -249,9 +247,12 @@ def running_hopin(
             ),
         ),
     )
-    with serving(
-        tls_server(app, loopback.sign_in.settings, certificate or write_self_signed_certificate(tls_directory)),
-        loopback.listener,
+    with (
+        quick_session_rechecks(),
+        serving(
+            tls_server(app, loopback.sign_in.settings, certificate or write_self_signed_certificate(tls_directory)),
+            loopback.listener,
+        ),
     ):
         yield RunningServer(
             f"https://{loopback.host}:{loopback.port}", installed_web_auth_config(app), loopback.stores, loopback.issuer
