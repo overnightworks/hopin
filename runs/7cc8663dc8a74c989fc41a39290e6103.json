@@ -478,6 +478,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "7698a6b9ed5445d6801e641f88c8de54",
+      "start_tip": "5b5402491c15e0956bf7541c04f23ba9f5a046fc",
+      "follows": true
     }
   ]
 }
