@@ -2,6 +2,8 @@
 
 from typing import TYPE_CHECKING
 
+import structlog
+
 from hopin.participation.frames import HeardSeat, HeardSeatsFrame
 from hopin.participation.telling import send_in_room
 from hopin.participation.vocabulary import ParticipationSignal
@@ -13,9 +15,16 @@ if TYPE_CHECKING:
     from hopin.participation.hearing import Hearing
     from hopin.participation.places import Places
     from hopin.signaling.frames import PeerId
-    from hopin.signaling.transition import RoomView, Transition
+    from hopin.signaling.transition import FeatureTransitions, RoomView, Transition
+
+logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 NEWEST_SNAPSHOT = Supersedes(frozenset({ParticipationSignal.HEARD_SEATS}))
+
+
+def _log_telling_failed(error: BaseException) -> None:
+    """A telling of the room's ear marks that failed, by the error's type alone."""
+    logger.error("ear_marks.failed", error_type=type(error).__name__)
 
 
 class EarMarks:
@@ -45,3 +54,13 @@ class EarMarks:
             if heard_by and not view.is_parked(seat):
                 seats.append(HeardSeat(seat, heard_by))
         send_in_room(view, transition, recipients, HeardSeatsFrame(seats), NEWEST_SNAPSHOT)
+
+    def seat_changed(self, view: RoomView, transitions: FeatureTransitions) -> None:
+        """Tell every seat of the room its marks again after a seat's park or resume, in a turn of its own: the
+        room's marks are read when that turn runs, once the change has been made."""
+        room_id = view.room_id
+        if room_id is not None and self.shows_marks_in(room_id):
+            transitions.in_own_turn(self._tell_room(room_id, transitions), _log_telling_failed)
+
+    async def _tell_room(self, room_id: str, transitions: FeatureTransitions) -> None:
+        await transitions.apply(room_id, lambda view, transition: self.tell(view, transition, view.members))

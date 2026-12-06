@@ -46,13 +46,18 @@ class Switches:
         elif frame.signal_type == ParticipationSignal.AGENT_HEARING:
             self._hearing.switch(agent, on=on)
             self._speech.hearing_switched(agent, on=on)
-            self.tell(agent, transition)
-            self._ear_marks.tell(view, transition, view.members)
+            self.tell_with_ear_marks(view, agent, transition)
         else:
             self._hearing.switch_seeing(agent, on=on)
             if not on:
                 self._seeing.ended(agent, LookRefusal.NOT_ALLOWED)
             self.tell(agent, transition)
+
+    def tell_with_ear_marks(self, view: RoomView, agent: DialedAgent, transition: Transition) -> None:
+        """Tell the agent's sponsor its switches and every seat of the room the ear marks they leave, for an agent that
+        has just joined or whose hearing switch has just changed."""
+        self.tell(agent, transition)
+        self._ear_marks.tell(view, transition, view.members)
 
     def tell(self, agent: DialedAgent, transition: Transition) -> None:
         """Tell the agent's sponsor, who sits in the room, the server's record of the agent's switches: the hearing
