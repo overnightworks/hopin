@@ -122,7 +122,7 @@ class HeldAgent:
         self.everyone = speaker.scene.everyone
         sessions_before = len(speech_service.sessions)
         speaker.scene.owner.locator(AGENT_HEARING_SWITCH).click()
-        self.session: Session = speech_service.next_session(sessions_before + 1)
+        self.session: Session = speech_service.sessions.wait_for(sessions_before + 1)
         self.session.wait_for_audio(1)
         speaker.speak(sentence_seconds, HELD_SENTENCE, words=words)
         self.started_at = time.monotonic()

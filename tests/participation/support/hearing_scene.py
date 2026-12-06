@@ -53,7 +53,7 @@ def hear_one_sentence(scene, fake_speech, text="Guten Tag", *, session_number=1,
     The hop is the service's `session_number`-th session."""
     with hop(scene) as socket:
         socket.send_bytes(SOUND)
-        session = fake_speech.next_session(session_number)
+        session = fake_speech.sessions.wait_for(session_number)
         for event in a_sentence(text, **sentence):
             session.say(event)
         session.hang_up()

@@ -103,7 +103,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54 and CALL-69, CALL-172."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             for event in a_sentence("Ja"):
                 session.say(event)
             window = window_when(agent_speaking, lambda read: read["entries"])
@@ -123,7 +123,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         starts, lasts_event = a_voice_that_lasts(item_id=LATER_ITEM, started_ms=900)
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             session.say(SpeechStarted(item_id=ITEM, audio_start_ms=0))
             session.say(starts)
             session.say(completed("Hm"))
@@ -144,10 +144,10 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54 and CALL-58."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            first = fake_speech.next_session(1)
+            first = fake_speech.sessions.wait_for(1)
             first.say(SpeechStarted(item_id=ITEM, audio_start_ms=0))
             first.drop()
-            second = fake_speech.next_session(2)
+            second = fake_speech.sessions.wait_for(2)
             lasts(second)
             window_when(agent_speaking, lambda read: "talked_over" in read)
             second.say(completed("Moment bitte"))
@@ -163,7 +163,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             lasts(session)
             started = window_when(agent_speaking, lambda window: "talked_over" in window)
             session.say(TranscriptDelta(item_id=ITEM, delta="Moment"))
@@ -183,7 +183,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             lasts(session)
             session.say(TranscriptDelta(item_id=ITEM, delta="Moment"))
             window_when(agent_speaking, partial_of(agent_speaking, "Moment"))
@@ -198,7 +198,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54, CALL-105."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             lasts(session)
             window_when(agent_speaking, lambda window: "talked_over" in window)
             session.say(completed(""))
@@ -214,7 +214,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54, CALL-105."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             lasts(session)
             window_when(agent_speaking, lambda window: "talked_over" in window)
             session.hang_up()
@@ -228,7 +228,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-69."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             lasts(session)
             stopping = window_when(agent_speaking, lambda window: "talked_over" in window)
             seat_stops(agent_speaking)
@@ -252,7 +252,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-246, CALL-247, CALL-248."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             lasts(session)
             seat_stops(agent_speaking)
             held = window_when(agent_speaking, lambda window: "interrupted" in window)
@@ -276,7 +276,7 @@ class TestAPersonTalksOverTheEndOfASentenceThroughTheRoute:
         agent_speaking.call.pass_time(SENTENCE_SECONDS - LEFT_AT_THE_HOLD_SECONDS)
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             lasts(session)
             window_when(agent_speaking, lambda window: "talked_over" in window)
             says_a_word(agent_speaking, session)
@@ -336,7 +336,7 @@ class TestTheAgentIsToldHowFarEverySeatHeard:
             agent_speaking.call.pass_time(played_seconds)
             with hop(agent_speaking) as socket:
                 socket.send_bytes(SOUND)
-                session = fake_speech.next_session()
+                session = fake_speech.sessions.wait_for(1)
                 lasts(session)
                 says_a_word(agent_speaking, session)
                 seat_stops(agent_speaking, played_seconds)
@@ -380,7 +380,7 @@ def held_agent(agent_speaking, fake_speech):
     """The scene whose agent's sentence plays and who is held, the owner's hop gone."""
     with hop(agent_speaking) as socket:
         socket.send_bytes(SOUND)
-        session = fake_speech.next_session()
+        session = fake_speech.sessions.wait_for(1)
         lasts(session)
         says_a_word(agent_speaking, session)
         seat_stops(agent_speaking)
@@ -445,7 +445,7 @@ class TestTheAgentContinuesWhileHeld:
         """CALL-70, CALL-253, CALL-254, CALL-263."""
         with hop(agent_speaking) as socket, ThreadPoolExecutor(max_workers=1) as pool:
             socket.send_bytes(SOUND)
-            session = fake_speech.next_session()
+            session = fake_speech.sessions.wait_for(1)
             lasts(session)
             says_a_word(agent_speaking, session)
             seat_stops(agent_speaking)

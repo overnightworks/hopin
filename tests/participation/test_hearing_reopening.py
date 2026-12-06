@@ -43,11 +43,11 @@ class TestAReopenedSession:
         """CALL-58."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            first = fake_speech.next_session(1)
+            first = fake_speech.sessions.wait_for(1)
             for event in a_sentence("erster Satz"):
                 first.say(event)
             first.drop()
-            second = fake_speech.next_session(2)
+            second = fake_speech.sessions.wait_for(2)
             for event in a_sentence("zweiter Satz"):
                 second.say(event)
             second.hang_up()
@@ -66,11 +66,11 @@ class TestAReopenedSession:
         first_workload = next_token(workload)
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            fake_speech.next_session(1).wait_for_audio(1)
+            fake_speech.sessions.wait_for(1).wait_for_audio(1)
             issuer_clock.advance(TOKEN_LIFETIME_SECONDS)
             second_workload = next_token(workload)
-            fake_speech.next_session(1).drop()
-            second = fake_speech.next_session(2)
+            fake_speech.sessions.wait_for(1).drop()
+            second = fake_speech.sessions.wait_for(2)
             second.hang_up()
             closed_with(socket)
 
@@ -86,7 +86,7 @@ class TestAReopenedSession:
         """CALL-58."""
         with captured_lines() as lines, hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            first = fake_speech.next_session(1)
+            first = fake_speech.sessions.wait_for(1)
             first.wait_for_audio(1)
             token_lost(sponsored)
             first.drop()
@@ -100,7 +100,7 @@ class TestAReopenedSession:
         """CALL-58."""
         with captured_lines() as lines, hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            first = fake_speech.next_session(1)
+            first = fake_speech.sessions.wait_for(1)
             first.wait_for_audio(1)
             fake_speech.refusal = refused_with(RefusalCode.UNAVAILABLE)
             first.drop()

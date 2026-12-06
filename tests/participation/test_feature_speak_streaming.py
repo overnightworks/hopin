@@ -17,11 +17,11 @@ from tests.participation.support.speaking import (
     answers_so_far,
     renders_failing,
     speak,
-    stop_in_this_turn,
     voice_ids,
     waiting_to_speak,
     window_texts,
 )
+from tests.support.signaling_fakes import SeatReadGate
 from tests.support.speech_origin import failures_in
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -129,37 +129,39 @@ class TestASentenceThatPlaysWhileItRenders:
         assert "exc_info" not in [key for log in logs for key in log]
 
     @pytest.mark.parametrize(
-        ("arrive", "behind_the_due_callbacks"),
+        ("arrive", "gate_opens_first"),
         [
-            pytest.param(
-                lambda streamed, then: streamed.ends_after(SENTENCE_MS, then=then), False, id="before_the_end_is_set"
-            ),
-            pytest.param(lambda streamed, then: streamed.breaks_off(then=then), True, id="before_the_cut_is_shown"),
+            pytest.param(lambda streamed: streamed.ends_after(SENTENCE_MS), True, id="before_the_end_is_set"),
+            pytest.param(lambda streamed: streamed.breaks_off(), False, id="before_the_cut_is_shown"),
         ],
     )
     async def test_call_60_a_stop_in_the_turns_after_a_stream_ended_cuts_the_sentence_once_and_sets_no_timer(
-        self, participation, streaming, scheduler, arrive, behind_the_due_callbacks
+        self, participation, call, streaming, scheduler, call_store, monkeypatch, arrive, gate_opens_first
     ):
         """CALL-60."""
+        _, guest, *_ = call
         known = asyncio.all_tasks()
         timers_before = len(scheduler.pending_timers())
-        loop = asyncio.get_running_loop()
-        stops = []
-        stop_agent = stop_in_this_turn(participation, streaming.room_id)
+        gate = SeatReadGate(call_store, monkeypatch, guest.peer_id, parks=1)
+        stop = asyncio.create_task(participation.stop_speaking(GUEST, streaming.room_id))
+        await gate.until_held(1)
 
-        def stop():
-            stops.append(stop_agent())
-
+        # The answer the stop waits for takes the same number of turns to reach it whenever the gate opens, so the order
+        # of the two decides whether the stop resumes ahead of the callbacks the arrival makes due or behind them.
         with structlog.testing.capture_logs() as logs:
-            await arrive(streaming.streamed, (lambda: loop.call_soon(stop)) if behind_the_due_callbacks else stop)
+            if gate_opens_first:
+                gate.open()
+            arrival = asyncio.create_task(arrive(streaming.streamed))
+            if not gate_opens_first:
+                gate.open()
+            await asyncio.gather(stop, arrival)
             await announced_since(known)
 
         assert (
-            len(stops),
             window_texts(participation, GUEST, streaming.room_id),
             len(scheduler.pending_timers()) - timers_before,
             [log["event"] for log in logs if log["log_level"] == "error"],
-        ) == (1, [("Eins", True, True)], 0, [])
+        ) == ([("Eins", True, True)], 0, [])
 
     async def test_call_60_an_end_of_the_agent_in_the_turn_after_a_stream_ended_sets_no_timer(
         self, participation, streaming, scheduler, room_id

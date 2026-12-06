@@ -65,7 +65,7 @@ class Sponsor:
         self.page.locator(SWITCH).click()
 
     def session(self, number: int) -> Session:
-        return self.speech.next_session(self.sessions_before + number)
+        return self.speech.sessions.wait_for(self.sessions_before + number)
 
     def heard(self) -> list[tuple[str, str, str, bool]]:
         return [(line.kind, line.name, line.text, line.spoken) for line in self.agent.window(self.room).entries]
