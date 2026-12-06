@@ -13,7 +13,7 @@
         compactChips,
         hearingMarksOf,
         isCompactEarMark,
-        NARROW_TILE_WIDTH,
+        isNarrowTile,
         remoteTiles,
         tileIdOf,
     } from "#lib/ui/stage.svelte.ts";
@@ -25,7 +25,6 @@
         [AGENT_ACTIVITY.PRESENT]: words["tile.agentPresentLabel"],
     };
 
-    // A tile not yet measured has no width, and Number(undefined) is NaN, which is never narrow.
     // From this width the listen chip's whole label fits (the chip may take the tile's width less its two 8px insets);
     // a tile not yet measured is not spacious, so its chip starts compact.
     const SPACIOUS_TILE_WIDTH = 292;
@@ -102,7 +101,7 @@
     {@const tileClass = "tile agent activity-" + agent.activity}
     {@const tileId = tileIdOf(key)}
     {@const tileLabel = ACTIVITY_LABEL[agent.activity]({ name: agent.name })}
-    {@const narrow = Number(agentTileWidths[key]) < NARROW_TILE_WIDTH}
+    {@const narrow = isNarrowTile(agentTileWidths[key])}
     {@const chips = compactChips({
         figured: agent.figure !== undefined,
         narrow,
