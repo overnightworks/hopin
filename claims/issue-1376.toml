@@ -1,0 +1,7 @@
+claim_id = "2c37443043374c5d9f4e650d3eadb1ff"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "3666f6eda18c2ada5708f31f36a6be76a7e04b94"
+branch = "claude/issue-1376-install-auth-branch"
+scope = ["src/hopin/app.py", "tests/test_app.py"]
+opened_commit = "0a4ecf19aed70753813f10ce88c4c9e953b3978e"
