@@ -59,8 +59,9 @@ def base_url(core_server: RunningServer) -> str:
 
 @pytest.fixture(scope="session")
 def browser_type_launch_args(browser_type_launch_args: dict[str, Any]) -> dict[str, Any]:
-    # The test certificate is self-signed: the per-request waiver of ignore_https_errors restarts a request
-    # once per failed handshake, up to Chromium's cap, and a stylesheet that hits it never loads.
+    # The browser does not trust the throwaway authority that issues the test certificate: the per-request
+    # waiver of ignore_https_errors restarts a request once per failed handshake, up to Chromium's cap,
+    # and a stylesheet that hits it never loads.
     return {
         **browser_type_launch_args,
         "args": [*FAKE_MEDIA_BROWSER_ARGS, "--ignore-certificate-errors"],
