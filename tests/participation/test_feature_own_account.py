@@ -14,7 +14,7 @@ from hopin.config.constants import MAX_PARTICIPANTS_PER_ROOM
 from hopin.participation.feature import Participation
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
-from tests.support.dialed_call import accept_arguments
+from tests.support.dialed_call import accept_arguments, decline_arguments
 from tests.support.issuer import grant_groups
 from tests.support.log_lines import captured_lines
 
@@ -116,11 +116,6 @@ class TestAcceptingInTheSharedShape:
         assert [item["state"] for item in scene.standings()] == ["invited"]
 
 
-def decline_arguments(standing):
-    """The shared arguments of declining, as busy, the invitation a read standing carries."""
-    return accept_arguments(standing) | {"reason": "busy"}
-
-
 SECRET = "secret-value"
 MALFORMED = (
     pytest.param(lambda valid: {**valid, "voice": SECRET}, "[key]", id="a_forbidden_key"),
@@ -173,9 +168,7 @@ def _owner_on_two_seats(scene, arguments, seat_changes):
 
 
 def _owner_away(scene, arguments, seat_changes):
-    seat_changes.clear()
-    scene.owner.drop()
-    assert seat_changes.wait(timeout=10)
+    scene.owner_parks(seat_changes)
     return arguments
 
 
@@ -279,10 +272,8 @@ class TestTheStandingResource:
         scene.invite()
         [standing] = scene.standings()
         scene.accept(standing)
-        seat_changes.clear()
 
-        scene.owner.drop()
-        assert seat_changes.wait(timeout=10)
+        scene.owner_parks(seat_changes)
 
         assert [item["state"] for item in scene.standings()] == ["paused"]
 

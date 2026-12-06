@@ -3,6 +3,7 @@ lease that runs out or a change of owner ends the agent's places in every room, 
 may add."""
 
 import secrets
+from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -15,6 +16,7 @@ from hopin.signaling.scheduler import DeadlineKind
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+    from datetime import datetime
 
     from hopin.participation.live_agents import LiveAgent
     from hopin.participation.participants import OwnAccount
@@ -50,6 +52,10 @@ class Leases:
 
     def clear(self) -> None:
         self.agents = LiveAgents()
+
+    def lease_ends_at(self, agent: LiveAgent, now: datetime) -> datetime:
+        """The wall-clock time the agent's lease runs out, as `now` and the deadlines' clock place it."""
+        return now + timedelta(seconds=agent.deadline - self._deadlines.now())
 
     async def admit(self, person: Person, own_account: OwnAccount) -> None:
         """An admitted call of an agent with an account of its own: renew its lease, or register it. A lease that ran

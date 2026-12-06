@@ -11,24 +11,34 @@ account itself as an agent with an account of its own. A room's take-out ends ea
 drops the epochs of those agents there; what is left on the process (a registration, a place that landed after the
 room's take-out, an epoch of a room no other hook reaches) goes with `Participation.forget`. A registration that names
 the account as owner is something the owned agent keeps, so it counts as `redact`.
+
+The export lists what the account holds: each row held under it (its call, state, epoch and, for a joined agent, what
+the call shows of it), its own registration and the names of the registrations that name it as owner. It withholds a
+held hearing token as a secret and, in each registration or place held under the account, the other account named as
+owner. Its random handles and guard state are not listed.
 """
 
 from typing import TYPE_CHECKING, Final, cast
 
+from agents.calling import OpenInvitation
 from webauth.ports import KindCount, OthersAction, OthersCount, Withheld, WithheldReason
 
+from hopin.participation.places import state_of
 from hopin.signaling.features import PersonPart
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
+    from datetime import datetime
 
     from webauth.ports import ExportValue
 
-    from hopin.participation.chat_window import Saying
+    from hopin.participation.chat_window import ChatWindow, Saying
+    from hopin.participation.figures import Figure
     from hopin.participation.held_hearing import HeldHearing
     from hopin.participation.leases import Leases
-    from hopin.participation.participants import Person
-    from hopin.participation.places import Places
+    from hopin.participation.live_agents import LiveAgent
+    from hopin.participation.participants import DialedAgent, Person
+    from hopin.participation.places import HeldRow, Place, Places
     from hopin.signaling.frames import PeerId
     from hopin.signaling.transition import RoomView, Transition
 
@@ -39,6 +49,15 @@ PLACE_KIND: Final = "agent_place"
 REGISTRATION_KIND: Final = "agent_registration"
 HEARING_KIND: Final = "hearing_token"
 OWNER_KIND: Final = "agent_owner"
+PLACES_DATA_KEY: Final = "agent_places"
+REGISTRATIONS_DATA_KEY: Final = "agent_registrations"
+OWNED_DATA_KEY: Final = "owned_agents"
+ENDED_STATE: Final = "ended"
+
+
+def _whole_seconds(time: datetime) -> datetime:
+    """A time in whole seconds, as webauth writes the export's other times."""
+    return time.replace(microsecond=0)
 
 
 class PersonHoldings:
@@ -51,49 +70,79 @@ class PersonHoldings:
         held_hearing: HeldHearing,
         on_window_changed: Callable[[Person, str], None],
         on_changed: Callable[[Person], None],
+        now: Callable[[], datetime],
     ) -> None:
         self._places = places
         self._leases = leases
         self._held_hearing = held_hearing
         self._on_window_changed = on_window_changed
         self._on_changed = on_changed
+        self._now = now
 
     def part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
         """What participation holds of the account in the room, counted once each: the lines in the room's windows,
         the windows of other people's agents that hold one in a call that goes on as what others keep, the lines
         listed, the lines of other accounts that the windows held under the account hold withheld, and the agents held
         under the account with a place or an epoch there. The view of no room adds what is held beside any room."""
+        in_room = self._part_in(view, account, call_ends=call_ends)
+        return in_room if view.room_id is not None else PersonPart.merged([in_room, self._part_beside_rooms(account)])
+
+    def _part_in(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
         windows = self._places.windows_in(view.room_id)
         sayings = {saying.number: saying for window in windows.values() for saying in window.sayings_of(account)}
-        seats = view.seats_in(account)
         sponsors = {agent.person: agent.sponsor for agent in self._places.joined_in(view.room_id)}
-        kept_by_others = 0
-        if not call_ends:
-            kept_by_others = sum(
-                bool(window.sayings_of(account))
-                and not person.is_held_under(account)
-                and not _leaves_with_seats(sponsors[person], seats)
-                for person, window in windows.items()
-            )
-        withheld = sum(
+        kept_by_others = 0 if call_ends else _kept_by_others(windows, sponsors, view.seats_in(account), account)
+        others_lines = sum(
             window.count_of_others(account) for person, window in windows.items() if person.is_held_under(account)
         )
-        rows = 0 if view.room_id is None else self._places.rows_under(account, view.room_id)
-        kinds = [KindCount(LINE_KIND, len(sayings)), KindCount(PLACE_KIND, rows)]
-        affects_others = [OthersCount(WINDOW_KIND, kept_by_others, OthersAction.REDACT)]
-        if view.room_id is None:
-            live = self._leases.agents
-            kinds += [
-                KindCount(REGISTRATION_KIND, live.registered_as(account)),
-                KindCount(HEARING_KIND, int(self._held_hearing.holds(account))),
-            ]
-            affects_others.append(OthersCount(OWNER_KIND, live.owned_by(account), OthersAction.REDACT))
-        return PersonPart(
-            kinds=tuple(kinds),
-            affects_others=tuple(affects_others),
-            data={LINES_DATA_KEY: [_entry(saying) for _, saying in sorted(sayings.items())]} if sayings else {},
-            withheld=(Withheld(LINE_KIND, withheld, WithheldReason.OTHERS),) if withheld else (),
+        rows = () if view.room_id is None else self._places.rows_under(account, view.room_id)
+        data: dict[str, list[ExportValue]] = {
+            LINES_DATA_KEY: [_entry(saying) for _, saying in sorted(sayings.items())],
+            PLACES_DATA_KEY: [self._place_entry(row, view) for row in rows],
+        }
+        withheld = (
+            Withheld(LINE_KIND, others_lines, WithheldReason.OTHERS),
+            Withheld(OWNER_KIND, sum(_owner_of(row.place) is not None for row in rows), WithheldReason.OTHERS),
         )
+        return _listed_above_zero(
+            kinds=(KindCount(LINE_KIND, len(sayings)), KindCount(PLACE_KIND, len(rows))),
+            affects_others=(OthersCount(WINDOW_KIND, kept_by_others, OthersAction.REDACT),),
+            data=data,
+            withheld=withheld,
+        )
+
+    def _part_beside_rooms(self, account: str) -> PersonPart:
+        live = self._leases.agents
+        registered, owned = live.registered_as(account), live.owned_by(account)
+        tokens = int(self._held_hearing.holds(account))
+        data: dict[str, list[ExportValue]] = {
+            REGISTRATIONS_DATA_KEY: [self._registration_entry(agent) for agent in registered],
+            OWNED_DATA_KEY: [{"name": agent.name} for agent in owned],
+        }
+        withheld = (
+            Withheld(HEARING_KIND, tokens, WithheldReason.SECRET),
+            Withheld(OWNER_KIND, len(registered), WithheldReason.OTHERS),
+        )
+        return _listed_above_zero(
+            kinds=(KindCount(REGISTRATION_KIND, len(registered)), KindCount(HEARING_KIND, tokens)),
+            affects_others=(OthersCount(OWNER_KIND, len(owned), OthersAction.REDACT),),
+            data=data,
+            withheld=withheld,
+        )
+
+    def _place_entry(self, row: HeldRow, view: RoomView) -> dict[str, ExportValue]:
+        entry: dict[str, ExportValue] = {"call_id": view.room_id, "state": ENDED_STATE, "epoch": row.epoch}
+        place = row.place
+        if place is not None:
+            entry["state"] = state_of(place, view).value
+            if isinstance(place, OpenInvitation):
+                entry["expires_at"] = _whole_seconds(place.expires_at)
+            else:
+                entry |= _joined_entry(place)
+        return entry
+
+    def _registration_entry(self, agent: LiveAgent) -> dict[str, ExportValue]:
+        return {"name": agent.name, "lease_ends_at": _whole_seconds(self._leases.lease_ends_at(agent, self._now()))}
 
     def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:
         """Take what participation holds of the account out of the room and answer what `part` read before: end each
@@ -114,9 +163,57 @@ class PersonHoldings:
         return part
 
 
+def _listed_above_zero(
+    *,
+    kinds: tuple[KindCount, ...],
+    affects_others: tuple[OthersCount, ...],
+    data: Mapping[str, list[ExportValue]],
+    withheld: tuple[Withheld, ...],
+) -> PersonPart:
+    """The part with a data key and a withheld kind only where something is there to list."""
+    return PersonPart(
+        kinds=kinds,
+        affects_others=affects_others,
+        data={key: entries for key, entries in data.items() if entries},
+        withheld=tuple(entry for entry in withheld if entry.count),
+    )
+
+
+def _kept_by_others(
+    windows: Mapping[Person, ChatWindow], sponsors: Mapping[Person, PeerId], seats: tuple[PeerId, ...], account: str
+) -> int:
+    """How many windows of other people's agents hold a line of the account and stay after its seats leave."""
+    return sum(
+        bool(window.sayings_of(account))
+        and not person.is_held_under(account)
+        and not _leaves_with_seats(sponsors[person], seats)
+        for person, window in windows.items()
+    )
+
+
 def _leaves_with_seats(sponsor: PeerId, seats: tuple[PeerId, ...]) -> bool:
     return sponsor in seats
 
 
 def _entry(saying: Saying) -> dict[str, ExportValue]:
     return {"call_id": saying.call_id, "text": saying.text, "kind": saying.kind.value, "spoken": saying.spoken}
+
+
+def _owner_of(place: Place | None) -> str | None:
+    return None if place is None else place.owner
+
+
+def _joined_entry(agent: DialedAgent) -> dict[str, ExportValue]:
+    return {
+        "name": agent.name,
+        "voices": list(agent.voices),
+        "figure": None if agent.figure is None else _figure_entry(agent.figure),
+    }
+
+
+def _figure_entry(figure: Figure) -> dict[str, ExportValue]:
+    return {
+        "url": figure.url,
+        "clips": [{"gesture": clip.gesture, "url": clip.url} for clip in figure.clips],
+        "persona_room": None if figure.persona_room is None else figure.persona_room.url,
+    }

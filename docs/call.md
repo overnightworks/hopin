@@ -92,6 +92,9 @@ Ruled by the operator:
   - CALL-250: An erasure ends, on its process, every agent place held under the account (its own agent's, or its own as an agent) as a lease end does, stopping that agent's speech before the lines leave, and drops the place's epoch.
   - CALL-251: A dry run counts as `agent_place`, once per room, each agent held under the account that has a place or an epoch there; a dry run after the erasure reads 0.
   - CALL-252: Once the account's seats have gone, the erasure ends its agent registration with its lease and held hearing token, and every registration naming it as owner; a dry run counts them as `agent_registration`, `hearing_token` and `agent_owner` `redact`.
+  - CALL-320: An account's export lists in `agent_places` each agent place or epoch held under it on its process: call, state (`invited`, `active`, `paused`; `ended` for an epoch alone), epoch, a joined agent's name, voices and figure, an invitation's end.
+  - CALL-321: An account's export lists its own agent registration (name, lease end) in `agent_registrations`, and each registration naming it as owner (the agent's name) in `owned_agents`.
+  - CALL-322: An account's export withholds a held hearing token as `hearing_token` `secret`, listing none of it, and each owner's subject in a registration or place held under it as `agent_owner` `others`.
   - CALL-91: The window is read only through the agent's own principal (a person's own agent through its person, an agent with an account of its own through that account), and holds no line of the game.
   - CALL-92: A person's own agent and an agent with an account of its own are read the same way.
   - CALL-93: While people talk over a sentence of the agent the window also holds `talked_over`, from the moment the voice of a person the agent hears (CALL-57) has lasted the speech service's bound, about 0.4 s.
