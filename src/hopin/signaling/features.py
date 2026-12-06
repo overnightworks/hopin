@@ -44,9 +44,9 @@ logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
 def values_by_member_name[Vocabulary: Enum](vocabulary: type[Vocabulary]) -> dict[str, Vocabulary]:
-    """The enum's members under their names, in declaration order: a feature's `signal_types` is such a map of its
-    signal enum, and each member is its own value."""
-    return {member.name: member for member in vocabulary}
+    """The enum's members under their names, aliases included, in declaration order: a feature's `signal_types` is such
+    a map of its signal enum, and each member is its own value."""
+    return dict(vocabulary.__members__)
 
 
 @dataclass(frozen=True)
