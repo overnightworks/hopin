@@ -3,8 +3,7 @@ and of a look's answer when they come from the wrong seat, name no agent, or are
 
 import pytest
 from agents.calling import ControlRefusal
-from agents.mcp_server.hearing import Sense
-from agents.member import PlaceRef
+from agents.member import PlaceRef, Sense
 
 from hopin.agent.tools import CALL_KIND
 from hopin.config.constants import ErrorReason, SignalType

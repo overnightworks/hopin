@@ -289,7 +289,7 @@ def _own_account_of(scope: Scope) -> OwnAccount | None:
 
 
 def _caller_of(request: PersonRequest) -> Caller:
-    return Caller(Person(request.principal.iss, request.principal.sub), _own_account_of(request.scope))
+    return Caller(Person(request.caller.principal.iss, request.caller.principal.sub), _own_account_of(request.scope))
 
 
 @dataclass(frozen=True)

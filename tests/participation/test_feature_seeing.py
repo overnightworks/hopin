@@ -2,8 +2,7 @@
 library's real record."""
 
 import pytest
-from agents.mcp_server.hearing import Sense
-from agents.member import PlaceRef
+from agents.member import PlaceRef, Sense
 
 from hopin.agent.tools import CALL_KIND
 from hopin.participation.vocabulary import ParticipationSignal
