@@ -3,6 +3,6 @@ agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
 role = "builder"
 base = "63aacdf716d68812e93d950233a9ade066c771dc"
 branch = "claude/issue-1343-control-tokens-on-the-wire"
-scope = ["docs/ARCHITECTURE.md", "docs/call.md", "frontend/src/lib/features/participation", "src/hopin/participation/feature.py", "src/hopin/participation/frames.py", "src/hopin/participation/offers.py", "src/hopin/participation/switches.py", "src/hopin/participation/vocabulary.py", "tests/participation"]
+scope = ["docs/ARCHITECTURE.md", "docs/call.md", "frontend/src/lib/features/participation", "src/hopin/participation/feature.py", "src/hopin/participation/frames.py", "src/hopin/participation/offers.py", "src/hopin/participation/switches.py", "src/hopin/participation/vocabulary.py", "tests/e2e/participation/test_added_agent.py", "tests/participation"]
 opened_commit = "3f1f584525a00d8307f9d366c48a6b1474248f7c"
 whole_reason = "The control's two token maps move off hopin's server and page onto agents.calling in one change, with the wire, its rule and its tests."
