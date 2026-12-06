@@ -1,7 +1,0 @@
-claim_id = "28255b970eb84ad0afa2626fe9d1e355"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "b17a1aad09ed785347cf5a0af8f03f2f54bd9ca2"
-branch = "claude/issue-1364-a-test-pins-the-call-owner-s-stop-window"
-scope = ["src/hopin/signaling/call_owner.py", "src/hopin/signaling/call_store.py", "tests/signaling/test_call_owner.py"]
-opened_commit = "0322b0bc8e032f4c932e22d2e69d05c4bd8fcd62"
