@@ -167,7 +167,9 @@ class TestTheRegistrations:
         owner = export_of(scene.call, scene.owner_subject)
 
         [registration] = agent["data"]["agent_registrations"]
-        assert registration["name"] == scene.agent_name
+        assert {key: value for key, value in registration.items() if key != "lease_ends_at"} == {
+            "name": scene.agent_name
+        }
         assert (
             0
             <= seconds_after_export(agent, registration["lease_ends_at"])
