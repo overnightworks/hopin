@@ -1,6 +1,7 @@
 """What a process does for the calls of a generation that lost its lease: it frees them, once, by one path."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
@@ -56,6 +57,22 @@ class Pod:
         """The lease ends as a killed process's lapses; its sockets are no more."""
         leases = self.process.lease.leases
         await leases.end(self.process.lease.holder, self.generation)
+
+
+class HeldAnnouncement:
+    """The routing of a process whose announcement of a leave waits, once the leave has committed, for a verdict."""
+
+    def __init__(self, routing):
+        self._routing = routing
+        self.reached = asyncio.Event()
+        self.verdict = asyncio.get_running_loop().create_future()
+
+    def __getattr__(self, name):
+        return getattr(self._routing, name)
+
+    async def announce(self, departure):
+        self.reached.set()
+        await self.verdict
 
 
 async def pods_over(redis_server, first_scheduler, second_scheduler, *survivors_features):
@@ -339,6 +356,37 @@ class TestALapseItsCommitRefused:
             await pod.owner.free(generation)
 
         assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
+
+    @pytest.mark.parametrize(
+        ("ending", "ended_with"),
+        [
+            pytest.param(
+                lambda announcement, freeing: announcement.verdict.set_exception(StoreError("down")),
+                StoreError,
+                id="the announcement raises",
+            ),
+            pytest.param(
+                lambda announcement, freeing: freeing.cancel(), asyncio.CancelledError, id="the lapse is cancelled"
+            ),
+        ],
+    )
+    async def test_it_closes_the_socket_of_a_seat_whose_leave_committed_before_the_lapse_ended(
+        self, pods, ending, ended_with
+    ):
+        """A committed leave detaches the socket from the seats, so nothing but the lapse itself can still close it."""
+        pod, other = pods
+        host = await other.link.join("host")
+        guest = await pod.link.join("guest", host.room_id)
+        announcement = HeldAnnouncement(pod.handler.routing)
+        owner = CallOwner(SimpleNamespace(calls=pod.handler.calls, routing=announcement), pod.process.lease)
+        freeing = asyncio.create_task(owner.free(pod.generation))
+        await happened(announcement.reached)
+
+        ending(announcement, freeing)
+        with pytest.raises(ended_with):
+            await freeing
+
+        assert guest.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
 
 
 class TestASeatItsLapseFreed:
