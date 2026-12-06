@@ -1,0 +1,7 @@
+claim_id = "9c6e2770cd314f19aaf0bdd289e6f08c"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "ffb52b7a588f737c855d95ec1ee925b03ca1fe76"
+branch = "claude/issue-1389-offer-wait"
+scope = ["tests/support/dialed_call.py", "tests/support/own_account_scene.py"]
+opened_commit = "cbc38afca40dd0bc888ed173ead7d5294ad2377d"
