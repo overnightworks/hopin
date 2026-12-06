@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { heldSound, speakingAgent, voices } from "./voice.fixture.ts";
 import type { AgentVoices } from "./voice.ts";
+import { HOLD_OUTCOME } from "./wire.ts";
 
 const WORD_ENDS_MS = [400, 800, 1200];
 
@@ -14,7 +15,7 @@ describe("holding an agent's voice that plays out", () => {
         const outcome = await holding;
 
         expect([outcome, duringTheSound, player?.paused, reported]).toEqual([
-            { kind: "held_after_end", playedSeconds: 1 },
+            { kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds: 1 },
             [false, [["a1", true]]],
             true,
             [
@@ -30,7 +31,7 @@ describe("holding an agent's voice that plays out", () => {
 
         const outcome = await agentVoices.hold("a1", heldSound("first", true));
 
-        expect([outcome, player?.paused]).toEqual([{ kind: "held_after_end", playedSeconds: 1 }, true]);
+        expect([outcome, player?.paused]).toEqual([{ kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds: 1 }, true]);
     });
 
     it("CALL-225: holds a seat that has no sound of the voice at once and answers overtaken", async () => {
@@ -38,7 +39,7 @@ describe("holding an agent's voice that plays out", () => {
 
         const outcome = await agentVoices.hold("a1", heldSound("first", true));
 
-        expect([outcome, players.created[0]?.paused]).toEqual([{ kind: "overtaken" }, true]);
+        expect([outcome, players.created[0]?.paused]).toEqual([{ kind: HOLD_OUTCOME.OVERTAKEN }, true]);
     });
 });
 
@@ -54,7 +55,7 @@ describe("holding an agent's voice at its next word end", () => {
 
             const outcome = await agentVoices.hold("a1", heldSound("first", false, WORD_ENDS_MS));
 
-            expect([outcome, player?.paused]).toEqual([{ kind: "held", playedSeconds: heldAt }, true]);
+            expect([outcome, player?.paused]).toEqual([{ kind: HOLD_OUTCOME.HELD, playedSeconds: heldAt }, true]);
         },
     );
 
@@ -79,7 +80,7 @@ describe("holding an agent's voice at its next word end", () => {
 
         const outcome = await agentVoices.hold("a1", heldSound("first", false, WORD_ENDS_MS));
 
-        expect([outcome, reported.at(-1)]).toEqual([{ kind: "held", playedSeconds: 1.5 }, ["a1", false]]);
+        expect([outcome, reported.at(-1)]).toEqual([{ kind: HOLD_OUTCOME.HELD, playedSeconds: 1.5 }, ["a1", false]]);
     });
 
     it("CALL-242: holds at once a sound that had not started here and answers overtaken", async () => {
@@ -91,7 +92,7 @@ describe("holding an agent's voice at its next word end", () => {
         const pausedAtOnce = player?.paused;
         const outcome = await holding;
 
-        expect([outcome, pausedAtOnce, reported]).toEqual([{ kind: "overtaken" }, true, []]);
+        expect([outcome, pausedAtOnce, reported]).toEqual([{ kind: HOLD_OUTCOME.OVERTAKEN }, true, []]);
     });
 });
 
@@ -103,21 +104,21 @@ describe("a hold that a stop, a mute or a resume overtakes before it settles", (
     const overtakers = [
         {
             case: "a stop",
-            answered: () => ({ kind: "overtaken" }),
+            answered: () => ({ kind: HOLD_OUTCOME.OVERTAKEN }),
             overtakes: (agentVoices: AgentVoices) => {
                 agentVoices.stop("a1");
             },
         },
         {
             case: "a mute",
-            answered: (playedSeconds: number) => ({ kind: "held_after_end", playedSeconds }),
+            answered: (playedSeconds: number) => ({ kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds }),
             overtakes: (agentVoices: AgentVoices) => {
                 agentVoices.setMuted("a1", true);
             },
         },
         {
             case: "a resume",
-            answered: () => ({ kind: "overtaken" }),
+            answered: () => ({ kind: HOLD_OUTCOME.OVERTAKEN }),
             overtakes: (agentVoices: AgentVoices) => {
                 agentVoices.resume("a1");
             },

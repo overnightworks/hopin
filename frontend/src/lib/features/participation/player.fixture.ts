@@ -1,4 +1,5 @@
 import type { Held, Playback, Player, PlaybackEnd, PlaybackStart, Sound } from "overnightworks-speech-browser";
+import { HOLD_OUTCOME } from "./wire.ts";
 
 /** A sound the player was handed; the test starts it and ends it by hand. */
 export interface FakeSound {
@@ -107,7 +108,7 @@ function pauseAtOf(fake: FakePlayer) {
                 if (ending === undefined && seconds > playback.playedSeconds()) fake.playedSeconds = seconds;
                 settle(
                     ending === undefined
-                        ? { kind: "held", playedSeconds: playback.playedSeconds() }
+                        ? { kind: HOLD_OUTCOME.HELD, playedSeconds: playback.playedSeconds() }
                         : { kind: "held_after_end" },
                 );
             });
