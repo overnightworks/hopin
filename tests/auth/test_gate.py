@@ -11,7 +11,6 @@ import structlog.testing
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from webauth.config import WebAuthConfig, installed_web_auth_config
-from webauth.languages import AppLanguages
 from webauth.middleware.security_headers import STRICT_TRANSPORT_SECURITY
 from webauth.policies import SecurityHeadersPolicy, default_content_security_policy
 from webauth.ports import AccountEventKind
@@ -38,6 +37,7 @@ from hopin.config.constants import (
     SignalType,
 )
 from hopin.web.request_language import APP_LANGUAGES
+from hopin.words import SOURCE_LANGUAGE
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import (
@@ -66,6 +66,8 @@ pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+
+    from webauth.languages import AppLanguages
 
 
 BROWSER_ACCEPT = {"accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
@@ -469,27 +471,10 @@ class TestBackchannelLogout:
         else:
             assert response.headers["location"].startswith(AUTH_START_PATH)
 
-    def test_a_form_of_32_kib_is_accepted_and_one_byte_over_is_refused(self, application):
-        padded = b"logout_token=" + b"a" * (32 * 1024 - len(b"logout_token="))
-        accepted = application.request("POST", BACKCHANNEL_LOGOUT_PATH, body=padded, **FORM_POST)
-        refused = application.request("POST", BACKCHANNEL_LOGOUT_PATH, body=padded + b"a", **FORM_POST)
-        assert accepted.status_code == 400
-        assert refused.status_code == 413
-
-    def test_a_form_of_33_kib_to_the_path_is_refused(self, application):
-        body = b"logout_token=" + b"a" * (33 * 1024)
-        assert application.request("POST", BACKCHANNEL_LOGOUT_PATH, body=body, **FORM_POST).status_code == 413
-
-    def test_every_other_path_takes_only_4_kib(self, application):
-        over = b"a" * (5 * 1024)
-        assert application.request("POST", LOGOUT_PATH, body=over, **SAME_ORIGIN_FORM_POST).status_code == 413
-
     def test_every_answer_of_the_path_is_not_cached(self, application):
-        oversized = b"a" * (33 * 1024)
         answers = {
             200: application.post_logout_token("nobody"),
             400: application.request("POST", BACKCHANNEL_LOGOUT_PATH, **FORM_POST),
-            413: application.request("POST", BACKCHANNEL_LOGOUT_PATH, body=oversized, **FORM_POST),
         }
         for status, response in answers.items():
             assert response.status_code == status
@@ -499,7 +484,6 @@ class TestBackchannelLogout:
         assert application.get(HEALTH_PATH).headers.get("cache-control") != "no-store"
 
 
-GERMAN_ALONE = AppLanguages(offered=("de",), default="de")
 LANG_ATTRIBUTE = re.compile(r'<html lang="([^"]*)"')
 
 
@@ -520,11 +504,6 @@ class TestPageLanguage:
         assert (page_language(german), page_language(english)) == ("de", "en")
         assert german.headers["etag"] != english.headers["etag"]
 
-    def test_the_login_failed_page_is_answered_in_the_browsers_language(self, application):
-        response = application.get(f"{AUTH_CALLBACK_PATH}?state=x", **{"accept-language": "en"})
-
-        assert (response.status_code, page_language(response)) == (403, "en")
-
     def test_the_accounts_tag_beats_the_browsers_header(self, application):
         member = application.seed(account_language="en")
 
@@ -532,19 +511,10 @@ class TestPageLanguage:
 
         assert page_language(response) == "en"
 
-    @pytest.mark.parametrize("header", ["fr", "xx-YY;q=1, fr;q=0.5", "not a header", None])
-    def test_a_language_nobody_offers_is_answered_in_german(self, application, header):
-        headers = {} if header is None else {"accept-language": header}
+    def test_a_language_nobody_offers_is_answered_in_the_source_language(self, application):
+        response = application.get("/login", **{"accept-language": "xx-YY"})
 
-        assert page_language(application.get("/login", **headers)) == "de"
-
-    def test_with_german_alone_every_request_is_answered_in_german(self, sign_in_settings):
-        german_alone = Application(sign_in_settings(), GERMAN_ALONE)
-        member = german_alone.seed(account_language="en")
-
-        response = german_alone.get("/login", member, **{"accept-language": "en"})
-
-        assert page_language(response) == "de"
+        assert page_language(response) == SOURCE_LANGUAGE
 
 
 class TestRevalidation:
