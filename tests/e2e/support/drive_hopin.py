@@ -23,6 +23,7 @@ from tests.e2e.support.drive_issuer import ACCOUNTS
 from tests.e2e.support.people import playwright_cookies
 from tests.e2e.support.server import loopback_sign_in, running_hopin
 from tests.game.support.fake_agent_backend import FakeAgentBackend  # game
+from tests.support.served_certificate import ServedCertificate
 from tests.support.signed_in import signed_in_member
 
 HOST = "hopin.drive.localhost"
@@ -42,7 +43,7 @@ def serve(directory: Path, issuer: str) -> None:
         GameFeature(FakeAgentBackend(), voices),  # game
         participation=True,
         voices=voices,
-        certificate=(directory / "drive-key.pem", directory / "drive-ca.pem"),
+        certificate=ServedCertificate.in_directory(directory),
         more_call_features=(StageFeature(StageSettings().apps),),
     ) as server:
         cookies = {}
