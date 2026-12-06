@@ -1,0 +1,8 @@
+claim_id = "b7f5908128504650a00ab288ffbfdfe4"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "63aacdf716d68812e93d950233a9ade066c771dc"
+branch = "claude/issue-1345-pin-agents-0100-tandem-019"
+scope = ["docs/ARCHITECTURE.md", "docs/agent-endpoint.md", "pyproject.toml", "src/hopin/agent/backend.py", "src/hopin/agent/feature.py", "src/hopin/agent/mcp.py", "src/hopin/agent/verdict_check.py", "src/hopin/app.py", "src/hopin/signaling/call_owner.py", "src/hopin/signaling/call_store.py", "tests/game/support", "tests/participation/support/own_accounts.py", "tests/participation/test_feature_hearing.py", "tests/participation/test_feature_hearing_token.py", "tests/participation/test_feature_lease.py", "tests/signaling/test_call_owner.py", "tests/test_app.py", "uv.lock"]
+opened_commit = "457950bd9904f338f5775f10c3ed582a918470e5"
+whole_reason = "One pin move whose breaks span the connector, the call owner, the composition root and their tests; split, both halves would relock and re-review the same files."
