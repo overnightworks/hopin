@@ -8,7 +8,7 @@ closed while its session lives is re-opened by the page's reconnect.
 """
 
 from contextlib import contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import anyio.from_thread
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -19,6 +19,7 @@ from webauth.ports import (
     OthersAction,
     OthersCount,
     PersonCounts,
+    PersonHoldings,
     StoreUnavailableError,
     Withheld,
     WithheldReason,
@@ -42,7 +43,7 @@ RESUME_TOKEN_KIND = "resume_token"  # noqa: S105 - label of a withheld kind and 
 CALL_REPLAY_FRAME_KIND = "call_replay_frame"
 
 
-class HopinHoldings:
+class HopinHoldings(PersonHoldings):
     """HopIn's `PersonHoldings`: the account through `IdentityStores`, the call side through the signaling handler."""
 
     def __init__(self, identity: IdentityStores, signaling: SignalingHandler) -> None:
@@ -71,7 +72,8 @@ class HopinHoldings:
         return _counts(int(account is not None), self._read_call_side(subject))
 
     @contextmanager
-    def stop_work(self, subject: str) -> Iterator[tuple[KindCount, ...]]:  # noqa: ARG002 - HopIn runs no work for a person outside a call
+    @override
+    def stop_work(self, subject: str) -> Iterator[tuple[KindCount, ...]]:
         """Nothing runs for a person outside a call: a quiz run and an agent's session end with the person's part of
         the call, so an erasure never finds work to wait for."""
         yield ()
