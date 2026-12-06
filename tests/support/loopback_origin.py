@@ -1,17 +1,13 @@
 """A loopback origin for transport tests, over HTTP or TLS: real sockets, answers from a script, held until released or
 dripped, or stalled in the TLS handshake."""
 
-import datetime
 import socket
 import ssl
 import threading
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.x509.oid import NameOID
+from tests.support.served_certificate import ServedCertificate
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -19,7 +15,6 @@ if TYPE_CHECKING:
 LOCALHOST = "127.0.0.1"
 LOCALHOST_NAME = "localhost"
 ARRIVAL_CAP_SECONDS = 10
-CERTIFICATE_DAYS = 1
 # The start of a TLS handshake record that declares the longest body TLS allows, and a body one byte short of it: the
 # client reads on, and the record never completes.
 HANDSHAKE_RECORD_BYTES = 0x4000
@@ -36,30 +31,12 @@ def http_response(
 
 
 def tls_context_for(name: str, directory: Path) -> tuple[ssl.SSLContext, Path]:
-    """A server context with a fresh self-signed certificate for `name`, and the path of that certificate in
+    """A server context with a certificate of a fresh authority for `name`, and the path of that authority in
     `directory`, the file a client trusts to accept it."""
-    key = ec.generate_private_key(ec.SECP256R1())
-    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
-    now = datetime.datetime.now(datetime.UTC)
-    certificate = (
-        x509.CertificateBuilder()
-        .subject_name(subject)
-        .issuer_name(subject)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - datetime.timedelta(minutes=1))
-        .not_valid_after(now + datetime.timedelta(days=CERTIFICATE_DAYS))
-        .add_extension(x509.SubjectAlternativeName([x509.DNSName(name)]), critical=False)
-        .sign(key, hashes.SHA256())
-    )
-    certificate_path, key_path = directory / f"{name}.pem", directory / f"{name}.key"
-    certificate_path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
-    key_path.write_bytes(
-        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-    )
+    served = ServedCertificate.write(directory, (name,))
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(certificate_path, key_path)
-    return context, certificate_path
+    context.load_cert_chain(served.certificate_file, served.key_file)
+    return context, served.authority_file
 
 
 @dataclass

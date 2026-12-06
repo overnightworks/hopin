@@ -1,18 +1,12 @@
-import datetime
 import socket
 import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
-from ipaddress import IPv4Address
 from typing import TYPE_CHECKING
 
 import pytest
 import uvicorn
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.x509.oid import NameOID
 from speech_client.wire import VoiceId
 from webauth.config import installed_web_auth_config
 
@@ -26,6 +20,7 @@ from hopin.participation.voice import VoiceStore
 from hopin.signaling import handler as signaling_handler
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
+from tests.support.served_certificate import ServedCertificate
 from tests.support.sign_in_settings import TEST_ISSUER, TEST_REALM, build_sign_in_settings
 from tests.support.stores import InThreadIdentity, single_process_stores
 
@@ -75,38 +70,6 @@ def bound_loopback_socket() -> socket.socket:
 
 def port_of(listener: socket.socket) -> int:
     return int(listener.getsockname()[1])
-
-
-def _alternative_name(host: str) -> x509.GeneralName:
-    try:
-        return x509.IPAddress(IPv4Address(host))
-    except ValueError:
-        return x509.DNSName(host)
-
-
-def write_self_signed_certificate(directory: Path, hosts: Sequence[str] = (LOOPBACK_HOST,)) -> tuple[Path, Path]:
-    """A certificate for the loopback address or the named hosts, so the page is served over https like HopIn's public
-    origin."""
-    key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, hosts[0])])
-    now = datetime.datetime.now(datetime.UTC)
-    certificate = (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - datetime.timedelta(minutes=1))
-        .not_valid_after(now + datetime.timedelta(days=1))
-        .add_extension(x509.SubjectAlternativeName(list(map(_alternative_name, hosts))), critical=False)
-        .sign(key, hashes.SHA256())
-    )
-    key_file, certificate_file = directory / "key.pem", directory / "certificate.pem"
-    key_file.write_bytes(
-        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-    )
-    certificate_file.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
-    return key_file, certificate_file
 
 
 @contextmanager
@@ -197,10 +160,14 @@ def participation_feature(
     )
 
 
-def tls_server(app: FastAPI, settings: ServerSettings, certificate: tuple[Path, Path]) -> uvicorn.Server:
-    key_file, certificate_file = certificate
+def tls_server(app: FastAPI, settings: ServerSettings, certificate: ServedCertificate) -> uvicorn.Server:
     return uvicorn.Server(
-        uvicorn_config(app, uvicorn_options(settings), ssl_keyfile=str(key_file), ssl_certfile=str(certificate_file))
+        uvicorn_config(
+            app,
+            uvicorn_options(settings),
+            ssl_keyfile=str(certificate.key_file),
+            ssl_certfile=str(certificate.certificate_file),
+        )
     )
 
 
@@ -215,7 +182,7 @@ def running_hopin(
     hears: bool = False,
     speaks: bool = False,
     speech: SpeechService = UNREACHABLE_HEARING,
-    certificate: tuple[Path, Path] | None = None,
+    certificate: ServedCertificate | None = None,
     more_call_features: Sequence[CallFeatureBuilder] = (),
     figure_sources: tuple[FigureSource, ...] = (),
     figure_transport: FigureTransport = get_figure_over_https,
@@ -227,8 +194,8 @@ def running_hopin(
     `more_call_features` wires further features beside `call_feature`, and `voices` is the store the game's voices
     and participation's route share.
 
-    The page comes from `page_build_directory`, so a test can serve a copy it changes, and over `certificate` (key
-    file, certificate file) when one is given.
+    The page comes from `page_build_directory`, so a test can serve a copy it changes, and over
+    `certificate` when one is given.
     """
     app = create_app(
         loopback.sign_in.settings,
@@ -250,7 +217,9 @@ def running_hopin(
     with (
         quick_session_rechecks(),
         serving(
-            tls_server(app, loopback.sign_in.settings, certificate or write_self_signed_certificate(tls_directory)),
+            tls_server(
+                app, loopback.sign_in.settings, certificate or ServedCertificate.write(tls_directory, (LOOPBACK_HOST,))
+            ),
             loopback.listener,
         ),
     ):

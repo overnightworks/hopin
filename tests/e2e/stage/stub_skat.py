@@ -19,8 +19,8 @@ from tests.e2e.support.server import (
     bound_loopback_socket,
     port_of,
     serving,
-    write_self_signed_certificate,
 )
+from tests.support.served_certificate import ServedCertificate
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -175,13 +175,13 @@ def running_stub_skat(tls_directory: Path) -> Iterator[StubSkat]:
     """Serve the stub over https on a free loopback port until the block ends."""
     listener = bound_loopback_socket()
     port = port_of(listener)
-    key_file, certificate_file = write_self_signed_certificate(tls_directory)
+    certificate = ServedCertificate.write(tls_directory, (LOOPBACK_HOST,))
     stub = StubSkat(f"https://{LOOPBACK_HOST}:{port}")
     server = uvicorn.Server(
         uvicorn.Config(
             _app(stub),
-            ssl_keyfile=str(key_file),
-            ssl_certfile=str(certificate_file),
+            ssl_keyfile=str(certificate.key_file),
+            ssl_certfile=str(certificate.certificate_file),
             log_level="warning",
         )
     )
