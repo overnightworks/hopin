@@ -5,11 +5,11 @@ from hopin.participation.participants import Person
 
 LEASE = 30.0
 PERSON = Person("issuer", "agent-subject")
+KEY = "the-persons-row-key"
 
 
 def admitted(agents, *, now, owner="owner", name="Claude", person=PERSON):
-    key = f"key-{agents.registrations + 1}"
-    return agents.admit(person, owner, name, now=now, lease_seconds=LEASE, key=key)
+    return agents.admit(person, owner, name, now=now, lease_seconds=LEASE, key=KEY)
 
 
 class TestAdmit:
@@ -32,8 +32,7 @@ class TestAdmit:
         later = admitted(first.agents, now=LEASE)
 
         assert (later.registered, later.ended) == (True, first.agent)
-        assert later.agent.generation != first.agent.generation
-        assert later.agent.key != first.agent.key
+        assert (later.agent.generation != first.agent.generation, later.agent.key) == (True, KEY)
 
     def test_a_call_of_another_owner_ends_the_old_registration(self):
         first = admitted(LiveAgents(), now=0.0)
