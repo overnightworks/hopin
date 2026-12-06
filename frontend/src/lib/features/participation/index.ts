@@ -25,6 +25,7 @@ import {
 import { createAgentVoices, type AgentVoices, type PlayerFactory } from "./voice.ts";
 import {
     HEARING_PATH,
+    HOLD_OUTCOME,
     PARTICIPATION_SIGNAL,
     type Offer,
     type ParticipationFrameByType,
@@ -48,7 +49,10 @@ async function holdAndReport(
         agent_id: frame.agent_id,
         hold_id: frame.hold_id,
         outcome: outcome.kind,
-        ...(outcome.kind !== "overtaken" && { voice_id: frame.voice_id, played_seconds: outcome.playedSeconds }),
+        ...(outcome.kind !== HOLD_OUTCOME.OVERTAKEN && {
+            voice_id: frame.voice_id,
+            played_seconds: outcome.playedSeconds,
+        }),
     });
 }
 

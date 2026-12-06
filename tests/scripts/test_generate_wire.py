@@ -14,6 +14,7 @@ from hopin.participation.vocabulary import (
     LOOK_MAX_PIXELS,
     LOOK_PART_CHARACTERS,
     HearingClose,
+    HoldOutcome,
 )
 from hopin.signaling.frames import (
     SEQUENCE_KEY,
@@ -340,6 +341,13 @@ def test_participation_wire_renders_the_hearing_close_codes_as_numbers(tmp_path:
 
     assert "export enum HEARING_CLOSE {\n" in rendered
     assert all(f"    {name} = {member.value},\n" in rendered for name, member in HearingClose.__members__.items())
+
+
+def test_participation_wire_renders_the_hold_outcomes_as_the_members_of_the_enum(tmp_path: Path) -> None:
+    rendered = participation_wire(tmp_path)
+
+    assert "export enum HOLD_OUTCOME {\n" in rendered
+    assert all(f'    {name} = "{member.value}",\n' in rendered for name, member in HoldOutcome.__members__.items())
 
 
 def test_participation_wire_carries_the_hearing_path(tmp_path: Path) -> None:
