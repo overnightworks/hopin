@@ -1,0 +1,8 @@
+claim_id = "0e4e0189ff0f4344a578c39360617c0b"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "9aca28758d788ac55be579d6ef333eb3b45bd6fe"
+branch = "claude/issue-1361-the-enum-helper-is-named-for-the-members"
+scope = ["scripts/generate_wire.py", "src/hopin/game/vocabulary.py", "src/hopin/participation/vocabulary.py", "src/hopin/signaling/features.py", "src/hopin/stage/vocabulary.py"]
+opened_commit = "b4f2a1ef0ba06e3b817dad6b0d8d5526bb1cfc5f"
+whole_reason = "One rename across the helper's owner and its four callers; split, a half would leave the old name behind."
