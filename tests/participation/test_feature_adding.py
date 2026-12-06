@@ -549,7 +549,9 @@ class TestAnAdd:
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
         [offer] = offers_sent_to(member)
+        known = asyncio.all_tasks()
         await owner.drop()
+        await announced_since(known)
         clear_sent(member)
 
         await add(member, offer["agent_key"])
