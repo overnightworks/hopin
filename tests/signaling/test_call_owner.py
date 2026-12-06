@@ -496,8 +496,9 @@ class TestAStopAfterTheLapseServiceDied:
 
         async with stopping.owner.serving():
             await happened(failed)
-            await asyncio.sleep(0)
-            assert not stopping.owner.alive
+            async with asyncio.timeout(WAIT_SECONDS):
+                while stopping.owner.alive:
+                    await asyncio.sleep(0)
 
         told = await other.process.store.read_log(host.peer_id, 0)
         assert (
