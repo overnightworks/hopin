@@ -20,6 +20,7 @@ from tests.participation.support.speaking import (
     VOICE,
     StreamedSentence,
     announced_since,
+    continues_after_the_talk_over,
     hold_lines,
     holds,
     seats_stop,
@@ -233,7 +234,7 @@ class TestASentenceWithLittleLeftPlaysToItsEnd:
             await scheduler.advance(LEFT_AT_THE_HOLD_SECONDS)
             await seats_stop(host, guest)
 
-            await participation.continue_speaking(GUEST, room_id, "1")
+            await continues_after_the_talk_over(participation, room_id, guest.peer_id)
 
         [line] = hold_lines(capsys)
         assert ("played_ms" in line, line["reason"]) == (False, HoldEnd.CONTINUED.value)

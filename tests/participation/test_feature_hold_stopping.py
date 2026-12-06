@@ -15,7 +15,13 @@ from agents.member import (
 from logline.testing import configured
 
 from hopin.config.constants import ErrorReason, SignalType
-from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, HoldEnd, HoldOutcome, ParticipationSignal
+from hopin.participation.vocabulary import (
+    HOLD_REPORT_BOUND_SECONDS,
+    HoldEnd,
+    HoldOutcome,
+    NamedHold,
+    ParticipationSignal,
+)
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     HELD,
@@ -24,6 +30,7 @@ from tests.participation.support.speaking import (
     VOICE,
     StreamedSentence,
     announced_since,
+    continues_after_the_talk_over,
     ends_a_turn_with_a_word,
     hold_id,
     hold_lines,
@@ -31,16 +38,19 @@ from tests.participation.support.speaking import (
     hold_report,
     holds,
     seats_stop,
+    settled,
     sounds,
     speak,
     standing,
     still_rendering,
+    stop_in_this_turn,
     stops,
     talks_over,
     voice_ids,
     waiting_to_speak,
     window_texts,
 )
+from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -158,7 +168,9 @@ class TestWhileTheAgentIsStopping:
         ("tool", "refusal"),
         [
             pytest.param(
-                lambda participation, room_id: participation.speak(GUEST, room_id, "Zwei", None, interrupted="1"),
+                lambda participation, room_id: participation.speak(
+                    GUEST, room_id, "Zwei", None, interrupted=NamedHold("1")
+                ),
                 SpeakRefusal.NOT_INTERRUPTED,
                 id="a speak",
             ),
@@ -168,7 +180,7 @@ class TestWhileTheAgentIsStopping:
                 id="a stop",
             ),
             pytest.param(
-                lambda participation, room_id: participation.continue_speaking(GUEST, room_id, "1"),
+                lambda participation, room_id: participation.continue_speaking(GUEST, room_id, NamedHold("1")),
                 ContinueSpeakingRefusal.NOT_INTERRUPTED,
                 id="a continue",
             ),
@@ -201,6 +213,26 @@ class TestWhileTheAgentIsStopping:
             [("Guten Tag", True, True)],
         )
         assert [stops(seat) for seat in (host, guest)] == [[mozart.agent_id]] * 2
+
+    async def test_call_69_a_stop_in_the_turn_the_hold_arose_leaves_no_seat_told_of_it(self, participation, call):
+        """CALL-69, CALL-179."""
+        host, guest, *_ = call
+        room_id = room_of(host)
+        await speak(participation, room_id=room_id, render=LONG)
+        participation.person_started(room_id, guest.peer_id)
+        await participation.voice_lasted(room_id, guest.peer_id)
+
+        with captured_lines() as logs:
+            await stop_in_this_turn(participation, room_id)()
+            await settled()
+
+        assert (
+            [seat.frames(HELD) for seat in (host, guest)],
+            "agent_announcement.failed" in {log["event"] for log in logs},
+        ) == (
+            [[], []],
+            False,
+        )
 
     async def test_call_69_a_stop_ends_the_hold_line_with_the_reports_so_far_and_clears_the_reports(
         self, participation, call, capsys
@@ -449,7 +481,7 @@ class TestTheReportsOfTheSeats:
             )
             await guest.say(hold_report(guest.frames(HELD)[0], HoldOutcome.OVERTAKEN))
 
-            await participation.continue_speaking(GUEST, room_id, "1")
+            await continues_after_the_talk_over(participation, room_id, guest.peer_id)
 
         [line] = hold_lines(capsys)
         assert (line["seat_report_count"], line["seat_played_min_ms"]) == (2, 0)
@@ -458,13 +490,13 @@ class TestTheReportsOfTheSeats:
         self, participation, call, scheduler, capsys
     ):
         """CALL-69, CALL-209."""
-        host, *_ = call
+        host, guest, *_ = call
         with configured("hopin"):
             room_id = await hold_of_a_playing_sentence(participation, call, seats=())
             await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
             await seats_stop(host)
 
-            await participation.continue_speaking(GUEST, room_id, "1")
+            await continues_after_the_talk_over(participation, room_id, guest.peer_id)
 
         [line] = hold_lines(capsys)
         assert line["seat_report_count"] == 1

@@ -89,6 +89,26 @@ class TestTheEndpoint:
             LOOK,
         }
 
+    @pytest.mark.parametrize(
+        ("tool", "declared", "undeclared"),
+        [
+            pytest.param(SPEAK_TOOL, {"keeps_queue", "told_changes"}, set(), id="speak"),
+            pytest.param(STOP_SPEAKING_TOOL, {"told_changes"}, set(), id="stop_speaking"),
+            pytest.param(CONTINUE_SPEAKING_TOOL, {"finish", "told_changes"}, set(), id="continue_speaking"),
+            pytest.param(ACCEPT_INVITATION_TOOL, set(), {"keep_days"}, id="accept_invitation"),
+        ],
+    )
+    def test_call_255_261_262_a_tool_declares_the_arguments_it_serves_and_none_it_does_not(
+        self, dialed_call, tool, declared, undeclared
+    ):
+        """CALL-255, CALL-261, CALL-262."""
+        token = dialed_call.token(dialed_call.member()[0])
+
+        tools = dialed_call.request(token, "tools/list").json()["result"]["tools"]
+
+        properties = set(next(listed for listed in tools if listed["name"] == tool)["inputSchema"]["properties"])
+        assert (declared - properties, undeclared & properties) == (set(), set())
+
     def test_no_listed_tool_declares_a_reference_in_its_input_schema(self, dialed_call):
         token = dialed_call.token(dialed_call.member()[0])
 

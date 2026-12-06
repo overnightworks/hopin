@@ -8,7 +8,7 @@ import pytest_asyncio
 
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.hearing import Hearing
-from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, Sense, SpeakStarted
+from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, NamedHold, Sense, SpeakStarted
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     CONTINUED,
@@ -18,7 +18,9 @@ from tests.participation.support.speaking import (
     STOP,
     VOICE,
     announced_since,
+    ends_a_turn_with_a_word,
     rendering,
+    settled,
     sounds,
     speak,
     talks_over,
@@ -80,11 +82,15 @@ class TestTwoAgentsHearingOneSeat:
         known = asyncio.all_tasks()  # sounds[1:] leaves out the voice of the sentence that played before the hold
         await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
 
-        answers = [
-            await participation.speak(person, room_id, "Neu", rendering(), interrupted="1") for person in (HOST, GUEST)
+        speaking = [
+            asyncio.create_task(participation.speak(person, room_id, "Neu", rendering(), interrupted=NamedHold("1")))
+            for person in (HOST, GUEST)
         ]
         held.release.set()
         await starting
+        await settled()
+        ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+        answers = await asyncio.gather(*speaking)
         await announced_since(known)
 
         assert (answers, [sounds(guest, agent)[1:] for agent in (mozart, salieri)]) == (
@@ -101,13 +107,18 @@ class TestTwoAgentsHearingOneSeat:
         await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
 
         continuing = [
-            asyncio.create_task(participation.continue_speaking(person, room_id, "1")) for person in (HOST, GUEST)
+            asyncio.create_task(participation.continue_speaking(person, room_id, NamedHold("1")))
+            for person in (HOST, GUEST)
         ]
         await asyncio.sleep(0)
         held.release.set()
         await starting
+        await settled()
+        ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+        answers = await asyncio.gather(*continuing)
+        await settled()
 
-        assert (await asyncio.gather(*continuing), [sounds(guest, agent)[1:] for agent in (mozart, salieri)]) == (
+        assert (answers, [sounds(guest, agent)[1:] for agent in (mozart, salieri)]) == (
             [None, None],
             [[HELD.value, CONTINUED.value]] * 2,
         )

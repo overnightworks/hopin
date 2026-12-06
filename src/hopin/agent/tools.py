@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, cast
 
 import structlog
 from agents.member import (
@@ -75,6 +75,7 @@ from hopin.participation.vocabulary import (
     FigureGesture,
     FigureMood,
     LookRefusal,
+    NamedHold,
     SpeakFallback,
     TurnOutcome,
 )
@@ -188,13 +189,24 @@ _LEAVE_CALL_DECLARATION: Final = ToolDeclaration(
     effect=ToolEffect.SIDE_EFFECTING,
 )
 
+_KEEP_DAYS: Final = "keep_days"
+_KEEP_DAYS_NOT_SERVED: Final = f"{_KEEP_DAYS} is not served here"
+
+
+def _accept_parameters() -> JsonObject:
+    """The accept's record as a tool schema without the keep period, which no person is shown here."""
+    schema = tool_parameters(AcceptInvitationArguments)
+    properties = cast("JsonObject", schema["properties"])
+    return {**schema, "properties": {name: kind for name, kind in properties.items() if name != _KEEP_DAYS}}
+
+
 _ACCEPT_INVITATION_DECLARATION: Final = ToolDeclaration(
     name=ACCEPT_INVITATION_TOOL,
     description=(
         "Accept an invitation from your standing: you join the call as a participant of your own, under your name. "
         "Pass the standing's place and the invitation's id and epoch."
     ),
-    parameters=tool_parameters(AcceptInvitationArguments),
+    parameters=_accept_parameters(),
     effect=ToolEffect.SIDE_EFFECTING,
 )
 _DECLINE_INVITATION_DECLARATION: Final = ToolDeclaration(
@@ -233,8 +245,7 @@ _SPEAK_DECLARATION: Final = ToolDeclaration(
         "Say one sentence aloud in the call you joined. Everyone in the call hears it in your own voice and reads it "
         f"in the chat under your name with an AI mark. A sentence holds 1 to {SPEAK_MAX_CHARACTERS} characters. "
         "Sentences play one after another, each when the one before it has ended. The answer comes when yours starts, "
-        "which can be after the ones before it have played, so allow for that in your timeout; it is how long yours "
-        "plays. "
+        "which can be after the ones before it have played, so allow for that in your timeout. "
         "Name the language of the sentence as a two-letter code such as de or en; without one it is spoken in German. "
         "Name a style, such as louder and angrier, to have it spoken that way; the voice decides whether it can. "
         "It is refused as not_active when you are not joined there or your person's seat is away, as too_long above "
@@ -243,7 +254,11 @@ _SPEAK_DECLARATION: Final = ToolDeclaration(
         "waited and as unavailable when speaking is off or not allowed to you or you have reached a limit. While you "
         "are held, because a person started speaking over you, nothing of yours plays or starts; a speak that does "
         "not name the hold's id as interrupted is refused as held, one that names an id that is not the hold is "
-        "refused as not_interrupted, and one that names it drops what was held and plays at once; "
+        "refused as not_interrupted, and one that names it drops what was held and plays once the people who held "
+        "you have finished: it may wait while a person still speaks, and is refused as not_interrupted when a later "
+        "choice replaces it or a person who then speaks holds you again. With keeps_queue it says a short line of "
+        "its own first and the sentences that waited play after it instead of stopping. Name the worded_changes your "
+        "decision was told as told_changes: a speak told fewer than the hold now counts is refused as stale. "
         "continue_speaking goes on with what was held instead. When the voice "
         "fails, the sentence is "
         "written in the chat as your line instead, after the sentences before it have played, and the answer is "
@@ -261,7 +276,8 @@ _STOP_SPEAKING_DECLARATION: Final = ToolDeclaration(
         "sentences that wait or are still being rendered, as when you were held before yours started, nothing_playing "
         "when no sentence of yours plays, waits or is being rendered and not_active when "
         "you are not joined there or your person's seat is away. It ends a hold, whose id you may name as "
-        "interrupted; an id that is not the hold is refused as not_interrupted."
+        "interrupted; an id that is not the hold is refused as not_interrupted, and a stop told fewer "
+        "worded_changes than the hold counts, as told_changes, is refused as stale."
     ),
     parameters=tool_parameters(StopSpeakingArguments),
     effect=ToolEffect.SIDE_EFFECTING,
@@ -271,9 +287,12 @@ _CONTINUE_SPEAKING_DECLARATION: Final = ToolDeclaration(
     description=(
         "Go on with what you were saying after a person started speaking over you and held you: name the hold's id, "
         "which your window states as interrupted. The sentence that was held plays on, where it paused, faded back in "
-        "in every seat, then the sentences of yours that waited behind it, and the hold ends. It is refused as "
-        "not_interrupted when no hold stands or the id is another one and as not_active when you are not joined there "
-        "or your person's seat is away."
+        "in every seat, then the sentences of yours that waited behind it, and the hold ends; with finish only the "
+        "rest of that sentence plays and the sentences that waited are dropped, each of those speak calls answering "
+        "stopped. The answer comes when it plays, which waits while a person who held you still speaks. It is "
+        "refused as not_interrupted when no hold stands or the id is another one, or when a later choice or a person "
+        "who then speaks holds you again while it waits, as stale when told_changes is below the worded_changes the "
+        "hold counts and as not_active when you are not joined there or your person's seat is away."
     ),
     parameters=tool_parameters(ContinueSpeakingArguments),
     effect=ToolEffect.SIDE_EFFECTING,
@@ -411,6 +430,8 @@ def video_looks_of_accept(arguments: JsonObject) -> AcceptedVideoLooks:
 
 async def _accepted(participation: Participation, caller: Caller, arguments: JsonObject) -> ToolOutcome:
     accepted = member_arguments(AcceptInvitationArguments, arguments)
+    if accepted.keep_days is not None:
+        return ToolOutcome(_KEEP_DAYS_NOT_SERVED, is_error=True)
     if accepted.place.kind != CALL_KIND:
         return _accept_refused(AcceptInvitationRefusal.STALE_INVITATION)
     figure = _figure_of(accepted)
@@ -452,7 +473,8 @@ async def _spoken(
             render,
             None if voice is None else voice.offers,
             None if request.mood is None else FigureMood(request.mood.value),
-            request.interrupted,
+            None if request.interrupted is None else NamedHold(request.interrupted, request.told_changes),
+            keeps_queue=request.keeps_queue,
         )
     except LanguageUnavailableError:
         return _speak_refused(SpeakRefusal.LANGUAGE_UNAVAILABLE)
@@ -471,7 +493,9 @@ async def _stopped(participation: Participation, caller: Caller, arguments: Json
     stopping = member_arguments(StopSpeakingArguments, arguments)
     if stopping.place.kind != CALL_KIND:
         return _stop_refused(StopSpeakingRefusal.NOT_ACTIVE)
-    outcome = await participation.stop_speaking(caller.person, stopping.place.id, stopping.interrupted)
+    outcome = await participation.stop_speaking(
+        caller.person, stopping.place.id, stopping.interrupted, stopping.told_changes
+    )
     if isinstance(outcome, AgentRefusal):
         return _stop_refused(_STOP_REFUSAL_OF[outcome])
     if isinstance(outcome, StopSpeakingRefusal):
@@ -484,7 +508,12 @@ async def _continued(participation: Participation, caller: Caller, arguments: Js
     continuing = member_arguments(ContinueSpeakingArguments, arguments)
     if continuing.place.kind != CALL_KIND:
         return _continue_refused(ContinueSpeakingRefusal.NOT_ACTIVE)
-    refusal = await participation.continue_speaking(caller.person, continuing.place.id, continuing.interrupted)
+    refusal = await participation.continue_speaking(
+        caller.person,
+        continuing.place.id,
+        NamedHold(continuing.interrupted, continuing.told_changes),
+        finish=continuing.finish,
+    )
     if isinstance(refusal, AgentRefusal):
         return _continue_refused(_CONTINUE_REFUSAL_OF[refusal])
     if refusal is not None:

@@ -59,7 +59,6 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/game/test_voice_speech.py" = { helpers = 2 }
 "tests/participation/conftest.py" = { helpers = 3 }
 "tests/participation/support/figures.py" = { helpers = 1 }
-"tests/participation/support/speaking.py" = { helpers = 1 }
 "tests/participation/support/speaking_scene.py" = { helpers = 2 }
 "tests/participation/test_feature_adding.py" = { helpers = 1 }
 "tests/participation/test_feature_dial_in.py" = { helpers = 1 }
@@ -72,7 +71,6 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/participation/test_feature_removal.py" = { helpers = 1 }
 "tests/participation/test_feature_seeing.py" = { helpers = 1 }
 "tests/participation/test_feature_send_away.py" = { helpers = 1 }
-"tests/participation/test_feature_speak.py" = { helpers = 1 }
 "tests/participation/test_feature_video_looks.py" = { twins = 1 }
 "tests/participation/test_hearing_talked_over.py" = { helpers = 1 }
 "tests/participation/test_hearing_trace.py" = { helpers = 1 }

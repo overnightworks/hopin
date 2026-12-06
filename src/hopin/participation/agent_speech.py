@@ -7,7 +7,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 import structlog
-from agents.member import ContinueSpeakingRefusal, Interrupted, StopSpeakingRefusal
+from agents.member import Interrupted, StopSpeakingRefusal
 
 from hopin.participation.frames import (
     AgentContinuedFrame,
@@ -21,7 +21,7 @@ from hopin.participation.sentence_sound import milliseconds
 from hopin.participation.speaking import HoldChange, Speaking, StopResult, Turn
 from hopin.participation.telling import send_in_room, voices_of
 from hopin.participation.text import clean_line, one_line
-from hopin.participation.vocabulary import SpeakFailure
+from hopin.participation.vocabulary import NamedHold, SpeakFailure
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from hopin.participation.places import Places
     from hopin.participation.shown_figures import ShownFigures
     from hopin.participation.speaking import AgentHold, EndedHold, Renderer, VoicesOffered
-    from hopin.participation.speaking_queue import QueuedSentence, SpeakResult
+    from hopin.participation.speaking_queue import ContinueResult, QueuedSentence, SpeakResult
     from hopin.participation.speech_in_windows import SpeechInWindows
     from hopin.participation.vocabulary import FigureMood
     from hopin.participation.voice import VoiceStore
@@ -86,6 +86,7 @@ class AgentSpeech:
             self._hold_ended,
             self._hold_placed,
             self._sound_ended,
+            self._tell_the_sound_goes_on,
             self._in_own_turn,
         )
         self._reports = HoldReports(places, self._speaking.current_hold, self._speaking.place)
@@ -101,14 +102,17 @@ class AgentSpeech:
         render: Renderer | None,
         offered: VoicesOffered | None,
         mood: FigureMood | None,
-        interrupted: str | None,
+        interrupted: NamedHold | None,
+        *,
+        keeps_queue: bool,
     ) -> SpeakResult:
         """Queue the agent's sentence, which plays with `mood`, behind its earlier ones once `render` made its sound,
         and answer that it plays when the sentence starts, not when it is queued; the refusal when the sentence cannot
         be spoken: no text, no renderer, past the agent's waiting queue, or an end of its speaking meanwhile; a sound
         that could not be made is written as a line instead, and `offered` then says when the voice is back, which
         turns the window's voice available without a sentence. A held agent speaks only a sentence that names its hold
-        as `interrupted`. Any other speak ends the agent's thinking and its stated outcome."""
+        as `interrupted`, and plays once no person of the hold's talk-over speaks. Any other speak ends the agent's
+        thinking and its stated outcome."""
         if (refusal := self._speaking.speak_refusal(agent, interrupted)) is not None:
             return refusal
         await self._figures.end_turn_state(agent)
@@ -120,26 +124,28 @@ class AgentSpeech:
         if interrupted is None and self._speaking.is_full(agent):
             return self._speech.speak_refused(agent, text, SpeakFailure.QUEUE_FULL)
         return await self._speaking.speak(
-            agent, sentence, self._speech.watching_voice(agent, render, offered), mood, interrupted
+            agent,
+            sentence,
+            self._speech.watching_voice(agent, render, offered),
+            mood,
+            interrupted,
+            keeps_queue=keeps_queue,
         )
 
-    async def stop(self, agent: DialedAgent, interrupted: str | None) -> StopResult:
+    async def stop(self, agent: DialedAgent, interrupted: str | None, told_changes: int | None) -> StopResult:
         """Cut the sentence the agent plays or holds in every seat and drop its others, which ends its hold and tells
         every seat the sound ends; the cut sentence's text, that only others were dropped, or why nothing was cut."""
-        outcome = self._speaking.stop(agent, interrupted)
+        outcome = self._speaking.stop(agent, interrupted, told_changes)
         if not isinstance(outcome, StopSpeakingRefusal):
             await self._stop_sound(agent)
         return outcome
 
-    async def continue_speaking(self, agent: DialedAgent, interrupted: str) -> ContinueSpeakingRefusal | None:
+    async def continue_speaking(self, agent: DialedAgent, interrupted: NamedHold, *, finish: bool) -> ContinueResult:
         """End the hold `interrupted` names: the agent's held sentence goes on in every seat where it paused, then its
-        queue, or, when no seat heard a word of it, plays again from its start in every seat; the refusal, or nothing
-        when it goes on."""
-        outcome = self._speaking.continue_speaking(agent, interrupted)
-        if isinstance(outcome, ContinueSpeakingRefusal):
-            return outcome
-        await self._tell_the_sound_goes_on(agent, outcome)
-        return None
+        queue, or, when no seat heard a word of it, plays again from its start in every seat; with `finish` its queue
+        is dropped. The answer comes when it plays, which waits while a person of the hold's talk-over speaks; the
+        refusal, or nothing when it goes on."""
+        return await self._speaking.continue_speaking(agent, interrupted, finish=finish)
 
     def person_started(self, room_id: str, seat: PeerId) -> None:
         """A person starts speaking: each agent that hears the seat notes whether the turn began while it speaks or is
@@ -147,12 +153,9 @@ class AgentSpeech:
         self._speech.person_started(room_id, seat, self._is_speaking_or_held)
 
     async def voice_lasted(self, room_id: str, seat: PeerId) -> None:
-        """A person's voice has lasted the bound: the windows say so, each agent that hears the seat and speaks is held,
-        and every seat is told all the holds in one transition, so no sound of an agent reaches a seat before its
-        hold."""
-        arisen = await self._speech.voice_lasted(room_id, seat, self._is_speaking_or_held)
-        if arisen:
-            await self._transitions.apply(room_id, partial(self._tell_held_all, arisen))
+        """A person's voice has lasted the bound: the windows say so, and each agent that hears the seat and speaks is
+        held, which every seat is told (`_turn`)."""
+        await self._speech.voice_lasted(room_id, seat, self._is_speaking_or_held)
 
     def hold_reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
         """Keep what a seat reports of the hold on its player, which places a stopping hold once every seat told
@@ -184,18 +187,25 @@ class AgentSpeech:
 
     def _turn(self, agent: DialedAgent, seat: PeerId, event: Turn, text: str) -> HoldChange:
         """A person's turn reaches the agent's floor; when a hold arises with it, the agent is held, or stopping its
-        playing sentence, under the next id of its window. A turn's end, or a line that ends one, may leave a wordless
-        hold with nobody speaking, which then goes on."""
-        was_wordless = self._speaking.is_wordless(agent)
-        arisen = self._speaking.turn(agent, seat, event, text)
-        if arisen:
+        playing sentence, under the next id of its window, and a voice that began after the choice that waited voided
+        it, a new hold stands at the same place under the next id; every seat is told the hold. A turn's end, or a line
+        that ends one, may leave a wordless hold with nobody speaking, which then goes on. Whether the words of the turn
+        changed what the hold's window reads."""
+        before = self._speaking.hold_of(agent)
+        change = self._speaking.turn(agent, seat, event, text)
+        if change is not HoldChange.NONE:
             window = self._places.window_of(agent.person, agent.room_id)
             assert window is not None  # noqa: S101 - only a joined agent hears
-            self._speaking.hold(agent, window.new_hold_id())
-            return HoldChange.ARISEN
+            if change is HoldChange.ARISEN:
+                self._speaking.hold(agent, window.new_hold_id())
+            else:
+                self._speaking.held_again(agent, window.new_hold_id())
+            self._in_own_turn(agent, self._tell_held(agent, voiced=change is HoldChange.ARISEN))
+            return change
         if event in {Turn.LINE, Turn.ENDED}:
             self._go_on_once_nobody_speaks(agent)
-        return HoldChange.WORDS_HEARD if was_wordless and not self._speaking.is_wordless(agent) else HoldChange.NONE
+        after = self._speaking.hold_of(agent)
+        return HoldChange.WORDS_HEARD if after is not None and after != before else HoldChange.NONE
 
     def _hold_placed(self, agent: DialedAgent) -> None:
         """The hold that was stopping the agent's sentence is placed: its window follows, and a wordless hold nobody
@@ -270,12 +280,17 @@ class AgentSpeech:
         send_in_room(view, transition, view.members, AgentStopFrame(agent.agent_id), voices_of(agent))
         _tell_voice(agent, sentence, view, transition)
 
-    def _tell_held_all(self, agents: list[DialedAgent], view: RoomView, transition: Transition) -> None:
-        for agent in agents:
-            hold = self._speaking.current_hold(agent)
-            assert hold is not None  # noqa: S101 - nothing suspends between the hold's arising and its telling
-            self._reports.told(agent.agent_id, hold.hold_id, view.members)
-            send_in_room(view, transition, view.members, _held_frame(agent, hold))
+    async def _tell_held(self, agent: DialedAgent, *, voiced: bool) -> None:
+        """Tell every seat the hold over the agent, unless it has gone: with the voice of the sentence it stops, or, for
+        a hold that stands where the last one held, none, so the paused player stays where it held."""
+        await self._transitions.apply(agent.room_id, partial(self._tell_hold, agent, voiced=voiced))
+
+    def _tell_hold(self, agent: DialedAgent, view: RoomView, transition: Transition, *, voiced: bool) -> None:
+        if (hold := self._speaking.current_hold(agent)) is None:
+            return
+        self._reports.told(agent.agent_id, hold.hold_id, view.members)
+        frame = _held_frame(agent, hold) if voiced else AgentHeldFrame(agent.agent_id, hold.hold_id, False, [], None)
+        send_in_room(view, transition, view.members, frame)
 
     def _is_held(self, agent: DialedAgent) -> bool:
         """Whether a hold stops or stands over the agent."""

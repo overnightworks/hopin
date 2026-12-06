@@ -6,7 +6,13 @@ from agents.member import SpeakRefusal
 
 from hopin.participation.vocabulary import THINKING_MAX_SECONDS, FigureGesture, ParticipationSignal
 from tests.participation.support.people import person_named, room_of
-from tests.participation.support.speaking import SENTENCE_MS, hold_of_a_playing_sentence, speak, talks_over
+from tests.participation.support.speaking import (
+    SENTENCE_MS,
+    continues_after_the_talk_over,
+    hold_of_a_playing_sentence,
+    speak,
+    talks_over,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -41,25 +47,25 @@ class TestAThinkingAgentWhileHeld:
         "ending",
         [
             pytest.param(
-                lambda participation, room_id, scheduler: participation.figures.state_turn(
+                lambda participation, room_id, scheduler, seat: participation.figures.state_turn(
                     GUEST, room_id, thinking=False
                 ),
                 id="the end statement",
             ),
             pytest.param(
-                lambda participation, room_id, scheduler: speak(
-                    participation, "Zwei", room_id=room_id, interrupted="1"
+                lambda participation, room_id, scheduler, seat: speak(
+                    participation, "Zwei", room_id=room_id, interrupted="1", after=seat
                 ),
                 id="a speak naming the hold",
             ),
             pytest.param(
-                lambda participation, room_id, scheduler: participation.figures.gesture(
+                lambda participation, room_id, scheduler, seat: participation.figures.gesture(
                     GUEST, room_id, FigureGesture.WAVE
                 ),
                 id="a gesture",
             ),
             pytest.param(
-                lambda participation, room_id, scheduler: scheduler.advance(THINKING_MAX_SECONDS), id="the cap"
+                lambda participation, room_id, scheduler, seat: scheduler.advance(THINKING_MAX_SECONDS), id="the cap"
             ),
         ],
     )
@@ -70,7 +76,7 @@ class TestAThinkingAgentWhileHeld:
         host, guest, *_ = call
         room_id = await a_hold_over_a_thinking_agent(participation, call)
 
-        await ending(participation, room_id, scheduler)
+        await ending(participation, room_id, scheduler, guest.peer_id)
 
         assert [thoughts(seat) for seat in (host, guest)] == [[True, False]] * 2
 
@@ -84,7 +90,7 @@ class TestAThinkingAgentWhileHeld:
         await participation.figures.state_turn(GUEST, room_id, thinking=True)
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
         await participation.speak(GUEST, room_id, "Zwei", None)
-        await participation.continue_speaking(GUEST, room_id, "1")
+        await continues_after_the_talk_over(participation, room_id, guest.peer_id)
         await scheduler.advance(SENTENCE_MS / 1000 + 1)
         assert thoughts(host) == [True]
 

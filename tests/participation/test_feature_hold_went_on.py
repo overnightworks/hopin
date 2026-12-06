@@ -8,24 +8,22 @@ import pytest
 from agents.member import ContinueSpeakingRefusal, SpeakRefusal, StopSpeakingRefusal
 from logline.testing import configured
 
-from hopin.agent.hearing import MemberHearingRecord
-from hopin.participation.vocabulary import HoldEnd, HoldOutcome, Sense, SpeakStarted, VoiceFailure
+from hopin.participation.vocabulary import HoldEnd, HoldOutcome, NamedHold, SpeakStarted, VoiceFailure
 from tests.participation.support.hearing_scene import heard
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     CONTINUED,
     HELD,
     HOST,
-    SENTENCE_MS,
     STOP,
     VOICE,
     StreamedSentence,
     announced_since,
     continues,
+    hears_the_host,
     hold_id,
     hold_lines,
     hold_of_a_playing_sentence,
-    hold_with_a_sentence_waiting,
     marked,
     rendering,
     seat_reports,
@@ -38,7 +36,6 @@ from tests.participation.support.speaking import (
     talks_over,
     turn_ends,
     voice_ids,
-    window_texts,
     word_marks,
 )
 
@@ -148,6 +145,21 @@ class TestTheWindowStatesWhetherNoWordWasHeard:
 
         assert (hold_id(window_of(participation, room_id)), wordless_of(participation, room_id)) == ("1", False)
 
+    async def test_call_245_a_line_of_an_earlier_item_leaves_the_later_turn_standing_and_a_waiting_continue_waits(
+        self, participation, call
+    ):
+        """CALL-245, CALL-253."""
+        _, guest, *_ = call
+        room_id = await hold_of_a_playing_sentence(participation, call)
+        continuing = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
+        await settled()
+
+        await heard(participation, guest.peer_id, "Ja", ends_turn=False)
+        waiting = (continuing.done(), hold_id(window_of(participation, room_id)), wordless_of(participation, room_id))
+        await turn_ends(participation, room_id, guest.peer_id)
+
+        assert (waiting, await continuing) == ((False, "1", False), None)
+
     async def test_call_246_a_word_heard_while_the_agent_stops_its_sentence_never_shows_wordless(
         self, participation, call, window_changes
     ):
@@ -174,32 +186,6 @@ class TestAWordlessHoldGoesOn:
         await turn_ends(participation, room_id, guest.peer_id)
 
         assert window_changes == [(("1", True), None), (None, "1")]
-
-    async def test_call_247_every_seat_is_told_the_agent_continues_and_no_stop_in_between(self, participation, call):
-        """CALL-247."""
-        host, guest, mozart, _ = call
-        room_id = await hold_of_a_playing_sentence(participation, call)
-
-        await turn_ends(participation, room_id, guest.peer_id)
-
-        assert [(sounds(seat), continues(seat)) for seat in (host, guest)] == [
-            ([VOICE.value, HELD.value, CONTINUED.value], [mozart.agent_id])
-        ] * 2
-
-    async def test_call_247_the_held_rest_plays_and_the_queue_follows(self, participation, call, scheduler):
-        """CALL-247."""
-        host, guest, *_ = call
-        room_id, waiting = await hold_with_a_sentence_waiting(participation, call, "Eins", "Zwei", render=rendering())
-
-        await turn_ends(participation, room_id, guest.peer_id)
-        before_its_end = (waiting.done(), len(voice_ids(host)), window_texts(participation, GUEST, room_id))
-        await scheduler.advance(2 * SENTENCE_MS / 1000)
-
-        assert (before_its_end, await waiting, len(voice_ids(host))) == (
-            (False, 1, []),
-            SpeakStarted.SPOKEN,
-            2,
-        )
 
     async def test_call_247_a_hold_nobody_heard_a_word_of_replays_the_sentence_from_its_start(
         self, participation, call, scheduler
@@ -237,7 +223,7 @@ class TestAWordlessHoldGoesOn:
         """CALL-247."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
-        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        hears_the_host(member_hearing, call)
         participation.person_started(room_id, host.peer_id)
 
         await turn_ends(participation, room_id, guest.peer_id)
@@ -252,7 +238,7 @@ class TestAWordlessHoldGoesOn:
         """CALL-247."""
         host, guest, *_ = call
         room_id = room_of(host)
-        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        hears_the_host(member_hearing, call)
         participation.person_started(room_id, host.peer_id)
         await speak(participation, room_id=room_id, render=rendering(duration_ms=60 * 60 * 1000))
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
@@ -286,7 +272,7 @@ class TestAWordlessHoldGoesOn:
         await participation.leave(HOST, room_id)
         participation.speech.turn_ended(room_id, host.peer_id)
         await participation.dial_in(GUEST, room_id, "Mozart")
-        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        hears_the_host(member_hearing, call)
         await speak(participation, room_id=room_id, render=rendering(duration_ms=60 * 60 * 1000))
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
@@ -341,7 +327,7 @@ class TestAWordlessHoldGoesOn:
         """CALL-247."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
-        MemberHearingRecord(member_hearing).allow(room_id, host.peer_id, GUEST, Sense.HEARING, allowed=True)
+        hears_the_host(member_hearing, call)
         participation.speech.turn_ended(room_id, guest.peer_id)
 
         participation.person_started(room_id, host.peer_id)
@@ -378,7 +364,7 @@ class TestTheHoldThatWentOn:
         participation.speech.words_heard(room_id, guest.peer_id, "Moment")
         await turn_ends(participation, room_id, guest.peer_id)
         with_a_word = (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id))
-        await participation.continue_speaking(GUEST, room_id, "2")
+        await participation.continue_speaking(GUEST, room_id, NamedHold("2"))
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
         await turn_ends(participation, room_id, guest.peer_id)
@@ -414,7 +400,7 @@ class TestTheHoldThatWentOn:
         room_id = await hold_of_a_playing_sentence(participation, call)
         await turn_ends(participation, room_id, guest.peer_id)
 
-        refused = await participation.continue_speaking(GUEST, room_id, "1")
+        refused = await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
 
         assert refused == ContinueSpeakingRefusal.NOT_INTERRUPTED
 
@@ -426,7 +412,7 @@ class TestTheHoldThatWentOn:
         room_id = await hold_of_a_playing_sentence(participation, call)
         rendered, entered = asyncio.Event(), asyncio.Event()
         speaking_over = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Zwei", still_rendering(rendered, entered), interrupted="1")
+            participation.speak(GUEST, room_id, "Zwei", still_rendering(rendered, entered), interrupted=NamedHold("1"))
         )
         await entered.wait()
         await turn_ends(participation, room_id, guest.peer_id)

@@ -10,6 +10,8 @@ from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     LONG,
     SENTENCE_MS,
+    continues_after_the_talk_over,
+    hears_the_host,
     holds,
     renders_failing,
     seats_stop,
@@ -287,29 +289,51 @@ class TestAPersonTalksOverASentence:
         assert window_changes == [(GUEST, room_id), (GUEST, room_id)]
 
 
+async def a_record_that_outlives_the_talk_over(participation, call, member_hearing):
+    """The room where Eins plays an hour, the host began speaking before it and the guest has held the agent: the host's
+    voice lasting joins the record, but only the guest's turn holds, so the record stands when a choice plays."""
+    host, guest, *_ = call
+    hears_the_host(member_hearing, call)
+    room_id = room_of(host)
+    participation.person_started(room_id, host.peer_id)
+    await speak(participation, "Eins", room_id=room_id, render=LONG)
+    await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
+    await participation.voice_lasted(room_id, host.peer_id)
+    return room_id
+
+
+async def plays_zwei_when_the_guests_turn_ends(participation, call, room_id):
+    return await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=call[1].peer_id)
+
+
+async def goes_on_when_the_guests_turn_ends(participation, call, room_id):
+    return await continues_after_the_talk_over(participation, room_id, call[1].peer_id)
+
+
 class TestTheRecordFollowsTheSentence:
+    @pytest.mark.parametrize(
+        "plays",
+        [
+            pytest.param(plays_zwei_when_the_guests_turn_ends, id="a reply that speaks"),
+            pytest.param(goes_on_when_the_guests_turn_ends, id="a continue of the held sentence"),
+        ],
+    )
     async def test_call_54_playing_turns_true_again_when_a_sentence_starts_while_the_record_stands(
-        self, participation, call
+        self, participation, call, member_hearing, plays
     ):
-        """CALL-54, CALL-101."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, "Eins", room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
+        """CALL-54, CALL-101, CALL-213."""
+        room_id = await a_record_that_outlives_the_talk_over(participation, call, member_hearing)
 
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
+        await plays(participation, call, room_id)
 
-        assert record_of(participation, GUEST, room_id) == ("1", True, [("guest", "")])
+        assert record_of(participation, GUEST, room_id) == ("1", True, [("host", "")])
 
     async def test_call_54_playing_turns_false_in_the_change_in_which_the_sentence_enters_the_window(
-        self, participation, call, scheduler
+        self, participation, call, scheduler, member_hearing
     ):
         """CALL-54, CALL-102."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, "Eins", room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
+        room_id = await a_record_that_outlives_the_talk_over(participation, call, member_hearing)
+        await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
 
         await scheduler.advance(SENTENCE_MS / 1000)
 
@@ -317,14 +341,11 @@ class TestTheRecordFollowsTheSentence:
         assert (window.talked_over.playing, [line.text for line in window.lines]) == (False, ["Eins", "Zwei"])
 
     async def test_call_54_playing_stays_true_when_the_agents_next_sentence_starts_at_once(
-        self, participation, call, scheduler
+        self, participation, call, scheduler, member_hearing
     ):
         """CALL-54, CALL-102."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, "Eins", room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
+        room_id = await a_record_that_outlives_the_talk_over(participation, call, member_hearing)
+        await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
         await waiting_to_speak(participation, "Drei", room_id=room_id)
 
         await scheduler.advance(SENTENCE_MS / 1000)
@@ -333,14 +354,11 @@ class TestTheRecordFollowsTheSentence:
         assert (window.talked_over.playing, [line.text for line in window.lines]) == (True, ["Eins", "Zwei"])
 
     async def test_call_54_a_sentence_that_starts_at_once_after_a_continued_one_changes_the_window_only_for_the_line(
-        self, participation, call, scheduler, window_changes
+        self, participation, call, scheduler, window_changes, member_hearing
     ):
         """CALL-54."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, "Eins", room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
+        room_id = await a_record_that_outlives_the_talk_over(participation, call, member_hearing)
+        await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
         await waiting_to_speak(participation, "Drei", room_id=room_id)
         window_changes.clear()
 
@@ -349,14 +367,11 @@ class TestTheRecordFollowsTheSentence:
         assert window_changes_of(window_changes, GUEST) == [(GUEST, room_id)]
 
     async def test_call_54_a_written_sentence_between_keeps_the_start_at_once(
-        self, participation, call, scheduler, window_changes
+        self, participation, call, scheduler, window_changes, member_hearing
     ):
         """CALL-54."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, "Eins", room_id=room_id, render=LONG)
-        await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-        await speak(participation, "Zwei", room_id=room_id, interrupted="1")
+        room_id = await a_record_that_outlives_the_talk_over(participation, call, member_hearing)
+        await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
         await waiting_to_speak(participation, "Drei", room_id=room_id, render=renders_failing)
         await waiting_to_speak(participation, "Vier", room_id=room_id)
         window_changes.clear()

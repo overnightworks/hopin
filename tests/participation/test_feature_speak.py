@@ -39,11 +39,13 @@ from tests.participation.support.speaking import (
     rendering_while_held,
     renders_broken,
     renders_cancelled,
+    renders_noted,
     renders_nothing,
     speak,
     still_rendering,
     voice_ids,
     waiting_behind_a_hold,
+    waiting_continue_over_a_hold,
     waiting_to_speak,
     window_texts,
 )
@@ -360,10 +362,11 @@ OPEN_STATES = [
     pytest.param(rendering_behind_a_playing_sentence, id="rendering"),
     pytest.param(rendering_while_held, id="rendering_held"),
 ]
+END_STATES = [*OPEN_STATES, pytest.param(waiting_continue_over_a_hold, id="continue_waiting", marks=pytest.mark.hears)]
 
 
 class TestEveryEndDropsTheQueue:
-    @pytest.mark.parametrize("open_speak", OPEN_STATES)
+    @pytest.mark.parametrize("open_speak", END_STATES)
     @pytest.mark.parametrize(
         ("end", "next_refusal", "passes"),
         [
@@ -380,7 +383,7 @@ class TestEveryEndDropsTheQueue:
     async def test_call_60_the_open_speak_answers_not_active_its_sound_is_gone_and_the_next_speak_is_refused(
         self, participation, call, scheduler, voices, open_speak, end, next_refusal, passes
     ):
-        """CALL-60, CALL-153, CALL-154."""
+        """CALL-60, CALL-153, CALL-154, CALL-260."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
         open_one = await open_speak(participation, host, guest)
@@ -603,11 +606,8 @@ class TestASentenceThatIsNotSpoken:
         host, *_ = call
         rendered = []
 
-        async def render(sentence, voice):
-            rendered.append(sentence)
-
         with captured_lines() as logs:
-            refused = await speak(participation, text, render=render, room_id=room_of(host))
+            refused = await speak(participation, text, render=renders_noted(rendered), room_id=room_of(host))
 
         assert (refused, rendered, host.frames(VOICE), speak_failures(logs)) == (
             AgentRefusal.UNAVAILABLE,
@@ -620,10 +620,7 @@ class TestASentenceThatIsNotSpoken:
         """CALL-60."""
         host, *_ = call
 
-        async def render(sentence, voice):
-            return None
-
-        refused = await speak(participation, render=render, room_id=room_of(host))
+        refused = await speak(participation, render=renders_nothing, room_id=room_of(host))
 
         assert (refused, host.frames(VOICE, LINE)) == (AgentRefusal.UNAVAILABLE, [])
 

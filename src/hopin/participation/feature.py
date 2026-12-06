@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 import structlog
 from agents.calling import AcceptRefused, Ended, OpenInvitation, after_send_away, check_accept, check_decline, expired
-from agents.member import ContinueSpeakingRefusal, DeclineInvitationRefusal
+from agents.member import DeclineInvitationRefusal
 
 from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
@@ -42,6 +42,7 @@ from hopin.participation.vocabulary import (
     FigureMood,
     HearingRefusal,
     LookRefusal,
+    NamedHold,
     ParticipationSignal,
 )
 from hopin.rooms.reference import room_reference
@@ -62,7 +63,7 @@ if TYPE_CHECKING:
     from hopin.participation.looking import Picture
     from hopin.participation.places import Place
     from hopin.participation.speaking import Renderer, StopResult, VoicesOffered
-    from hopin.participation.speaking_queue import SpeakResult
+    from hopin.participation.speaking_queue import ContinueResult, SpeakResult
     from hopin.participation.voice import VoiceStore
     from hopin.signaling.features import PersonPart
     from hopin.signaling.frames import ForeignFrame
@@ -231,29 +232,33 @@ class Participation(TransitionFeature):
         render: Renderer | None,
         offered: VoicesOffered | None = None,
         mood: FigureMood | None = None,
-        interrupted: str | None = None,
+        interrupted: NamedHold | None = None,
+        *,
+        keeps_queue: bool = False,
     ) -> SpeakResult:
         """Queue the person's agent's sentence (`AgentSpeech.speak`); the refusal when it holds no active place."""
         agent = await self._active_agent(person, room_id)
         if isinstance(agent, AgentRefusal):
             return agent
-        return await self._agent_speech.speak(agent, text, render, offered, mood, interrupted)
+        return await self._agent_speech.speak(agent, text, render, offered, mood, interrupted, keeps_queue=keeps_queue)
 
-    async def stop_speaking(self, person: Person, room_id: str, interrupted: str | None = None) -> StopResult:
+    async def stop_speaking(
+        self, person: Person, room_id: str, interrupted: str | None = None, told_changes: int | None = None
+    ) -> StopResult:
         """Cut the sentence the person's agent plays or holds, drop its others (`AgentSpeech.stop`); or why not."""
         agent = await self._active_agent(person, room_id)
         if isinstance(agent, AgentRefusal):
             return agent
-        return await self._agent_speech.stop(agent, interrupted)
+        return await self._agent_speech.stop(agent, interrupted, told_changes)
 
     async def continue_speaking(
-        self, person: Person, room_id: str, interrupted: str
-    ) -> AgentRefusal | ContinueSpeakingRefusal | None:
+        self, person: Person, room_id: str, interrupted: NamedHold, *, finish: bool = False
+    ) -> ContinueResult:
         """End the hold of the person's agent that `interrupted` names (`AgentSpeech.continue_speaking`); or why not."""
         agent = await self._active_agent(person, room_id)
         if isinstance(agent, AgentRefusal):
             return agent
-        return await self._agent_speech.continue_speaking(agent, interrupted)
+        return await self._agent_speech.continue_speaking(agent, interrupted, finish=finish)
 
     def person_started(self, room_id: str, seat: PeerId) -> None:
         """A person starts speaking: each agent that hears the seat notes whether it speaks or is held; none is held

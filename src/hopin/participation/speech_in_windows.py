@@ -33,12 +33,13 @@ from hopin.errors import InvalidMessageError
 from hopin.participation.chat_window import LineKind, Saying
 from hopin.participation.line_budget import full_budget, spent_on_a_line
 from hopin.participation.participants import DialedAgent
-from hopin.participation.speaking import HoldChange, SentenceEnd, Turn, speak_timer
+from hopin.participation.speaking import HoldChange, Turn, speak_timer
 from hopin.participation.text import clean_line
 from hopin.participation.vocabulary import (
     NO_VOICE_REASON,
     VOICE_RECOVERY_SECONDS,
     AgentRefusal,
+    SentenceEnd,
     SpeakFailure,
     VoiceFailure,
     VoiceRefusedError,
@@ -284,8 +285,10 @@ class SpeechInWindows:
             hears = person in heard.hearers
             holds_words = (
                 hears
-                and ends_turn
-                and self._turn(self._agent_of(person, room_id), seat, Turn.LINE, heard.text) is HoldChange.WORDS_HEARD
+                and self._turn(
+                    self._agent_of(person, room_id), seat, Turn.LINE if ends_turn else Turn.EARLIER_LINE, heard.text
+                )
+                is HoldChange.WORDS_HEARD
             )
             appended = hears and window.append(
                 saying, heard.name, own=saying.is_own_to(person.subject), traceparent=current_traceparent()
@@ -329,22 +332,19 @@ class SpeechInWindows:
             window.turn_began(seat, over=opens(agent))
             self._turn(agent, seat, Turn.BEGAN, "")
 
-    async def voice_lasted(self, room_id: str, seat: PeerId, opens: Callable[[DialedAgent], bool]) -> list[DialedAgent]:
+    async def voice_lasted(self, room_id: str, seat: PeerId, opens: Callable[[DialedAgent], bool]) -> None:
         """A person's voice has lasted the bound: each agent that hears the seat is talked over, a new record opening
         only when `opens` says a sentence of the agent plays or waits or it is held now and the turn began over it. The
-        agents a hold arose over, which nothing suspends before the caller tells them."""
+        agent's speaking holds it and tells the seats (`AgentSpeech._turn`)."""
         hearers = self._hearing.hearers(room_id, seat)
         name = (await self._seat_view(seat)).name_of(seat) if hearers else ""
-        arisen: list[DialedAgent] = []
         for person in hearers:
             window = self._places.window_of(person, room_id)
             assert window is not None  # noqa: S101 - only a joined agent hears
             agent = self._agent_of(person, room_id)
             if window.voice_lasted(seat, name, opens=opens(agent)):
                 self._on_window_changed(person, room_id)
-            if self._turn(agent, seat, Turn.LASTED, "") is HoldChange.ARISEN:
-                arisen.append(agent)
-        return arisen
+            self._turn(agent, seat, Turn.LASTED, "")
 
     def hold_changed(self, agent: DialedAgent) -> None:
         """The hold over the agent was placed or ended: its window changed, which now says whether it is held and
