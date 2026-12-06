@@ -34,6 +34,14 @@ if TYPE_CHECKING:
 type PlaceKey = tuple[Person, str]
 
 
+@dataclass(frozen=True)
+class JoinedPlace:
+    """A joined agent with the chat window that goes with its place."""
+
+    agent: DialedAgent
+    window: ChatWindow
+
+
 def invitation_key(person: Person, room_id: str) -> str:
     """The (agent, room) of an invitation as its deadline's key."""
     return json.dumps((person.key, room_id))
@@ -113,7 +121,7 @@ class Places:
     def __init__(self) -> None:
         self._places: dict[PlaceKey, Place] = {}
         self._epochs: dict[PlaceKey, int] = {}
-        self._windows: dict[PlaceKey, ChatWindow] = {}
+        self._joined: dict[PlaceKey, JoinedPlace] = {}
         self._look_times: dict[PlaceKey, tuple[float, ...]] = {}
 
     def get(self, person: Person, room_id: str) -> Place | None:
@@ -157,14 +165,14 @@ class Places:
     def put(self, person: Person, room_id: str, agent: DialedAgent) -> None:
         """Hold the joined agent's place, which starts an empty window named by the agent's id."""
         self._places[(person, room_id)] = agent
-        self._windows[(person, room_id)] = ChatWindow(agent.agent_id)
+        self._joined[(person, room_id)] = JoinedPlace(agent, ChatWindow(agent.agent_id))
         self._look_times[(person, room_id)] = ()
 
     def remove(self, person: Person, room_id: str, row: BookEntry) -> None:
         """Take the place, which must exist, away as a send-away: hold the row the calling standard's `after_send_away`
         returned, which carries the raised epoch and no invitation."""
         self.write(person, room_id, row)
-        self._windows.pop((person, room_id), None)
+        self._joined.pop((person, room_id), None)
         self._look_times.pop((person, room_id), None)
 
     def take_out(self, person: Person, room_id: str) -> None:
@@ -176,13 +184,13 @@ class Places:
         for key in [key for key in {*self._places, *self._epochs} if key[1] == room_id]:
             self._places.pop(key, None)
             self._epochs.pop(key, None)
-            self._windows.pop(key, None)
+            self._joined.pop(key, None)
             self._look_times.pop(key, None)
 
     def clear(self) -> None:
         self._places.clear()
         self._epochs.clear()
-        self._windows.clear()
+        self._joined.clear()
         self._look_times.clear()
 
     def take_look(self, person: Person, room_id: str, now: float) -> bool:
@@ -199,19 +207,28 @@ class Places:
         return True
 
     def window_of(self, person: Person, room_id: str) -> ChatWindow | None:
-        return self._windows.get((person, room_id))
+        return None if (joined := self._joined.get((person, room_id))) is None else joined.window
+
+    def joined_at(self, person: Person, room_id: str) -> JoinedPlace:
+        """The joined agent of the person at the room with its window, which it holds: only a joined agent has a window
+        and is heard or held."""
+        return self._joined[person, room_id]
+
+    def joined_places_in(self, room_id: str | None) -> dict[Person, JoinedPlace]:
+        """Every agent joined in the room with its window, by the person whose agent it is; none for no room."""
+        return {person: joined for (person, held_room), joined in self._joined.items() if held_room == room_id}
 
     def window_rooms_of(self, person: Person) -> tuple[str, ...]:
         """The rooms where the person holds a window."""
-        return tuple(room_id for (holder, room_id) in self._windows if holder == person)
+        return tuple(room_id for (holder, room_id) in self._joined if holder == person)
 
     def windows_in(self, room_id: str | None) -> dict[Person, ChatWindow]:
         """The window of every agent joined in the room, by the person whose agent it is; none for no room."""
-        return {person: window for (person, held_room), window in self._windows.items() if held_room == room_id}
+        return {person: joined.window for person, joined in self.joined_places_in(room_id).items()}
 
     def rooms_held(self) -> tuple[str, ...]:
         """The rooms where an agent holds a place, an epoch or a window, each once, places first."""
-        return tuple(dict.fromkeys(room_id for _, room_id in (*self._places, *self._epochs, *self._windows)))
+        return tuple(dict.fromkeys(room_id for _, room_id in (*self._places, *self._epochs, *self._joined)))
 
     def places_under(self, account: str, room_id: str | None = None) -> list[PlaceKey]:
         """The places held under the account, in the room when one is named."""

@@ -112,7 +112,7 @@ class SpeechInWindows:
         self._on_window_changed = on_window_changed
         self._deadlines = deadlines
         deadlines.register(DeadlineKind.WINDOW_RECOVERY, self._ask_whether_voices_are_back)
-        self._recovery_offered: VoicesOffered | None = None
+        self._recovery_offers: dict[str, VoicesOffered] = {}
         self._speaking_seats: dict[str, set[PeerId]] = {}
         self._turn: TurnHeard
 
@@ -193,7 +193,7 @@ class SpeechInWindows:
     def stop_recovery(self) -> None:
         """Stop asking whether a voice is back."""
         self._deadlines.cancel(DeadlineKind.WINDOW_RECOVERY, WINDOW_RECOVERY_KEY)
-        self._recovery_offered = None
+        self._recovery_offers.clear()
 
     def _voice_rendered(
         self, agent: DialedAgent, rendered: RenderedSentence | VoiceFailure, offered: VoicesOffered | None
@@ -224,15 +224,12 @@ class SpeechInWindows:
         logger.info("agent_voice.returned", room_ref=room_reference(agent.room_id), agent_id=agent.agent_id)
 
     def _ask_again_later(self, offered: VoicesOffered) -> None:
-        if self._recovery_offered is None:
-            self._recovery_offered = offered
+        if WINDOW_RECOVERY_KEY not in self._recovery_offers:
+            self._recovery_offers[WINDOW_RECOVERY_KEY] = offered
             self._deadlines.set(DeadlineKind.WINDOW_RECOVERY, WINDOW_RECOVERY_KEY, VOICE_RECOVERY_SECONDS)
 
     async def _ask_whether_voices_are_back(self, key: str) -> None:  # NOSONAR(S7503) the deadlines await it
-        del key
-        offered = self._recovery_offered
-        self._recovery_offered = None
-        assert offered is not None  # noqa: S101 - the offer is set with its deadline and cleared by cancelling it
+        offered = self._recovery_offers.pop(key)
         for agent in self._places.joined():
             window = self._places.window_of(agent.person, agent.room_id)
             if window and window.voice_unavailable and await offered(agent.voices) and window.voice_worked():
@@ -281,13 +278,12 @@ class SpeechInWindows:
         if heard is None:
             return
         saying = self._saying(room_id, view.accounts[seat], heard.kind, heard.text, spoken=True)
-        for person, window in self._places.windows_in(room_id).items():
+        for person, joined in self._places.joined_places_in(room_id).items():
+            window = joined.window
             hears = person in heard.hearers
             holds_words = (
                 hears
-                and self._turn(
-                    self._agent_of(person, room_id), seat, Turn.LINE if ends_turn else Turn.EARLIER_LINE, heard.text
-                )
+                and self._turn(joined.agent, seat, Turn.LINE if ends_turn else Turn.EARLIER_LINE, heard.text)
                 is HoldChange.WORDS_HEARD
             )
             appended = hears and window.append(
@@ -326,11 +322,9 @@ class SpeechInWindows:
         holds and opens a record (`voice_lasted`). The turn stands, for every agent in the room, until `turn_ended`."""
         self._speaking_seats.setdefault(room_id, set()).add(seat)
         for person in self._hearing.hearers(room_id, seat):
-            window = self._places.window_of(person, room_id)
-            assert window is not None  # noqa: S101 - only a joined agent hears
-            agent = self._agent_of(person, room_id)
-            window.turn_began(seat, over=opens(agent))
-            self._turn(agent, seat, Turn.BEGAN, "")
+            joined = self._places.joined_at(person, room_id)
+            joined.window.turn_began(seat, over=opens(joined.agent))
+            self._turn(joined.agent, seat, Turn.BEGAN, "")
 
     async def voice_lasted(self, room_id: str, seat: PeerId, opens: Callable[[DialedAgent], bool]) -> None:
         """A person's voice has lasted the bound: each agent that hears the seat is talked over, a new record opening
@@ -339,12 +333,10 @@ class SpeechInWindows:
         hearers = self._hearing.hearers(room_id, seat)
         name = (await self._seat_view(seat)).name_of(seat) if hearers else ""
         for person in hearers:
-            window = self._places.window_of(person, room_id)
-            assert window is not None  # noqa: S101 - only a joined agent hears
-            agent = self._agent_of(person, room_id)
-            if window.voice_lasted(seat, name, opens=opens(agent)):
+            joined = self._places.joined_at(person, room_id)
+            if joined.window.voice_lasted(seat, name, opens=opens(joined.agent)):
                 self._on_window_changed(person, room_id)
-            self._turn(agent, seat, Turn.LASTED, "")
+            self._turn(joined.agent, seat, Turn.LASTED, "")
 
     def hold_changed(self, agent: DialedAgent) -> None:
         """The hold over the agent was placed or ended: its window changed, which now says whether it is held and
@@ -356,11 +348,11 @@ class SpeechInWindows:
         """The words the seat has said so far in its turn, once its voice has lasted the bound: before, they reach
         neither the agent's floor nor its record."""
         hearers = self._hearing.hearers(room_id, seat)
-        for person, window in self._places.windows_in(room_id).items():
-            if person not in hearers or not window.has_lasted(seat):
+        for person, joined in self._places.joined_places_in(room_id).items():
+            if person not in hearers or not joined.window.has_lasted(seat):
                 continue
-            holds_words = self._turn(self._agent_of(person, room_id), seat, Turn.WORDS, text) is HoldChange.WORDS_HEARD
-            if window.hear_partial(seat, text) or holds_words:
+            holds_words = self._turn(joined.agent, seat, Turn.WORDS, text) is HoldChange.WORDS_HEARD
+            if joined.window.hear_partial(seat, text) or holds_words:
                 self._on_window_changed(person, room_id)
 
     def hearing_switched(self, agent: DialedAgent, *, on: bool) -> None:
@@ -379,9 +371,9 @@ class SpeechInWindows:
         seats.discard(seat)
         if not seats:
             self._speaking_seats.pop(room_id, None)
-        for person, window in self._places.windows_in(room_id).items():
-            self._turn(self._agent_of(person, room_id), seat, Turn.ENDED, "")
-            if window.turn_ended(seat):
+        for person, joined in self._places.joined_places_in(room_id).items():
+            self._turn(joined.agent, seat, Turn.ENDED, "")
+            if joined.window.turn_ended(seat):
                 self._on_window_changed(person, room_id)
 
     def may_go_on(self, agent: DialedAgent) -> bool:
@@ -389,8 +381,3 @@ class SpeechInWindows:
         began; a record of people talking over it stands only while such a turn does."""
         seats = self._speaking_seats.get(agent.room_id, ())
         return not any(agent.person in self._hearing.hearers(agent.room_id, seat) for seat in seats)
-
-    def _agent_of(self, person: Person, room_id: str) -> DialedAgent:
-        agent = self._places.get(person, room_id)
-        assert isinstance(agent, DialedAgent)  # noqa: S101 - only a joined agent holds a window
-        return agent
