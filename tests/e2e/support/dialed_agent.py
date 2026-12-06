@@ -71,6 +71,10 @@ NAME_PILL_ON_A_TILE = f"{AGENT_TILE} .name"
 OFFER = "#agentOffers li"
 COUNT = "#participantCount .num"
 REQUEST_SECONDS = 30
+# The app closes a connection idle for five seconds; a client that reuses one in the same instant sends into the
+# close and gets no answer, so the agents' clients drop an idle connection well before that.
+IDLE_CONNECTION_SECONDS = 1
+AGENT_CONNECTIONS = httpx2.Limits(keepalive_expiry=IDLE_CONNECTION_SECONDS)
 TOLERANCE_PIXELS = 1
 TILES_ABOVE_THE_CONTROLS = """
 () => {
@@ -210,7 +214,7 @@ class DialedMember(PortalAgent[MemberSession]):
                 f"{server.base_url}{MCP_ENDPOINT_PATH}",
                 lambda: SecretStr(token),
                 # The loopback certificate is self-signed.
-                transport=httpx2.AsyncHTTPTransport(verify=False),
+                transport=httpx2.AsyncHTTPTransport(verify=False, limits=AGENT_CONNECTIONS),
             )
         )
 
@@ -358,6 +362,7 @@ async def _plain_client(url: str, token: str) -> AsyncIterator[Client]:
         timeout=httpx2.Timeout(REQUEST_SECONDS, read=None),
         verify=False,  # the loopback certificate is self-signed
         trust_env=False,
+        limits=AGENT_CONNECTIONS,
     )
     async with http, Client(streamable_http_client(url, http_client=http)) as client:
         yield client
