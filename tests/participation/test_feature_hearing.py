@@ -14,6 +14,7 @@ from hopin.agent.mcp import MemberResources
 from hopin.agent.tools import CALL_KIND
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.chat_window import LINES_PER_WINDOW, LineKind, WindowLine
+from hopin.participation.feature import OFFERS_FAILED_EVENT
 from hopin.participation.hearing import Hearing, HearingHandle
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.offers import Offers
@@ -200,44 +201,6 @@ class TestTheEarMark:
         await announced_since(known | set(link.tasks.values()))
         assert (parked, heard_seats(host)[-1]) == ([], [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}])
 
-    async def test_a_failed_telling_of_the_marks_is_logged_with_the_errors_type_alone(self, dialed, monkeypatch):
-        _host, guest, _agent = dialed
-
-        def fail(*_args):
-            raise RuntimeError("the failure carries the record")
-
-        monkeypatch.setattr(Hearing, "hearers", fail)
-        known = asyncio.all_tasks()
-        with captured_lines() as logs:
-            await guest.drop()
-            await announced_since(known)
-
-        [failure] = [log for log in logs if log["event"] == "ear_marks.failed"]
-        assert (failure["error_type"], "exc_info" in failure, "carries the record" in str(failure)) == (
-            "RuntimeError",
-            False,
-            False,
-        )
-
-    async def test_a_failed_telling_of_the_offers_is_logged_with_the_errors_type_alone(self, dialed, monkeypatch):
-        _host, guest, _agent = dialed
-
-        def fail(*_args, **_kwargs):
-            raise RuntimeError("the failure carries the record")
-
-        monkeypatch.setattr(Offers, "send", fail)
-        known = asyncio.all_tasks()
-        with captured_lines() as logs:
-            await guest.drop()
-            await announced_since(known)
-
-        [failure] = [log for log in logs if log["event"] == "agent_offers.failed"]
-        assert (failure["error_type"], "exc_info" in failure, "carries the record" in str(failure)) == (
-            "RuntimeError",
-            False,
-            False,
-        )
-
     async def test_call_359_another_seat_of_the_same_account_carries_no_mark(self, link, dialed):
         """CALL-360: The record is the seat's, so the account's other seat is never marked."""
         host, guest, agent = dialed
@@ -256,6 +219,33 @@ class TestTheEarMark:
 
         expected = [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}] if on else []
         assert (heard_seats(host)[-2:], heard_seats(guest)[-1]) == ([[], expected], expected)
+
+
+@pytest.mark.parametrize(
+    ("owner", "method", "event"),
+    [(Hearing, "hearers", "ear_marks.failed"), (Offers, "send", OFFERS_FAILED_EVENT)],
+    ids=["the_ear_marks", "the_offers"],
+)
+async def test_a_failed_telling_after_a_seat_change_is_logged_with_the_errors_type_alone(
+    dialed, monkeypatch, owner, method, event
+):
+    _host, guest, _agent = dialed
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("the failure carries the record")
+
+    monkeypatch.setattr(owner, method, fail)
+    known = asyncio.all_tasks()
+    with captured_lines() as logs:
+        await guest.drop()
+        await announced_since(known)
+
+    [failure] = [log for log in logs if log["event"] == event]
+    assert (failure["error_type"], "exc_info" in failure, "carries the record" in str(failure)) == (
+        "RuntimeError",
+        False,
+        False,
+    )
 
 
 class TestTheSwitch:
