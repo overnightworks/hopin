@@ -1,7 +1,3 @@
-"""CALL-323: an agent's row key is the calling standard's `row_key` under the session signing key, so every process
-that reads the key's file names the agent's row alike, and the row keeps its key through a new registration and its
-here row, at HopIn's real composition."""
-
 import pytest
 from agents.member import LEASE_SECONDS, STANDING_URI
 
@@ -38,6 +34,7 @@ def settings_in(tmp_path, process, **overrides):
 
 
 def test_two_processes_built_from_one_session_secret_offer_the_agent_under_one_key(tmp_path):
+    """CALL-323: Processes that read one session secret offer the agent under one key."""
     first = settings_in(tmp_path, "first")
     second = settings_in(tmp_path, "second", session_secret_file=first.settings.session_secret_file)
 
@@ -45,6 +42,7 @@ def test_two_processes_built_from_one_session_secret_offer_the_agent_under_one_k
 
 
 def test_another_session_secret_offers_another_key(tmp_path):
+    """CALL-323: Another session secret offers the agent under another key."""
     first = settings_in(tmp_path, "first")
     second = settings_in(tmp_path, "second")
 
@@ -52,6 +50,7 @@ def test_another_session_secret_offers_another_key(tmp_path):
 
 
 def test_a_new_registration_keeps_the_agents_key(scene):
+    """CALL-323: The agent keeps its key across a new registration."""
     first = scene.key_of_offer()
     scene.call.pass_time(LEASE_SECONDS)
     scene.call.standing(scene.token)
@@ -61,6 +60,7 @@ def test_a_new_registration_keeps_the_agents_key(scene):
 
 
 def test_the_here_row_keeps_the_key_the_agent_was_offered_under(scene):
+    """CALL-323: The agent keeps its key in its here row."""
     offered = scene.key_of_offer()
     scene.add(offered)
     scene.until_pending()
