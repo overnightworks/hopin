@@ -1,0 +1,7 @@
+claim_id = "5d4d405e04744d21964b8be69812a661"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "28a26b468ce5b1db5fa8837a02fe97bf531a7a13"
+branch = "claude/issue-1400-authority-comments"
+scope = ["tests/e2e/conftest.py", "tests/e2e/support/dialed_agent.py"]
+opened_commit = "2f8ac5b2b5ed36553df6a568effd69412b449ba1"
