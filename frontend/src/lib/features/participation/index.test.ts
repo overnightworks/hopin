@@ -7,7 +7,6 @@ import type { CaptureOptions } from "overnightworks-speech-browser";
 import { fakeCaptures } from "./capture.fixture.ts";
 import { install } from "./index.ts";
 import { ME, installedParticipation, joined, tileActivities } from "./page.fixture.ts";
-
 import { FIGURE_END, HEARING_PATH, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
 
 type Page = Awaited<ReturnType<typeof installedParticipation>>;

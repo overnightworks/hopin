@@ -48,8 +48,9 @@ def hearing_on() -> bool:
 
 
 @pytest.fixture
-def e2e_server(hearing_on: bool, skat_hearing_server: RunningServer, skat_server: RunningServer) -> RunningServer:
-    return skat_hearing_server if hearing_on else skat_server
+def e2e_server(hearing_on: bool, request: pytest.FixtureRequest) -> RunningServer:
+    """The server a test runs against, started only when a test asks for it."""
+    return request.getfixturevalue("skat_hearing_server" if hearing_on else "skat_server")
 
 
 @pytest.fixture(autouse=True)

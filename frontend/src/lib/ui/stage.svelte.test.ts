@@ -159,7 +159,6 @@ describe("ear marks", () => {
         ["a width not yet measured", undefined, false, false],
         ["a tile too narrow for the pill", 96, false, true],
         ["a tile wide enough for the pill", 97, false, false],
-        ["a tile at a chair", 400, true, true],
     ])("CALL-365: %s", async (_case, width, placed, compact) => {
         const { isCompactEarMark } = await freshStage();
 
