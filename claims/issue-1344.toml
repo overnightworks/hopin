@@ -1,0 +1,8 @@
+claim_id = "3c3a8c9c1c4040c29e8a4ca30fb19a64"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "28a26b468ce5b1db5fa8837a02fe97bf531a7a13"
+branch = "claude/issue-1344-slice-b-agents-calling"
+scope = ["docs/ARCHITECTURE.md", "docs/call.md", "docs/configuration.md", "frontend/src/lib/features/participation", "src/hopin/agent/mcp.py", "src/hopin/participation/feature.py", "src/hopin/participation/frames.py", "src/hopin/participation/leases.py", "src/hopin/participation/live_agents.py", "src/hopin/participation/memberships.py", "src/hopin/participation/offers.py", "tests/participation", "tests/signaling/test_frames_wire.py"]
+opened_commit = "6b32e6ed3d471912e40bb62f014cc3a6083561f7"
+whole_reason = "The row's listing and key move onto agents.calling across participation, the connector and the page in one material change that fits the size limit."
