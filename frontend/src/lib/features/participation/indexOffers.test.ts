@@ -2,8 +2,8 @@
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installedParticipation, joined } from "./page.fixture.ts";
-import { refusalOf } from "./offers.svelte.ts";
-import { AGENT_REFUSAL, INVITATION_OUTCOME, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
+import { outcomeOf, refusalOf } from "./offers.svelte.ts";
+import { CONTROL_OUTCOME, CONTROL_REFUSAL, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
 
 // The real chat module loads the call sounds, which build an audio context when first imported.
 vi.hoisted(() => {
@@ -34,7 +34,7 @@ describe("calling an agent that has an account of its own", () => {
         ]);
     });
 
-    it("CALL-51: shows an open invitation as a row with no button, so it cannot be called again", async () => {
+    it("CALL-339: shows an open invitation as a row with no button, so it cannot be called again", async () => {
         const page = await installedParticipation();
 
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart", true)] });
@@ -107,9 +107,9 @@ describe("calling an agent that has an account of its own", () => {
     });
 
     it.each([
-        [INVITATION_OUTCOME.NO_ANSWER, "Keine Antwort"],
-        [INVITATION_OUTCOME.BUSY, "Gerade beschäftigt"],
-        [INVITATION_OUTCOME.OWNER_AWAY, "Sein Besitzer ist nicht hier."],
+        [CONTROL_OUTCOME.NO_ANSWER, "Keine Antwort"],
+        [CONTROL_OUTCOME.BUSY, "Gerade beschäftigt"],
+        [CONTROL_OUTCOME.OWNER_ABSENT, "Sein Besitzer ist nicht hier."],
     ])(
         "CALL-279: shows an invitation that ended as %s as the kit's row for it, with no call button",
         async (outcome, words) => {
@@ -129,7 +129,7 @@ describe("calling an agent that has an account of its own", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
             agent_key: "k1",
             name: "Mozart",
-            outcome: INVITATION_OUTCOME.NO_ANSWER,
+            outcome: CONTROL_OUTCOME.NO_ANSWER,
         });
 
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")] });
@@ -143,7 +143,7 @@ describe("calling an agent that has an account of its own", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
             agent_key: "k1",
             name: "Mozart",
-            outcome: INVITATION_OUTCOME.NO_ANSWER,
+            outcome: CONTROL_OUTCOME.NO_ANSWER,
         });
 
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart", true)] });
@@ -157,7 +157,7 @@ describe("calling an agent that has an account of its own", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
             agent_key: "k1",
             name: "Mozart",
-            outcome: INVITATION_OUTCOME.NO_ANSWER,
+            outcome: CONTROL_OUTCOME.NO_ANSWER,
         });
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [] });
 
@@ -174,7 +174,7 @@ describe("calling an agent that has an account of its own", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
             agent_key: "k1",
             name: "Mozart",
-            outcome: INVITATION_OUTCOME.OWNER_AWAY,
+            outcome: CONTROL_OUTCOME.OWNER_ABSENT,
         });
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Bach", false, "k2")] });
 
@@ -190,7 +190,7 @@ describe("calling an agent that has an account of its own", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
             agent_key: "k1",
             name: "Mozart",
-            outcome: INVITATION_OUTCOME.OWNER_AWAY,
+            outcome: CONTROL_OUTCOME.OWNER_ABSENT,
         });
 
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")] });
@@ -204,7 +204,7 @@ describe("calling an agent that has an account of its own", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
             agent_key: "k1",
             name: "Mozart",
-            outcome: INVITATION_OUTCOME.OWNER_AWAY,
+            outcome: CONTROL_OUTCOME.OWNER_ABSENT,
         });
 
         page.offers()[0]?.closest("dialog")?.dispatchEvent(new Event("close"));
@@ -215,7 +215,7 @@ describe("calling an agent that has an account of its own", () => {
     // The kit's outcome lasts a few seconds; any longer wait than that reaches its end.
     const AFTER_THE_OUTCOME_MILLISECONDS = 60_000;
 
-    it.each([INVITATION_OUTCOME.NO_ANSWER, INVITATION_OUTCOME.BUSY, INVITATION_OUTCOME.OWNER_AWAY])(
+    it.each([CONTROL_OUTCOME.NO_ANSWER, CONTROL_OUTCOME.BUSY, CONTROL_OUTCOME.OWNER_ABSENT])(
         "CALL-280: takes the %s row of an agent that is not offered away when its outcome has run out",
         async (outcome) => {
             vi.useFakeTimers();
@@ -238,7 +238,7 @@ describe("calling an agent that has an account of its own", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
             agent_key: "k1",
             name: "Mozart",
-            outcome: INVITATION_OUTCOME.NO_ANSWER,
+            outcome: CONTROL_OUTCOME.NO_ANSWER,
         });
 
         flushSync();
@@ -258,7 +258,7 @@ describe("calling an agent that has an account of its own", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
             agent_key: "k1",
             name: "Mozart",
-            outcome: INVITATION_OUTCOME.NO_ANSWER,
+            outcome: CONTROL_OUTCOME.NO_ANSWER,
         });
         page.seat(false);
 
@@ -277,7 +277,7 @@ describe("calling an agent that has an account of its own", () => {
         expect([whileEmpty, page.shown()]).toEqual([true, false]);
     });
 
-    it("CALL-51: says that no place is free, in place of the empty sentence, when the frame tells the call is full", async () => {
+    it("CALL-334: says that no place is free, in place of the empty sentence, when the frame tells the call is full", async () => {
         const page = await installedParticipation();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, full: false, offers: [] });
         const whileFree = page.sentence();
@@ -326,37 +326,35 @@ describe("calling an agent that has an account of its own", () => {
         expect(page.focused()?.id).toBe("agentOffers");
     });
 
-    it.each([
-        [AGENT_REFUSAL.NOT_ADDER, "not-allowed"],
-        [AGENT_REFUSAL.NO_SEAT, "owner-absent"],
-        [AGENT_REFUSAL.SPONSOR_AWAY, "owner-absent"],
-        [AGENT_REFUSAL.BUSY, "place-full"],
-        [AGENT_REFUSAL.ALREADY_THERE, "agent-unavailable"],
-        [AGENT_REFUSAL.NOT_LISTENING, "agent-unavailable"],
-        [AGENT_REFUSAL.INVITED_BY_ANOTHER, "agent-unavailable"],
-        [AGENT_REFUSAL.GONE, "agent-unavailable"],
-        [AGENT_REFUSAL.TWO_SEATS, "agent-unavailable"],
-        [AGENT_REFUSAL.UNAVAILABLE, "try-again"],
-        ["another_reason", "try-again"],
-    ])("CALL-51: maps the refused add %s to the kit's %s reason", (reason, kitReason) => {
-        expect(refusalOf(reason)).toBe(kitReason);
+    it("CALL-340, CALL-341: reads the refusal token the kit has no sentence for as a failed try", () => {
+        expect(refusalOf(CONTROL_REFUSAL.NOT_EVERYONE_AGREED)).toBe("try-again");
     });
 
-    it("CALL-51: shows a refused add as one of the kit's sentences", async () => {
+    it("CALL-358: reads the outcome token the kit has no row for as no answer", () => {
+        expect(outcomeOf(CONTROL_OUTCOME.NOT_EVERYONE_AGREED)).toBe("no-answer");
+    });
+
+    it.each([
+        [CONTROL_REFUSAL.NOT_ALLOWED, "Das darfst du bei diesem Agenten nicht."],
+        [CONTROL_REFUSAL.OWNER_ABSENT, "Sein Besitzer ist nicht hier."],
+        [CONTROL_REFUSAL.PLACE_FULL, "Hier ist kein Platz für einen weiteren Agenten."],
+        [CONTROL_REFUSAL.AGENT_UNAVAILABLE, "Der Agent ist gerade nicht erreichbar."],
+        [CONTROL_REFUSAL.TRY_AGAIN, "Das hat nicht geklappt. Versuch es noch einmal."],
+    ])("CALL-51: shows a refused add as %s in the control's words", async (reason, words) => {
         const page = await installedParticipation();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")] });
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason: AGENT_REFUSAL.BUSY });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason });
 
-        expect(page.alert()).toBeTruthy();
+        expect(page.alert()).toContain(words);
     });
 
-    it("CALL-51: keeps a refusal that follows the offers frame taking the control away", async () => {
+    it("CALL-343: keeps a refusal that follows the offers frame taking the control away", async () => {
         const page = await installedParticipation();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")] });
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [] });
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason: AGENT_REFUSAL.NOT_ADDER });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason: CONTROL_REFUSAL.NOT_ALLOWED });
 
         expect(page.alert()).toBeTruthy();
     });
@@ -364,7 +362,7 @@ describe("calling an agent that has an account of its own", () => {
     it("takes the refusal away when the person calls again", async () => {
         const page = await installedParticipation();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason: AGENT_REFUSAL.BUSY });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason: CONTROL_REFUSAL.PLACE_FULL });
 
         page.buttons()[0]?.click();
 
@@ -387,7 +385,7 @@ describe("calling an agent that has an account of its own", () => {
     ])("takes the control and its refusal away at $when", async ({ end }) => {
         const page = await installedParticipation();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason: AGENT_REFUSAL.BUSY });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason: CONTROL_REFUSAL.PLACE_FULL });
 
         end(page);
 
@@ -407,7 +405,7 @@ describe("sending an agent away", () => {
     const askToLeave = (page: Awaited<ReturnType<typeof installedParticipation>>) =>
         page.buttons().filter((button) => button.getAttribute("aria-label")?.includes("Claude"));
 
-    it("CALL-84: lists as here only the agents the last offers frame names for sending away, and a press asks the server to send that agent away", async () => {
+    it("CALL-354, CALL-355: lists as here only the agents the last offers frame names for sending away, and a press asks the server to send that agent away", async () => {
         const page = await withTwoAgents(["a2"]);
 
         page.buttons()[0]?.click();
@@ -455,14 +453,7 @@ describe("sending an agent away", () => {
         expect([page.offers().length, page.focused()?.id]).toEqual([1, "agentOffers"]);
     });
 
-    it.each([
-        { reason: AGENT_REFUSAL.NOT_ALLOWED_TO_SEND_AWAY, kitReason: "not-allowed" },
-        { reason: AGENT_REFUSAL.SEND_AWAY_UNAVAILABLE, kitReason: "try-again" },
-    ])("CALL-84: maps the refused send-away $reason to the kit's $kitReason reason", ({ reason, kitReason }) => {
-        expect(refusalOf(reason)).toBe(kitReason);
-    });
-
-    it.each([AGENT_REFUSAL.NOT_ALLOWED_TO_SEND_AWAY, AGENT_REFUSAL.SEND_AWAY_UNAVAILABLE])(
+    it.each([CONTROL_REFUSAL.NOT_ALLOWED, CONTROL_REFUSAL.TRY_AGAIN])(
         "CALL-84: answers the refused send-away %s above the rows and shows no toast",
         async (reason) => {
             const page = await withTwoAgents(["a1"]);
@@ -475,7 +466,7 @@ describe("sending an agent away", () => {
 
     it("CALL-84: takes a standing refusal away when the person presses a send-away", async () => {
         const page = await withTwoAgents(["a1"]);
-        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason: AGENT_REFUSAL.NOT_ALLOWED_TO_SEND_AWAY });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason: CONTROL_REFUSAL.NOT_ALLOWED });
 
         askToLeave(page)[0]?.click();
 
