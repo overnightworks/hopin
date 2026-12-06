@@ -16,6 +16,7 @@ from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.chat_window import LINES_PER_WINDOW, LineKind, WindowLine
 from hopin.participation.hearing import Hearing, HearingHandle
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
+from hopin.participation.offers import Offers
 from hopin.participation.vocabulary import HearingRefusal, ParticipationSignal
 from tests.participation.support.ends import (
     end_by_the_host,
@@ -212,6 +213,25 @@ class TestTheEarMark:
             await announced_since(known)
 
         [failure] = [log for log in logs if log["event"] == "ear_marks.failed"]
+        assert (failure["error_type"], "exc_info" in failure, "carries the record" in str(failure)) == (
+            "RuntimeError",
+            False,
+            False,
+        )
+
+    async def test_a_failed_telling_of_the_offers_is_logged_with_the_errors_type_alone(self, dialed, monkeypatch):
+        _host, guest, _agent = dialed
+
+        def fail(*_args, **_kwargs):
+            raise RuntimeError("the failure carries the record")
+
+        monkeypatch.setattr(Offers, "send", fail)
+        known = asyncio.all_tasks()
+        with captured_lines() as logs:
+            await guest.drop()
+            await announced_since(known)
+
+        [failure] = [log for log in logs if log["event"] == "agent_offers.failed"]
         assert (failure["error_type"], "exc_info" in failure, "carries the record" in str(failure)) == (
             "RuntimeError",
             False,
