@@ -357,6 +357,8 @@ class TestALapseItsCommitRefused:
 
         assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
 
+
+class TestALapseThatEndsAfterItsLeaveCommitted:
     @pytest.mark.parametrize(
         ("ending", "ended_with"),
         [
