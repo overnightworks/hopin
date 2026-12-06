@@ -3,6 +3,6 @@ agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
 role = "builder"
 base = "c2097b6376fb38f10908bfa6a16fcfb634818abe"
 branch = "claude/issue-1370-webauth-0560"
-scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "pyproject.toml", "src/hopin/agent", "src/hopin/app.py", "src/hopin/auth", "src/hopin/config", "src/hopin/stage", "src/hopin/web", "tests/auth", "tests/game/support", "tests/support", "tests/web", "uv.lock"]
+scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "pyproject.toml", "scripts/generate_wire.py", "src/hopin/agent", "src/hopin/app.py", "src/hopin/auth", "src/hopin/config", "src/hopin/people.py", "src/hopin/stage", "src/hopin/web", "tests/auth", "tests/e2e/test_account_menu.py", "tests/e2e/test_page_shell.py", "tests/e2e/test_render_languages.py", "tests/e2e/test_sign_in_pages.py", "tests/game/support", "tests/game/test_quiz_agent_backend.py", "tests/game/test_voice_call.py", "tests/signaling/test_handler_flow.py", "tests/stores/test_identity_in_two_processes.py", "tests/stores/test_shared_request_budget.py", "tests/support", "tests/test_app.py", "tests/test_main_logging.py", "tests/web", "uv.lock"]
 opened_commit = "4ad0a66d7eeda5eb46f1b7731098dfcaebdd08aa"
 whole_reason = "One breaking pin move: the people slot, the request-language reader and the sign-in paths change together at their every caller, and webauth 0.56.0 needs each of them."
