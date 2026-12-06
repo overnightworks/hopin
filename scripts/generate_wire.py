@@ -42,6 +42,7 @@ from hopin.participation.vocabulary import (
     LOOK_PART_CHARACTERS,
     VOICE_PATH,
 )
+from hopin.signaling.features import values_by_member_name
 from hopin.signaling.frames import (
     SEQUENCE_KEY,
     WIRE_FIELD_NAMES,
@@ -86,7 +87,7 @@ def _literal(value: str | int) -> str:
 
 def _enum(exported_name: str, vocabulary: type[StrEnum | IntEnum]) -> str:
     members = "".join(
-        f"{INDENT}{name} = {_literal(member.value)},\n" for name, member in vocabulary.__members__.items()
+        f"{INDENT}{name} = {_literal(member.value)},\n" for name, member in values_by_member_name(vocabulary).items()
     )
     return f"export enum {exported_name} {{\n{members}}}\n"
 

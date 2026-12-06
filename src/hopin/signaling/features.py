@@ -33,7 +33,7 @@ from hopin.signaling.transition import Change, Committed, FeatureTransitions, Ro
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
-    from enum import StrEnum
+    from enum import Enum
 
     from webauth.ports import ExportValue
 
@@ -43,10 +43,10 @@ if TYPE_CHECKING:
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
-def values_by_member_name(vocabulary: type[StrEnum]) -> dict[str, str]:
-    """The enum's members as their name and value, in declaration order: a feature's `signal_types` is such a map of
-    its signal enum."""
-    return {name: member.value for name, member in vocabulary.__members__.items()}
+def values_by_member_name[Vocabulary: Enum](vocabulary: type[Vocabulary]) -> dict[str, Vocabulary]:
+    """The enum's members under their names, in declaration order: a feature's `signal_types` is such a map of its
+    signal enum, and each member is its own value."""
+    return {member.name: member for member in vocabulary}
 
 
 @dataclass(frozen=True)
