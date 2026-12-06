@@ -3,5 +3,6 @@ agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
 role = "builder"
 base = "d847e7a6eb82f9f8b7b9b7229eeaef20000eae37"
 branch = "claude/issue-1392-browser-tests-set-session-cookies-from-w"
-scope = ["pyproject.toml", "tests/e2e/support/people.py", "uv.lock"]
+scope = ["pyproject.toml", "src/hopin/config/web_policy.py", "tests/auth/test_gate.py", "tests/auth/test_sign_in_backchannel_erasure.py", "tests/auth/test_sign_in_rate_limit.py", "tests/e2e/support/people.py", "tests/support/sign_in_harness.py", "uv.lock"]
 opened_commit = "e5eb03160d550a21f97d90795bc70c24b3831a5b"
+whole_reason = "One pin move: webauth v0.57.0 turns SignInPaths.logout, .backchannel_logout and .session into bool switches, so every reader of the old path names moves with the pin."
