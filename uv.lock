@@ -503,7 +503,7 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "fastapi", specifier = ">=0.123.7" },
-    { name = "overnightworks-agents", extras = ["backend", "mcp-client", "mcp-server", "redis"], git = "https://github.com/overnightworks/agents?rev=v0.100.0" },
+    { name = "overnightworks-agents", extras = ["backend", "mcp-client", "mcp-server", "redis"], git = "https://github.com/overnightworks/agents?rev=v0.103.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.15.0" },
     { name = "overnightworks-speech-client", git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&rev=v0.28.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?rev=v0.19.0" },
@@ -929,8 +929,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-agents"
-version = "0.100.0"
-source = { git = "https://github.com/overnightworks/agents?rev=v0.100.0#db13f1d98420e413d94ac88d1b083846b984ff81" }
+version = "0.103.0"
+source = { git = "https://github.com/overnightworks/agents?rev=v0.103.0#075c4731fd1c109b5af2a84ba80890b6c726c4e4" }
 dependencies = [
     { name = "pydantic" },
     { name = "ruamel-yaml" },

@@ -3,8 +3,7 @@
 from typing import TYPE_CHECKING
 
 from agents.mcp_server.hearing import MemberHearing, Utterance
-from agents.mcp_server.hearing import Sense as AgentSense
-from agents.member import PlaceRef
+from agents.member import PlaceRef, Sense
 from agents.tools import Principal
 from pydantic import ValidationError
 
@@ -14,7 +13,6 @@ from hopin.participation.hearing import HeardLine
 from hopin.participation.participants import Person
 
 if TYPE_CHECKING:
-    from hopin.participation.vocabulary import Sense
     from hopin.signaling.frames import PeerId
 
 
@@ -37,10 +35,10 @@ class MemberHearingRecord:
         self._record = record
 
     def allow(self, room_id: str, seat: PeerId, agent: Person, sense: Sense, *, allowed: bool) -> None:
-        self._record.allow(_place_of(room_id), seat, _principal_of(agent), AgentSense(sense.value), allowed)
+        self._record.allow(_place_of(room_id), seat, _principal_of(agent), sense, allowed)
 
     def sensing(self, room_id: str, seat: PeerId, sense: Sense) -> frozenset[Person]:
-        return frozenset(map(_person_of, self._record.sensing(_place_of(room_id), seat, AgentSense(sense.value))))
+        return frozenset(map(_person_of, self._record.sensing(_place_of(room_id), seat, sense)))
 
     def heard(self, room_id: str, seat: PeerId, name: str, text: str, began_at: float) -> HeardLine | None:
         place = _place_of(room_id)

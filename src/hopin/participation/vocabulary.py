@@ -150,13 +150,6 @@ class FigureEnd(StrEnum):
     UNLOADED = "unloaded"
 
 
-class Sense(StrEnum):
-    """What a sponsor's switch lets a joined agent do with them: hear their sound or see their camera."""
-
-    HEARING = "hearing"
-    SEEING = "seeing"
-
-
 class LookRefusal(StrEnum):
     """Why a look yields no picture; the tool answers with it. `not_active`: the agent is not joined there, its person's
     seat is away or went; `not_allowed`: the sponsor's see switch is off, or was turned off meanwhile; `no_camera`: the

@@ -10,7 +10,9 @@ import asyncio
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
-from hopin.participation.vocabulary import HearingRefusal, Sense
+from agents.member import Sense
+
+from hopin.participation.vocabulary import HearingRefusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable

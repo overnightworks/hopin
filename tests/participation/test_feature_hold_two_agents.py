@@ -5,10 +5,11 @@ import asyncio
 
 import pytest
 import pytest_asyncio
+from agents.member import Sense
 
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.hearing import Hearing
-from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, NamedHold, Sense, SpeakStarted
+from hopin.participation.vocabulary import HOLD_REPORT_BOUND_SECONDS, NamedHold, SpeakStarted
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     CONTINUED,

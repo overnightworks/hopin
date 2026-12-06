@@ -3,8 +3,7 @@
 import pytest
 import pytest_asyncio
 from agents.mcp_server import Caller as FrontCaller
-from agents.mcp_server.hearing import Sense
-from agents.member import LEASE_SECONDS, PlaceRef, place_window_uri
+from agents.member import LEASE_SECONDS, PlaceRef, Sense, place_window_uri
 from agents.tools import Principal
 from pydantic import ValidationError
 
