@@ -1,0 +1,8 @@
+claim_id = "e7535f9bcb5142a2ae2908ecde321f13"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "ffb52b7a588f737c855d95ec1ee925b03ca1fe76"
+branch = "claude/issue-1387-trustme-certs"
+scope = ["pyproject.toml", "scripts/skat_joint_stack.sh", "tests/e2e/stage/stub_skat.py", "tests/e2e/support/server.py", "tests/support/loopback_origin.py", "uv.lock"]
+opened_commit = "07db282ede724a21e87a9345127811a80333a2ea"
+whole_reason = "Two copies of one certificate builder and their three callers move to one trustme owner together."
