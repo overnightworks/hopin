@@ -13,8 +13,3 @@
     gap: 4px;
     pointer-events: none;
 }
-@media (max-width: 600px) {
-    .stage[data-count="2"]:not([data-surface]) .tile.self .ear-marks {
-        display: none;
-    }
-}

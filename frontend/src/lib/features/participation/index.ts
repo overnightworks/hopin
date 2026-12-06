@@ -399,5 +399,5 @@ export async function installWith(
         for (const agentId of shown.keys()) hide(agentId);
         clearOffers();
     });
-    installEarMarks(core, shown, tileKey);
+    installEarMarks(core, shown, tileKey, () => seatId);
 }
