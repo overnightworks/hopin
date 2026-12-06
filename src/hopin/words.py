@@ -734,6 +734,12 @@ def plural_category(language: Language, count: int) -> Category:
             return 'other'
 
 
+def _check_count(key: Key, name: str, count: object, /) -> int:
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise TypeError(f'{key!r}: the gap {name!r} takes an integer, not {count!r}')
+    return count
+
+
 def _sentence(language: Language, key: Key, values: Mapping[str, str | int], /) -> str:
     if language not in WORDS:
         raise KeyError(f'unknown language {language!r}; the languages are {list(WORDS)}')
@@ -746,10 +752,11 @@ def _sentence(language: Language, key: Key, values: Mapping[str, str | int], /) 
     count = values.get('count')
     if isinstance(words, str):
         sentence, counted = words, False
-    elif not isinstance(count, int):
+    elif count is None:
         raise TypeError(f'{key!r} is a plural family: pass count')
     else:
-        sentence, counted = words.get(plural_category(language, count), words['other']), True
+        category = plural_category(language, _check_count(key, 'count', count))
+        sentence, counted = words.get(category, words['other']), True
     named = {name for _, name, _, _ in Formatter().parse(sentence) if name is not None}
     # A family's sentence may leave out the count.
     unknown = values.keys() - named - ({'count'} if counted else set())
@@ -781,8 +788,7 @@ def _check_values(key: Key, values: Mapping[str, str | int], /) -> None:
         if not isinstance(cast('object', name), str):
             raise TypeError(f'{key!r}: the gap name {name!r} is no string')
         if name == 'count':
-            if isinstance(value, bool) or not isinstance(value, int):
-                raise TypeError(f'{key!r}: the gap {name!r} takes an integer, not {value!r}')
+            _check_count(key, name, value)
         elif not isinstance(value, str):
             raise TypeError(f'{key!r}: the gap {name!r} takes a string, not {value!r}')
 
@@ -1180,27 +1186,15 @@ def message(key: MessageKey, /, **values: str | int) -> Message:
     return message_of(key, values)
 
 
-def _check_shape(key: object, values: object, shown: object, /) -> None:
+def _check_shape(key: object, values: object, /) -> None:
     if not isinstance(key, str) or not isinstance(values, Mapping):
-        raise TypeError(f'a message is a key and its values, not {shown!r}')
+        raise TypeError(f'a message is a key and its values, not {(key, values)!r}')
 
 
 def message_of(key: MessageKey, values: Mapping[str, str | int], /) -> Message:
-    _check_shape(key, values, (key, values))
+    _check_shape(key, values)
     if key in _MARKED_KEYS:
         raise TypeError(f'{key!r} has a marked part, which a message does not carry')
     _check_values(key, values)
     _sentence(SOURCE_LANGUAGE, key, values)
     return {'key': key, 'values': dict(values)}
-
-
-def _check_message(message: object, /) -> None:
-    shown: object = message
-    row: Mapping[object, object] = cast('Mapping[object, object]', message) if isinstance(message, Mapping) else {}
-    _check_shape(row.get('key'), row.get('values'), shown)
-
-
-def message_text(language: Language, message: Message, /) -> str:
-    _check_message(message)
-    _check_values(message['key'], message['values'])
-    return _sentence(language, message['key'], message['values'])
