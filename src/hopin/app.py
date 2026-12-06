@@ -332,6 +332,38 @@ def load_pages(
     return shell, shell.load_sign_in_pages(SignInPageAddresses(signed_out=LOGIN_PATH, no_access=NO_ACCESS_PATH))
 
 
+def _routed_app(
+    settings: ServerSettings,
+    identity: IdentityStores,
+    auth_config: WebAuthConfig,
+    timers: Scheduler,
+    deadlines: Deadlines,
+    built_features: list[BuiltCallFeature],
+    shared_stores: SharedStores,
+    shell: PageShell,
+    sign_in_pages: BuiltSignInPages,
+    turn_relay: TurnRelay | None,
+) -> tuple[FastAPI, SignalingHandler]:
+    app, signaling_handler, lease, call_owner = _new_app(
+        settings, identity, auth_config, timers, deadlines, built_features, shared_stores
+    )
+    _include_routes(
+        app,
+        settings,
+        built_features,
+        signaling_handler,
+        shell,
+        sign_in_pages,
+        shared_stores,
+        turn_relay,
+        lease,
+        call_owner,
+    )
+    app.routes.append(shell.asset_mount)
+    app.state.settings = settings
+    return app, signaling_handler
+
+
 def _assemble_app(
     settings: ServerSettings,
     *,
@@ -371,23 +403,18 @@ def _assemble_app(
         turn_relay,
     )
     bearer = _bearer_of(built_features, people_client_id)
-    app, signaling_handler, lease, call_owner = _new_app(
-        settings, identity, sign_in_configs.web_auth, timers, deadlines, built_features, shared_stores
-    )
-    _include_routes(
-        app,
+    app, signaling_handler = _routed_app(
         settings,
+        identity,
+        sign_in_configs.web_auth,
+        timers,
+        deadlines,
         built_features,
-        signaling_handler,
+        shared_stores,
         shell,
         sign_in_pages,
-        shared_stores,
         turn_relay,
-        lease,
-        call_owner,
     )
-    app.routes.append(shell.asset_mount)
-    app.state.settings = settings
     auth.install(app, bearer=bearer)
     if people_client_id is not None:
         _install_people_routes(app, identity, signaling_handler)
