@@ -1,0 +1,7 @@
+claim_id = "25821a2e687a4244ac71da68d300765c"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "d2ac2f80cf65095bac2ea5164b6d277fdbff5f52"
+branch = "claude/issue-1399-chat-test-wait"
+scope = ["tests/participation/test_feature_chat_resource.py"]
+opened_commit = "373f74459f6077bf1696cb0657e553783fb1c5e8"
