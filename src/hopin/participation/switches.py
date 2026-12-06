@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from hopin.errors import InvalidMessageError
 from hopin.participation.frames import AgentHearingFrame, AgentRefusedFrame, AgentSeeingFrame
-from hopin.participation.vocabulary import AgentRefusal, LookRefusal, ParticipationSignal
+from hopin.participation.vocabulary import AgentRefusal, LookRefusal, ParticipationSignal, control_refusal_of
 
 if TYPE_CHECKING:
     from hopin.participation.hearing import Hearing
@@ -36,9 +36,9 @@ class Switches:
         room_id = view.room_of(peer_id)
         agent = next((agent for agent in self._places.joined_in(room_id) if agent.agent_id == agent_id), None)
         if agent is None:
-            transition.send(peer_id, AgentRefusedFrame(AgentRefusal.GONE).to_json())
+            transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.GONE)).to_json())
         elif agent.sponsor != peer_id:
-            transition.send(peer_id, AgentRefusedFrame(AgentRefusal.NOT_SPONSOR).to_json())
+            transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.NOT_SPONSOR)).to_json())
         elif frame.signal_type == ParticipationSignal.AGENT_HEARING:
             self._hearing.switch(agent, on=on)
             self._speech.hearing_switched(agent, on=on)

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 import pytest
 import pytest_asyncio
+from agents.calling import ControlRefusal
 from agents.member import LEASE_SECONDS
 
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
@@ -145,7 +146,7 @@ class TestAMemberSendsTheAgentAway:
             refusals_sent_to(call.member),
             send_away_told_to(call.member),
             len(await call.participation.standings_of(AGENT)),
-        ) == ([OFFERS.value, REFUSED.value], [AgentRefusal.NOT_ALLOWED_TO_SEND_AWAY.value], [], 1)
+        ) == ([OFFERS.value, REFUSED.value], [ControlRefusal.NOT_ALLOWED.value], [], 1)
 
     async def test_a_failed_read_refuses_send_away_unavailable_and_the_agent_stays(self, call, groups_of_seat):
         """CALL-84: a failed read refuses send away unavailable and the agent stays."""
@@ -158,7 +159,7 @@ class TestAMemberSendsTheAgentAway:
             kinds_sent_after(call.member, seen),
             refusals_sent_to(call.member),
             len(await call.participation.standings_of(AGENT)),
-        ) == ([OFFERS.value, REFUSED.value], [AgentRefusal.SEND_AWAY_UNAVAILABLE.value], 1)
+        ) == ([OFFERS.value, REFUSED.value], [ControlRefusal.TRY_AGAIN.value], 1)
 
     async def test_a_member_sends_away_an_agent_whose_owners_seat_waits_to_resume(self, call):
         """CALL-84: a member sends away an agent whose owners seat waits to resume."""
@@ -214,7 +215,7 @@ class TestASeatThatMayNot:
             refusals_sent_to(bystander),
             call.left_told_to(*call.everyone),
             len(await call.participation.standings_of(AGENT)),
-        ) == ([AgentRefusal.NOT_ALLOWED_TO_SEND_AWAY.value], [0, 0, 0], 1)
+        ) == ([ControlRefusal.NOT_ALLOWED.value], [0, 0, 0], 1)
 
     async def test_a_seat_of_another_call_sends_nothing_away_and_reads_nothing(self, call, link, group_reads):
         """CALL-84: a seat of another call sends nothing away and reads nothing."""

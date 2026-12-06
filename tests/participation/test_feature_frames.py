@@ -2,12 +2,13 @@
 and of a look's answer when they come from the wrong seat, name no agent, or are no frame of their form."""
 
 import pytest
+from agents.calling import ControlRefusal
 from agents.mcp_server.hearing import Sense
 from agents.member import PlaceRef
 
 from hopin.agent.tools import CALL_KIND
 from hopin.config.constants import ErrorReason, SignalType
-from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
+from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.people import person_named, room_of
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
@@ -57,7 +58,7 @@ class TestASwitchOfASense:
         await host.say(switch(signal, agent.agent_id, on=not starts_on))
 
         assert (refusals(host), subjects_with(member_hearing, host, guest, sense)) == (
-            [AgentRefusal.NOT_SPONSOR.value],
+            [ControlRefusal.NOT_ALLOWED.value],
             subjects_at_the_start(starts_on),
         )
 
@@ -69,7 +70,7 @@ class TestASwitchOfASense:
 
         await host.say(switch(signal, "another-agent", on=True))
 
-        assert refusals(host) == [AgentRefusal.GONE.value]
+        assert refusals(host) == [ControlRefusal.AGENT_UNAVAILABLE.value]
 
     @pytest.mark.parametrize(("signal", "sense"), [pytest.param(*param.values[:2], id=param.id) for param in SENSES])
     async def test_call_57_62_a_switch_after_the_agent_left_is_refused_and_records_nothing(
@@ -82,7 +83,7 @@ class TestASwitchOfASense:
         await guest.say(switch(signal, agent.agent_id, on=True))
 
         assert (refusals(guest), subjects_with(member_hearing, host, guest, sense)) == (
-            [AgentRefusal.GONE.value],
+            [ControlRefusal.AGENT_UNAVAILABLE.value],
             set(),
         )
 

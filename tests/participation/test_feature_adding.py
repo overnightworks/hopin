@@ -1,9 +1,10 @@
 import pytest
+from agents.calling import ControlRefusal
 from agents.member import INVITATION_SECONDS
 
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
-from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
+from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.own_accounts import (
     AGENT,
     NAME,
@@ -189,7 +190,7 @@ class TestAnAdd:
 
         await add(stranger, offer["agent_key"])
 
-        assert refusals_sent_to(stranger) == [AgentRefusal.NOT_ADDER.value]
+        assert refusals_sent_to(stranger) == [ControlRefusal.NOT_ALLOWED.value]
         assert await participation.standings_of(AGENT) == ()
 
     async def test_an_add_of_a_seat_that_joined_the_group_after_an_earlier_read_is_accepted(
@@ -221,7 +222,7 @@ class TestAnAdd:
         await add(member, offer["agent_key"])
 
         assert (refusals_sent_to(member), await participation.standings_of(AGENT)) == (
-            [AgentRefusal.NOT_LISTENING.value],
+            [ControlRefusal.AGENT_UNAVAILABLE.value],
             (),
         )
 
@@ -298,7 +299,7 @@ class TestAnAdd:
 
         await add(member, offer["agent_key"])
 
-        assert refusals_sent_to(member) == [AgentRefusal.ALREADY_THERE.value]
+        assert refusals_sent_to(member) == [ControlRefusal.AGENT_UNAVAILABLE.value]
 
     async def test_an_add_by_another_seat_while_an_invitation_is_open_is_refused_invited_by_another(
         self, link, participation, groups_of_seat, listeners
@@ -316,7 +317,7 @@ class TestAnAdd:
         await add(second, offer["agent_key"])
 
         assert (refusals_sent_to(second), await participation.standings_of(AGENT)) == (
-            [AgentRefusal.INVITED_BY_ANOTHER.value],
+            [ControlRefusal.AGENT_UNAVAILABLE.value],
             (standing,),
         )
 
@@ -334,7 +335,7 @@ class TestAnAdd:
 
         await add(second_seat, offer["agent_key"])
 
-        assert refusals_sent_to(second_seat) == [AgentRefusal.INVITED_BY_ANOTHER.value]
+        assert refusals_sent_to(second_seat) == [ControlRefusal.AGENT_UNAVAILABLE.value]
 
     async def test_an_add_while_the_owners_seat_sponsors_another_agent_opens_an_invitation(
         self, link, participation, listeners
@@ -370,7 +371,7 @@ class TestAnAdd:
         await add(member, offer["agent_key"])
 
         assert (refusals_sent_to(member), offers_sent_to(member), full_told_to(member)) == (
-            [AgentRefusal.BUSY.value],
+            [ControlRefusal.PLACE_FULL.value],
             [],
             True,
         )
@@ -384,7 +385,7 @@ class TestAnAdd:
 
         assert full_told_to(member) is False
 
-    async def test_an_add_with_the_owner_on_two_seats_is_refused_two_seats(self, link, participation, listeners):
+    async def test_an_add_with_the_owner_on_two_seats_is_refused_owner_absent(self, link, participation, listeners):
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
@@ -393,7 +394,7 @@ class TestAnAdd:
 
         await add(member, offer["agent_key"])
 
-        assert refusals_sent_to(member) == [AgentRefusal.TWO_SEATS.value]
+        assert refusals_sent_to(member) == [ControlRefusal.OWNER_ABSENT.value]
 
     async def test_an_add_while_the_owner_is_away_is_refused_sponsor_away_and_the_offer_stays(
         self, link, participation, listeners
@@ -406,7 +407,7 @@ class TestAnAdd:
 
         await add(member, offer["agent_key"])
 
-        assert (refusals_sent_to(member), len(offers_sent_to(member))) == ([AgentRefusal.SPONSOR_AWAY.value], 1)
+        assert (refusals_sent_to(member), len(offers_sent_to(member))) == ([ControlRefusal.OWNER_ABSENT.value], 1)
 
     async def test_an_add_while_the_owner_has_no_seat_is_refused_no_seat(self, link, participation, listeners):
         """CALL-51: An add while the agent's owner has no seat in the call is refused."""
@@ -418,16 +419,20 @@ class TestAnAdd:
 
         await add(member, offer["agent_key"])
 
-        assert refusals_sent_to(member) == [AgentRefusal.NO_SEAT.value]
+        assert refusals_sent_to(member) == [ControlRefusal.OWNER_ABSENT.value]
 
     @pytest.mark.parametrize(
         ("arrange", "refusal"),
         [
-            pytest.param(arrange_non_member_with_owner_absent, AgentRefusal.NOT_ADDER, id="non_member_before_owner"),
-            pytest.param(arrange_not_listening_with_place_full, AgentRefusal.NOT_LISTENING, id="listening_before_seat"),
+            pytest.param(
+                arrange_non_member_with_owner_absent, ControlRefusal.NOT_ALLOWED, id="non_member_before_owner"
+            ),
+            pytest.param(
+                arrange_not_listening_with_place_full, ControlRefusal.AGENT_UNAVAILABLE, id="listening_before_seat"
+            ),
             pytest.param(
                 arrange_other_invitation_with_owner_parked,
-                AgentRefusal.INVITED_BY_ANOTHER,
+                ControlRefusal.AGENT_UNAVAILABLE,
                 id="invitation_before_owner",
             ),
         ],
@@ -452,7 +457,7 @@ class TestAnAdd:
 
         await add(member, "no-such-key")
 
-        assert refusals_sent_to(member) == [AgentRefusal.GONE.value]
+        assert refusals_sent_to(member) == [ControlRefusal.AGENT_UNAVAILABLE.value]
 
     async def test_an_add_while_the_groups_cannot_be_read_is_unavailable_to_the_adder_alone(
         self, link, participation, groups_of_seat, listeners
@@ -465,7 +470,7 @@ class TestAnAdd:
 
         await add(member, offer["agent_key"])
 
-        assert (refusals_sent_to(member), refusals_sent_to(owner)) == ([AgentRefusal.UNAVAILABLE.value], [])
+        assert (refusals_sent_to(member), refusals_sent_to(owner)) == ([ControlRefusal.TRY_AGAIN.value], [])
 
     async def test_an_add_after_the_member_left_the_group_is_not_adder_and_the_offer_goes(
         self, link, participation, groups_of_seat, listeners
@@ -478,7 +483,7 @@ class TestAnAdd:
 
         await add(member, offer["agent_key"])
 
-        assert (refusals_sent_to(member), offers_sent_to(member)) == ([AgentRefusal.NOT_ADDER.value], [])
+        assert (refusals_sent_to(member), offers_sent_to(member)) == ([ControlRefusal.NOT_ALLOWED.value], [])
 
     async def test_a_refused_add_that_changes_the_offers_sends_the_offers_before_the_refusal(
         self, link, participation, groups_of_seat, listeners

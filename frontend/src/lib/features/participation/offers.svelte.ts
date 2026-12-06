@@ -1,6 +1,6 @@
 import { flushSync } from "svelte";
 import type { AgentControlOutcome, AgentControlRefusal, AgentRow, TurnOutcome } from "overnightworks-design";
-import { AGENT_REFUSAL, INVITATION_OUTCOME, TURN_OUTCOME, type Offer } from "./wire.ts";
+import { CONTROL_OUTCOME, CONTROL_REFUSAL, TURN_OUTCOME, type Offer } from "./wire.ts";
 
 /** What the page shows of the agents a seat may call: whether the control shows, whether no place is free for an agent,
  * its rows and the refusal of the last call. */
@@ -72,37 +72,16 @@ export function dropLapsedEnding(endings: Map<string, Ending>, offers: readonly 
     if (!offers.some((offer) => offer.agent_key === key)) endings.delete(key);
 }
 
-const OUTCOME_OF_ENDING: Record<INVITATION_OUTCOME, AgentControlOutcome> = {
-    [INVITATION_OUTCOME.NO_ANSWER]: "no-answer",
-    [INVITATION_OUTCOME.BUSY]: "busy",
-    [INVITATION_OUTCOME.OWNER_AWAY]: "owner-absent",
-    // The kit shows no row for a call refused because not everyone agreed, which hopin never sends.
-    [INVITATION_OUTCOME.NOT_EVERYONE_AGREED]: "no-answer",
-};
-
-/** The kit's outcome for the way an invitation ended. */
-export function outcomeOf(ending: INVITATION_OUTCOME): AgentControlOutcome {
-    return OUTCOME_OF_ENDING[ending];
+/** The kit's outcome for the control's outcome token; the kit shows no row for a call refused because not everyone
+ * agreed, which hopin never sends. */
+export function outcomeOf(outcome: CONTROL_OUTCOME): AgentControlOutcome {
+    return outcome === CONTROL_OUTCOME.NOT_EVERYONE_AGREED ? "no-answer" : outcome;
 }
 
-const REFUSAL_OF_REASON: Partial<Record<string, AgentControlRefusal>> = {
-    [AGENT_REFUSAL.NOT_ADDER]: "not-allowed",
-    [AGENT_REFUSAL.NOT_ALLOWED_TO_SEND_AWAY]: "not-allowed",
-    [AGENT_REFUSAL.NO_SEAT]: "owner-absent",
-    [AGENT_REFUSAL.SPONSOR_AWAY]: "owner-absent",
-    [AGENT_REFUSAL.BUSY]: "place-full",
-    [AGENT_REFUSAL.ALREADY_THERE]: "agent-unavailable",
-    [AGENT_REFUSAL.NOT_LISTENING]: "agent-unavailable",
-    [AGENT_REFUSAL.INVITED_BY_ANOTHER]: "agent-unavailable",
-    [AGENT_REFUSAL.GONE]: "agent-unavailable",
-    [AGENT_REFUSAL.TWO_SEATS]: "agent-unavailable",
-    [AGENT_REFUSAL.UNAVAILABLE]: "try-again",
-    [AGENT_REFUSAL.SEND_AWAY_UNAVAILABLE]: "try-again",
-};
-
-/** The kit's reason for a refusal of an add or a send-away; any reason the page does not know reads as a failed try. */
-export function refusalOf(reason: string): AgentControlRefusal {
-    return REFUSAL_OF_REASON[reason] ?? "try-again";
+/** The kit's reason for the control's refusal token; the kit has none for a refusal because not everyone agreed,
+ * which hopin never sends, so it reads as a failed try. */
+export function refusalOf(reason: CONTROL_REFUSAL): AgentControlRefusal {
+    return reason === CONTROL_REFUSAL.NOT_EVERYONE_AGREED ? "try-again" : reason;
 }
 
 /** Redraws and moves focus to `container` when the redraw takes away the button that had it: the kit replaces the

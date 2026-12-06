@@ -1,4 +1,5 @@
 import pytest
+from agents.calling import ControlRefusal
 
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
@@ -50,7 +51,7 @@ class TestRemovalFromTheTile:
         await remove(bystander, agent)
 
         [refusal] = frames_of(bystander, ParticipationSignal.AGENT_REFUSED)
-        assert refusal["reason"] == AgentRefusal.NOT_ALLOWED_TO_SEND_AWAY.value
+        assert refusal["reason"] == ControlRefusal.NOT_ALLOWED.value
         assert [frames_of(browser, ParticipationSignal.AGENT_LEFT) for browser in (host, guest, bystander)] == [[]] * 3
         assert await participation.leave(person_named("guest"), room_of(host)) is None
 
@@ -68,7 +69,7 @@ class TestRemovalFromTheTile:
             [frame["reason"] for frame in frames_of(bystander, ParticipationSignal.AGENT_REFUSED)],
             frames_of(host, ParticipationSignal.AGENT_LEFT),
             len(group_reads),
-        ) == ([AgentRefusal.NOT_ALLOWED_TO_SEND_AWAY.value], [], reads_before)
+        ) == ([ControlRefusal.NOT_ALLOWED.value], [], reads_before)
 
     @pytest.mark.parametrize(
         ("who", "named"), [("guest", True), ("host", True), ("bystander", False)], ids=["sponsor", "host", "other"]

@@ -5,7 +5,7 @@ import json
 
 import pytest
 import structlog.testing
-from agents.calling import CallOutcome
+from agents.calling import ControlOutcome, ControlRefusal
 from agents.mcp_server.listen import ResourceChanges
 from agents.member import ACCEPT_INVITATION_TOOL, DECLINE_INVITATION_TOOL, STANDING_URI, PlaceRef, place_window_uri
 
@@ -55,7 +55,7 @@ class TestAddingTheAgent:
 
         scene.add(key)
 
-        assert scene.member.frame_of_type(REFUSED)["reason"] == AgentRefusal.NOT_ADDER.value
+        assert scene.member.frame_of_type(REFUSED)["reason"] == ControlRefusal.NOT_ALLOWED.value
         assert scene.standings() == []
 
     def test_an_add_while_the_issuer_refuses_the_groups_is_unavailable(self, scene):
@@ -64,7 +64,7 @@ class TestAddingTheAgent:
 
         scene.add(key)
 
-        assert scene.member.frame_of_type(REFUSED)["reason"] == AgentRefusal.UNAVAILABLE.value
+        assert scene.member.frame_of_type(REFUSED)["reason"] == ControlRefusal.TRY_AGAIN.value
 
     def test_a_group_read_the_issuer_refuses_logs_the_closed_reason_of_its_refusal(self, scene):
         key = scene.key_of_offer()
@@ -82,7 +82,7 @@ class TestAddingTheAgent:
 
         scene.add(key)
 
-        assert scene.member.frame_of_type(REFUSED)["reason"] == AgentRefusal.NOT_ADDER.value
+        assert scene.member.frame_of_type(REFUSED)["reason"] == ControlRefusal.NOT_ALLOWED.value
         assert OFFERS not in [frame["type"] for frame in scene.member.received]
         assert scene.standings() == []
 
@@ -217,7 +217,7 @@ class TestDecliningTheInvitation:
         dialed = scene.call.call(scene.token, DECLINE_INVITATION_TOOL, decline_arguments(standing))
 
         ended = scene.member.frame_of_type(INVITATION_ENDED)
-        assert (dialed.is_error, ended["outcome"], scene.standings()) == (False, CallOutcome.BUSY.value, [])
+        assert (dialed.is_error, ended["outcome"], scene.standings()) == (False, ControlOutcome.BUSY.value, [])
         assert INVITATION_ENDED not in [frame["type"] for frame in scene.owner.received]
 
     def test_a_declined_agent_is_offered_to_the_adder_again_and_can_be_invited_anew(self, scene):
