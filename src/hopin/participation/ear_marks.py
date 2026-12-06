@@ -1,6 +1,6 @@
 """Which ear marks show on each seat of a room, told to every seat."""
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from hopin.participation.frames import HeardSeat, HeardSeatsFrame
 from hopin.participation.telling import send_in_room
@@ -33,9 +33,9 @@ class EarMarks:
     def tell(self, view: RoomView, transition: Transition, recipients: Sequence[PeerId]) -> None:
         """Send the recipients the room's heard seats, each with the agents that hear it in the order they joined.
         Nothing is sent while the room cannot show marks."""
-        # The view of a room that has ended has no id, and no agent is joined in no room: nothing is sent.
-        room_id = cast("str", view.room_id)
-        if not self.shows_marks_in(room_id):
+        # The view of a room that has ended has no id: nothing is sent.
+        room_id = view.room_id
+        if room_id is None or not self.shows_marks_in(room_id):
             return
         agents = self._places.joined_in(room_id)
         seats = []

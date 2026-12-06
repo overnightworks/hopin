@@ -99,7 +99,7 @@ export function hearingMarksOf(participantId: string | null): readonly HearingMa
 }
 
 // The narrowest tile that shows an ear mark's pill: hopin.css puts every chip, shrunk to its track, into a corner below it. It is the narrowest hearing chip (hopin.css's --hear-narrowest, 81px) plus the tile's two 8px insets.
-export const NARROW_TILE_WIDTH = 97;
+const NARROW_TILE_WIDTH = 97;
 
 /** Whether a tile is under `NARROW_TILE_WIDTH`. A tile not yet measured has no width, and Number(undefined) is NaN, which is never narrow. */
 export function isNarrowTile(tileWidth: number | undefined) {
