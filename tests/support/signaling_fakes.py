@@ -135,19 +135,19 @@ class RecordingDeadlines(InMemoryDeadlines):
 
 
 class _Held:
-    """Holds the next `parks` accesses of one room to the call store as they arrive, until the test opens the gate; the
-    held ones then go on in the order they arrived. `until_held` waits for that many to be held."""
+    """Holds the next `parks` accesses of one room or seat to the call store as they arrive, until the test opens the
+    gate; the held ones then go on in the order they arrived. `until_held` waits for that many to be held."""
 
-    def __init__(self, room_id, parks):
-        self._room_id = room_id
+    def __init__(self, key, parks):
+        self._key = key
         self._parks = parks
         self._held = 0
         self._arrival = asyncio.Event()
         self._opened = asyncio.Event()
 
-    async def _holds(self, room_id):
-        """Parks the arrival of an access to `room_id` until the gate opens, as long as the gate has parks left."""
-        if room_id != self._room_id or self._held >= self._parks:
+    async def _holds(self, key):
+        """Parks the arrival of an access to `key` until the gate opens, as long as the gate has parks left."""
+        if key != self._key or self._held >= self._parks:
             return
         self._held += 1
         self._arrival.set()
@@ -191,6 +191,21 @@ class RoomReadGate(_Held):
             return await original(room_id)
 
         monkeypatch.setattr(call_store, "find_room", gated)
+
+
+class SeatReadGate(_Held):
+    """Holds the answers of the next `parks` reads of one seat's record, which the read of its room waits for."""
+
+    def __init__(self, call_store, monkeypatch, peer_id, parks):
+        super().__init__(peer_id, parks)
+        original = call_store.record_of
+
+        async def gated(peer_id):
+            record = await original(peer_id)
+            await self._holds(peer_id)
+            return record
+
+        monkeypatch.setattr(call_store, "record_of", gated)
 
 
 def make_ws_mock():
