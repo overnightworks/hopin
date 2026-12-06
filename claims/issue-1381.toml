@@ -1,7 +1,0 @@
-claim_id = "35acf1da22f44e888d7f492eeaf0ec0c"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "1dd333a9815b97309a111df21c64bbe296b541a9"
-branch = "claude/issue-1381-figure-standing-race"
-scope = ["tests/participation/support/figure_scene.py", "tests/participation/test_feature_figure.py", "tests/support/own_account_scene.py"]
-opened_commit = "7d7f87b6904c618933ca7a5d70af315c4d24a5f5"
