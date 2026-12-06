@@ -38,6 +38,7 @@ from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import announced_since
 from tests.participation.support.windows import dial
 from tests.signaling.support.browsers import host_and_guest
+from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -198,6 +199,28 @@ class TestTheEarMark:
         await guest.accept_resumption()
         await announced_since(known | set(link.tasks.values()))
         assert (parked, heard_seats(host)[-1]) == ([], [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}])
+
+    async def test_call_361_a_failed_telling_of_the_marks_is_logged_with_the_errors_type_alone(
+        self, dialed, monkeypatch
+    ):
+        """CALL-361."""
+        _host, guest, _agent = dialed
+
+        def fail(*_args):
+            raise RuntimeError("the failure carries the record")
+
+        monkeypatch.setattr(Hearing, "hearers", fail)
+        known = asyncio.all_tasks()
+        with captured_lines() as logs:
+            await guest.drop()
+            await announced_since(known)
+
+        [failure] = [log for log in logs if log["event"] == "ear_marks.failed"]
+        assert (failure["error_type"], "exc_info" in failure, "carries the record" in str(failure)) == (
+            "RuntimeError",
+            False,
+            False,
+        )
 
     async def test_call_359_another_seat_of_the_same_account_carries_no_mark(self, link, dialed):
         """CALL-360: The record is the seat's, so the account's other seat is never marked."""
