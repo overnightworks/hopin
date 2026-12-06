@@ -277,12 +277,13 @@ def arm_top_seen_after(person: Page, milliseconds: int) -> float:
 
 
 def held_once_drawn(person: Page) -> None:
-    """Holds the page clock the moment the person's tile shows the figure drawn: a figure that draws on in real time
-    ends as too slow when a loaded machine draws every browser's figure at once."""
+    """Holds the page clock, then waits for the person's tile to show the figure drawn: a figure whose frames run in
+    real time ends as too slow when a loaded machine draws every browser's figure at once, and a wait that sees the
+    drawn state late finds the figure ended."""
+    hold_the_page_clock(person)
     expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute(
         "data-figure", "drawn", timeout=WAIT_FOR_THE_FIGURE_MILLISECONDS
     )
-    hold_the_page_clock(person)
 
 
 def arm_top_at_rest(person: Page) -> float:
