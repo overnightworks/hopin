@@ -152,6 +152,10 @@ async def take_agent_place(store: CallStore, room_id: str, agent_id: str, accoun
     await store.commit(Commit(room_id=room_id, places_taken=(TakenPlace(agent_id, account),)))
 
 
+def agent_ids(room: Room) -> frozenset[str]:
+    return frozenset(place.agent_id for place in room.places)
+
+
 async def strip_agent_accounts(server: FakeServer | str, room_id: str) -> None:
     """Rewrite the room's record as a release that kept no agent's account stored it."""
     redis = redis_client(server)
