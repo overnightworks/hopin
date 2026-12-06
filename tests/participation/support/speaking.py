@@ -4,9 +4,11 @@ import asyncio
 import json
 from dataclasses import dataclass
 
+from agents.member import Sense
+
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.sentence_sound import RenderedSentence, SoundLength, WordEnd, WordMarks
-from hopin.participation.vocabulary import HoldOutcome, NamedHold, ParticipationSignal, Sense, VoiceFailure
+from hopin.participation.vocabulary import HoldOutcome, NamedHold, ParticipationSignal, VoiceFailure
 from hopin.participation.voice import VoiceStore
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS

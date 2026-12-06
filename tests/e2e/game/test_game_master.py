@@ -67,7 +67,7 @@ if TYPE_CHECKING:
     from tests.e2e.support.server import RunningServer
     from tests.e2e.support.signaling import FrameInjector
     from tests.game.support.fake_agent_backend import FakeAgentBackend
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 pytestmark = pytest.mark.e2e
 
@@ -315,7 +315,7 @@ def test_everyone_answers_privately_and_the_reveal_follows_the_last_answer_on_it
     e2e_server: RunningServer,
     page_errors: list[str],
     agent_backend: FakeAgentBackend,
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
     form_factor: dict[str, Any],
 ) -> None:
     """GM-04: Everyone answers privately and the reveal follows the last answer on its own."""
@@ -589,7 +589,7 @@ def test_the_starters_leave_shows_everyone_quiz_ended_with_the_name_and_frees_st
     e2e_server: RunningServer,
     page_errors: list[str],
     agent_backend: FakeAgentBackend,
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
     form_factor: dict[str, Any],
 ) -> None:
     """GM-15: The starters leave shows everyone quiz ended with the name and frees start quiz."""

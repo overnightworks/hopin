@@ -48,7 +48,7 @@ from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import FIXTURE_SCRIPT_HASH, SIGN_IN_ICON, SIGN_IN_STYLESHEET, fixture_page_build
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import RecordingFeature, WitnessFeatureBuilder
-from tests.support.signed_in import cookie_header, handshake_headers, new_id_token, seed_member
+from tests.support.signed_in import browser_handshake_headers, handshake_headers, signed_in_member
 from tests.support.stores import InThreadIdentity, single_process_stores
 
 pytestmark = pytest.mark.integration
@@ -66,8 +66,8 @@ def signed_in_client(settings: ServerSettings) -> TestClient:
     app = create_app(
         settings, TEST_REALM, page_build=fixture_page_build(), shared_stores=in_thread_stores(), identity=stores
     )
-    member = seed_member(stores, installed_web_auth_config(app))
-    headers = {"cookie": cookie_header(member.set_cookie_headers)}
+    member = signed_in_member(stores, installed_web_auth_config(app))
+    headers = {"cookie": member.session.cookie_header}
     return TestClient(app, base_url=TEST_PUBLIC_ORIGIN, headers=headers, follow_redirects=False)
 
 
@@ -289,7 +289,7 @@ class TestCreateApp:
             claims=person_claims(groups=[str(TEST_REALM.login_group)], username="alice"),
         )
         callback = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
-        handshake = {"origin": TEST_PUBLIC_ORIGIN, "cookie": cookie_header(callback.headers.get_list("set-cookie"))}
+        handshake = browser_handshake_headers(callback.cookies)
         with browser, browser.websocket_connect(WEBSOCKET_PATH, headers=handshake) as socket:
             socket.send_json({"type": SignalType.JOIN.value})
             room_id = socket.receive_json()["room_id"]
@@ -438,7 +438,7 @@ class TestExpiredSessionSweep:
             now=created_at,
             expires_at=now - timedelta(hours=1),
             refresh_token=None,
-            id_token=new_id_token(),
+            id_token=None,
             account_language=None,
         )
         live = stores.sessions.create(
@@ -447,7 +447,7 @@ class TestExpiredSessionSweep:
             now=created_at,
             expires_at=now + timedelta(hours=1),
             refresh_token=None,
-            id_token=new_id_token(),
+            id_token=None,
             account_language=None,
         )
         return app, stores.sessions, expired, live
@@ -469,7 +469,7 @@ class TestExpiredSessionSweep:
                 now=now - timedelta(hours=2),
                 expires_at=now - timedelta(hours=1),
                 refresh_token=None,
-                id_token=new_id_token(),
+                id_token=None,
                 account_language=None,
             )
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
@@ -524,7 +524,7 @@ class TestExpiredSessionSweep:
             now=now - timedelta(hours=2),
             expires_at=now - timedelta(hours=1),
             refresh_token=None,
-            id_token=new_id_token(),
+            id_token=None,
             account_language=None,
         )
 
@@ -640,10 +640,10 @@ class TestRequestLine:
     def test_a_trusted_proxy_makes_the_forwarded_client_the_address_and_the_admitted_person_the_sub(
         self, proxied_stack, proxied_client, capsys
     ):
-        member = seed_member(proxied_stack.stores, installed_web_auth_config(proxied_stack.app))
+        member = signed_in_member(proxied_stack.stores, installed_web_auth_config(proxied_stack.app))
         client = proxied_client(
             TRUSTED_PROXY,
-            headers={"cookie": cookie_header(member.set_cookie_headers), "x-forwarded-for": "198.51.100.7"},
+            headers={"cookie": member.session.cookie_header, "x-forwarded-for": "198.51.100.7"},
         )
 
         with configured("hopin"):
@@ -684,7 +684,7 @@ class TestRequestLine:
     def test_a_socket_session_names_its_person_and_the_client_the_proxies_resolve(
         self, proxied_stack, proxied_client, capsys, peer, forwarded_for, client_address
     ):
-        member = seed_member(proxied_stack.stores, installed_web_auth_config(proxied_stack.app))
+        member = signed_in_member(proxied_stack.stores, installed_web_auth_config(proxied_stack.app))
         headers = {**handshake_headers(member), **forwarding_headers(forwarded_for)}
         client = proxied_client(peer)
 

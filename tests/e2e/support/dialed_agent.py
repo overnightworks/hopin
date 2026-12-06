@@ -6,6 +6,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import httpx2
+from agents.http_client import KEEPALIVE_EXPIRY_SECONDS, policy_client
 from agents.mcp_client import MemberSession, ResourceWake, open_member_session
 from agents.mcp_wire import MCP_ENDPOINT_PATH
 from agents.member import (
@@ -72,13 +73,6 @@ NAME_PILL_ON_A_TILE = f"{AGENT_TILE} .name"
 OFFER = "#agentOffers li"
 COUNT = "#participantCount .num"
 REQUEST_SECONDS = 30
-# The app closes a connection idle for five seconds; a client that reuses one in the same instant sends into the
-# close and gets no answer, so the agents' clients drop an idle connection well before that. The caps are the
-# transport's own defaults, which a bare Limits() would lift.
-IDLE_CONNECTION_SECONDS = 1
-AGENT_CONNECTIONS = httpx2.Limits(
-    max_connections=100, max_keepalive_connections=20, keepalive_expiry=IDLE_CONNECTION_SECONDS
-)
 TOLERANCE_PIXELS = 1
 TILES_ABOVE_THE_CONTROLS = """
 () => {
@@ -218,7 +212,9 @@ class DialedMember(PortalAgent[MemberSession]):
                 f"{server.base_url}{MCP_ENDPOINT_PATH}",
                 lambda: SecretStr(token),
                 # The loopback certificate is self-signed.
-                transport=httpx2.AsyncHTTPTransport(verify=False, limits=AGENT_CONNECTIONS),
+                transport=httpx2.AsyncHTTPTransport(
+                    verify=False, limits=httpx2.Limits(keepalive_expiry=KEEPALIVE_EXPIRY_SECONDS)
+                ),
             )
         )
 
@@ -361,13 +357,11 @@ class OwnAccountAgent(DialedMember):
 
 @asynccontextmanager
 async def _plain_client(url: str, token: str) -> AsyncIterator[Client]:
-    http = httpx2.AsyncClient(
-        headers={"authorization": f"Bearer {token}"},
+    http = policy_client(
         timeout=httpx2.Timeout(REQUEST_SECONDS, read=None),
         verify=False,  # the loopback certificate is self-signed
-        trust_env=False,
-        limits=AGENT_CONNECTIONS,
     )
+    http.headers["authorization"] = f"Bearer {token}"
     async with http, Client(streamable_http_client(url, http_client=http)) as client:
         yield client
 

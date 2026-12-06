@@ -35,8 +35,8 @@ from tests.stores.support.call_redis import (
     seats_held,
 )
 from tests.stores.support.waiting import wait_for
-from tests.support.call_state import played_process, seat_in, take_agent_place
-from tests.support.signed_in import seed_member
+from tests.support.call_state import agent_ids, played_process, seat_in, take_agent_place
+from tests.support.signed_in import signed_in_member
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
     from tests.stores.support.call_client import SeatSocket
     from tests.stores.support.pod_pair import Pod
     from tests.support.call_state import Process
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
@@ -63,34 +63,34 @@ GRACE_WAIT_SECONDS = HOST_GRACE_SECONDS + 3
 
 
 @pytest.fixture
-def member(pods, postgres_stores, web_auth_config) -> SeededMember:
-    return seed_member(postgres_stores, web_auth_config)
+def member(pods, postgres_stores, web_auth_config) -> SignedInMember:
+    return signed_in_member(postgres_stores, web_auth_config)
 
 
 @pytest.fixture
-def other_member(pods, postgres_stores, web_auth_config) -> SeededMember:
-    return seed_member(postgres_stores, web_auth_config)
+def other_member(pods, postgres_stores, web_auth_config) -> SignedInMember:
+    return signed_in_member(postgres_stores, web_auth_config)
 
 
 @pytest.fixture
-def third_member(pods, postgres_stores, web_auth_config) -> SeededMember:
-    return seed_member(postgres_stores, web_auth_config)
+def third_member(pods, postgres_stores, web_auth_config) -> SignedInMember:
+    return signed_in_member(postgres_stores, web_auth_config)
 
 
 @pytest.fixture
-def seat_on(page_on) -> Callable[[Pod, SeededMember], SeatSocket]:
-    def open_seat(pod: Pod, member: SeededMember) -> SeatSocket:
+def seat_on(page_on) -> Callable[[Pod, SignedInMember], SeatSocket]:
+    def open_seat(pod: Pod, member: SignedInMember) -> SeatSocket:
         return page_on(pod, member).open()
 
     return open_seat
 
 
 @pytest.fixture
-def a_call(page_on) -> Callable[[Pod, SeededMember, Pod, SeededMember], tuple[Browser, Browser]]:
+def a_call(page_on) -> Callable[[Pod, SignedInMember, Pod, SignedInMember], tuple[Browser, Browser]]:
     """A call whose host sits on one pod and whose guest on another, each join handled to its end: a seat's join goes
     on after its reply, and a change from the other pod that meets it fails loud and closes the seat's socket."""
 
-    def start(host_pod: Pod, host_member: SeededMember, guest_pod: Pod, guest_member: SeededMember):
+    def start(host_pod: Pod, host_member: SignedInMember, guest_pod: Pod, guest_member: SignedInMember):
         host, guest = page_on(host_pod, host_member), page_on(guest_pod, guest_member)
         host.join()
         host.socket.until_quiet()
@@ -101,7 +101,7 @@ def a_call(page_on) -> Callable[[Pod, SeededMember, Pod, SeededMember], tuple[Br
     return start
 
 
-def quietly_opened_seat(seat_on, pod: Pod, member: SeededMember) -> SeatSocket:
+def quietly_opened_seat(seat_on, pod: Pod, member: SignedInMember) -> SeatSocket:
     """A seat on the pod once its open met no other change of the account's seats: an open that meets one, such as
     a lost process's seats being freed, fails loud and closes its socket, which the page answers by reconnecting."""
     for _ in range(OPEN_ATTEMPTS):
@@ -115,10 +115,10 @@ def quietly_opened_seat(seat_on, pod: Pod, member: SeededMember) -> SeatSocket:
 
 
 @pytest.fixture
-def parked_seat_on(page_on, redis) -> Callable[[Pod, SeededMember], Browser]:
+def parked_seat_on(page_on, redis) -> Callable[[Pod, SignedInMember], Browser]:
     """A seat in a room whose connection broke, once the pod has parked it."""
 
-    def park(pod: Pod, member: SeededMember) -> Browser:
+    def park(pod: Pod, member: SignedInMember) -> Browser:
         page = page_on(pod, member)
         page.join()
         page.socket.drop()
@@ -139,7 +139,7 @@ def host_on_a_killed_pod(pods, page_on, member, redis) -> tuple[Browser, str]:
     return host, generation
 
 
-def wait_for_the_lapse_to_be_served(redis: Redis, member: SeededMember, host: Browser) -> None:
+def wait_for_the_lapse_to_be_served(redis: Redis, member: SignedInMember, host: Browser) -> None:
     wait_for(
         lambda: seats_held(redis, member.account.id) == 0 and room_record(redis, host.room_id) is None,
         LAPSE_WAIT_SECONDS,
@@ -161,7 +161,7 @@ def refusals_of_resume(pod: Pod) -> list[str]:
     return pod.log_lines("resume.refused")
 
 
-def account_of(member: SeededMember) -> Account:
+def account_of(member: SignedInMember) -> Account:
     return Account(id=member.account.id, name=member.account.username)
 
 
@@ -389,13 +389,13 @@ class TestWhatALostProcessLeaves:
         async def take_and_release_stale(process: Process) -> frozenset[str]:
             await take_agent_place(process.store, host.room_id, "agent")
             await process.store.commit(Commit(room_id=host.room_id, places_released=("an-older-agent",)))
-            return (await process.store.get_room(host.room_id)).agent_ids
+            return agent_ids(await process.store.get_room(host.room_id))
 
         lost, kept_by_stale_release = played_process(redis_url, take_and_release_stale)
         assert kept_by_stale_release == {"agent"}
 
         lost.lose()
-        wait_for(lambda: not room_record(redis, host.room_id).agent_ids, LAPSE_WAIT_SECONDS)
+        wait_for(lambda: not agent_ids(room_record(redis, host.room_id)), LAPSE_WAIT_SECONDS)
         assert keys_naming(redis, lost.generation) == set()
 
     def test_a_departure_its_process_never_announced_is_told_once_at_the_lapse_and_counts_nowhere(

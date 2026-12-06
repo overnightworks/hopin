@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     from tests.e2e.support.server import RunningServer
     from tests.game.support.fake_agent_backend import FakeAgentBackend
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 pytestmark = pytest.mark.e2e
 
@@ -57,7 +57,7 @@ def test_an_answer_judged_wrong_gives_its_person_no_point_and_both_pages_show_th
     e2e_server: RunningServer,
     page_errors: list[str],
     agent_backend: FakeAgentBackend,
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
 ) -> None:
     """GM-40: An answer judged wrong gives its person no point and both pages show the counted score."""
     host, guest = call_of_two(open_person, e2e_server.base_url, page_errors)
@@ -99,7 +99,7 @@ def test_the_quiz_ends_in_a_final_score_line_equal_to_the_counted_verdicts(
     e2e_server: RunningServer,
     page_errors: list[str],
     agent_backend: FakeAgentBackend,
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
 ) -> None:
     """GM-24: The quiz ends in a final score line equal to the counted verdicts."""
     host, guest = call_of_two(open_person, e2e_server.base_url, page_errors)

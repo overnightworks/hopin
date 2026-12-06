@@ -24,7 +24,7 @@ from tests.support.issuer import grant_groups, issuer_calls, refresh_token_for
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
-from tests.support.signed_in import cookie_header, handshake_headers, seed_member
+from tests.support.signed_in import handshake_headers, signed_in_member
 from tests.support.stores import InThreadIdentity, single_process_stores
 
 if TYPE_CHECKING:
@@ -102,7 +102,7 @@ class Call:
         )
         grant_groups(self.issuer, account.id, groups)
         refresh_token = refresh_token_for(self.issuer, account.id) if with_refresh_token else None
-        return seed_member(self.stores, config, account=account, refresh_token=refresh_token)
+        return signed_in_member(self.stores, config, account=account, refresh_token=refresh_token)
 
     def seat(self, member, room_id=None):
         socket = self.sockets.enter_context(
@@ -123,7 +123,7 @@ class Call:
 
     def voice(self, member, path):
         """What a seat's browser gets fetching the voice at the path its frame names, on its session cookie."""
-        return self.client.get(path, headers={"cookie": cookie_header(member.set_cookie_headers)})
+        return self.client.get(path, headers={"cookie": member.session.cookie_header})
 
     def grant_types(self):
         return [request.form["grant_type"] for request in self.issuer.requests]

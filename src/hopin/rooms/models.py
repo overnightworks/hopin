@@ -115,10 +115,6 @@ class Room:
         return [participant.participant_id for participant in self.participants]
 
     @property
-    def agent_ids(self) -> frozenset[str]:
-        return frozenset(place.agent_id for place in self.places)
-
-    @property
     def agent_accounts(self) -> dict[str, str]:
         """The subject of the account of each joined agent that has one of its own, by agent id, in the order the agents
         took their places."""

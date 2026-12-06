@@ -21,7 +21,7 @@ from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
-from tests.support.signed_in import cookie_header
+from tests.support.signed_in import browser_handshake_headers
 from tests.support.stores import single_process_stores
 
 
@@ -49,7 +49,7 @@ class TestSessionRecheck:
         host_ws, room_id = open_room(connect, "host")
         guest_ws, _ = join_room(connect, "guest", room_id)
         guest_peer_id = host_ws.receive_json()["participant_id"]
-        stores.sessions.delete(member_named("guest").session.id)
+        stores.sessions.delete(member_named("guest").session.session_id)
 
         tick()
 
@@ -64,7 +64,7 @@ class TestSessionRecheck:
     def test_member_whose_session_expired_is_closed_at_the_tick(self, connect, stores, member_named, tick):
         ws, _ = open_room(connect, "host")
         expired = datetime.now(UTC) - timedelta(hours=1)
-        stores.sessions.touch(member_named("host").session.id, expires_at=expired)
+        stores.sessions.touch(member_named("host").session.session_id, expires_at=expired)
 
         tick()
 
@@ -77,9 +77,9 @@ class TestSessionRecheck:
     ):
         open_room(connect, "host")
         member = member_named("host")
-        absolute_cap = member.session.expires_at
+        absolute_cap = stores.sessions.load(member.session.session_id).expires_at
         shortened = absolute_cap - timedelta(hours=3)
-        stores.sessions.touch(member.session.id, expires_at=shortened)
+        stores.sessions.touch(member.session.session_id, expires_at=shortened)
 
         tick()
 
@@ -108,7 +108,7 @@ class TestProductionWiring:
                 claims=person_claims(groups=[str(TEST_REALM.login_group)], username="alice"),
             )
             callback = browser.get(f"{AUTH_CALLBACK_PATH}?{query}")
-            headers = {"origin": TEST_PUBLIC_ORIGIN, "cookie": cookie_header(callback.headers.get_list("set-cookie"))}
+            headers = browser_handshake_headers(callback.cookies)
 
             with browser.websocket_connect(WEBSOCKET_PATH, headers=headers) as ws:
                 ws.send_json({"type": SignalType.JOIN.value})
@@ -593,7 +593,7 @@ class TestCallCap:
         assert_refused_for_too_many_calls(connect("busy"))
 
         member = member_named("busy")
-        secrets_in_logs = [member.account.username, member.account.id, member.session.id]
+        secrets_in_logs = [member.account.username, member.account.id, member.session.session_id]
         assert [set(entry) for entry in events_named(logs, "client.refused")] == [
             {"event", "reason", "limit", "log_level"}
         ]

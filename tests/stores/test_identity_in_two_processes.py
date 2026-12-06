@@ -7,7 +7,7 @@ from hopin.config.constants import ACCOUNT_PATH, HEALTH_PATH
 from hopin.config.web_policy import LOGOUT_PATH
 from tests.stores.support.pod_pair import starting_pod
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
-from tests.support.signed_in import cookie_header, seed_member
+from tests.support.signed_in import signed_in_member
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from webauth.config import WebAuthConfig
 
     from tests.stores.support.postgres_identity import PostgresStores
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 pytestmark = pytest.mark.shared_stores
 
@@ -23,14 +23,14 @@ SAME_ORIGIN_POST = {"sec-fetch-site": "same-origin", "origin": TEST_PUBLIC_ORIGI
 
 
 @pytest.fixture
-def member(pods, postgres_stores: PostgresStores, web_auth_config: WebAuthConfig) -> SeededMember:
+def member(pods, postgres_stores: PostgresStores, web_auth_config: WebAuthConfig) -> SignedInMember:
     """A person whose session is written to the database, which no process has seen."""
-    return seed_member(postgres_stores, web_auth_config)
+    return signed_in_member(postgres_stores, web_auth_config)
 
 
 @pytest.fixture
-def signed_in_cookie(member: SeededMember) -> dict[str, str]:
-    return {"cookie": cookie_header(member.set_cookie_headers)}
+def signed_in_cookie(member: SignedInMember) -> dict[str, str]:
+    return {"cookie": member.session.cookie_header}
 
 
 class TestIdentityInTwoProcesses:

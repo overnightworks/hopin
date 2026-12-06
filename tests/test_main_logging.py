@@ -21,7 +21,7 @@ from hopin.config.web_policy import AUTH_CALLBACK_PATH
 from hopin.main import serve, uvicorn_config
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import fixture_page_build
-from tests.support.signed_in import SeededMember, handshake_headers, seed_member
+from tests.support.signed_in import SignedInMember, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:
@@ -40,7 +40,7 @@ ARRIVAL_CAP_SECONDS = 10
 class Output:
     port: int
     read: Callable[[], str]
-    member: SeededMember
+    member: SignedInMember
     stop: Callable[[], Awaitable[None]]
 
 
@@ -94,7 +94,7 @@ async def started_server(
             run=lambda application, options: started.append((application, options)),
         )
     ((app, options),) = started
-    member = seed_member(stores, installed_web_auth_config(app))
+    member = signed_in_member(stores, installed_web_auth_config(app))
     listening = socket.socket()
     listening.bind((LOCALHOST, 0))
     listening.listen()

@@ -20,10 +20,10 @@ from hopin.participation.voice import VoiceStore
 from hopin.stage.feature import StageFeature
 from hopin.stage.settings import StageSettings
 from tests.e2e.support.drive_issuer import ACCOUNTS
-from tests.e2e.support.people import playwright_cookie
+from tests.e2e.support.people import playwright_cookies
 from tests.e2e.support.server import loopback_sign_in, running_hopin
 from tests.game.support.fake_agent_backend import FakeAgentBackend  # game
-from tests.support.signed_in import seed_member
+from tests.support.signed_in import signed_in_member
 
 HOST = "hopin.drive.localhost"
 PEOPLE = ("ada", "ben", "cleo", "dora", "emil", "fina")
@@ -50,8 +50,8 @@ def serve(directory: Path, issuer: str) -> None:
             account = server.stores.accounts.create_for_subject(
                 SUBJECTS.get(name, f"subject-{name}"), name, role=AppRole.USER, kind=AccountKind.PERSON
             )
-            member = seed_member(server.stores, server.config, account=account)
-            cookies[name] = [playwright_cookie(header, server.config, HOST) for header in member.set_cookie_headers]
+            member = signed_in_member(server.stores, server.config, account=account)
+            cookies[name] = playwright_cookies(member.session.session_id, server.config, HOST)
         (directory / "hopin-people.json").write_text(json.dumps({"baseUrl": server.base_url, "people": cookies}))
         signal.pause()
 

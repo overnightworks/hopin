@@ -11,7 +11,7 @@ from hopin.main import serve
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
-from tests.support.signed_in import cookie_header, seed_member
+from tests.support.signed_in import signed_in_member
 from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:
@@ -37,9 +37,9 @@ def test_the_served_app_offers_a_member_the_game_as_the_calls_feature(
         run=lambda application, _options: served.append(application),
     )
     (served_app,) = served
-    member = seed_member(stores, installed_web_auth_config(served_app))
+    member = signed_in_member(stores, installed_web_auth_config(served_app))
     member_browser = TestClient(
-        served_app, base_url=TEST_PUBLIC_ORIGIN, headers={"cookie": cookie_header(member.set_cookie_headers)}
+        served_app, base_url=TEST_PUBLIC_ORIGIN, headers={"cookie": member.session.cookie_header}
     )
 
     assert FEATURE_NAME in member_browser.get(CALL_FEATURES_PATH).json()["features"]

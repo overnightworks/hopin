@@ -32,7 +32,7 @@ from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, bearer, erase, people_token, read_archive, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
-from tests.support.signed_in import handshake_headers, new_id_token, seed_member
+from tests.support.signed_in import handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 pytestmark = pytest.mark.integration
@@ -114,7 +114,7 @@ def person(stores, config):
         account = stores.accounts.create_for_subject(
             subject, subject, AppRole.USER if role is None else role, kind=AccountKind.PERSON
         )
-        return seed_member(stores, config, account=account)
+        return signed_in_member(stores, config, account=account)
 
     return make
 
@@ -125,15 +125,16 @@ def token(issuer):
     return people_token(issuer)
 
 
-def an_older_session(stores, anna, refresh_token, id_token):
+def an_older_session(stores, anna, refresh_token):
     """A session of anna's that began an hour before her current one and ends two hours before it."""
+    current = stores.sessions.load(anna.session.session_id)
     return stores.sessions.create(
         "anna",
         session_id=new_session_id(),
-        now=anna.session.created_at - timedelta(hours=1),
-        expires_at=anna.session.expires_at - timedelta(hours=2),
+        now=current.created_at - timedelta(hours=1),
+        expires_at=current.expires_at - timedelta(hours=2),
         refresh_token=SecretStr(refresh_token),
-        id_token=id_token,
+        id_token=SecretStr(secrets.token_urlsafe()),
         account_language="de",
     )
 
@@ -163,7 +164,7 @@ def call_of(client, open_sockets):
 def two_sessions(stores, person):
     """Anna with an account and two sessions, one with a refresh token, and no seat."""
     anna = person("anna")
-    an_older_session(stores, anna, secrets.token_urlsafe(), new_id_token())
+    an_older_session(stores, anna, secrets.token_urlsafe())
     return anna
 
 
@@ -259,7 +260,8 @@ def scene(client, stores, person):
     """Anna hosts a call with ben in it and has two sessions, one of them with a refresh token."""
     anna = person("anna")
     ben = person("ben")
-    older = an_older_session(stores, anna, secrets.token_urlsafe(), new_id_token())
+    older = an_older_session(stores, anna, secrets.token_urlsafe())
+    current = stores.sessions.load(anna.session.session_id)
     with ExitStack() as open_sockets:
         anna_socket = open_sockets.enter_context(
             client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(anna))
@@ -274,12 +276,12 @@ def scene(client, stores, person):
         anna_frames = [created, anna_socket.receive_json()]
         yield {
             "room_id": created["room_id"],
-            "sessions": [(older.created_at, older.expires_at), (anna.session.created_at, anna.session.expires_at)],
+            "sessions": [(older.created_at, older.expires_at), (current.created_at, current.expires_at)],
             "anna_frames": len(anna_frames),
             "sensitive": [
-                anna.session.id,
+                anna.session.session_id,
                 older.id,
-                anna.session.id_token.get_secret_value(),
+                current.id_token.get_secret_value(),
                 created["resume_token"],
                 created["participant_id"],
                 ben_seat["resume_token"],

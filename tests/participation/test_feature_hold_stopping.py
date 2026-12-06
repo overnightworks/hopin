@@ -117,6 +117,25 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
             at=HoldPoint.IN_SENTENCE, sentence="Guten Tag"
         )
 
+    async def test_call_69_a_seat_that_reports_after_the_bound_placed_the_hold_changes_nothing(
+        self, participation, call, scheduler, window_changes
+    ):
+        """CALL-69, CALL-182."""
+        host, guest, *_ = call
+        room_id = await hold_of_a_playing_sentence(participation, call, "Guten Tag", seats=())
+        await seats_stop(host)
+        await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
+        placed = (standing(participation, room_id), participation.read_window(GUEST, room_id).interrupted.place)
+        window_changes.clear()
+
+        await seats_stop(guest)
+
+        assert (
+            standing(participation, room_id),
+            participation.read_window(GUEST, room_id).interrupted.place,
+            window_changes,
+        ) == (*placed, [])
+
     async def test_call_69_a_hold_while_no_sentence_plays_is_placed_at_once_and_tells_no_voice(
         self, participation, call
     ):

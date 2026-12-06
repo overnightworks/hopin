@@ -1,6 +1,7 @@
 """What a process does for the calls of a generation that lost its lease: it frees them, once, by one path."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
@@ -10,13 +11,20 @@ from tandem import Hold, StoreError
 from hopin.config.constants import HOST_GRACE_SECONDS, SERVER_ERROR_CLOSE_CODE, SignalType
 from hopin.signaling import call_owner, call_store
 from hopin.signaling.call_owner import CallOwner
-from hopin.signaling.call_store import Commit, HostGraceCleared, HostGraceStarted, ParticipantRemoved
+from hopin.signaling.call_store import (
+    Commit,
+    CommitRefusedError,
+    HostGraceCleared,
+    HostGraceStarted,
+    ParticipantRemoved,
+)
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import InMemoryDeadlines
 from tests.signaling.support.browsers import Link, clear_sent, places_told
 from tests.stores.support.call_redis import CALL_KEY_PATTERN
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import (
+    agent_ids,
     open_seat,
     process_over,
     redis_client,
@@ -49,6 +57,22 @@ class Pod:
         """The lease ends as a killed process's lapses; its sockets are no more."""
         leases = self.process.lease.leases
         await leases.end(self.process.lease.holder, self.generation)
+
+
+class HeldAnnouncement:
+    """The routing of a process whose announcement of a leave waits, once the leave has committed, for a verdict."""
+
+    def __init__(self, routing):
+        self._routing = routing
+        self.reached = asyncio.Event()
+        self.verdict = asyncio.get_running_loop().create_future()
+
+    def __getattr__(self, name):
+        return getattr(self._routing, name)
+
+    async def announce(self, departure):
+        self.reached.set()
+        await self.verdict
 
 
 async def pods_over(redis_server, first_scheduler, second_scheduler, *survivors_features):
@@ -179,7 +203,7 @@ class TestTheLapseOfAGeneration:
 
         await surviving.owner.free(generation)
 
-        assert (await surviving.process.store.get_room(host.room_id)).agent_ids == frozenset()
+        assert agent_ids(await surviving.process.store.get_room(host.room_id)) == frozenset()
         assert guest.room_id == host.room_id
 
     async def test_a_place_stored_before_agent_accounts_existed_is_free_after_the_lapse(self, redis_server, pods):
@@ -193,7 +217,7 @@ class TestTheLapseOfAGeneration:
 
         await surviving.owner.free(generation)
 
-        assert (await surviving.process.store.get_room(host.room_id)).agent_ids == frozenset()
+        assert agent_ids(await surviving.process.store.get_room(host.room_id)) == frozenset()
 
     async def test_the_features_of_the_surviving_process_hear_the_place_the_lapse_frees(
         self, pods_with_a_listening_survivor, survivors_feature
@@ -319,6 +343,52 @@ class TestAStalledProcess:
         await asyncio.sleep(0)
 
         assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
+
+
+class TestALapseItsCommitRefused:
+    async def test_it_still_closes_the_socket_of_the_lapsed_seat_with_a_server_error(self, pods):
+        pod, _ = pods
+        browser = await pod.link.join("host")
+        generation = pod.generation
+        await pod.die()
+
+        with pytest.raises(CommitRefusedError):
+            await pod.owner.free(generation)
+
+        assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
+
+
+class TestALapseThatEndsAfterItsLeaveCommitted:
+    @pytest.mark.parametrize(
+        ("ending", "ended_with"),
+        [
+            pytest.param(
+                lambda announcement, freeing: announcement.verdict.set_exception(StoreError("down")),
+                StoreError,
+                id="the announcement raises",
+            ),
+            pytest.param(
+                lambda announcement, freeing: freeing.cancel(), asyncio.CancelledError, id="the lapse is cancelled"
+            ),
+        ],
+    )
+    async def test_it_closes_the_socket_of_a_seat_whose_leave_committed_before_the_lapse_ended(
+        self, pods, ending, ended_with
+    ):
+        """A committed leave detaches the socket from the seats, so nothing but the lapse itself can still close it."""
+        pod, other = pods
+        host = await other.link.join("host")
+        guest = await pod.link.join("guest", host.room_id)
+        announcement = HeldAnnouncement(pod.handler.routing)
+        owner = CallOwner(SimpleNamespace(calls=pod.handler.calls, routing=announcement), pod.process.lease)
+        freeing = asyncio.create_task(owner.free(pod.generation))
+        await happened(announcement.reached)
+
+        ending(announcement, freeing)
+        with pytest.raises(ended_with):
+            await freeing
+
+        assert guest.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
 
 
 class TestASeatItsLapseFreed:

@@ -8,10 +8,8 @@ from hopin.agent.tools import LEAVE_CALL
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.figures import digest_of, glb
 from tests.support.dialed_call import accept_arguments
-from tests.support.signed_in import cookie_header
 
 JOINED = ParticipationSignal.AGENT_JOINED.value
-OFFERS = ParticipationSignal.AGENT_OFFERS.value
 FILE = glb(b"mozart" * 8)
 ROOM = glb(b"backdrop" * 8)
 REFUSED_EVENT = "agent_figure.refused"
@@ -38,8 +36,8 @@ def accept_with(scene, figure, *, token=None, name=None, looks=None):
     if name is None:
         scene.invite()
     else:
-        scene.add(key_offered(scene, name))
-        scene.member.frame_of_type(OFFERS)
+        scene.add(scene.key_of_offer_named(name))
+        scene.until_pending(name)
     return accept_invitation(scene, figure, token=token, looks=looks)
 
 
@@ -50,15 +48,6 @@ def accept_invitation(scene, figure, *, token=None, looks=None):
     arguments = accept_arguments(standing) | ({} if figure is None else {"figure": figure})
     arguments |= {} if looks is None else {"looks": looks}
     return scene.call.call(token, ACCEPT_INVITATION_TOOL, arguments)
-
-
-def key_offered(scene, name):
-    """The key of the agent of that name in the first offers the member is sent that hold it."""
-    while True:
-        offers = scene.member.frame_of_type(OFFERS)["offers"]
-        keys = [offer["agent_key"] for offer in offers if offer["name"] == name]
-        if keys:
-            return keys[0]
 
 
 def joined_with(scene, url, body=FILE):
@@ -74,7 +63,7 @@ def offered_tools(scene):
 
 def read_figure(scene, path, method="GET", **headers):
     """The file at the path, read as the member of the scene reads it."""
-    cookie = {"cookie": cookie_header(scene.member_login.set_cookie_headers)}
+    cookie = {"cookie": scene.member_login.session.cookie_header}
     return scene.call.client.request(method, path, headers=cookie | headers)
 
 

@@ -19,17 +19,23 @@ from pydantic import ValidationError
 from speech_client.health import UnexpectedStatus, fetch_health
 from speech_client.speak import (
     Busy,
+    CallerTokens,
     Cut,
     Finished,
     Malformed,
     OverCap,
     PastDeadline,
     Refused,
+    SpeakingBounds,
     Spoken,
     Unreachable,
     speak,
 )
-from speech_client.voice_preference import VoiceChosen, speak_stream_with_preference
+from speech_client.voice_preference import (
+    SpeechWithPreference,
+    VoiceChosen,
+    speak_stream_with_preference,
+)
 from speech_client.wire import (
     VOICES,
     Health,
@@ -37,6 +43,7 @@ from speech_client.wire import (
     RefusalCode,
     ResponseFormat,
     SentenceMarks,
+    Speech,
     StreamFormat,
     VoiceId,
 )
@@ -58,7 +65,6 @@ from hopin.participation.vocabulary import VoiceFailure, VoiceRefusedError
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable, Generator, Sequence
 
-    from speech_client.speak import StreamFailure
     from speech_client.voice_preference import MarkedPreferenceStreamItem
     from webauth.oidc import OidcRelyingParty
 
@@ -66,6 +72,8 @@ if TYPE_CHECKING:
     from hopin.participation.participants import Person
 
 _STEPS: Final = logging.getLogger(__name__)
+
+type StreamFailure = Refused | Busy | Cut | PastDeadline | OverCap | Malformed | Unreachable
 
 SPEAK_DEADLINE_SECONDS: Final = 20
 SPEAK_MAX_BYTES: Final = 4 * 1024 * 1024
@@ -113,15 +121,10 @@ class SpeechRenderer:
             # A worker thread ends by its deadline, also when this call is cancelled.
             outcome = await asyncio.to_thread(
                 speak,
-                self.service.origin,
-                text,
-                self.service.voice,
-                language=language,
+                self._bounds,
+                Speech(text, self.service.voice, language),
+                CallerTokens(workload_token=workload, person_token=person_token),
                 response_format=ResponseFormat.WAV,
-                workload_token=workload,
-                person_token=person_token,
-                deadline_seconds=self.deadline_seconds,
-                cap_bytes=self.cap_bytes,
             )
         except ValidationError:
             return VoiceFailure.INPUT_REFUSED
@@ -147,16 +150,10 @@ class SpeechRenderer:
             return workload
         try:
             items = self.speak_stream(
-                self.service.origin,
-                text,
-                voices,
-                language=language,
-                instructions=style,
+                self._bounds,
+                SpeechWithPreference(text, tuple(voices), language, style),
+                CallerTokens(workload_token=workload, person_token=person_token),
                 stream_format=StreamFormat.SSE,
-                workload_token=workload,
-                person_token=person_token,
-                deadline_seconds=self.deadline_seconds,
-                cap_bytes=self.cap_bytes,
             )
         except ValidationError as refusal:
             if any(error["loc"] == ("instructions",) for error in refusal.errors()):
@@ -166,6 +163,10 @@ class SpeechRenderer:
         first = await anext(pieces)
         # The client ends a stream with a length only after a chunk.
         return first if isinstance(first, VoiceFailure) else RenderedSentence(cast("bytes", first), pieces)
+
+    @property
+    def _bounds(self) -> SpeakingBounds:
+        return SpeakingBounds(self.service.origin, self.deadline_seconds, self.cap_bytes)
 
     async def _workload_token(self) -> str | VoiceFailure:
         workload = await workload_token(self.relying_party, self.service.audience_scope)

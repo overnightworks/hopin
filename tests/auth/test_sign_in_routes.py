@@ -36,7 +36,7 @@ from tests.support.sign_in_harness import (
     with_query_value,
 )
 from tests.support.sign_in_settings import TEST_ISSUER, TEST_PUBLIC_ORIGIN, TEST_REALM
-from tests.support.signed_in import cookie_header, new_id_token, seed_member
+from tests.support.signed_in import signed_in_member
 
 pytestmark = pytest.mark.integration
 
@@ -241,12 +241,12 @@ class TestLogout:
         harness = make_harness(
             languages=AppLanguages(offered, default="de"), logout_button_label=lambda lang: f"label-{lang}"
         )
-        member = seed_member(harness, harness.config, account_language=account)
+        member = signed_in_member(harness, harness.config, account_language=account)
 
         response = harness.browser().post(
             LOGOUT_PATH,
             headers={
-                "cookie": cookie_header(member.set_cookie_headers),
+                "cookie": member.session.cookie_header,
                 "accept-language": asked,
                 "origin": TEST_PUBLIC_ORIGIN,
             },
@@ -393,7 +393,7 @@ class TestBackchannelLogout:
             now=now,
             expires_at=now + timedelta(hours=1),
             refresh_token=None,
-            id_token=new_id_token(),
+            id_token=None,
             account_language=None,
         )
         harness.issuer.key_set_down = True

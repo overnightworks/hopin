@@ -15,7 +15,7 @@ from tests.support.signed_in import handshake_headers
 
 if TYPE_CHECKING:
     from tests.stores.support.pod_pair import Pod
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 FRAME_WAIT_SECONDS = 5
 QUIET_SECONDS = 0.3
@@ -24,7 +24,7 @@ QUIET_SECONDS = 0.3
 class SeatSocket:
     """One socket of a member to a pod; entering it opens the seat, leaving it closes the socket."""
 
-    def __init__(self, pod: Pod, member: SeededMember) -> None:
+    def __init__(self, pod: Pod, member: SignedInMember) -> None:
         self._connection: ClientConnection = connect(
             f"ws://{LOCALHOST}:{pod.port}{WEBSOCKET_PATH}", additional_headers=handshake_headers(member)
         )
@@ -92,7 +92,7 @@ class Browser(Sockets[SeatSocket]):
     """A member's page: its frames numbered as the page numbers them, and its seat, which it resumes over a new socket
     after a drop."""
 
-    def __init__(self, pod: Pod, member: SeededMember) -> None:
+    def __init__(self, pod: Pod, member: SignedInMember) -> None:
         self._pod = pod
         self._member = member
         self.sockets: list[SeatSocket] = []
