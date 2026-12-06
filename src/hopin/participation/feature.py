@@ -473,7 +473,7 @@ class Participation(TransitionFeature):
                 if isinstance(place, DialedAgent):
                     self._agent_speech.park(place)
                     self._seeing.ended(place)
-        if view.room_id is not None:
+        if view.room_id is not None and self._ear_marks.shows_marks_in(view.room_id):
             self._transitions.in_own_turn(self._tell_ear_marks(view.room_id), _log_ear_marks_failed)
         self._tell_sponsors(bound)
 

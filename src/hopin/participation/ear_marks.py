@@ -26,13 +26,18 @@ class EarMarks:
         self._places = places
         self._hearing = hearing
 
+    def shows_marks_in(self, room_id: str) -> bool:
+        """Whether the room can show marks at all: the call lets agents hear and an agent has joined it."""
+        return bool(self._places.joined_in(room_id)) and self._hearing.enabled
+
     def tell(self, view: RoomView, transition: Transition, recipients: Sequence[PeerId]) -> None:
         """Send the recipients the room's heard seats, each with the agents that hear it in the order they joined.
-        Nothing is sent while the call does not let agents hear or no agent has joined the room."""
-        room_id = cast("str", view.room_id)  # every caller holds the view of a room
-        agents = self._places.joined_in(room_id)
-        if not agents or not self._hearing.enabled:
+        Nothing is sent while the room cannot show marks."""
+        # The view of a room that has ended has no id, and no agent is joined in no room: nothing is sent.
+        room_id = cast("str", view.room_id)
+        if not self.shows_marks_in(room_id):
             return
+        agents = self._places.joined_in(room_id)
         seats = []
         for seat in view.members:
             hearers = self._hearing.hearers(room_id, seat)
