@@ -43,7 +43,6 @@ from tests.participation.support.speaking import (
     speak,
     standing,
     still_rendering,
-    stop_in_this_turn,
     stops,
     talks_over,
     voice_ids,
@@ -51,6 +50,7 @@ from tests.participation.support.speaking import (
     window_texts,
 )
 from tests.support.log_lines import captured_lines
+from tests.support.signaling_fakes import RoomReadGate
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -214,16 +214,22 @@ class TestWhileTheAgentIsStopping:
         )
         assert [stops(seat) for seat in (host, guest)] == [[mozart.agent_id]] * 2
 
-    async def test_call_69_a_stop_in_the_turn_the_hold_arose_leaves_no_seat_told_of_it(self, participation, call):
+    async def test_call_69_a_stop_in_the_turn_the_hold_arose_leaves_no_seat_told_of_it(
+        self, participation, call, call_store, monkeypatch
+    ):
         """CALL-69, CALL-179."""
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
         participation.person_started(room_id, guest.peer_id)
-        await participation.voice_lasted(room_id, guest.peer_id)
+        gate = RoomReadGate(call_store, monkeypatch, room_id, parks=1)
+        stop = asyncio.create_task(participation.stop_speaking(GUEST, room_id))
+        await gate.until_held(1)
 
         with captured_lines() as logs:
-            await stop_in_this_turn(participation, room_id)()
+            asyncio.get_running_loop().call_soon(gate.open)
+            await participation.voice_lasted(room_id, guest.peer_id)
+            await stop
             await settled()
 
         assert (

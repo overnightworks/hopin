@@ -17,11 +17,11 @@ from tests.participation.support.speaking import (
     answers_so_far,
     renders_failing,
     speak,
-    stop_in_this_turn,
     voice_ids,
     waiting_to_speak,
     window_texts,
 )
+from tests.support.signaling_fakes import RoomReadGate
 from tests.support.speech_origin import failures_in
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -138,20 +138,20 @@ class TestASentenceThatPlaysWhileItRenders:
         ],
     )
     async def test_call_60_a_stop_in_the_turns_after_a_stream_ended_cuts_the_sentence_once_and_sets_no_timer(
-        self, participation, streaming, scheduler, arrive, behind_the_due_callbacks
+        self, participation, streaming, scheduler, call_store, monkeypatch, arrive, behind_the_due_callbacks
     ):
         """CALL-60."""
         known = asyncio.all_tasks()
         timers_before = len(scheduler.pending_timers())
         loop = asyncio.get_running_loop()
-        stops = []
-        stop_agent = stop_in_this_turn(participation, streaming.room_id)
-
-        def stop():
-            stops.append(stop_agent())
+        gate = RoomReadGate(call_store, monkeypatch, streaming.room_id, parks=1)
+        stops = [asyncio.create_task(participation.stop_speaking(GUEST, streaming.room_id))]
+        await gate.until_held(1)
+        opens = (lambda: loop.call_soon(gate.open)) if behind_the_due_callbacks else gate.open
 
         with structlog.testing.capture_logs() as logs:
-            await arrive(streaming.streamed, (lambda: loop.call_soon(stop)) if behind_the_due_callbacks else stop)
+            await arrive(streaming.streamed, opens)
+            await asyncio.gather(*stops)
             await announced_since(known)
 
         assert (
