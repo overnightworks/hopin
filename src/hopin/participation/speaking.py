@@ -569,21 +569,27 @@ class Speaking:
         if queue is not None:
             self._deadlines.cancel(DeadlineKind.SENTENCE_END, agent.agent_id)
             started = queue.started
-            line = None if started is None else queue.line_of(started)
-            dropped = queue.floor.stop(None, hold_place(None, None))
-            for sentence in () if isinstance(dropped, StopSpeakingRefusal) else dropped.waiting:
-                if isinstance(sentence, QueuedSentence):
-                    sentence.filling.cancel()
-                _answer(sentence, AgentRefusal.GONE)
-            self._end_waiting_call(queue, AgentRefusal.GONE)
-            if started is not None:
-                started.filling.cancel()
-                if line is not None:
-                    self._ended(agent, line, SentenceEnd.CUT)
+            self._drop_every_sentence(agent, queue)
             entered = self._stopping.settle_finishing(queue)
             self._hold_over(agent, queue, hold_id, HoldEnd.ENDED, started=started is not None or entered)
         self._voices.forget_speaker(agent.room_id, agent.agent_id)
         return hold_id is not None
+
+    def _drop_every_sentence(self, agent: DialedAgent, queue: SpeakingQueue) -> None:
+        """The queue's playing sentence ends cut and each waiting sentence and waiting continue is answered as no active
+        place."""
+        started = queue.started
+        line = None if started is None else queue.line_of(started)
+        dropped = queue.floor.stop(None, hold_place(None, None))
+        for sentence in () if isinstance(dropped, StopSpeakingRefusal) else dropped.waiting:
+            if isinstance(sentence, QueuedSentence):
+                sentence.filling.cancel()
+            _answer(sentence, AgentRefusal.GONE)
+        self._end_waiting_call(queue, AgentRefusal.GONE)
+        if started is not None:
+            started.filling.cancel()
+            if line is not None:
+                self._ended(agent, line, SentenceEnd.CUT)
 
     def _begin(
         self, agent: DialedAgent, queue: SpeakingQueue, sentence: QueuedSentence, *, at_once: bool = False
