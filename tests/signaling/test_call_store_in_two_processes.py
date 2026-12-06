@@ -35,7 +35,7 @@ from tests.stores.support.call_redis import (
     seats_held,
 )
 from tests.stores.support.waiting import wait_for
-from tests.support.call_state import played_process, seat_in, take_agent_place
+from tests.support.call_state import agent_ids, played_process, seat_in, take_agent_place
 from tests.support.signed_in import signed_in_member
 
 if TYPE_CHECKING:
@@ -389,13 +389,13 @@ class TestWhatALostProcessLeaves:
         async def take_and_release_stale(process: Process) -> frozenset[str]:
             await take_agent_place(process.store, host.room_id, "agent")
             await process.store.commit(Commit(room_id=host.room_id, places_released=("an-older-agent",)))
-            return (await process.store.get_room(host.room_id)).agent_ids
+            return agent_ids(await process.store.get_room(host.room_id))
 
         lost, kept_by_stale_release = played_process(redis_url, take_and_release_stale)
         assert kept_by_stale_release == {"agent"}
 
         lost.lose()
-        wait_for(lambda: not room_record(redis, host.room_id).agent_ids, LAPSE_WAIT_SECONDS)
+        wait_for(lambda: not agent_ids(room_record(redis, host.room_id)), LAPSE_WAIT_SECONDS)
         assert keys_naming(redis, lost.generation) == set()
 
     def test_a_departure_its_process_never_announced_is_told_once_at_the_lapse_and_counts_nowhere(
