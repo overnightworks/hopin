@@ -96,6 +96,12 @@ def leave_the_call(host: Page) -> None:
     expect(host.locator("[data-screen=end]")).to_be_visible()
 
 
+def stored_id_token(e2e_server: RunningServer, member: Any) -> SecretStr:
+    stored = e2e_server.stores.sessions.load(member.session.session_id)
+    assert stored is not None
+    return stored.id_token
+
+
 def log_out_from_the_open_menu(person: Page, e2e_server: RunningServer, id_token: SecretStr) -> None:
     documents = []
     person.on("request", lambda request: request.is_navigation_request() and documents.append(request))
@@ -249,9 +255,7 @@ def test_log_out_from_the_home_menu_ends_the_session_and_leaves_through_the_issu
     person = open_home(open_person, e2e_server.base_url, page_errors, **form_factor)
     person.locator(AVATAR).click()
 
-    log_out_from_the_open_menu(
-        person, e2e_server, e2e_server.stores.sessions.load(member_of(person).session.session_id).id_token
-    )
+    log_out_from_the_open_menu(person, e2e_server, stored_id_token(e2e_server, member_of(person)))
 
     assert e2e_server.stores.sessions.load(member_of(person).session.session_id) is None
 
@@ -269,9 +273,7 @@ def test_log_out_from_the_end_screen_menu_ends_the_session_the_same_way(
     leave_the_call(host)
     host.locator(AVATAR).click()
 
-    log_out_from_the_open_menu(
-        host, e2e_server, e2e_server.stores.sessions.load(member_of(host).session.session_id).id_token
-    )
+    log_out_from_the_open_menu(host, e2e_server, stored_id_token(e2e_server, member_of(host)))
 
     assert e2e_server.stores.sessions.load(member_of(host).session.session_id) is None
 
@@ -371,9 +373,7 @@ def test_log_out_works_from_a_menu_named_account_before_the_account_answers(
 
     expect(person.locator(AVATAR).locator("svg")).to_be_visible()
     expect(person.locator(MENU_NAME)).to_have_text(text("de", "account.unnamedMenuName"))
-    log_out_from_the_open_menu(
-        person, e2e_server, e2e_server.stores.sessions.load(member_of(person).session.session_id).id_token
-    )
+    log_out_from_the_open_menu(person, e2e_server, stored_id_token(e2e_server, member_of(person)))
 
 
 def test_a_username_that_looks_like_markup_is_shown_as_text_in_the_menu_and_the_avatar(
