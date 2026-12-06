@@ -39,7 +39,7 @@ def accept_with(scene, figure, *, token=None, name=None, looks=None):
         scene.invite()
     else:
         scene.add(key_offered(scene, name))
-        scene.member.frame_of_type(OFFERS)
+        scene.until_pending(name)
     return accept_invitation(scene, figure, token=token, looks=looks)
 
 
