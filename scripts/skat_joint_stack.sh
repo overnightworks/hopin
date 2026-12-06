@@ -166,7 +166,7 @@ start terminator "${hopin_python}" "${hopin}/tests/e2e/support/tls_terminator.py
     --listen-port "${skat_tls_port}" --target-port "${skat_port}" --certificate "${drive_certificate}" --key "${drive_key}"
 
 hosts() { echo "hopin.drive.localhost:${hopin_origin##*:} skat.drive.localhost:${skat_tls_port} auth.drive.localhost:${issuer_port}"; }
-answers() { # answers <host:port> <path>: the HTTP status over HTTPS, trusting only the drive certificate
+answers() { # answers <host:port> <path>: the HTTP status over HTTPS, trusting only the drive authority
     curl --silent --output /dev/null --write-out '%{http_code}' --cacert "${drive_ca}" \
         --resolve "$1:127.0.0.1" "https://$1$2"
 }
