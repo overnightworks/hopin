@@ -6,8 +6,6 @@ from starlette.websockets import WebSocketDisconnect
 
 from hopin.app import create_app
 from hopin.config.constants import (
-    AUTH_CALLBACK_PATH,
-    AUTH_START_PATH,
     HOST_GRACE_SECONDS,
     MAX_LIVE_SEATS_PER_ACCOUNT,
     SEAT_CLOSED_BY_SERVER_CODE,
@@ -17,6 +15,7 @@ from hopin.config.constants import (
     RoomClosedReason,
     SignalType,
 )
+from hopin.config.web_policy import AUTH_CALLBACK_PATH, AUTH_START_PATH
 from tests.signaling.support.flow import POLICY_VIOLATION_CODE, events_named, expires_at, lines_of_the_handler
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, person_claims

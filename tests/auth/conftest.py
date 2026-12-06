@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 import pytest
 from fastapi import FastAPI, Request
 from webauth.config import web_auth_config
-from webauth.dependencies import ConnectionRefusal, admit_session, session_id_from_request
+from webauth.dependencies import ConnectionRefusal, admit_session, request_language, session_id_from_request
 from webauth.policies import SecurityHeadersPolicy, default_content_security_policy
 from webauth.web_auth import WebAuthStores
 
@@ -15,7 +15,7 @@ from hopin.auth.sign_in import (
     create_pages_router,
     words_logout_button_label,
 )
-from hopin.web.request_language import APP_LANGUAGES, RequestLanguage
+from hopin.web.languages import APP_LANGUAGES
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
@@ -60,12 +60,12 @@ def make_harness(sign_in_settings) -> Callable[..., SignInHarness]:
         accounts, sessions = stores.accounts, stores.sessions
         app = FastAPI()
         session_transaction = stores.session_transaction
-        request_language = RequestLanguage(languages, session_transaction, configs.web_auth)
         _, sign_in_pages = load_pages(fixture_page_build(), languages, request_language)
         web_auth = build_web_auth(
             configs,
             WebAuthStores(sign_in=stores.sign_in_transaction, sessions=session_transaction),
             sign_in_pages,
+            languages,
             request_language,
             SecurityHeadersPolicy(content_security_policy=default_content_security_policy()),
             calls,
@@ -84,7 +84,7 @@ def make_harness(sign_in_settings) -> Callable[..., SignInHarness]:
                 return {"user": None}
             return {"user": {"id": admitted.id, "username": admitted.username}, "session_id": session_id}
 
-        web_auth.install(app, bearer=None)
+        web_auth.install(app, bearer=None, people=None)
         return SignInHarness(sign_in, issuer, accounts, sessions, configs.web_auth, app)
 
     return make

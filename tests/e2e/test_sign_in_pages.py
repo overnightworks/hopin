@@ -6,13 +6,8 @@ import pytest
 from design.words import text as kit_text
 from playwright.sync_api import Page, Route, expect
 
-from hopin.config.constants import (
-    AUTH_CALLBACK_PATH,
-    AUTH_START_PATH,
-    LOGIN_PATH,
-    LOGOUT_PATH,
-    NO_ACCESS_PATH,
-)
+from hopin.config.constants import LOGIN_PATH, NO_ACCESS_PATH
+from hopin.config.web_policy import AUTH_CALLBACK_PATH, AUTH_START_PATH, LOGOUT_PATH
 from hopin.words import text
 from tests.e2e.support.calls import record_page_errors
 from tests.e2e.support.page_assertions import (

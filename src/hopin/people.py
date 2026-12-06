@@ -1,4 +1,4 @@
-"""What HopIn holds of a person, for webauth's people routes (`webauth.people.install_people_routes`).
+"""What HopIn holds of a person, for webauth's people routes (the `people` of `WebAuth.install`).
 
 webauth owns the routes, the caller check, the export's ZIP, both erasure bodies, the person's sessions and the log
 line; this module supplies the account, the call side's seats and calls and what the call's features hold, through

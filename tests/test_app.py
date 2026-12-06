@@ -22,12 +22,11 @@ from webauth.dependencies import session_id_from_request
 from webauth.ports import AccountKind, StoreUnavailableError
 from webauth.postgres import SessionStoreError
 from webauth.sessions import new_session_id
+from webauth.web_auth import WebAuth
 
 from hopin.app import create_app
 from hopin.config.constants import (
     ACCOUNT_PATH,
-    AUTH_CALLBACK_PATH,
-    AUTH_START_PATH,
     CALL_FEATURES_PATH,
     HEALTH_LIVE_PATH,
     HEALTH_PATH,
@@ -36,6 +35,7 @@ from hopin.config.constants import (
     SignalType,
 )
 from hopin.config.secret_files import StartRefusedError
+from hopin.config.web_policy import AUTH_CALLBACK_PATH, AUTH_START_PATH
 from tests.stores.support.waiting import wait_for
 from tests.support.forwarded_clients import (
     FORWARDED_CLIENT_CASES,
@@ -143,13 +143,13 @@ class TestCreateApp:
             "REALM_LOGIN_GROUP must be a group path /apps/<name> while REALM_PEOPLE_CLIENT_ID is set"
         )
 
-    def test_a_people_refusal_of_another_setting_than_the_login_group_ends_the_start_unchanged(
+    def test_a_webauth_refusal_of_another_setting_than_the_login_group_ends_the_start_unchanged(
         self, sign_in_settings, monkeypatch
     ):
-        def refuse_machine_paths(_app, *, holdings):
+        def refuse_machine_paths(_self, _app, *, bearer, people):
             raise WebAuthSettingError("bearer.machine_paths", "must select both people routes")
 
-        monkeypatch.setattr("hopin.app.install_people_routes", refuse_machine_paths)
+        monkeypatch.setattr(WebAuth, "install", refuse_machine_paths)
 
         settings = sign_in_settings().settings
         page_build = fixture_page_build()

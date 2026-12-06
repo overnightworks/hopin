@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
     from fastapi import APIRouter
+    from starlette.requests import HTTPConnection
     from webauth.config import WebAuthConfig
     from webauth.middleware import ProtectedResource
     from webauth.oidc import OidcRelyingParty
@@ -45,7 +46,6 @@ if TYPE_CHECKING:
     from hopin.signaling.scheduler import Deadlines, Scheduler
     from hopin.signaling.transition import RoomView, Transition
     from hopin.web.ice_servers import TurnRelay
-    from hopin.web.request_language import RequestLanguage
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
@@ -232,7 +232,7 @@ class StageFeature:
         auth_config: WebAuthConfig,
         scheduler: Scheduler,
         deadlines: Deadlines,
-        request_language: RequestLanguage,
+        request_language: Callable[[HTTPConnection], str],
         page_shell: PageShell,
         turn_relay: TurnRelay | None,
     ) -> BuiltStageFeature:

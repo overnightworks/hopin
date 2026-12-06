@@ -3,7 +3,8 @@ from http import HTTPStatus
 import pytest
 from webauth.policies import RateLimitPolicy
 
-from hopin.config.constants import AUTH_START_PATH, HEALTH_PATH, LOGIN_PATH
+from hopin.config.constants import HEALTH_PATH, LOGIN_PATH
+from hopin.config.web_policy import AUTH_START_PATH
 
 pytestmark = pytest.mark.shared_stores
 
