@@ -357,15 +357,17 @@ def refusals(logs):
 
 class TestRefusedExchange:
     @pytest.mark.parametrize(
-        ("setup", "reason"),
+        ("exchange_enabled", "endpoint_down", "reason"),
         [
-            pytest.param("refusal", "invalid_request", id="a-refusal-logs-one-closed-code"),
-            pytest.param("outage", "token-endpoint-failed", id="an-outage-logs-the-endpoint-failure"),
+            pytest.param(False, False, "invalid_request", id="a-refusal-logs-one-closed-code"),
+            pytest.param(True, True, "token-endpoint-failed", id="an-outage-logs-the-endpoint-failure"),
         ],
     )
-    def test_a_failed_exchange_serves_the_call_and_logs_its_reason(self, adding_call, agent, setup, reason):
-        adding_call.issuer.standard_token_exchange_enabled = setup != "refusal"
-        adding_call.issuer.token_endpoint_down = setup == "outage"
+    def test_a_failed_exchange_serves_the_call_and_logs_its_reason(
+        self, adding_call, agent, exchange_enabled, endpoint_down, reason
+    ):
+        adding_call.issuer.standard_token_exchange_enabled = exchange_enabled
+        adding_call.issuer.token_endpoint_down = endpoint_down
 
         with captured_lines() as logs:
             response = agent.calls(agent.token())
@@ -396,16 +398,11 @@ class TestARenewalRefusedWhileSpeaking:
         return SpeechService(speech_origin.base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
     @pytest.fixture
-    def held_token(self, adding_call):
-        """The access token the agent's exchange is answered with while the scene is built."""
-        return next_token(adding_call.issuer.exchange_answer_members)
-
-    @pytest.fixture
-    def joined_agent(self, held_token, joined_agent):
+    def joined_agent(self, person_token, joined_agent):
         return joined_agent
 
     def test_a_refusal_of_a_renewal_keeps_the_holding_until_it_expires(
-        self, adding_call, joined_agent, speech_origin, held_token
+        self, adding_call, joined_agent, speech_origin, person_token
     ):
         speak_until_it_ends(joined_agent)
         adding_call.issuer.standard_token_exchange_enabled = False
@@ -419,7 +416,7 @@ class TestARenewalRefusedWhileSpeaking:
         assert (
             [header_of(request, AUTHORIZATION_HEADER) for request in speech_requests(speech_origin)],
             len(exchanges(adding_call)),
-        ) == ([f"Bearer {held_token}"] * 4, 2)
+        ) == ([f"Bearer {person_token}"] * 4, 2)
 
 
 class TestNoTokenInALog:
