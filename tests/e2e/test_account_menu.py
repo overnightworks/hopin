@@ -11,7 +11,7 @@ from hopin.config.web_policy import AUTH_START_PATH, LOGOUT_PATH
 from hopin.words import text
 from tests.e2e.support.calls import open_prejoin, record_page_errors, start_call, wait_until_the_prejoin_media_answered
 from tests.e2e.support.page_assertions import ACCOUNT_AVATAR, ACCOUNT_MENU, expect_both_legal_links
-from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE
+from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE, stored_id_token
 from tests.support.sign_in_settings import END_SESSION_URL, TEST_ISSUER, TEST_REALM
 
 if TYPE_CHECKING:
@@ -94,12 +94,6 @@ def leave_the_call(host: Page) -> None:
     host.click("#leaveBtn")
     host.click("#leaveYes")
     expect(host.locator("[data-screen=end]")).to_be_visible()
-
-
-def stored_id_token(e2e_server: RunningServer, member: Any) -> SecretStr:
-    stored = e2e_server.stores.sessions.load(member.session.session_id)
-    assert stored is not None
-    return stored.id_token
 
 
 def log_out_from_the_open_menu(person: Page, e2e_server: RunningServer, id_token: SecretStr) -> None:

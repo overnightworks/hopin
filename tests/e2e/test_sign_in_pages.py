@@ -15,7 +15,7 @@ from tests.e2e.support.page_assertions import (
     RECORD_POLICY_VIOLATIONS,
     expect_both_legal_links_in_the_same_tab,
 )
-from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE, SMALL_PHONE_LANDSCAPE
+from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE, SMALL_PHONE_LANDSCAPE, stored_id_token
 from tests.support.page_inventory import inventory_of
 from tests.support.sign_in_settings import END_SESSION_URL, TEST_ISSUER, TEST_REALM
 
@@ -207,7 +207,7 @@ def test_log_out_ends_the_session_and_the_loop_stops_at_the_issuers_end_session_
     person.on("console", lambda message: console_messages.append(message.text))
     documents = []
     person.on("request", lambda request: request.is_navigation_request() and documents.append(request))
-    id_token = e2e_server.stores.sessions.load(member_of(person).session.session_id).id_token
+    id_token = stored_id_token(e2e_server, member_of(person))
     person.goto(f"{e2e_server.base_url}{NO_ACCESS_PATH}")
 
     # The test issuer's host does not resolve, so the browser's request for the end-session endpoint

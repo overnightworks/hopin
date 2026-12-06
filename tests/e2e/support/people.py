@@ -8,7 +8,11 @@ from starlette.responses import Response
 from webauth.cookies import issue_session_cookies
 
 if TYPE_CHECKING:
+    from pydantic import SecretStr
     from webauth.config import WebAuthConfig
+
+    from tests.e2e.support.server import RunningServer
+    from tests.support.signed_in import SignedInMember
 
 # Every e2e person gets an address of their own from this private range, as behind a proxy.
 PERSON_ADDRESS_BASE = IPv4Address("10.0.0.0")
@@ -20,6 +24,13 @@ PHONE = {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touc
 FORM_FACTORS = [pytest.param(DESKTOP, id="desktop"), pytest.param(PHONE, id="phone")]
 
 SMALL_PHONE_LANDSCAPE = {"viewport": {"width": 568, "height": 320}, "is_mobile": True, "has_touch": True}
+
+
+def stored_id_token(e2e_server: RunningServer, member: SignedInMember) -> SecretStr:
+    """The ID token the server stored for the member's session."""
+    stored = e2e_server.stores.sessions.load(member.session.session_id)
+    assert stored is not None
+    return stored.id_token
 
 
 def playwright_cookies(session_id: str, config: WebAuthConfig, host: str) -> list[dict[str, Any]]:
