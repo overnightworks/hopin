@@ -184,12 +184,15 @@ class CallOwner:
 
     async def _leave_by_lapse(self, peer_id: PeerId) -> None:
         """Free a seat of a lapsed generation; the socket this process still holds for it, which a stalled process has,
-        closes so its page reconnects."""
+        closes so its page reconnects. It closes even when the leave is refused or the lapse service is cancelled: a
+        leave that did commit has dropped the socket from the seats, and the lapse is not served again for it."""
         routing = self._handler.routing
         socket = self._handler.calls.seats.find(peer_id)
-        await routing.announce(await routing.leave(peer_id, lapsed=True))
-        if socket is not None:
-            await self._handler.calls.seats.close_socket(socket.websocket, SERVER_ERROR_CLOSE_CODE)
+        try:
+            await routing.announce(await routing.leave(peer_id, lapsed=True))
+        finally:
+            if socket is not None:
+                await self._handler.calls.seats.close_socket(socket.websocket, SERVER_ERROR_CLOSE_CODE)
 
     async def _release_place(self, room_id: str, agent_id: str) -> None:
         calls = self._handler.calls
