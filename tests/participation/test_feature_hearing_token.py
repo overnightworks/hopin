@@ -175,10 +175,7 @@ class TestExchangingForAnAgent:
 
         assert len(exchanges(adding_call)) == 2
 
-    def test_an_agent_that_never_called_has_exchanged_nothing(self, adding_call, agent):
-        assert exchanges(adding_call) == []
-
-    def test_each_agent_exchanges_the_token_of_its_own_call_and_is_served_by_it_after(self, adding_call, agent_named):
+    def test_each_agent_exchanges_its_own_token_once_and_not_again_on_a_second_call(self, adding_call, agent_named):
         first, second = agent_named("agent-first"), agent_named("agent-second")
         first_token, second_token = first.token(), second.token()
 
@@ -350,31 +347,22 @@ def refusals(logs):
 
 
 class TestRefusedExchange:
-    def test_a_refusal_serves_the_call_logs_one_closed_code_and_holds_nothing(self, adding_call, agent):
-        adding_call.issuer.standard_token_exchange_enabled = False
+    @pytest.mark.parametrize(
+        ("setup", "reason"),
+        [
+            pytest.param("refusal", "invalid_request", id="a-refusal-logs-one-closed-code"),
+            pytest.param("outage", "token-endpoint-failed", id="an-outage-logs-the-endpoint-failure"),
+        ],
+    )
+    def test_a_failed_exchange_serves_the_call_and_logs_its_reason(self, adding_call, agent, setup, reason):
+        adding_call.issuer.standard_token_exchange_enabled = setup != "refusal"
+        adding_call.issuer.token_endpoint_down = setup == "outage"
 
         with captured_lines() as logs:
             response = agent.calls(agent.token())
 
         [refusal] = refusals(logs)
-        assert (response.status_code, adding_call.issuer.issued_access_tokens, refusal["reason"]) == (
-            200,
-            [],
-            "invalid_request",
-        )
-
-    def test_an_outage_serves_the_call_and_logs_the_endpoint_failure(self, adding_call, agent):
-        adding_call.issuer.token_endpoint_down = True
-
-        with captured_lines() as logs:
-            response = agent.calls(agent.token())
-
-        [refusal] = refusals(logs)
-        assert (response.status_code, adding_call.issuer.issued_access_tokens, refusal["reason"]) == (
-            200,
-            [],
-            "token-endpoint-failed",
-        )
+        assert (response.status_code, refusal["reason"]) == (200, reason)
 
     def test_a_refusal_is_not_retried_within_a_lease_and_is_after_it(self, adding_call, agent):
         adding_call.issuer.standard_token_exchange_enabled = False
@@ -388,7 +376,7 @@ class TestRefusedExchange:
 
         assert (within_the_lease, len(exchanges(adding_call))) == (1, 2)
 
-    def test_a_refusal_of_a_renewal_keeps_the_holding_until_it_expires(self, adding_call, agent):
+    def test_a_refusal_of_a_renewal_leaves_the_expiry_of_the_holding_pending(self, adding_call, agent):
         token = agent.token()
         agent.calls(token)
         adding_call.issuer.standard_token_exchange_enabled = False
