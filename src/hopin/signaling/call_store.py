@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Final
 
 import structlog
 from redis.exceptions import RedisError
-from tandem import Hold, Leases, Script, StoreError
+from tandem import Hold, Leases, Script, StoreError, milliseconds
 
 from hopin.config.constants import (
     CALL_LAPSE_CLAIM_SECONDS,
@@ -774,7 +774,7 @@ class CallStore:
 
     async def _run(self, commit_id: str, command: dict[str, object]) -> bytes:
         keys = self._lease.leases.keys
-        lasts_ms = int(self._lease.leases.lasts.total_seconds() * 1000)
+        lasts_ms = milliseconds(self._lease.leases.lasts)
         arguments: list[str | int | bytes] = [
             self._lease.holder,
             lasts_ms,

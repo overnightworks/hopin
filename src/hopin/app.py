@@ -229,6 +229,7 @@ def _include_routes(
     shared_stores: SharedStores,
     turn_relay: TurnRelay | None,
     lease: ProcessLease,
+    call_owner: CallOwner,
 ) -> None:
     fixed_feature_routers, templated_feature_routers = _split_by_path_form(built_features)
     call_core_routers = [
@@ -236,7 +237,7 @@ def _include_routes(
             signaling_handler,
             shell,
             lambda: lease.serving and shared_stores.answers(),
-            lambda: all(built.alive() for built in built_features),
+            lambda: call_owner.alive and all(built.alive() for built in built_features),
         ),
         create_ice_servers_router(settings.stun_server, turn_relay),
         create_call_features_router(signaling_handler.features),
@@ -277,7 +278,7 @@ def _new_app(
     deadlines: Deadlines,
     built_features: list[BuiltCallFeature],
     shared_stores: SharedStores,
-) -> tuple[FastAPI, SignalingHandler, ProcessLease]:
+) -> tuple[FastAPI, SignalingHandler, ProcessLease, CallOwner]:
     redis = shared_stores.async_redis
     lease = ProcessLease(call_leases(redis), holder=secrets.token_hex(HOLDER_ID_BYTES))
     signaling_handler = SignalingHandler(
@@ -287,15 +288,14 @@ def _new_app(
         deadlines,
         [built.feature for built in built_features],
     )
+    call_owner = CallOwner(signaling_handler, lease)
     app = FastAPI(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        lifespan=_lifespan(
-            identity, auth_config.wall_clock, timers, signaling_handler, CallOwner(signaling_handler, lease)
-        ),
+        lifespan=_lifespan(identity, auth_config.wall_clock, timers, signaling_handler, call_owner),
     )
-    return app, signaling_handler, lease
+    return app, signaling_handler, lease, call_owner
 
 
 def _build_features(
@@ -371,11 +371,20 @@ def _assemble_app(
         turn_relay,
     )
     bearer = _bearer_of(built_features, people_client_id)
-    app, signaling_handler, lease = _new_app(
+    app, signaling_handler, lease, call_owner = _new_app(
         settings, identity, sign_in_configs.web_auth, timers, deadlines, built_features, shared_stores
     )
     _include_routes(
-        app, settings, built_features, signaling_handler, shell, sign_in_pages, shared_stores, turn_relay, lease
+        app,
+        settings,
+        built_features,
+        signaling_handler,
+        shell,
+        sign_in_pages,
+        shared_stores,
+        turn_relay,
+        lease,
+        call_owner,
     )
     app.routes.append(shell.asset_mount)
     app.state.settings = settings

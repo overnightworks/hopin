@@ -12,7 +12,8 @@ SETTINGS_MODULE = SOURCE / "agent" / "settings.py"
 CLIENT_CONFIG = f"{CLIENT}.config"
 # The tools name only the client's tool contract and the member records, the MCP module only the MCP profile, the
 # member records and the tool contract, the hearing adapter only the hearing record, the member records and the tool
-# contract. This test holds the agent connector modules' parts; participation is held by its import contract.
+# contract, the game feature and the verdict check only the held backend's port. This test holds the agent connector
+# modules' parts; participation is held by its import contract.
 CLIENT_PARTS_OF = {
     SOURCE / "agent" / "tools.py": {f"{CLIENT}.member", f"{CLIENT}.tools"},
     SOURCE / "agent" / "mcp.py": {
@@ -22,6 +23,8 @@ CLIENT_PARTS_OF = {
         f"{CLIENT}.tools",
     },
     SOURCE / "agent" / "hearing.py": {f"{CLIENT}.mcp_server", f"{CLIENT}.member", f"{CLIENT}.tools"},
+    SOURCE / "agent" / "feature.py": {f"{CLIENT}.backend"},
+    SOURCE / "agent" / "verdict_check.py": {f"{CLIENT}.backend"},
 }
 PARTICIPATION = SOURCE / "participation"
 

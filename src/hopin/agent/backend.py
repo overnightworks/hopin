@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol, assert_never
 
 from agents.agent_file import load_agent
-from agents.backend import AgentBackend, TurnEvent, TurnPerson, TurnStopped
+from agents.backend import HeldAgentBackend, TurnEvent, TurnPerson, TurnStopped
 from agents.backend.gateway import GatewayBackend
 from agents.tools import HandTool, ToolDeclaration, ToolEffect, ToolOutcome, tool_parameters
 from agents.turn import AgentRole, Principal, StopOutcome, TurnMessage, TurnRole
@@ -47,13 +47,6 @@ if TYPE_CHECKING:
     from hopin.agent.settings import AgentSettings
     from hopin.game.frames import OtherRefusal
     from hopin.web.request_language import RequestLanguage
-
-
-class QuizBackend(AgentBackend, Protocol):
-    """The backend the game master asks; its host closes it once with `aclose`."""
-
-    async def aclose(self) -> None:
-        """Release the backend's connections."""
 
 
 _STEPS: Final = logging.getLogger(__name__)
@@ -110,7 +103,7 @@ def verdicts_of(arguments: JsonObject) -> tuple[Verdict, ...]:
         raise MalformedVerdictsError from error
 
 
-def gateway_backend(settings: AgentSettings) -> QuizBackend:
+def gateway_backend(settings: AgentSettings) -> HeldAgentBackend:
     return GatewayBackend(settings.agent, tools=[VERDICT_TOOL])
 
 
@@ -228,7 +221,7 @@ class QuizGameMaster:
     """Asks the quiz agent for the game master's next line through the backend, for the starter, in the starter's
     language."""
 
-    def __init__(self, backend: QuizBackend, starter_person: QuizStarter) -> None:
+    def __init__(self, backend: HeldAgentBackend, starter_person: QuizStarter) -> None:
         self._backend = backend
         self._starter_person = starter_person
         self._agent = load_agent(QUIZ_AGENT_FILE, [VERDICT_TOOL.declaration])
