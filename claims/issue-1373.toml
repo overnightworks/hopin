@@ -1,7 +1,0 @@
-claim_id = "6c946ef1e67a41e0974a3de50e3565bd"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "b9f16ae4d3612e1d5089c172b8c25f60a6407604"
-branch = "claude/issue-1373-e2e-recheck-timers"
-scope = ["tests/e2e/support/server.py"]
-opened_commit = "b44576528348480c42cf6eec4726e5a44cbe6a01"
