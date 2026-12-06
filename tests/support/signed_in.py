@@ -1,5 +1,6 @@
 import secrets
 from dataclasses import dataclass, field, replace
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from pydantic import SecretStr
@@ -77,3 +78,24 @@ def signed_in_member(
         account_language=account_language,
     )
     return SignedInMember(account=account, session=session)
+
+
+def an_older_session(
+    stores: InThreadIdentity,
+    config: WebAuthConfig,
+    member: SignedInMember,
+    *,
+    refresh_token: str,
+    account_language: str | None = None,
+):
+    """The stored row of a further session of the member's account, opened an hour before the current one."""
+    current = stores.sessions.load(member.session.session_id)
+    older = signed_in_member(
+        stores,
+        config,
+        account=member.account,
+        refresh_token=refresh_token,
+        account_language=account_language,
+        opened_at=current.created_at - timedelta(hours=1),
+    )
+    return stores.sessions.load(older.session.session_id)

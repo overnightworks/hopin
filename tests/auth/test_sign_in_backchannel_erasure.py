@@ -1,6 +1,5 @@
 import secrets
 from contextlib import ExitStack
-from datetime import timedelta
 from urllib.parse import urlencode
 
 import pytest
@@ -30,7 +29,7 @@ from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
 from tests.support.signaling_fakes import ManualScheduler
-from tests.support.signed_in import handshake_headers, signed_in_member
+from tests.support.signed_in import an_older_session, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 ABNORMAL_CLOSE_CODE = 4999
@@ -316,15 +315,9 @@ class TestExportAfterTheErasure:
 class TestExportOfASessionHoldingPerson:
     def test_lists_each_session_oldest_first_and_counts_the_tokens_it_holds(self, app, client, stores, members, issuer):
         token = people_token(issuer)
-        current = stores.sessions.load(members("anna").session.session_id)
-        older_member = signed_in_member(
-            stores,
-            installed_web_auth_config(app),
-            account=members("anna").account,
-            refresh_token=secrets.token_urlsafe(),
-            opened_at=current.created_at - timedelta(hours=1),
-        )
-        older = stores.sessions.load(older_member.session.session_id)
+        anna = members("anna")
+        current = stores.sessions.load(anna.session.session_id)
+        older = an_older_session(stores, installed_web_auth_config(app), anna, refresh_token=secrets.token_urlsafe())
         older_start, older_expiry = older.created_at, older.expires_at
 
         data, withheld = export_of(client, token, "anna")

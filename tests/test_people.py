@@ -4,7 +4,7 @@ import secrets
 import time
 import zipfile
 from contextlib import ExitStack
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from fakeredis import FakeServer
@@ -30,7 +30,7 @@ from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
 from tests.support.people_export import ask, bearer, erase, people_token, read_archive, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
-from tests.support.signed_in import handshake_headers, signed_in_member
+from tests.support.signed_in import an_older_session, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 pytestmark = pytest.mark.integration
@@ -123,20 +123,6 @@ def token(issuer):
     return people_token(issuer)
 
 
-def an_older_session(stores, config, anna, refresh_token):
-    """A session of anna's opened an hour before her current one."""
-    current = stores.sessions.load(anna.session.session_id)
-    older = signed_in_member(
-        stores,
-        config,
-        account=anna.account,
-        refresh_token=refresh_token,
-        account_language="de",
-        opened_at=current.created_at - timedelta(hours=1),
-    )
-    return stores.sessions.load(older.session.session_id)
-
-
 @pytest.fixture
 def call_of(client, open_sockets):
     """Seats the host and then the guest in one call, with every frame of the joining read; returns both sockets."""
@@ -162,7 +148,7 @@ def call_of(client, open_sockets):
 def two_sessions(stores, config, person):
     """Anna with an account and two sessions, one with a refresh token, and no seat."""
     anna = person("anna")
-    an_older_session(stores, config, anna, secrets.token_urlsafe())
+    an_older_session(stores, config, anna, refresh_token=secrets.token_urlsafe(), account_language="de")
     return anna
 
 
@@ -258,7 +244,7 @@ def scene(client, stores, config, person):
     """Anna hosts a call with ben in it and has two sessions, one of them with a refresh token."""
     anna = person("anna")
     ben = person("ben")
-    older = an_older_session(stores, config, anna, secrets.token_urlsafe())
+    older = an_older_session(stores, config, anna, refresh_token=secrets.token_urlsafe(), account_language="de")
     current = stores.sessions.load(anna.session.session_id)
     with ExitStack() as open_sockets:
         anna_socket = open_sockets.enter_context(
