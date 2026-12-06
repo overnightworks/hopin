@@ -6,7 +6,7 @@ Every setting is an environment variable with the `HOPIN_` prefix, except the te
 
 | Variable | Default | Description |
 |---|---|---|
-| `HOPIN_HOST` | `0.0.0.0` | Server bind address |
+| `HOPIN_HOST` | `127.0.0.1` | Server bind address; a container sets `0.0.0.0` to listen on every interface |
 | `HOPIN_PORT` | `8080` | Server port |
 | `LOG_LEVEL` | `info` | The root log level (`debug`, `info`, `warning`, `error`, `critical`); logline reads it without the `HOPIN_` prefix, and anything else stops the start |
 | `SERVICE_VERSION` | unset; the release image sets it to the release version | The `version` of every log line, which logline reads without the `HOPIN_` prefix |
