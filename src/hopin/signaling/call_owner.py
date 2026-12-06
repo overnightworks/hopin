@@ -172,8 +172,7 @@ class CallOwner:
         routing = self._handler.routing
         for room_id, agent_id in await store.places_of_generation(generation):
             await self._release_place(room_id, agent_id)
-        for peer_id, _ in await store.seats_of_generation(generation):
-            await self._leave_by_lapse(peer_id)
+        await self._leave_seats_by_lapse(generation)
         for room_id in await store.departures_of_generation(generation):
             room = await store.find_room(room_id)
             for departure in () if room is None else room.departures:
@@ -181,6 +180,23 @@ class CallOwner:
                     await routing.announce(departure)
         for room_id in await store.graces_of_generation(generation):
             await routing.end_graced_room(room_id, generation)
+
+    async def _leave_seats_by_lapse(self, generation: str) -> None:
+        """Free every seat of a lapsed generation. A refused leave does not detach its seat, so one that raised would
+        stop every retry at the same seat and leave the sockets of the rest open: each seat is tried and its socket
+        closed, and the first failure is raised after them to the caller (the lapse handler logs it and returns the
+        lapse)."""
+        first_failure: Exception | None = None
+        for peer_id, _ in await self._handler.calls.store.seats_of_generation(generation):
+            try:
+                await self._leave_by_lapse(peer_id)
+            except Exception as failure:
+                if first_failure is None:
+                    first_failure = failure
+                else:
+                    logger.warning("call_owner.lapse_leave_failed", error_type=type(failure).__name__)
+        if first_failure is not None:
+            raise first_failure
 
     async def _leave_by_lapse(self, peer_id: PeerId) -> None:
         """Free a seat of a lapsed generation; the socket this process still holds for it, which a stalled process has,

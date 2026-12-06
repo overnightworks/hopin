@@ -346,16 +346,17 @@ class TestAStalledProcess:
 
 
 class TestALapseItsCommitRefused:
-    async def test_it_still_closes_the_socket_of_the_lapsed_seat_with_a_server_error(self, pods):
+    async def test_it_closes_every_socket_of_the_lapsed_generation_though_each_leave_is_refused(self, pods):
         pod, _ = pods
-        browser = await pod.link.join("host")
+        host = await pod.link.join("host")
+        guest = await pod.link.join("guest", host.room_id)
         generation = pod.generation
         await pod.die()
 
         with pytest.raises(CommitRefusedError):
             await pod.owner.free(generation)
 
-        assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
+        assert [browser.sockets[0].closed_with for browser in (host, guest)] == [SERVER_ERROR_CLOSE_CODE] * 2
 
 
 class TestALapseThatEndsAfterItsLeaveCommitted:
