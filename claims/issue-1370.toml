@@ -1,0 +1,8 @@
+claim_id = "615896630a3f4e7fa1365dd23845944f"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "c2097b6376fb38f10908bfa6a16fcfb634818abe"
+branch = "claude/issue-1370-webauth-0560"
+scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "pyproject.toml", "src/hopin/agent", "src/hopin/app.py", "src/hopin/auth", "src/hopin/config", "src/hopin/stage", "src/hopin/web", "tests/auth", "tests/game/support", "tests/support", "tests/web", "uv.lock"]
+opened_commit = "4ad0a66d7eeda5eb46f1b7731098dfcaebdd08aa"
+whole_reason = "One breaking pin move: the people slot, the request-language reader and the sign-in paths change together at their every caller, and webauth 0.56.0 needs each of them."
