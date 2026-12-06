@@ -23,6 +23,7 @@ from tests.signaling.support.browsers import Link, clear_sent, places_told
 from tests.stores.support.call_redis import CALL_KEY_PATTERN
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import (
+    agent_ids,
     open_seat,
     process_over,
     redis_client,
@@ -185,7 +186,7 @@ class TestTheLapseOfAGeneration:
 
         await surviving.owner.free(generation)
 
-        assert (await surviving.process.store.get_room(host.room_id)).agent_ids == frozenset()
+        assert agent_ids(await surviving.process.store.get_room(host.room_id)) == frozenset()
         assert guest.room_id == host.room_id
 
     async def test_a_place_stored_before_agent_accounts_existed_is_free_after_the_lapse(self, redis_server, pods):
@@ -199,7 +200,7 @@ class TestTheLapseOfAGeneration:
 
         await surviving.owner.free(generation)
 
-        assert (await surviving.process.store.get_room(host.room_id)).agent_ids == frozenset()
+        assert agent_ids(await surviving.process.store.get_room(host.room_id)) == frozenset()
 
     async def test_the_features_of_the_surviving_process_hear_the_place_the_lapse_frees(
         self, pods_with_a_listening_survivor, survivors_feature

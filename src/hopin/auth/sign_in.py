@@ -9,6 +9,7 @@ from webauth.admission import AdmissionConfig
 from webauth.config import SessionLifetime, WebAuthConfig
 from webauth.oidc import OidcClientConfig
 from webauth.policies import CsrfPolicy, RateLimitPolicy
+from webauth.ports import AuditSink
 from webauth.proxies import TrustedProxies
 from webauth.sign_in_routes import LogoutPageText
 from webauth.web_auth import IssuerCalls, OidcSignIn, SignInPages, WebAuth, WebAuthSettings, WebAuthStores
@@ -44,7 +45,7 @@ OPENID_CONNECT_PATH = "/protocol/openid-connect"
 logger = structlog.get_logger()
 
 
-class LoggingAuditSink:
+class LoggingAuditSink(AuditSink):
     """Logs each account event by its kind, the issuer's subject and the role, never a username."""
 
     def account_event(self, event: AccountEvent) -> None:

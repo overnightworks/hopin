@@ -43,6 +43,7 @@ from hopin.signaling.frames import SENDER_KEY, PeerId
 from hopin.signaling.replay import Supersedes
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import (
+    agent_ids,
     call_store_over,
     end_room,
     host_room,
@@ -233,7 +234,7 @@ class TestTheLeaseFence:
             await take_agent_place(call_store, room.room_id, "agent")
 
         assert refusal.value.refusal is CommitRefusal.LEASE
-        assert (await call_store.get_room(room.room_id)).agent_ids == frozenset()
+        assert agent_ids(await call_store.get_room(room.room_id)) == frozenset()
         assert (await call_store.held_by("late")) == ()
 
     async def test_a_process_that_holds_no_lease_yet_commits_nothing(self, redis_server):
@@ -288,7 +289,7 @@ class TestAgentPlaces:
 
         await call_store.commit(Commit(room_id=room.room_id, places_released=("agent-old",)))
 
-        assert (await call_store.get_room(room.room_id)).agent_ids == frozenset({"agent-new"})
+        assert agent_ids(await call_store.get_room(room.room_id)) == frozenset({"agent-new"})
 
     async def test_a_place_is_listed_under_the_generation_that_took_it(self, call_store):
         room = await host_room(call_store, "host")
