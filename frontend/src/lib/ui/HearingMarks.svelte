@@ -1,6 +1,7 @@
 <script lang="ts">
     import { EarMark, type KitWords } from "overnightworks-design";
     import type { HearingMark } from "#lib/call/feature-port.ts";
+    import "./ear-marks.css";
 
     // `person` is the heard person's name on another person's tile and absent on the own tile.
     const {

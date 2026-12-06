@@ -1,13 +1,14 @@
 import { loadKitWords } from "overnightworks-design";
 import { createPlayer as createSpeechPlayer, startCapture } from "overnightworks-speech-browser";
 import { mount } from "svelte";
-import { AGENT_ACTIVITY, type FeatureCore, type HearingMark } from "#lib/call/feature-port.ts";
+import { AGENT_ACTIVITY, type FeatureCore } from "#lib/call/feature-port.ts";
 import { featureView } from "#lib/ui/chat.svelte.ts";
 import { language } from "#lib/words.ts";
 import { SIGNAL_TYPE, type ServerFrameByType } from "#lib/wire.ts";
 import "./participation.css";
 import AgentLine from "./AgentLine.svelte";
 import AgentOffers from "./AgentOffers.svelte";
+import { installEarMarks } from "./earMarks.ts";
 import { createHearingCapture } from "./hearing.ts";
 import { createLooks } from "./looking.ts";
 import {
@@ -27,7 +28,6 @@ import {
     HEARING_PATH,
     HOLD_OUTCOME,
     PARTICIPATION_SIGNAL,
-    type HeardSeat,
     type Offer,
     type ParticipationFrameByType,
     type FIGURE_FRAMING,
@@ -122,30 +122,6 @@ export async function installWith(
         return [...shown.values()].filter((agent) => agent.hearing === true).length;
     }
 
-    // The seats some agent hears, as the server's last snapshot says, and the participants (null is the own tile)
-    // whose tile shows marks of it now.
-    let heardSeats: readonly HeardSeat[] = [];
-    let marked = new Set<string | null>();
-
-    // The marks of a seat are the agents shown that hear it, in the order they were shown.
-    function drawEarMarks() {
-        const next = new Map<string | null, HearingMark[]>();
-        for (const { seat, agent_ids: agentIds } of heardSeats) {
-            const marks = [...shown.values()]
-                .filter(({ joined }) => agentIds.includes(joined.agent_id))
-                .map(({ joined }) => ({ key: tileKey(joined.agent_id), agent: joined.name }));
-            if (marks.length > 0) next.set(seat === seatId ? null : seat, marks);
-        }
-        for (const participant of marked) if (!next.has(participant)) core.showHearingMarks(participant, []);
-        for (const [participant, marks] of next) core.showHearingMarks(participant, marks);
-        marked = new Set(next.keys());
-    }
-
-    function showHeardSeats(seats: readonly HeardSeat[]) {
-        heardSeats = seats;
-        drawEarMarks();
-    }
-
     function activityOf(agentId: string) {
         if (speaking.has(agentId)) return AGENT_ACTIVITY.SPEAKING;
         return thinking.has(agentId) ? AGENT_ACTIVITY.THINKING : AGENT_ACTIVITY.PRESENT;
@@ -215,25 +191,27 @@ export async function installWith(
         draw(agent);
         drawOffers();
         if (isNew) readLines();
-        drawEarMarks();
+    }
+
+    // What a frame of an agent states is kept with the agent and drawn on its tile; a frame of an agent that left is
+    // dropped, and the answer says whether it was kept.
+    function record(agentId: string, stated: Partial<ShownAgent>) {
+        const agent = shown.get(agentId);
+        if (agent === undefined) return false;
+        const recorded = { ...agent, ...stated };
+        shown.set(agentId, recorded);
+        draw(recorded);
+        return true;
     }
 
     function showHearing(frame: ParticipationFrameByType[PARTICIPATION_SIGNAL.AGENT_HEARING]) {
-        const agent = shown.get(frame.agent_id);
-        if (agent === undefined) return;
+        if (!record(frame.agent_id, { hearing: frame.on })) return;
         pressedOff.delete(frame.agent_id);
-        const recorded = { ...agent, hearing: frame.on };
-        shown.set(frame.agent_id, recorded);
-        draw(recorded);
         capture.setHearers(hearingAgents());
     }
 
     function showSeeing(frame: ParticipationFrameByType[PARTICIPATION_SIGNAL.AGENT_SEEING]) {
-        const agent = shown.get(frame.agent_id);
-        if (agent === undefined) return;
-        const recorded = { ...agent, seeing: frame.on };
-        shown.set(frame.agent_id, recorded);
-        draw(recorded);
+        record(frame.agent_id, { seeing: frame.on });
     }
 
     // The mark is drawn at each look and leaves after a while; a look in between starts the time over.
@@ -347,7 +325,6 @@ export async function installWith(
         redrawKeepingFocus(offers, drawOffers);
         capture.setHearers(hearingAgents());
         readLines();
-        drawEarMarks();
     }
 
     const seated = (
@@ -357,7 +334,6 @@ export async function installWith(
         // The server announces every agent still in the room to a new seat; one it does not announce has left.
         for (const agentId of shown.keys()) hide(agentId);
         clearOffers();
-        showHeardSeats([]);
     };
     core.on(SIGNAL_TYPE.ROOM_CREATED, seated);
     core.on(SIGNAL_TYPE.EXISTING_PARTICIPANTS, seated);
@@ -366,12 +342,6 @@ export async function installWith(
         hide(frame.agent_id);
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_HEARING, showHearing);
-    core.on(PARTICIPATION_SIGNAL.HEARD_SEATS, (frame) => {
-        showHeardSeats(frame.seats);
-    });
-    core.on(SIGNAL_TYPE.PARTICIPANT_LEFT, (frame) => {
-        showHeardSeats(heardSeats.filter(({ seat }) => seat !== frame.participant_id));
-    });
     core.on(PARTICIPATION_SIGNAL.AGENT_SEEING, showSeeing);
     core.on(PARTICIPATION_SIGNAL.AGENT_LOOK_REQUEST, (frame) => {
         void looks.answer(frame.request_id);
@@ -393,12 +363,9 @@ export async function installWith(
         if (shown.has(frame.agent_id)) core.gestureAgentFigure(tileKey(frame.agent_id), frame.gesture);
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_FRAMING, (frame) => {
-        const agent = shown.get(frame.agent_id);
-        if (agent === undefined) return;
-        const recorded = { ...agent, framing: frame.framing };
-        shown.set(frame.agent_id, recorded);
-        draw(recorded);
-        core.frameAgentFigure(tileKey(frame.agent_id), frame.framing);
+        if (record(frame.agent_id, { framing: frame.framing })) {
+            core.frameAgentFigure(tileKey(frame.agent_id), frame.framing);
+        }
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_THINKING, (frame) => {
         const agent = shown.get(frame.agent_id);
@@ -409,12 +376,7 @@ export async function installWith(
         draw(agent);
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_TURN_STATE, (frame) => {
-        const agent = shown.get(frame.agent_id);
-        if (agent === undefined) return;
-        const stated = { ...agent, turnOutcome: frame.outcome ?? undefined };
-        shown.set(frame.agent_id, stated);
-        draw(stated);
-        drawOffers();
+        if (record(frame.agent_id, { turnOutcome: frame.outcome ?? undefined })) drawOffers();
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_OFFERS, showOffers);
     core.on(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, showEnding);
@@ -436,6 +398,6 @@ export async function installWith(
         looks.end();
         for (const agentId of shown.keys()) hide(agentId);
         clearOffers();
-        showHeardSeats([]);
     });
+    installEarMarks(core, shown, tileKey);
 }

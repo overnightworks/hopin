@@ -20,9 +20,32 @@ export const joined = (agentId = "a1") => ({
 export const tileActivities = (page: { tiles: Map<string, AgentTile> }) =>
     [...page.tiles.values()].map(({ activity }) => activity);
 
+/** What the page's More dialog shows, read after the flush that draws what the page's state changed. */
+function moreReaders(moreItems: Element[]) {
+    const onThePage = () => {
+        flushSync();
+        return moreItems;
+    };
+    return {
+        offers: () => onThePage().flatMap((item) => [...item.querySelectorAll("li")]),
+        buttons: () => onThePage().flatMap((item) => [...item.querySelectorAll("button")]),
+        alert: () =>
+            onThePage()
+                .flatMap((item) => [...item.querySelectorAll("[role=alert]")])
+                .at(0)?.textContent,
+        shown: () => onThePage().some((item) => item.textContent !== ""),
+        sentence: () =>
+            onThePage()
+                .flatMap((item) => [...item.querySelectorAll("p")])
+                .at(0)?.textContent,
+        focused: () => moreItems.find((item) => item.contains(document.activeElement)),
+    };
+}
+
 export async function installedParticipation(installOn?: typeof install) {
     const players = fakePlayers();
-    const handlers = new Map<string, (frame: never) => void>();
+    // The handlers of each frame type, in the order they registered, as the page's signaling calls them.
+    const handlers = new Map<string, ((frame: never) => void)[]>();
     const sent: unknown[] = [];
     // The frames sent as transient: the parts of a look's picture, which nothing keeps.
     const sentTransient: unknown[] = [];
@@ -52,7 +75,7 @@ export async function installedParticipation(installOn?: typeof install) {
     document.body.append(more);
     const core: FeatureCore = {
         on: (type, handler) => {
-            handlers.set(type, handler);
+            handlers.set(type, [...(handlers.get(type) ?? []), handler]);
         },
         send: (frame, options) => {
             (options?.transient === true ? sentTransient : sent).push(frame);
@@ -114,15 +137,12 @@ export async function installedParticipation(installOn?: typeof install) {
         startLink: null,
     };
     await (installOn ?? ((on) => installWith(on, players.createPlayer)))(core);
-    // What the page draws follows its state at the next flush.
-    const onThePage = () => {
-        flushSync();
-        return moreItems;
-    };
     const emit = (type: string, frame: object) => {
-        const handler = handlers.get(type);
-        expect(handler, `no handler for ${type}`).toBeDefined();
-        (handler as (frame: object) => void)(frame);
+        const registered = handlers.get(type) ?? [];
+        expect(registered, `no handler for ${type}`).not.toHaveLength(0);
+        registered.forEach((handler) => {
+            (handler as (frame: object) => void)(frame);
+        });
     };
     return {
         emit,
@@ -138,18 +158,7 @@ export async function installedParticipation(installOn?: typeof install) {
         toasts,
         lines,
         lineReaders: () => lineReaders,
-        offers: () => onThePage().flatMap((item) => [...item.querySelectorAll("li")]),
-        buttons: () => onThePage().flatMap((item) => [...item.querySelectorAll("button")]),
-        alert: () =>
-            onThePage()
-                .flatMap((item) => [...item.querySelectorAll("[role=alert]")])
-                .at(0)?.textContent,
-        shown: () => onThePage().some((item) => item.textContent !== ""),
-        sentence: () =>
-            onThePage()
-                .flatMap((item) => [...item.querySelectorAll("p")])
-                .at(0)?.textContent,
-        focused: () => moreItems.find((item) => item.contains(document.activeElement)),
+        ...moreReaders(moreItems),
         // The tile under `key` ended its figure for `reason`, as the stage tells the feature.
         endFigure: (key: string, reason: string) => {
             figureEndedHooks.forEach((hook) => {
