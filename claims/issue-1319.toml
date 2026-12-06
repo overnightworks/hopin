@@ -1,0 +1,8 @@
+claim_id = "41c99cb4198b49b3b9a1d50bc7e9a113"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "85aa219ba9d64f6b3f6748eccbc07c6dd4819de0"
+branch = "claude/issue-1319-added-agent-browser-flake"
+scope = ["tests/e2e/participation/test_added_agent.py", "tests/e2e/support"]
+opened_commit = "a501bb838a681ecfa34ae9d35e18a34cbca72814"
+whole_reason = "One browser test and the shared scene helpers it drives."
