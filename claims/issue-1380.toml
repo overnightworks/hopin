@@ -1,0 +1,8 @@
+claim_id = "1601c63c43ed45e186e175f12fb2f081"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "eb4eaed785cd4910dbc5becdff3aac53d3dcda66"
+branch = "claude/issue-1380-dead-code-cleanup"
+scope = ["src/hopin/auth/sign_in.py", "src/hopin/rooms/models.py", "src/hopin/stores/accounts.py", "tests/participation/test_feature_dial_in.py", "tests/signaling/test_call_owner.py", "tests/signaling/test_call_store.py", "tests/signaling/test_call_store_in_two_processes.py", "tests/support/call_state.py"]
+opened_commit = "834c257fe063aa87a211ea34ca4f777549e2815f"
+whole_reason = "Two Protocol bases and one property whose seven test readers move to one support helper; no frame field changes."
