@@ -526,7 +526,7 @@ dev = [
     { name = "fakeredis", extras = ["lua"], specifier = ">=2.35,<3" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "mypy", specifier = ">=1.19.1" },
-    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?rev=v0.46.0" },
+    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?rev=v0.47.0" },
     { name = "overnightworks-webauth-testing", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&rev=v0.57.0" },
     { name = "pyjwt", specifier = ">=2.15.1" },
     { name = "pytest", specifier = ">=9.0.2" },
@@ -961,8 +961,8 @@ redis = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.46.0"
-source = { git = "https://github.com/overnightworks/design?rev=v0.46.0#58f6d3a0a5707a26630a56b097c6ebb3046bb5cf" }
+version = "0.47.0"
+source = { git = "https://github.com/overnightworks/design?rev=v0.47.0#738f5913b82c95df2d6b5678cd4c450380aad053" }
 
 [package.optional-dependencies]
 catalogs = [
