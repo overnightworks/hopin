@@ -22,7 +22,7 @@ from speech_client.wire import VoiceId, Word
 
 from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS
 from tests.e2e.support.dialed_agent import AGENT_HEARING_SWITCH, AGENT_TILE, REQUEST_SECONDS, call_place
-from tests.e2e.support.hearing_hops import open_person, settle, until  # noqa: F401 - the fixture is used by name
+from tests.e2e.support.hearing_hops import settle, until
 from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker, speaking_hopin
 from tests.support.fake_speech import ITEM, FakeSpeech, a_sentence, a_voice_that_lasts, completed
@@ -39,7 +39,7 @@ if TYPE_CHECKING:
     from tests.e2e.support.server import RunningServer
     from tests.support.fake_speech import Session
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.page_clock]
 
 SENTENCE_SECONDS = 4.0
 # A sentence the hold finds with this much of it left is let finish: half the stop bound, which leaves as much on each

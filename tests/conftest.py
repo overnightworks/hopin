@@ -5,47 +5,33 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
-from fakeredis import FakeServer
 from logline.testing import configured
 
-# Assertion rewriting must be registered before the first import of a support module.
-# The `tests` namespace itself is already imported when this conftest loads.
-pytest.register_assert_rewrite("tests.support", "tests.signaling.support", "tests.e2e.support")
-pytest.register_assert_rewrite("tests.game.support")  # game
-
-from hopin.config.settings import RealmSettings, ServerSettings  # noqa: E402
-from hopin.main import build_application, main, run_uvicorn, uvicorn_options  # noqa: E402
-from hopin.signaling.handler import SignalingHandler  # noqa: E402
-from hopin.signaling.scheduler import InMemoryDeadlines  # noqa: E402
-from tests.stores.support.postgres_identity import empty_database, postgres_stores, postgres_stores_with  # noqa: E402, F401
-from tests.stores.support.real_redis import FAKEREDIS, redis_url  # noqa: E402, F401
-from tests.stores.support.served_pods import (  # noqa: E402, F401
-    another_pod,
-    migrated_database,
-    page_on,
-    pages,
-    people_app,
-    pod,
-    pod_environment,
-    pods,
-    redis,
-    redis_gate,
-    served_environment,
-    web_auth_config,
-)
-from tests.support.call_state import call_store_over  # noqa: E402
-from tests.support.dialed_call import serving_dialed_call  # noqa: E402
-from tests.support.game_environment import set_game_environment  # noqa: E402  # game
-from tests.support.in_thread_stores import in_thread_stores  # noqa: E402
-from tests.support.issuer import build_issuer  # noqa: E402
-from tests.support.page_build import fixture_page_build  # noqa: E402
-from tests.support.sign_in_settings import SignInSettings, build_sign_in_settings  # noqa: E402
-from tests.support.signaling_fakes import ManualScheduler, SocketAccountResolver  # noqa: E402
-from tests.support.stores import single_process_stores  # noqa: E402
+from hopin.config.settings import RealmSettings, ServerSettings
+from hopin.main import build_application, main, run_uvicorn, uvicorn_options
+from hopin.signaling.handler import SignalingHandler
+from hopin.signaling.scheduler import InMemoryDeadlines
+from tests.support.call_state import call_store_over
+from tests.support.dialed_call import serving_dialed_call
+from tests.support.game_environment import set_game_environment  # game
+from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer
+from tests.support.page_build import fixture_page_build
+from tests.support.sign_in_settings import SignInSettings, build_sign_in_settings
+from tests.support.signaling_fakes import ManualScheduler, SocketAccountResolver
+from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
+
+
+# The fixtures of the shared-stores harness, offered to every test.
+pytest_plugins = [
+    "tests.stores.support.postgres_identity",
+    "tests.stores.support.real_redis",
+    "tests.stores.support.served_pods",
+]
 
 
 @pytest.fixture
@@ -119,12 +105,6 @@ def start_on_taken_port(sign_in_settings, monkeypatch: pytest.MonkeyPatch) -> Ca
         return refusal.value
 
     return start
-
-
-@pytest.fixture
-def redis_server(request):
-    """The Redis a test's processes share: a fakeredis server, or the url of the job's real Redis."""
-    return FakeServer() if getattr(request, "param", FAKEREDIS) == FAKEREDIS else request.getfixturevalue("redis_url")
 
 
 @pytest.fixture

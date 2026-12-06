@@ -143,6 +143,8 @@ testpaths = ["tests"]
 pythonpath = [".", "src"]
 addopts = [
     "--import-mode=importlib",
+    "-p",
+    "tests.assert_rewriting",
     "--strict-markers",
     "--strict-config",
     "--durations=0",
@@ -155,6 +157,7 @@ markers = [
     "e2e: browser end-to-end tests",
     "hears: participation lets an agent hear in the marked tests (tests/participation/conftest.py)",
     "hears_through_fake_speech: agents hear through the fake speech service in the marked tests (tests/participation/conftest.py)",
+    "page_clock: the marked participation e2e tests open their pages on the page clock, which `settle` moves (tests/e2e/participation/conftest.py)",
     "live: journeys that run against a deployed origin as a signed-in person, only through mise's live:journeys task (platform's live-check command); CI never runs them",
     "shared_stores: tests of hopin's shared stores and the database settings `hopin migrate` reads, which the Shared stores job runs: most need a live Redis and Postgres (HOPIN_TEST_REDIS_URL, HOPIN_TEST_POSTGRES_URL)",
 ]
