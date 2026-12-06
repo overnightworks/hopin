@@ -9,12 +9,10 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fakeredis import FakeServer
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import AppRole
 from webauth.config import installed_web_auth_config
 from webauth.ports import AccountKind
-from webauth.sessions import new_session_id
 
 from hopin.agent.tools import JOIN_CALL
 from hopin.app import create_app
@@ -125,18 +123,18 @@ def token(issuer):
     return people_token(issuer)
 
 
-def an_older_session(stores, anna, refresh_token):
-    """A session of anna's that began an hour before her current one and ends two hours before it."""
+def an_older_session(stores, config, anna, refresh_token):
+    """A session of anna's opened an hour before her current one."""
     current = stores.sessions.load(anna.session.session_id)
-    return stores.sessions.create(
-        "anna",
-        session_id=new_session_id(),
-        now=current.created_at - timedelta(hours=1),
-        expires_at=current.expires_at - timedelta(hours=2),
-        refresh_token=SecretStr(refresh_token),
-        id_token=SecretStr(secrets.token_urlsafe()),
+    older = signed_in_member(
+        stores,
+        config,
+        account=anna.account,
+        refresh_token=refresh_token,
         account_language="de",
+        opened_at=current.created_at - timedelta(hours=1),
     )
+    return stores.sessions.load(older.session.session_id)
 
 
 @pytest.fixture
@@ -161,10 +159,10 @@ def call_of(client, open_sockets):
 
 
 @pytest.fixture
-def two_sessions(stores, person):
+def two_sessions(stores, config, person):
     """Anna with an account and two sessions, one with a refresh token, and no seat."""
     anna = person("anna")
-    an_older_session(stores, anna, secrets.token_urlsafe())
+    an_older_session(stores, config, anna, secrets.token_urlsafe())
     return anna
 
 
@@ -256,11 +254,11 @@ class TestWhoMayCall:
 
 
 @pytest.fixture
-def scene(client, stores, person):
+def scene(client, stores, config, person):
     """Anna hosts a call with ben in it and has two sessions, one of them with a refresh token."""
     anna = person("anna")
     ben = person("ben")
-    older = an_older_session(stores, anna, secrets.token_urlsafe())
+    older = an_older_session(stores, config, anna, secrets.token_urlsafe())
     current = stores.sessions.load(anna.session.session_id)
     with ExitStack() as open_sockets:
         anna_socket = open_sockets.enter_context(

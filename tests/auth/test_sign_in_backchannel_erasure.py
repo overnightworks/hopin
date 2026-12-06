@@ -5,12 +5,10 @@ from urllib.parse import urlencode
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import AppRole
 from webauth.config import installed_web_auth_config
 from webauth.ports import AccountKind
-from webauth.sessions import new_session_id
 
 from hopin.app import create_app
 from hopin.config.constants import (
@@ -316,20 +314,18 @@ class TestExportAfterTheErasure:
 
 
 class TestExportOfASessionHoldingPerson:
-    def test_lists_each_session_oldest_first_and_counts_the_tokens_it_holds(self, client, stores, members, issuer):
+    def test_lists_each_session_oldest_first_and_counts_the_tokens_it_holds(self, app, client, stores, members, issuer):
         token = people_token(issuer)
         current = stores.sessions.load(members("anna").session.session_id)
-        older_start = current.created_at - timedelta(hours=1)
-        older_expiry = current.expires_at - timedelta(hours=2)
-        stores.sessions.create(
-            "anna",
-            session_id=new_session_id(),
-            now=older_start,
-            expires_at=older_expiry,
-            refresh_token=SecretStr(secrets.token_urlsafe()),
-            id_token=SecretStr(secrets.token_urlsafe()),
-            account_language=None,
+        older_member = signed_in_member(
+            stores,
+            installed_web_auth_config(app),
+            account=members("anna").account,
+            refresh_token=secrets.token_urlsafe(),
+            opened_at=current.created_at - timedelta(hours=1),
         )
+        older = stores.sessions.load(older_member.session.session_id)
+        older_start, older_expiry = older.created_at, older.expires_at
 
         data, withheld = export_of(client, token, "anna")
 

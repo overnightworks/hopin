@@ -21,7 +21,6 @@ from webauth.config import WebAuthConfig, WebAuthSettingError, installed_web_aut
 from webauth.dependencies import session_id_from_request
 from webauth.ports import AccountKind, StoreUnavailableError
 from webauth.postgres import SessionStoreError
-from webauth.sessions import new_session_id
 from webauth.web_auth import WebAuth
 
 from hopin.app import create_app
@@ -417,6 +416,13 @@ class QueuingScheduler:
         return asyncio.get_running_loop().create_task(self.timer.callback())
 
 
+def an_expired_session(stores, app, account):
+    """A session of `account` opened so long ago that its idle period has ended."""
+    config = installed_web_auth_config(app)
+    idle = timedelta(seconds=config.session_lifetime.idle_seconds)
+    return signed_in_member(stores, config, account=account, opened_at=datetime.now(UTC) - idle - timedelta(hours=1))
+
+
 class TestExpiredSessionSweep:
     @pytest.fixture
     def swept(self, sign_in_settings, scheduler):
@@ -430,56 +436,33 @@ class TestExpiredSessionSweep:
             scheduler=scheduler,
         )
         account = stores.accounts.create_for_subject("subject", "name", "user", kind=AccountKind.PERSON)
-        now = datetime.now(UTC)
-        created_at = now - timedelta(hours=2)
-        expired = stores.sessions.create(
-            account.id,
-            session_id=new_session_id(),
-            now=created_at,
-            expires_at=now - timedelta(hours=1),
-            refresh_token=None,
-            id_token=None,
-            account_language=None,
-        )
-        live = stores.sessions.create(
-            account.id,
-            session_id=new_session_id(),
-            now=created_at,
-            expires_at=now + timedelta(hours=1),
-            refresh_token=None,
-            id_token=None,
-            account_language=None,
-        )
-        return app, stores.sessions, expired, live
+        # Opening a session deletes the expired ones, so the live one opens first.
+        live = signed_in_member(stores, installed_web_auth_config(app), account=account)
+        expired = an_expired_session(stores, app, account)
+        return app, stores, expired, live
 
     def test_the_lifespan_removes_expired_sessions_every_interval_and_keeps_live_ones(self, swept, scheduler):
-        app, sessions, expired, live = swept
+        app, stores, expired, live = swept
         with TestClient(app):
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
-            assert [sessions.load(expired.id), sessions.load(live.id) is not None] == [None, True]
+            assert [
+                stores.sessions.load(expired.session.session_id),
+                stores.sessions.load(live.session.session_id) is not None,
+            ] == [None, True]
 
     def test_the_lifespan_sweeps_again_every_following_interval(self, swept, scheduler):
-        app, sessions, _, _ = swept
+        app, stores, _, _ = swept
         with TestClient(app):
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
-            now = datetime.now(UTC)
-            later = sessions.create(
-                "subject",
-                session_id=new_session_id(),
-                now=now - timedelta(hours=2),
-                expires_at=now - timedelta(hours=1),
-                refresh_token=None,
-                id_token=None,
-                account_language=None,
-            )
+            later = an_expired_session(stores, app, stores.accounts.get("subject"))
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
-            assert sessions.load(later.id) is None
+            assert stores.sessions.load(later.session.session_id) is None
 
     def test_the_lifespan_stops_a_sweep_that_is_still_running_at_shutdown(self, swept, scheduler, monkeypatch):
-        app, sessions, _, _ = swept
+        app, stores, _, _ = swept
         scan_started, scan_released = threading.Event(), threading.Event()
         scans = []
-        delete_expired = sessions.delete_expired
+        delete_expired = stores.sessions.delete_expired
 
         def held_scan(now):
             scans.append(now)
@@ -487,7 +470,7 @@ class TestExpiredSessionSweep:
             scan_released.wait()
             return delete_expired(now)
 
-        monkeypatch.setattr(sessions, "delete_expired", held_scan)
+        monkeypatch.setattr(stores.sessions, "delete_expired", held_scan)
 
         async def shut_down_during_the_scan():
             try:
@@ -516,17 +499,8 @@ class TestExpiredSessionSweep:
             identity=stores,
             scheduler=scheduler,
         )
-        now = datetime.now(UTC)
         account = stores.accounts.create_for_subject("subject", "name", "user", kind=AccountKind.PERSON)
-        expired = stores.sessions.create(
-            account.id,
-            session_id=new_session_id(),
-            now=now - timedelta(hours=2),
-            expires_at=now - timedelta(hours=1),
-            refresh_token=None,
-            id_token=None,
-            account_language=None,
-        )
+        expired = an_expired_session(stores, app, account)
 
         async def shut_down_with_the_sweep_queued():
             async with app.router.lifespan_context(app):
@@ -534,42 +508,45 @@ class TestExpiredSessionSweep:
             await queued
 
         asyncio.run(shut_down_with_the_sweep_queued())
-        assert (stores.sessions.load(expired.id) is not None, scheduler.timer.cancelled) == (True, True)
+        assert (stores.sessions.load(expired.session.session_id) is not None, scheduler.timer.cancelled) == (
+            True,
+            True,
+        )
 
     def test_the_lifespan_stops_the_sweep_at_shutdown(self, swept, scheduler):
-        app, sessions, expired, _ = swept
+        app, stores, expired, _ = swept
         with TestClient(app):
             pass
         asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
-        assert sessions.load(expired.id) is not None
+        assert stores.sessions.load(expired.session.session_id) is not None
 
     @pytest.mark.parametrize("failure", [SessionStoreError, StoreUnavailableError])
     def test_a_sweep_the_store_refuses_deletes_nothing_and_the_next_cycle_retries_it(
         self, swept, scheduler, monkeypatch, failure
     ):
-        app, sessions, expired, _ = swept
+        app, stores, expired, _ = swept
         outage = [failure()]
-        delete_expired = sessions.delete_expired
+        delete_expired = stores.sessions.delete_expired
 
         def refused_once(now):
             if outage:
                 raise outage.pop()
             return delete_expired(now)
 
-        monkeypatch.setattr(sessions, "delete_expired", refused_once)
+        monkeypatch.setattr(stores.sessions, "delete_expired", refused_once)
         with structlog.testing.capture_logs() as logs, TestClient(app):
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
-            kept_while_refused = sessions.load(expired.id) is not None
+            kept_while_refused = stores.sessions.load(expired.session.session_id) is not None
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
 
-        assert (kept_while_refused, sessions.load(expired.id)) == (True, None)
+        assert (kept_while_refused, stores.sessions.load(expired.session.session_id)) == (True, None)
         assert [entry["event"] for entry in logs if entry["event"] == "sessions.sweep_refused"] == [
             "sessions.sweep_refused"
         ]
 
     def test_a_sweep_that_removed_nothing_logs_nothing(self, swept, scheduler):
-        app, sessions, expired, _ = swept
-        sessions.delete(expired.id)
+        app, stores, expired, _ = swept
+        stores.sessions.delete(expired.session.session_id)
         with structlog.testing.capture_logs() as logs, TestClient(app):
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
         assert [entry["event"] for entry in logs if entry["event"] == "sessions.swept"] == []
