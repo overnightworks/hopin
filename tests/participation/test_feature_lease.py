@@ -1,8 +1,12 @@
+from http import HTTPStatus
+
 import pytest
 from agents.member import LEASE_SECONDS, STANDING_URI
 
 from hopin.agent.tools import JOIN_CALL, LEAVE_CALL
-from tests.participation.support.own_accounts import AGENT, agent_calls_and_listens
+from hopin.config.constants import HEALTH_LIVE_PATH
+from tests.participation.support.own_accounts import AGENT, FRONT_REFUSALS, agent_calls_and_listens
+from tests.stores.support.waiting import wait_for
 from tests.support.dialed_call import join_arguments
 
 pytestmark = pytest.mark.integration
@@ -42,6 +46,33 @@ class TestTheLease:
         scene.call.pass_time(LEASE_SECONDS - 1)
 
         assert [item["state"] for item in scene.standings()] == ["active"]
+
+    @pytest.mark.parametrize(("refuse", "status"), FRONT_REFUSALS.values(), ids=FRONT_REFUSALS.keys())
+    def test_a_request_the_front_refuses_renews_no_lease_so_the_place_ends_at_the_first_deadline(
+        self, joined, refuse, status
+    ):
+        """CALL-273: a place ends when the agent stops calling; a refused request is no call."""
+        scene = joined
+        scene.call.pass_time(LEASE_SECONDS - 1)
+        assert refuse(scene.call, scene.token).status_code == status
+
+        scene.call.pass_time(1)
+
+        assert scene.standings() == []
+
+    def test_a_request_while_the_front_is_dead_renews_no_lease_so_the_place_ends_at_the_first_deadline(
+        self, front_dies, joined_agent
+    ):
+        """CALL-273: a place ends when the agent stops calling; a request a dead front answers is no call."""
+        scene = joined_agent
+        scene.call.pass_time(LEASE_SECONDS - 1)
+        front_dies()
+        wait_for(lambda: scene.call.client.get(HEALTH_LIVE_PATH).status_code == HTTPStatus.SERVICE_UNAVAILABLE)
+        assert scene.call.request(scene.token, "tools/list").status_code == HTTPStatus.SERVICE_UNAVAILABLE
+
+        scene.call.pass_time(1)
+
+        assert scene.call.places_held_by(scene.agent_subject) == ()
 
     def test_a_call_with_another_owner_ends_the_old_registration_and_its_places(self, joined):
         scene = joined

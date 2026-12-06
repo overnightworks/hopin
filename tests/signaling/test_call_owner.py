@@ -8,7 +8,7 @@ import structlog.testing
 from tandem import Hold, StoreError
 
 from hopin.config.constants import HOST_GRACE_SECONDS, SERVER_ERROR_CLOSE_CODE, SignalType
-from hopin.signaling import call_owner
+from hopin.signaling import call_owner, call_store
 from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import Commit, HostGraceCleared, HostGraceStarted, ParticipantRemoved
 from hopin.signaling.handler import SignalingHandler
@@ -89,10 +89,11 @@ WAIT_SECONDS = 20
 
 @pytest.fixture
 def quick_loops(monkeypatch):
-    """The owner's lease renewal, lapse sweep and lease retry run within a few milliseconds, so a test waits on what
-    they do and not on their spans."""
+    """The owner's lease renewal, lapse sweep and lease retry run within a few milliseconds, and a claimed lapse that is
+    not handled comes back as quickly, so a test waits on what they do and not on their spans."""
     for span in ("CALL_LEASE_RENEWAL_SECONDS", "CALL_LAPSE_SWEEP_SECONDS", "CALL_LEASE_START_RETRY_SECONDS"):
         monkeypatch.setattr(call_owner, span, FAST_SECONDS)
+    monkeypatch.setattr(call_store, "CALL_LAPSE_CLAIM_SECONDS", FAST_SECONDS)
 
 
 async def happened(event):
@@ -436,6 +437,27 @@ class TestAServingProcess:
 
         assert SignalType.PARTICIPANT_LEFT.value in types_heard(guest)
 
+    async def test_it_serves_the_lapses_of_a_lost_process_while_its_own_lease_is_refused(self, pods, monkeypatch):
+        lost, surviving = pods
+        host = await lost.link.join("host")
+        guest = await surviving.link.join("guest", host.room_id)
+        clear_sent(guest)
+        freed = after(surviving.owner, monkeypatch, "free")
+
+        def kept_refused(holder, *, every):
+            raise StoreError("redis does not answer")
+
+        monkeypatch.setattr(surviving.process.lease.leases, "kept", kept_refused)
+
+        async with surviving.owner.serving():
+            await lost.die()
+            await happened(freed)
+
+        assert (
+            SignalType.PARTICIPANT_LEFT.value in types_heard(guest),
+            await surviving.process.store.held_by("host"),
+        ) == (True, ())
+
     async def test_a_failure_other_than_a_redis_that_does_not_answer_ends_its_start(self, pods, monkeypatch):
         pod, _ = pods
 
@@ -444,8 +466,85 @@ class TestAServingProcess:
 
         monkeypatch.setattr(pod.process.lease.leases, "kept", kept_failing)
 
+        tasks_before = asyncio.all_tasks()
         serving = pod.owner.serving()
 
         with pytest.raises(RuntimeError, match="not usable"):
             async with serving:
                 pytest.fail("the start went on")
+
+        assert [task for task in asyncio.all_tasks() - tasks_before if not task.done()] == []
+
+
+@pytest.mark.usefixtures("quick_loops")
+class TestAStopAfterTheLapseServiceDied:
+    async def test_a_stop_after_its_lapse_service_died_frees_its_own_generation_and_leaves_no_task(
+        self, pods, monkeypatch
+    ):
+        stopping, other = pods
+        host = await other.link.join("host")
+        guest = await stopping.link.join("guest", host.room_id)
+
+        lapse_service = asyncio.get_running_loop().create_future()
+
+        async def failing(_handle, *, every):
+            lapse_service.set_result(asyncio.current_task())
+            raise RuntimeError("the lapse service failed")
+
+        monkeypatch.setattr(stopping.process.lease.leases, "serve_lapses", failing)
+        tasks_before = asyncio.all_tasks()
+
+        async with stopping.owner.serving():
+            async with asyncio.timeout(WAIT_SECONDS):
+                await asyncio.wait({await lapse_service})
+            assert not stopping.owner.alive
+
+        told = await other.process.store.read_log(host.peer_id, 0)
+        assert (
+            [entry.frame["type"] for entry in told.frames].count(SignalType.PARTICIPANT_LEFT.value),
+            await other.process.store.find_record(guest.peer_id),
+            [task for task in asyncio.all_tasks() - tasks_before if not task.done()],
+        ) == (1, None, [])
+
+
+@pytest.mark.usefixtures("quick_loops")
+class TestAStopCancelledWhileTheLapseServiceEnds:
+    async def test_a_lifespan_cancelled_twice_during_the_lapse_service_end_still_frees_its_generation(
+        self, pods, monkeypatch
+    ):
+        stopping, other = pods
+        host = await other.link.join("host")
+        guest = await stopping.link.join("guest", host.room_id)
+
+        serving_lapses = asyncio.Event()
+        ending = asyncio.Event()
+        release = asyncio.Event()
+
+        async def blocking(_handle, *, every):
+            serving_lapses.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                ending.set()
+                await release.wait()
+
+        monkeypatch.setattr(stopping.process.lease.leases, "serve_lapses", blocking)
+        tasks_before = asyncio.all_tasks()
+
+        async def lifespan():
+            async with stopping.owner.serving():
+                await asyncio.Event().wait()
+
+        lifespan_task = asyncio.create_task(lifespan())
+        await happened(serving_lapses)
+        lifespan_task.cancel()
+        await happened(ending)
+        lifespan_task.cancel()
+        release.set()
+        async with asyncio.timeout(WAIT_SECONDS):
+            await asyncio.wait({lifespan_task})
+
+        assert (
+            await stopping.process.store.find_record(guest.peer_id),
+            [task for task in asyncio.all_tasks() - tasks_before if not task.done()],
+        ) == (None, [])

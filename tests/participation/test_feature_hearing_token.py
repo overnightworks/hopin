@@ -11,7 +11,7 @@ from speech_client.wire import VoiceId
 
 from hopin.agent.speech_settings import SpeechService
 from hopin.participation.participants import Person
-from tests.participation.support.own_accounts import OWNER
+from tests.participation.support.own_accounts import FRONT_REFUSALS, OWNER
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, hold_grants, next_token
 from tests.support.log_lines import captured_lines
 from tests.support.people_export import erase, people_token
@@ -46,7 +46,7 @@ class Agent:
         return response
 
     def held(self):
-        token = self._call.hearing_tokens().held(Person(TEST_ISSUER, self.subject))
+        token = self._call.held_tokens.held(Person(TEST_ISSUER, self.subject))
         return None if token is None else token.get_secret_value()
 
 
@@ -96,6 +96,12 @@ class TestExchangingForAnAgent:
             token,
         )
         assert (agent.held(), adding_call.issuer.issued_access_tokens.count(exchanged)) == (exchanged, 1)
+
+    @pytest.mark.parametrize(("refuse", "status"), FRONT_REFUSALS.values(), ids=FRONT_REFUSALS.keys())
+    def test_a_request_the_front_refuses_exchanges_no_token(self, adding_call, agent, refuse, status):
+        response = refuse(adding_call, agent.token())
+
+        assert (response.status_code, exchanges(adding_call), agent.held()) == (status, [], None)
 
     def test_a_later_call_within_the_token_life_exchanges_nothing_more(self, adding_call, agent, margin_seconds):
         token = agent.token()

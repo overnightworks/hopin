@@ -503,10 +503,10 @@ dev = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "fastapi", specifier = ">=0.123.7" },
-    { name = "overnightworks-agents", extras = ["backend", "mcp-client", "mcp-server", "redis"], git = "https://github.com/overnightworks/agents?rev=v0.95.0" },
+    { name = "overnightworks-agents", extras = ["backend", "mcp-client", "mcp-server", "redis"], git = "https://github.com/overnightworks/agents?rev=v0.100.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?rev=v1.15.0" },
     { name = "overnightworks-speech-client", git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&rev=v0.28.0" },
-    { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?rev=v0.18.0" },
+    { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?rev=v0.19.0" },
     { name = "overnightworks-video-client", git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&rev=v0.4.0" },
     { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?rev=v0.54.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
@@ -929,8 +929,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-agents"
-version = "0.95.0"
-source = { git = "https://github.com/overnightworks/agents?rev=v0.95.0#af527a85016321d05127e2036f517a64dbf1b1ca" }
+version = "0.100.0"
+source = { git = "https://github.com/overnightworks/agents?rev=v0.100.0#db13f1d98420e413d94ac88d1b083846b984ff81" }
 dependencies = [
     { name = "pydantic" },
     { name = "ruamel-yaml" },
@@ -990,8 +990,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-tandem"
-version = "0.18.0"
-source = { git = "https://github.com/overnightworks/tandem?rev=v0.18.0#fc25b35c9f01653473d896b15520b50900b4c97b" }
+version = "0.19.0"
+source = { git = "https://github.com/overnightworks/tandem?rev=v0.19.0#d3a49de9223b1c7ca4ce4a7c46a7ebf10d14dd9f" }
 dependencies = [
     { name = "overnightworks-logline" },
     { name = "redis" },

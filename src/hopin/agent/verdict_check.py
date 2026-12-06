@@ -9,14 +9,16 @@ from typing import TYPE_CHECKING
 
 from starlette.requests import HTTPConnection
 
-from hopin.agent.backend import QuizBackend, QuizGameMaster, ThrowawayStarter, gateway_backend
+from hopin.agent.backend import QuizGameMaster, ThrowawayStarter, gateway_backend
 from hopin.agent.settings import AgentSettings
 from hopin.game.verdict_repeatability import VerdictAgreement, agreements, recorded_cases
 
 if TYPE_CHECKING:
     import argparse
 
-type BackendOf = Callable[[AgentSettings], QuizBackend]
+    from agents.backend import HeldAgentBackend
+
+type BackendOf = Callable[[AgentSettings], HeldAgentBackend]
 
 
 def add_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
