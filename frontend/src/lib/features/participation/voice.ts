@@ -1,12 +1,13 @@
 import type { Held, Playback, Player } from "overnightworks-speech-browser";
 import type { AgentSentence } from "#lib/call/feature-port.ts";
-import { VOICE_PATH, type FIGURE_MOOD } from "./wire.ts";
+import { HOLD_OUTCOME, VOICE_PATH, type FIGURE_MOOD } from "./wire.ts";
 
 export type PlayerFactory = () => Player;
 
 /** How an agent's hold went in this browser, as the server's report states it: the sound held where it stood, or its end met before the hold (also one a mute ended after its start), each with the seconds the sound had played; `overtaken` when no sound of the hold's voice had started playing here by the hold, or when a stop, a resume or a close overtook it. */
 export type HoldAnswer =
-    { readonly kind: "held" | "held_after_end"; readonly playedSeconds: number } | { readonly kind: "overtaken" };
+    | { readonly kind: HOLD_OUTCOME.HELD | HOLD_OUTCOME.HELD_AFTER_END; readonly playedSeconds: number }
+    | { readonly kind: HOLD_OUTCOME.OVERTAKEN };
 
 /** The hold of the server that stops an agent's sound: the voice of the sentence it stops, none when no sentence plays; whether that sentence plays to its end; and the milliseconds, ascending, at which the words its marks gave by the hold end. */
 export interface VoiceHold {
@@ -140,26 +141,35 @@ async function holdAhead(
     seconds: number,
 ): Promise<Held> {
     const outcome = await held.player.pauseAt(playback, seconds);
-    if (outcome.kind !== "overtaken") {
+    if (HOLD_OUTCOME_OF[outcome.kind] !== HOLD_OUTCOME.OVERTAKEN) {
         held.paused = true;
         show(report, agentId, held);
     }
     return outcome;
 }
 
-const OVERTAKEN: HoldAnswer = { kind: "overtaken" };
+// The speech library's hold kinds carry the wire's tokens; this names each as the wire's `HOLD_OUTCOME`.
+const HOLD_OUTCOME_OF: Record<Held["kind"], HOLD_OUTCOME> = {
+    [HOLD_OUTCOME.HELD]: HOLD_OUTCOME.HELD,
+    [HOLD_OUTCOME.HELD_AFTER_END]: HOLD_OUTCOME.HELD_AFTER_END,
+    [HOLD_OUTCOME.OVERTAKEN]: HOLD_OUTCOME.OVERTAKEN,
+};
+
+const OVERTAKEN: HoldAnswer = { kind: HOLD_OUTCOME.OVERTAKEN };
 
 function heardTo(playback: Playback): HoldAnswer {
-    return { kind: "held_after_end", playedSeconds: playback.playedSeconds() };
+    return { kind: HOLD_OUTCOME.HELD_AFTER_END, playedSeconds: playback.playedSeconds() };
 }
 
 // How the player's hold went, as the seat reports it: a sound that had not started playing by the hold, or one a stop, a resume or a close overtook, is `overtaken`; one a mute overtook after its start played to its mute point.
 async function answered(held: AgentPlayer, handed: Handed, started: boolean, hold: Promise<Held>): Promise<HoldAnswer> {
     const outcome = await hold;
-    if (outcome.kind === "overtaken")
+    if (HOLD_OUTCOME_OF[outcome.kind] === HOLD_OUTCOME.OVERTAKEN)
         return held.heard?.playback === handed.playback ? heardTo(handed.playback) : OVERTAKEN;
     if (!started) return OVERTAKEN;
-    return outcome.kind === "held" ? outcome : heardTo(handed.playback);
+    return "playedSeconds" in outcome
+        ? { kind: HOLD_OUTCOME.HELD, playedSeconds: outcome.playedSeconds }
+        : heardTo(handed.playback);
 }
 
 // A player that has no sound of the voice holds the sounds that start later instead; a sound a mute ended after its start, or one that ended on its own before a mute, was heard to where `held.heard` says.

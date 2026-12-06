@@ -348,4 +348,5 @@ BROWSER_ENUMS: dict[str, type[StrEnum | IntEnum]] = {
     "FIGURE_MOOD": FigureMood,
     "TURN_OUTCOME": TurnOutcome,
     "FIGURE_END": FigureEnd,
+    "HOLD_OUTCOME": HoldOutcome,
 }

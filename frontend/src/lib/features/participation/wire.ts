@@ -92,6 +92,12 @@ export enum FIGURE_END {
     UNLOADED = "unloaded",
 }
 
+export enum HOLD_OUTCOME {
+    HELD = "held",
+    HELD_AFTER_END = "held_after_end",
+    OVERTAKEN = "overtaken",
+}
+
 export interface Offer {
     agent_key: string;
     name: string;
