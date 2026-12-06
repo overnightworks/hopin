@@ -4,7 +4,7 @@ import { AGENT_ACTIVITY, type AgentTile } from "#lib/call/feature-port.ts";
 import { SIGNAL_TYPE } from "#lib/wire.ts";
 import { installedParticipation, joined, tileActivities } from "./page.fixture.ts";
 import type { FakeSound } from "./player.fixture.ts";
-import { FIGURE_FRAMING, FIGURE_MOOD, PARTICIPATION_SIGNAL, VOICE_PATH } from "./wire.ts";
+import { FIGURE_FRAMING, FIGURE_MOOD, HOLD_OUTCOME, PARTICIPATION_SIGNAL, VOICE_PATH } from "./wire.ts";
 
 // The real chat module loads the call sounds, which build an audio context when first imported.
 vi.hoisted(() => {
@@ -176,7 +176,7 @@ describe("an agent's voice", () => {
                 type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
                 agent_id: "a1",
                 hold_id: "7",
-                outcome: "held",
+                outcome: HOLD_OUTCOME.HELD,
                 voice_id: "first",
                 played_seconds: 1.25,
             },
@@ -190,7 +190,12 @@ describe("an agent's voice", () => {
         await held(page, "a1", "first");
 
         expect(page.sent).toEqual([
-            { type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED, agent_id: "a1", hold_id: "7", outcome: "overtaken" },
+            {
+                type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
+                agent_id: "a1",
+                hold_id: "7",
+                outcome: HOLD_OUTCOME.OVERTAKEN,
+            },
         ]);
     });
 
@@ -208,7 +213,7 @@ describe("an agent's voice", () => {
                 type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
                 agent_id: "a1",
                 hold_id: "7",
-                outcome: "held_after_end",
+                outcome: HOLD_OUTCOME.HELD_AFTER_END,
                 voice_id: "first",
                 played_seconds: 1,
             },
@@ -233,7 +238,7 @@ describe("an agent's voice", () => {
                     type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
                     agent_id: "a1",
                     hold_id: "7",
-                    outcome: "held_after_end",
+                    outcome: HOLD_OUTCOME.HELD_AFTER_END,
                     voice_id: "first",
                     played_seconds: 1,
                 },
@@ -255,7 +260,7 @@ describe("an agent's voice", () => {
                 type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
                 agent_id: "a1",
                 hold_id: "7",
-                outcome: "held",
+                outcome: HOLD_OUTCOME.HELD,
                 voice_id: "first",
                 played_seconds: 0.8,
             },
@@ -270,7 +275,12 @@ describe("an agent's voice", () => {
         await held(page, "a1", undefined);
 
         expect(page.sent).toEqual([
-            { type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED, agent_id: "a1", hold_id: "7", outcome: "overtaken" },
+            {
+                type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
+                agent_id: "a1",
+                hold_id: "7",
+                outcome: HOLD_OUTCOME.OVERTAKEN,
+            },
         ]);
     });
 
@@ -289,7 +299,7 @@ describe("an agent's voice", () => {
                 type: PARTICIPATION_SIGNAL.AGENT_HOLD_PLAYED,
                 agent_id: "a1",
                 hold_id: "7",
-                outcome: "held_after_end",
+                outcome: HOLD_OUTCOME.HELD_AFTER_END,
                 voice_id: "first",
                 played_seconds: 0.5,
             },

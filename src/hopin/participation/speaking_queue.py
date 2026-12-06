@@ -103,14 +103,25 @@ def spoken(sentence: WaitingSentence | None) -> QueuedSentence | None:
     return cast("QueuedSentence | None", sentence)
 
 
+@dataclass(frozen=True)
+class PlayOut:
+    """A sentence a hold lets play to its end, with the seconds its finished stream plays whole and those it has left
+    when the hold arose."""
+
+    sentence: QueuedSentence
+    whole_seconds: float
+    seconds_left: float
+
+
 @dataclass
 class SpeakingQueue:
     """One agent's sentences, kept from its first one until its speaking ends; the queue itself names that span. Its
     `floor` orders them and holds them. The playing or held sentence has played `played` seconds in the runs before the
     one that began at `resumed_at`, which none does while it is held. `hold_timer` is the step of the `agent_hold.ended`
     line of the hold that stands, which the end of the hold hands on. `stopping` is the id of a hold that arose over a
-    playing sentence and is not placed yet: the floor states no id until it is. `finishing` is the sentence such a hold
-    lets play to its end, `played_out` says its end came, and `reported` that the seats reported before it did.
+    playing sentence and is not placed yet: the floor states no id until it is. `finishing` is the play to its end
+    that such a hold lets its sentence have, `played_out` says its end came, and `reported` that the seats reported
+    before it did.
     `waiting_call` is the call of the one choice that waits for the talk-over, the floor's `choice_waits`."""
 
     agent: DialedAgent
@@ -119,7 +130,7 @@ class SpeakingQueue:
     played: float = 0.0
     resumed_at: float | None = None
     stopping: str | None = None
-    finishing: QueuedSentence | None = None
+    finishing: PlayOut | None = None
     played_out: bool = False
     reported: bool = False
     waiting_call: WaitingCall | None = None
@@ -139,28 +150,30 @@ class SpeakingQueue:
         self.played = self.played_at(now) if at is None else at
         self.resumed_at = None
 
-    def remainder(self, sentence: QueuedSentence, now: float) -> float | None:
-        """The seconds the sentence has left at `now` by its finished stream, none while its stream is unfinished or
-        broke off."""
-        if (length_ms := sentence.stream_length_ms) is None:
-            return None
+    def remainder(self, length_ms: int, now: float) -> float:
+        """The seconds the playing sentence has left at `now` when its finished stream is `length_ms` long."""
         return length_ms / MILLISECONDS_PER_SECOND - self.played_at(now)
 
-    def play_out_seconds(self, sentence: QueuedSentence, now: float) -> float | None:
-        """The seconds its finished stream still runs when a hold at `now` lets the sentence play to its end, none when
-        the hold stops it. It plays out when less than the stop bound remains to its last word's end, or to its stream's
-        end while that word is not known, and when its next marked word end is its last word's; an unfinished stream
-        leaves the remainder unknown, so it stops."""
-        length_left = self.remainder(sentence, now)
-        if length_left is None:
+    def play_out(self, sentence: QueuedSentence, now: float) -> PlayOut | None:
+        """The sentence's play to its end when a hold at `now` lets it, none when the hold stops it. It plays out when
+        less than the stop bound remains to its last word's end, or to its stream's end while that word is not known,
+        and when its next marked word end is its last word's; an unfinished stream leaves the remainder unknown, so it
+        stops."""
+        if (length_ms := sentence.stream_length_ms) is None:
             return None
+        whole_seconds = length_ms / MILLISECONDS_PER_SECOND
         played = self.played_at(now)
+        length_left = self.remainder(length_ms, now)
         last_end_ms = sentence.marks.last_end_ms(sentence.text, finished=sentence.stream_finished)
         spoken_left = length_left if last_end_ms is None else last_end_ms / MILLISECONDS_PER_SECOND - played
         next_is_last = last_end_ms is not None and last_end_ms == sentence.marks.next_end_ms(
             sentence.text, milliseconds(played)
         )
-        return length_left if spoken_left < HOLD_STOP_BOUND_SECONDS or next_is_last else None
+        return (
+            PlayOut(sentence, whole_seconds, length_left)
+            if spoken_left < HOLD_STOP_BOUND_SECONDS or next_is_last
+            else None
+        )
 
     @property
     def started(self) -> QueuedSentence | None:

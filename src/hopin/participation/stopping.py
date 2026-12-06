@@ -68,9 +68,9 @@ class Stopping:
             queue.floor.sound_stopped_at(hold_place(None, None), hold_id)
             return
         queue.stopping = hold_id
-        if (play_out_seconds := queue.play_out_seconds(started, now)) is not None:
-            queue.finishing = started
-            self._deadlines.set(DeadlineKind.SENTENCE_END, agent.agent_id, max(play_out_seconds, 0))
+        if (play_out := queue.play_out(started, now)) is not None:
+            queue.finishing = play_out
+            self._deadlines.set(DeadlineKind.SENTENCE_END, agent.agent_id, max(play_out.seconds_left, 0))
             return
         self._stop_at_word_end(queue, started, now)
 
@@ -93,7 +93,11 @@ class Stopping:
             until_stop = queue.played - played
         self._deadlines.set(DeadlineKind.HOLD_REPORTS, queue.agent.agent_id, until_stop + HOLD_REPORT_BOUND_SECONDS)
 
-    def place(self, queue: SpeakingQueue, hold_id: str, heard: float | EmptyAudience | None) -> None:
+    def report_bound_passed(self, queue: SpeakingQueue) -> None:
+        """The report bound of the hold the queue is stopping its sentence under passed: it is placed with no report."""
+        self.place(queue, queue.stopping, None)
+
+    def place(self, queue: SpeakingQueue, hold_id: str | None, heard: float | EmptyAudience | None) -> None:
         """The sound of the sentence the hold `hold_id` stops has stopped in every seat, or the report bound passed: the
         floor holds the agent in the sentence, whose sound is kept as it is, and the window tells the agent in one
         change that it is held and no sentence plays, and how far every seat heard the sentence: `heard` is the
@@ -102,7 +106,7 @@ class Stopping:
         line now, and so does one that played to its end, whole, with the hold placed between sentences, whatever
         `heard` says. Reports that arrive before such a sentence has ended are only noted, and its end places the
         hold. Nothing happens when the hold is not stopping the agent's sentence."""
-        if queue.stopping != hold_id:
+        if hold_id is None or queue.stopping != hold_id:
             return
         if queue.finishing is not None and not queue.played_out:
             queue.reported = True
@@ -134,12 +138,12 @@ class Stopping:
     def settle_finishing(self, queue: SpeakingQueue) -> bool:
         """The hold ends or is placed, so the sentence it let play to its end is settled: one that played out enters its
         line whole and uncut, one still playing keeps the seconds it has played. Whether a line entered."""
-        sentence = queue.finishing
-        if sentence is None:
+        play_out = queue.finishing
+        if play_out is None:
             return False
         entered = queue.played_out
         if entered:
-            self._callbacks.ended(queue.agent, sentence.text, SentenceEnd.PLAYED)
+            self._callbacks.ended(queue.agent, play_out.sentence.text, SentenceEnd.PLAYED)
         else:
             queue.freeze(self._deadlines.now())
         queue.finishing = None
@@ -147,13 +151,13 @@ class Stopping:
         queue.reported = False
         return entered
 
-    def over(self, queue: SpeakingQueue) -> StepTimer | None:
-        """The hold over the queue ended, or was stopping its sentence: the seats' report bound is over; the timer of
-        its `agent_hold.ended` line, none when no hold started one."""
+    def over(self, queue: SpeakingQueue, hold_id: str) -> StepTimer:
+        """The hold `hold_id` over the queue ended, or was stopping its sentence: the seats' report bound is over; the
+        timer of its `agent_hold.ended` line, started now when `hold` did not start one."""
         queue.stopping = None
         self._deadlines.cancel(DeadlineKind.HOLD_REPORTS, queue.agent.agent_id)
         timer, queue.hold_timer = queue.hold_timer, None
-        return timer
+        return timer or _hold_timer(queue.agent, hold_id)
 
 
 def _hold_timer(agent: DialedAgent, hold_id: str) -> StepTimer:
