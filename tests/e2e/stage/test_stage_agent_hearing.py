@@ -10,11 +10,17 @@ from tests.e2e.support.dialed_agent import (
     AGENT_LISTEN_SWITCH,
     AGENT_SEE_SWITCH,
     AGENT_TILE,
+    EAR_MARK_PILL,
+    EAR_MARKS,
     LABEL_IS_WHOLE_OR_HIDDEN,
+    PERSON_TILE,
     TOLERANCE_PIXELS,
+    ear_mark,
     lies_inside,
+    person_name_on,
     share_area,
 )
+from tests.e2e.support.dialed_agent import box_of as box_of_locator
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE
 
 if TYPE_CHECKING:
@@ -42,11 +48,6 @@ IS_COMPACT = "chip => chip.classList.contains('compact')"
 @pytest.fixture
 def hearing_on() -> bool:
     return True
-
-
-@pytest.fixture
-def e2e_server(hearing_on: bool, skat_hearing_server: RunningServer, skat_server: RunningServer) -> RunningServer:
-    return skat_hearing_server if hearing_on else skat_server
 
 
 def box_of(selector: str, page: Page) -> dict[str, float]:
@@ -360,3 +361,22 @@ def test_each_switch_stands_in_its_corner_of_a_narrow_strip_tile(
     assert_stands_in_the_corner(hearing_box, tile, "right", "bottom")
     assert share_area(hearing_box, listen_box) == 0
     assert share_area(hearing_box, see_box) == 0
+
+
+@pytest.mark.parametrize("form_factor", [pytest.param(PHONE, id="phone")])
+def test_the_ear_mark_on_a_narrow_strip_tile_is_only_the_ear_named_by_its_sentence(
+    call_with_an_agent: tuple[Page, Page, str], stub_skat: StubSkat
+) -> None:
+    """CALL-365: On a strip tile under 97 px wide the ear mark is never hidden and is only its ear, whole inside the
+    tile, with the sentence as its name."""
+    host, guest, _ = call_with_an_agent
+    show_a_table(host, guest, stub_skat)
+    tile = guest.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
+    expect(tile).to_have_count(1)
+    assert box_of_locator(tile)["width"] < WHOLE_CHIP_FITS_FROM_PIXELS
+
+    mark = ear_mark(tile, "Claude", person_name_on(tile))
+
+    expect(mark).to_be_visible()
+    expect(tile.locator(EAR_MARK_PILL)).to_have_count(0)
+    assert lies_inside(box_of_locator(mark), box_of_locator(tile))

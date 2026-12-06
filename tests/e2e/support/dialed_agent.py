@@ -432,6 +432,39 @@ LABEL_IS_WHOLE_OR_HIDDEN = """
 """
 
 
+def box_of(locator: Locator) -> dict[str, float]:
+    box = locator.bounding_box()
+    assert box is not None
+    return box
+
+
+# The tiles of people, the own one apart.
+PERSON_TILE = "#stage .tile:not(.self):not(.agent):not(.screen)"
+EAR_MARKS = ".ear-marks"
+EAR_MARK_PILL = ".ear-marks .pill"
+
+
+def person_name_on(tile: Locator) -> str:
+    """The name a person's tile shows, which the ear marks on it name."""
+    return tile.locator(".name-text").text_content() or ""
+
+
+def ear_mark(tile: Locator, agent: str, person: str | None = None) -> Locator:
+    """The ear mark of the agent on a tile: on the tile of the heard person it is `person`, on their own tile none."""
+    sentence = (
+        kit_text("de", "hearing.agentHearsYou", agent=agent)
+        if person is None
+        else kit_text("de", "hearing.agentHearsPerson", agent=agent, name=person)
+    )
+    return tile.get_by_role("img", name=sentence, exact=True)
+
+
+def offset_in(inner: Locator, outer: Locator) -> tuple[float, float]:
+    """How far the inner element's top left corner lies from the outer one's, across and down."""
+    inside, outside = box_of(inner), box_of(outer)
+    return inside["x"] - outside["x"], inside["y"] - outside["y"]
+
+
 def lies_inside(inner: dict[str, float], outer: dict[str, float]) -> bool:
     return (
         inner["x"] >= outer["x"] - TOLERANCE_PIXELS
