@@ -185,7 +185,7 @@ class DialedCall:
     scheduler: ManualScheduler
     participation: BuiltParticipationFeature
     voices: WatchedVoices
-    held_tokens: HearingTokens  # the holder of the exchanged tokens, which the MCP route keeps
+    held_tokens: HearingTokens
 
     def member(self, *, role=AppRole.USER, subject=None, groups=None):
         """A person with a login. With `groups` the issuer holds those groups for them and their login holds a refresh
