@@ -1,0 +1,8 @@
+claim_id = "d5e9678f20a94b1da0ee8101e892f97e"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "72cc3b4b1fb5c69b5d90ba3ded8acc2ac481c8cb"
+branch = "claude/issue-1383-speech-client-029"
+scope = ["pyproject.toml", "src/hopin/agent/hearing_route.py", "src/hopin/agent/speaking.py", "src/hopin/agent/speech_settings.py", "tests/agent/test_speech_imports.py", "tests/agent/test_speech_renderer.py", "tests/agent/test_speech_settings.py", "tests/e2e/game/test_game_voice.py", "tests/e2e/participation/conftest.py", "tests/e2e/participation/test_agent_held.py", "tests/e2e/participation/test_agent_speaks.py", "tests/e2e/support/server.py", "tests/e2e/support/speaker.py", "tests/game/test_voice_call.py", "tests/game/test_voice_speech.py", "tests/participation/conftest.py", "tests/participation/test_feature_export.py", "tests/participation/test_feature_hearing_token.py", "tests/participation/test_feature_video_looks.py", "tests/participation/test_hearing_reopening.py", "tests/participation/test_hearing_route.py", "tests/participation/test_hearing_route_logs.py", "tests/participation/test_hearing_talked_over.py", "tests/participation/test_hearing_trace.py", "tests/participation/test_speaking_failure.py", "tests/participation/test_speaking_tool.py", "tests/support/fake_speech.py", "tests/support/speech_origin.py", "uv.lock"]
+opened_commit = "57d232ee5ad2ffaaf2b2388d2563e80ef204cf4e"
+whole_reason = "One dependency move whose call shape changes at every speech-client call site at once; a split would not compile."
