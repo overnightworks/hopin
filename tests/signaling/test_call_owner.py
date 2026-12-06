@@ -505,3 +505,46 @@ class TestAStopAfterTheLapseServiceDied:
             await other.process.store.find_record(guest.peer_id),
             [task for task in asyncio.all_tasks() - tasks_before if not task.done()],
         ) == (1, None, [])
+
+
+@pytest.mark.usefixtures("quick_loops")
+class TestAStopCancelledWhileTheLapseServiceEnds:
+    async def test_a_lifespan_cancelled_twice_during_the_lapse_service_end_still_frees_its_generation(
+        self, pods, monkeypatch
+    ):
+        stopping, other = pods
+        host = await other.link.join("host")
+        guest = await stopping.link.join("guest", host.room_id)
+
+        serving_lapses = asyncio.Event()
+        ending = asyncio.Event()
+        release = asyncio.Event()
+
+        async def blocking(_handle, *, every):
+            serving_lapses.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                ending.set()
+                await release.wait()
+
+        monkeypatch.setattr(stopping.process.lease.leases, "serve_lapses", blocking)
+        tasks_before = asyncio.all_tasks()
+
+        async def lifespan():
+            async with stopping.owner.serving():
+                await asyncio.Event().wait()
+
+        lifespan_task = asyncio.create_task(lifespan())
+        await happened(serving_lapses)
+        lifespan_task.cancel()
+        await happened(ending)
+        lifespan_task.cancel()
+        release.set()
+        async with asyncio.timeout(WAIT_SECONDS):
+            await asyncio.wait({lifespan_task})
+
+        assert (
+            await stopping.process.store.find_record(guest.peer_id),
+            [task for task in asyncio.all_tasks() - tasks_before if not task.done()],
+        ) == (None, [])
