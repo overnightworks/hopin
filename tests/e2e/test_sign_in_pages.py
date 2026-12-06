@@ -207,7 +207,7 @@ def test_log_out_ends_the_session_and_the_loop_stops_at_the_issuers_end_session_
     person.on("console", lambda message: console_messages.append(message.text))
     documents = []
     person.on("request", lambda request: request.is_navigation_request() and documents.append(request))
-    id_token = member_of(person).session.id_token
+    id_token = e2e_server.stores.sessions.load(member_of(person).session.session_id).id_token
     person.goto(f"{e2e_server.base_url}{NO_ACCESS_PATH}")
 
     # The test issuer's host does not resolve, so the browser's request for the end-session endpoint
@@ -228,7 +228,7 @@ def test_log_out_ends_the_session_and_the_loop_stops_at_the_issuers_end_session_
         "id_token_hint": [id_token.get_secret_value()],
     }
     assert [cookie for cookie in person.context.cookies() if cookie["name"].startswith("__Host-")] == []
-    assert e2e_server.stores.sessions.load(member_of(person).session.id) is None
+    assert e2e_server.stores.sessions.load(member_of(person).session.session_id) is None
     assert [message for message in console_messages if "Content Security Policy" in message] == []
 
 

@@ -13,7 +13,7 @@ from tests.signaling.support.served_sessions import ServedSessions
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_REALM
-from tests.support.signed_in import SeededMember, handshake_headers, seed_member
+from tests.support.signed_in import SignedInMember, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:
@@ -50,17 +50,17 @@ def client(served_sessions):
 
 
 @pytest.fixture
-def seed(app, stores) -> Callable[..., SeededMember]:
+def seed(app, stores) -> Callable[..., SignedInMember]:
     config = installed_web_auth_config(app)
-    return lambda **options: seed_member(stores, config, **options)
+    return lambda **options: signed_in_member(stores, config, **options)
 
 
 @pytest.fixture
-def member_named(seed) -> Callable[[str], SeededMember]:
+def member_named(seed) -> Callable[[str], SignedInMember]:
     """The same label is the same member, so a reload or a second socket stays the same account."""
-    members: dict[str, SeededMember] = {}
+    members: dict[str, SignedInMember] = {}
 
-    def member(label: str) -> SeededMember:
+    def member(label: str) -> SignedInMember:
         if label not in members:
             members[label] = seed()
         return members[label]

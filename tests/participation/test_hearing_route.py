@@ -566,7 +566,7 @@ class TestTheSessionIsRechecked:
             session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
 
-            call.stores.sessions.delete(hop_login.session.id)
+            call.stores.sessions.delete(hop_login.session.session_id)
             call.pass_time(SESSION_RECHECK_SECONDS)
             closed = closed_with(socket)
             session.wait_until_closed()
@@ -595,7 +595,7 @@ class TestTheSessionIsRechecked:
             socket.send_bytes(SOUND)
             fake_speech.sessions.wait_for(1).wait_for_audio(1)
 
-            call.stores.sessions.fail_loads_of(hop_login.session.id)
+            call.stores.sessions.fail_loads_of(hop_login.session.session_id)
             with pytest.raises(ConnectionError):
                 call.pass_time(SESSION_RECHECK_SECONDS)
 
@@ -612,11 +612,11 @@ class TestTheSessionIsRechecked:
             fake_speech.sessions.wait_for(1).wait_for_audio(1)
             switch_off(sponsored)
             closed_with(socket)
-        looked_up = call.stores.sessions.loaded.count(hop_login.session.id)
+        looked_up = call.stores.sessions.loaded.count(hop_login.session.session_id)
 
         call.client.portal.call(call.scheduler.run_cancelled)
 
-        assert call.stores.sessions.loaded.count(hop_login.session.id) == looked_up
+        assert call.stores.sessions.loaded.count(hop_login.session.session_id) == looked_up
 
     def test_call_58_a_recheck_still_running_when_the_hop_is_over_sets_no_timer_for_the_next(
         self, sponsored, fake_speech
@@ -629,7 +629,7 @@ class TestTheSessionIsRechecked:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
-            hold = call.stores.sessions.hold_loads_of(hop_login.session.id)
+            hold = call.stores.sessions.hold_loads_of(hop_login.session.session_id)
             checking = call.client.portal.start_task_soon(call.scheduler.advance, SESSION_RECHECK_SECONDS)
             assert hold.parked.wait(timeout=10)
 

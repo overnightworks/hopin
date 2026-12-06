@@ -11,7 +11,7 @@ from hopin.config.constants import (
 )
 from tests.signaling.support.flow import POLICY_VIOLATION_CODE, events_named, expires_at, lines_of_the_handler
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
-from tests.support.signed_in import cookie_header, handshake_headers, parsed_set_cookies
+from tests.support.signed_in import handshake_headers
 
 
 def refused_with_code(client, headers, path=WEBSOCKET_PATH):
@@ -40,7 +40,7 @@ class TestConnect:
 
     def test_connect_after_the_session_ended_is_refused(self, client, stores, seed, logs):
         member = seed()
-        stores.sessions.delete(member.session.id)
+        stores.sessions.delete(member.session.session_id)
 
         assert refused_with_code(client, handshake_headers(member)) == POLICY_VIOLATION_CODE
         assert events_named(logs, "handshake.refused")[0]["reason"] == "session-ended-or-expired"
@@ -55,7 +55,7 @@ class TestConnect:
     def test_connect_from_a_page_that_is_not_hopins_is_refused_without_renewing_the_session(
         self, client, stores, seed, logs, origin, reason
     ):
-        member = seed(expires_in=timedelta(hours=1))
+        member = seed()
         before = expires_at(stores, member)
 
         assert refused_with_code(client, handshake_headers(member, origin)) == POLICY_VIOLATION_CODE
@@ -66,7 +66,8 @@ class TestConnect:
     def test_connect_with_a_session_admits_the_member_as_its_account_and_renews_the_session(
         self, client, stores, seed, logs
     ):
-        member = seed(expires_in=timedelta(hours=1))
+        member = seed()
+        stores.sessions.touch(member.session.session_id, expires_at=expires_at(stores, member) - timedelta(hours=1))
         before = expires_at(stores, member)
 
         room = joined_room(client, member)
@@ -99,13 +100,13 @@ class TestConnect:
     def test_logs_carry_no_username_cookie_or_session_id(self, client, stores, seed, logs, scenario):
         member = seed()
         if scenario == "refused":
-            stores.sessions.delete(member.session.id)
+            stores.sessions.delete(member.session.session_id)
             refused_with_code(client, handshake_headers(member))
         else:
             joined_room(client, member)
 
-        cookie_values = [morsel.value for _, morsel in parsed_set_cookies(member.set_cookie_headers)]
-        secrets_in_logs = [member.account.username, member.session.id, cookie_header(member.set_cookie_headers)]
+        cookie_values = list(member.session.cookies.values())
+        secrets_in_logs = [member.account.username, member.session.session_id, member.session.cookie_header]
         assert [secret for secret in [*secrets_in_logs, *cookie_values] if secret in str(logs)] == []
         permitted_fields = {
             "refused": ("handshake.refused", {"event", "reason", "log_level"}),
@@ -121,13 +122,13 @@ class TestConnect:
         with client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(member)) as ws:
             ws.send_json({"type": SignalType.JOIN.value})
             ws.receive_json()
-            stores.sessions.delete(member.session.id)
+            stores.sessions.delete(member.session.session_id)
             tick()
             with pytest.raises(WebSocketDisconnect):
                 ws.receive_json()
 
-        cookie_values = [morsel.value for _, morsel in parsed_set_cookies(member.set_cookie_headers)]
-        secrets_in_logs = [member.account.username, member.account.id, member.session.id]
+        cookie_values = list(member.session.cookies.values())
+        secrets_in_logs = [member.account.username, member.account.id, member.session.session_id]
         written = str(lines_of_the_handler(logs))
         assert [secret for secret in [*secrets_in_logs, *cookie_values] if secret in written] == []
         assert [set(entry) for entry in events_named(logs, "handshake.refused")] == [{"event", "reason", "log_level"}]

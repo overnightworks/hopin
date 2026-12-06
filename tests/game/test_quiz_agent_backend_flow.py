@@ -27,7 +27,7 @@ from tests.support.log_lines import captured_lines, runs_logged
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
-from tests.support.signed_in import handshake_headers, seed_member
+from tests.support.signed_in import handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
 pytestmark = pytest.mark.integration
@@ -69,7 +69,7 @@ def test_a_guests_start_puts_the_question_in_the_hosts_chat_too(call):
 def test_the_run_goes_out_for_the_starter_on_the_starters_own_grant_not_the_hosts(call):
     """GM-08: The run goes out for the starter on the starters own grant not the hosts."""
     host, guest, guest_member = call.host_and_guest()
-    guest_refresh_token = call.stores.sessions.load(guest_member.session.id).refresh_token.get_secret_value()
+    guest_refresh_token = call.stores.sessions.load(guest_member.session.session_id).refresh_token.get_secret_value()
 
     guest.start()
     host.frames(3)
@@ -235,7 +235,7 @@ def test_each_chained_run_uses_the_refresh_token_the_run_before_it_rotated_in(ca
     call.backend.answer_next(Succeeds("Erste Frage?"), Succeeds("Lissabon."), Succeeds("Zweite Frage?"))
 
     def stored_refresh_token():
-        return call.stores.sessions.load(guest_member.session.id).refresh_token.get_secret_value()
+        return call.stores.sessions.load(guest_member.session.session_id).refresh_token.get_secret_value()
 
     seeded = stored_refresh_token()
     guest.start()
@@ -308,7 +308,7 @@ class OneLoopServer:
         account = self._stores.accounts.create_for_subject(
             "subject-anna", "anna", role=AppRole.USER, kind=AccountKind.PERSON
         )
-        return seed_member(
+        return signed_in_member(
             self._stores, config, account=account, refresh_token=refresh_token_for(self.issuer, account.id)
         )
 

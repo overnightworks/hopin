@@ -249,9 +249,11 @@ def test_log_out_from_the_home_menu_ends_the_session_and_leaves_through_the_issu
     person = open_home(open_person, e2e_server.base_url, page_errors, **form_factor)
     person.locator(AVATAR).click()
 
-    log_out_from_the_open_menu(person, e2e_server, member_of(person).session.id_token)
+    log_out_from_the_open_menu(
+        person, e2e_server, e2e_server.stores.sessions.load(member_of(person).session.session_id).id_token
+    )
 
-    assert e2e_server.stores.sessions.load(member_of(person).session.id) is None
+    assert e2e_server.stores.sessions.load(member_of(person).session.session_id) is None
 
 
 def test_log_out_from_the_end_screen_menu_ends_the_session_the_same_way(
@@ -267,9 +269,11 @@ def test_log_out_from_the_end_screen_menu_ends_the_session_the_same_way(
     leave_the_call(host)
     host.locator(AVATAR).click()
 
-    log_out_from_the_open_menu(host, e2e_server, member_of(host).session.id_token)
+    log_out_from_the_open_menu(
+        host, e2e_server, e2e_server.stores.sessions.load(member_of(host).session.session_id).id_token
+    )
 
-    assert e2e_server.stores.sessions.load(member_of(host).session.id) is None
+    assert e2e_server.stores.sessions.load(member_of(host).session.session_id) is None
 
 
 def test_member_whose_name_cannot_be_read_gets_the_person_icon_a_menu_named_account_and_the_unnamed_greeting(
@@ -304,7 +308,7 @@ def test_session_that_ended_goes_through_the_sign_in_once_when_the_account_answe
     person.on("request", lambda request: sign_in_starts.append(request.url) if AUTH_START_PATH in request.url else None)
 
     def end_the_session_and_answer_401(route: Route) -> None:
-        e2e_server.stores.sessions.delete(member_of(person).session.id)
+        e2e_server.stores.sessions.delete(member_of(person).session.session_id)
         route.fulfill(status=401, body=json.dumps({}))
 
     person.route(ACCOUNT_ROUTE, end_the_session_and_answer_401)
@@ -367,7 +371,9 @@ def test_log_out_works_from_a_menu_named_account_before_the_account_answers(
 
     expect(person.locator(AVATAR).locator("svg")).to_be_visible()
     expect(person.locator(MENU_NAME)).to_have_text(text("de", "account.unnamedMenuName"))
-    log_out_from_the_open_menu(person, e2e_server, member_of(person).session.id_token)
+    log_out_from_the_open_menu(
+        person, e2e_server, e2e_server.stores.sessions.load(member_of(person).session.session_id).id_token
+    )
 
 
 def test_a_username_that_looks_like_markup_is_shown_as_text_in_the_menu_and_the_avatar(

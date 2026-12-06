@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from tests.stores.support.postgres_identity import PostgresStores
     from tests.stores.support.scratch_database import ScratchDatabase
     from tests.support.sign_in_settings import SignInSettings
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 
 @dataclass(frozen=True)
@@ -164,10 +164,10 @@ def pages() -> Iterator[list[Browser]]:
 
 
 @pytest.fixture
-def page_on(pages: list[Browser]) -> Callable[[Pod, SeededMember], Browser]:
+def page_on(pages: list[Browser]) -> Callable[[Pod, SignedInMember], Browser]:
     """A member's page that reaches the pod; its sockets are closed at the end."""
 
-    def open_page(pod: Pod, member: SeededMember) -> Browser:
+    def open_page(pod: Pod, member: SignedInMember) -> Browser:
         page = Browser(pod, member)
         pages.append(page)
         return page

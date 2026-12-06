@@ -8,7 +8,6 @@ from hopin.agent.tools import LEAVE_CALL
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.figures import digest_of, glb
 from tests.support.dialed_call import accept_arguments
-from tests.support.signed_in import cookie_header
 
 JOINED = ParticipationSignal.AGENT_JOINED.value
 OFFERS = ParticipationSignal.AGENT_OFFERS.value
@@ -74,7 +73,7 @@ def offered_tools(scene):
 
 def read_figure(scene, path, method="GET", **headers):
     """The file at the path, read as the member of the scene reads it."""
-    cookie = {"cookie": cookie_header(scene.member_login.set_cookie_headers)}
+    cookie = {"cookie": scene.member_login.session.cookie_header}
     return scene.call.client.request(method, path, headers=cookie | headers)
 
 

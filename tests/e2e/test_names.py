@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
     from tests.e2e.support.browser_coverage import BrowserCoverage
     from tests.e2e.support.server import RunningServer
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 pytestmark = pytest.mark.e2e
 
@@ -221,7 +221,7 @@ def test_home_keeps_the_unnamed_greeting_when_the_account_answer_fails(
 def test_home_whose_session_ended_goes_through_the_sign_in_when_the_account_answers_401(
     open_person: Callable[..., Page],
     expected_request_failures: list[str],
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
     e2e_server: RunningServer,
     page_errors: list[str],
 ) -> None:
@@ -231,7 +231,7 @@ def test_home_whose_session_ended_goes_through_the_sign_in_when_the_account_answ
     person.on("request", lambda request: documents.append(request.url) if request.resource_type == "document" else None)
 
     def end_the_session_and_answer_401(route: Route) -> None:
-        e2e_server.stores.sessions.delete(member_of(person).session.id)
+        e2e_server.stores.sessions.delete(member_of(person).session.session_id)
         route.fulfill(status=401, body=json.dumps({}))
 
     person.route(ACCOUNT_ROUTE, end_the_session_and_answer_401)

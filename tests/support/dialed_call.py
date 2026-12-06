@@ -31,7 +31,7 @@ from tests.support.issuer import agent_access_token, grant_groups, issuer_calls,
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_ISSUER, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
-from tests.support.signed_in import cookie_header, handshake_headers, seed_member
+from tests.support.signed_in import handshake_headers, signed_in_member
 from tests.support.stores import InThreadIdentity, WatchedSessions, WatchedVoices, single_process_stores
 
 if TYPE_CHECKING:
@@ -197,11 +197,11 @@ class DialedCall:
         if groups is not None:
             grant_groups(self.issuer, account.id, groups)
             refresh_token = refresh_token_for(self.issuer, account.id)
-        return account, seed_member(self.stores, config, account=account, refresh_token=refresh_token)
+        return account, signed_in_member(self.stores, config, account=account, refresh_token=refresh_token)
 
     def another_device(self, account):
         """A further login of the account, which its other logins do not share a session with."""
-        return seed_member(self.stores, installed_web_auth_config(self.client.app), account=account)
+        return signed_in_member(self.stores, installed_web_auth_config(self.client.app), account=account)
 
     def seated(self, **member_options):
         """A person in a call of their own: their account for a token, their login and their seat."""
@@ -342,7 +342,7 @@ class DialedCall:
 
     def voice(self, member, path):
         """What a seat's browser gets fetching the voice at the path its frame names, on its session cookie."""
-        return self.client.get(path, headers={"cookie": cookie_header(member.set_cookie_headers)})
+        return self.client.get(path, headers={"cookie": member.session.cookie_header})
 
     def shut_down(self):
         """Shut the call's features down as the app's lifespan does, while the sockets of the test are still open."""

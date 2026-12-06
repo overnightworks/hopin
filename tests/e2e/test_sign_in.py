@@ -43,7 +43,7 @@ if TYPE_CHECKING:
 
     from tests.e2e.support.browser_coverage import BrowserCoverage
     from tests.e2e.support.server import RunningServer
-    from tests.support.signed_in import SeededMember
+    from tests.support.signed_in import SignedInMember
 
 pytestmark = pytest.mark.e2e
 
@@ -69,7 +69,7 @@ def admitted_account(server: RunningServer, cookie_header: str) -> Authenticated
 @FORM_FACTORS
 def test_open_person_holds_only_the_session_cookie_of_its_seeded_member(
     open_person: Callable[..., Page],
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
     e2e_server: RunningServer,
     form_factor: dict[str, Any],
 ) -> None:
@@ -88,7 +88,7 @@ def test_open_person_holds_only_the_session_cookie_of_its_seeded_member(
 
 
 def test_two_people_are_two_members_each_admitted_as_itself(
-    open_person: Callable[..., Page], member_of: Callable[[Page], SeededMember], e2e_server: RunningServer
+    open_person: Callable[..., Page], member_of: Callable[[Page], SignedInMember], e2e_server: RunningServer
 ) -> None:
     first, second = open_person(**DESKTOP), open_person(**DESKTOP)
     first_cookie_header = open_home(first, e2e_server.base_url)
@@ -206,7 +206,7 @@ def test_a_person_without_a_session_who_opens_a_call_link_is_sent_to_the_issuer_
 def test_a_page_whose_session_ended_goes_through_the_sign_in_when_the_call_cannot_start(
     open_person: Callable[..., Page],
     expected_request_failures: list[str],
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
     e2e_server: RunningServer,
     form_factor: dict[str, Any],
     end_the_session: str,
@@ -223,7 +223,7 @@ def test_a_page_whose_session_ended_goes_through_the_sign_in_when_the_call_canno
     statuses_were_watched = page.evaluate("() => window.statusLineWatched")
     documents = record_document_requests(page, browser_coverage)
     if end_the_session == "delete_it_in_the_store":
-        e2e_server.stores.sessions.delete(member_of(page).session.id)
+        e2e_server.stores.sessions.delete(member_of(page).session.session_id)
     else:
         page.context.clear_cookies()
 
@@ -256,7 +256,7 @@ THE_LOCAL_TRACKS_THAT_ARE_LIVE = (
 def test_a_call_whose_session_ended_stops_the_media_before_it_goes_through_the_sign_in(
     open_person: Callable[..., Page],
     expected_request_failures: list[str],
-    member_of: Callable[[Page], SeededMember],
+    member_of: Callable[[Page], SignedInMember],
     e2e_server: RunningServer,
     form_factor: dict[str, Any],
     page_errors: list[str],
@@ -283,7 +283,7 @@ def test_a_call_whose_session_ended_stops_the_media_before_it_goes_through_the_s
     documents = record_document_requests(guest, browser_coverage)
     sockets_opened_after_the_session_ended: list[Any] = []
     guest.on("websocket", lambda socket: sockets_opened_after_the_session_ended.append(socket))
-    e2e_server.stores.sessions.delete(member_of(guest).session.id)
+    e2e_server.stores.sessions.delete(member_of(guest).session.session_id)
 
     # The server's recheck tick finds the session gone and ends the call; the page does nothing to cause it.
     poll_until(guest, lambda: len(documents()), lambda seen: seen == 3, "the page went through the sign-in")

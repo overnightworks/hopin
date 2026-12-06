@@ -87,7 +87,7 @@ class TestThePerson:
 
     async def test_ask_from_an_ended_session_is_sign_in_again(self, world):
         starter, member = world.starter()
-        world.stores.sessions.delete(member.session.id)
+        world.stores.sessions.delete(member.session.session_id)
 
         with captured_lines() as logs:
             outcome = await world.game_master.ask(starter, OPENING)
@@ -123,12 +123,12 @@ class TestThePerson:
 
     async def test_a_refresh_grant_without_an_id_token_is_unavailable_and_its_rotation_is_stored(self, world):
         starter, member = world.starter()
-        seeded = world.stores.sessions.load(member.session.id).refresh_token.get_secret_value()
+        seeded = world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value()
         world.issuer.refresh_answer_members["id_token"] = ABSENT
 
         assert await world.game_master.ask(starter, OPENING) == Refused(GameRefusal.UNAVAILABLE)
         assert world.backend.runs == []
-        assert world.stores.sessions.load(member.session.id).refresh_token.get_secret_value() != seeded
+        assert world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value() != seeded
 
     async def test_a_refresh_grant_refused_otherwise_is_unavailable_and_logged_by_a_closed_value(
         self, sign_in_settings
@@ -148,7 +148,7 @@ class TestHeldGrants:
     async def test_a_run_cancelled_during_its_refresh_grant_stores_the_rotation_and_starts_no_turn(self, world):
         """GM-20: A run cancelled during its refresh grant stores the rotation and starts no turn."""
         starter, member = world.starter()
-        seeded = world.stores.sessions.load(member.session.id).refresh_token.get_secret_value()
+        seeded = world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value()
         hold = hold_grants(world.issuer, "refresh_token")
         run = asyncio.create_task(world.game_master.ask(starter, OPENING))
         await wait_in_a_worker(hold.parked)
@@ -159,7 +159,7 @@ class TestHeldGrants:
         await asyncio.sleep(0)
 
         assert (world.grant_types(), world.backend.runs) == (["refresh_token"], [])
-        assert world.stores.sessions.load(member.session.id).refresh_token.get_secret_value() != seeded
+        assert world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value() != seeded
 
     async def test_a_session_ended_during_the_refresh_grant_is_sign_in_again_and_not_recreated(self, world):
         starter, member = world.starter()
@@ -167,12 +167,12 @@ class TestHeldGrants:
         run = asyncio.create_task(world.game_master.ask(starter, OPENING))
         await wait_in_a_worker(hold.parked)
 
-        world.stores.sessions.delete(member.session.id)
+        world.stores.sessions.delete(member.session.session_id)
         hold.release.set()
 
         assert await run == Refused(GameRefusal.SIGN_IN_AGAIN)
         assert (world.grant_types(), world.backend.runs) == (["refresh_token"], [])
-        assert world.stores.sessions.load(member.session.id) is None
+        assert world.stores.sessions.load(member.session.session_id) is None
 
     async def test_the_next_run_after_a_cancelled_refresh_grant_sends_the_rotated_token_and_succeeds(self, world):
         starter, member = world.starter()
@@ -182,7 +182,7 @@ class TestHeldGrants:
         await cancelled(first)
         hold.release.set()
         await wait_in_a_worker(world.sessions.stored_refresh_token)
-        rotated = world.stores.sessions.load(member.session.id).refresh_token.get_secret_value()
+        rotated = world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value()
 
         outcome = await world.game_master.ask(starter, OPENING)
 
@@ -397,7 +397,7 @@ class TestNothingLeaksIntoLogs:
         with captured_lines() as logs:
             outcome = await world.game_master.ask(starter, (*OPENING, Turn(Speaker.GAME_MASTER, sentinel)))
 
-        refresh_token = world.stores.sessions.load(member.session.id).refresh_token.get_secret_value()
+        refresh_token = world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value()
         shown = repr(logs) + "".join(stdlib_records) + repr(outcome)
         assert outcome == Refused(GameRefusal.UNAVAILABLE)
         for secret in (refresh_token, group, sentinel):

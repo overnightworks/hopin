@@ -20,11 +20,11 @@ from tests.e2e.support.camera_less_call import (
 from tests.e2e.support.dialed_agent import Agent
 from tests.e2e.support.media import FAKE_MEDIA_BROWSER_ARGS, MEDIA_PERMISSIONS, NO_SOUND_DEVICE_ENVIRONMENT
 from tests.e2e.support.mesh_pair import ConnectedPair, pair_connector
-from tests.e2e.support.people import DESKTOP, PERSON_ADDRESS_BASE, person_address_offsets, playwright_cookie
+from tests.e2e.support.people import DESKTOP, PERSON_ADDRESS_BASE, person_address_offsets, playwright_cookies
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.e2e.support.shards import select_shard
 from tests.support.issuer import refresh_token_for
-from tests.support.signed_in import SeededMember, new_account, seed_member
+from tests.support.signed_in import SignedInMember, new_account, signed_in_member
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -75,12 +75,12 @@ def browser_context_args(browser_context_args: dict[str, Any]) -> dict[str, Any]
 
 
 @pytest.fixture
-def seeded_members() -> dict[Page, SeededMember]:
+def seeded_members() -> dict[Page, SignedInMember]:
     return {}
 
 
 @pytest.fixture
-def member_of(seeded_members: dict[Page, SeededMember]) -> Callable[[Page], SeededMember]:
+def member_of(seeded_members: dict[Page, SignedInMember]) -> Callable[[Page], SignedInMember]:
     return seeded_members.__getitem__
 
 
@@ -114,7 +114,7 @@ def open_person(
     browser: Browser,
     browser_context_args: dict[str, Any],
     e2e_server: RunningServer,
-    seeded_members: dict[Page, SeededMember],
+    seeded_members: dict[Page, SignedInMember],
     expected_request_failures: list[str],
     browser_coverage: BrowserCoverage,
 ) -> Iterator[Callable[..., Page]]:
@@ -148,14 +148,13 @@ def open_person(
                     f"subject-{username}", username, role=AppRole.USER, kind=AccountKind.PERSON
                 )
             if account is None:
-                account = new_account(e2e_server.stores, e2e_server.config)
+                account = new_account(e2e_server.stores)
             refresh_token = refresh_token_for(e2e_server.issuer, account.id) if with_refresh_token else None
-            member = seed_member(e2e_server.stores, e2e_server.config, account=account, refresh_token=refresh_token)
+            member = signed_in_member(
+                e2e_server.stores, e2e_server.config, account=account, refresh_token=refresh_token
+            )
             context.add_cookies(
-                [
-                    playwright_cookie(header, e2e_server.config, urlsplit(e2e_server.base_url).hostname)
-                    for header in member.set_cookie_headers
-                ]
+                playwright_cookies(member.session.session_id, e2e_server.config, urlsplit(e2e_server.base_url).hostname)
             )
             seeded_members[page] = member
         return page

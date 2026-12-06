@@ -16,7 +16,7 @@ def lines_of_the_handler(logs):
 
 
 def expires_at(stores, member):
-    stored = stores.sessions.load(member.session.id)
+    stored = stores.sessions.load(member.session.session_id)
     assert stored is not None
     return stored.expires_at
 

@@ -27,7 +27,7 @@ from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, refresh_token_for
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_REALM
-from tests.support.signed_in import cookie_header, seed_member
+from tests.support.signed_in import signed_in_member
 from tests.support.stores import InThreadIdentity, session_transaction_of, single_process_stores
 
 if TYPE_CHECKING:
@@ -87,10 +87,10 @@ class World:
             f"subject-{name}", name, role=role or AppRole.USER, kind=AccountKind.PERSON
         )
         refresh_token = refresh_token_for(self.issuer, account.id) if with_refresh_token else None
-        member = seed_member(
+        member = signed_in_member(
             self.stores, self.web_auth, account=account, refresh_token=refresh_token, account_language=account_language
         )
-        return self.connection_with(cookie_header(member.set_cookie_headers)), member
+        return self.connection_with(member.session.cookie_header), member
 
     def connection_with(self, cookie):
         headers = [] if cookie is None else [(b"cookie", cookie.encode())]
