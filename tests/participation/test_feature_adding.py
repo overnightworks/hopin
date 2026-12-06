@@ -386,6 +386,7 @@ class TestAnAdd:
         assert full_told_to(member) is False
 
     async def test_an_add_with_the_owner_on_two_seats_is_refused_owner_absent(self, link, participation, listeners):
+        """CALL-326: An add by a seat while the owner holds two seats in the call is refused owner absent."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()

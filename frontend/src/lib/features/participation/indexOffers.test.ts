@@ -334,13 +334,19 @@ describe("calling an agent that has an account of its own", () => {
         expect(outcomeOf(CONTROL_OUTCOME.NOT_EVERYONE_AGREED)).toBe("no-answer");
     });
 
-    it("CALL-51: shows a refused add as one of the kit's sentences", async () => {
+    it.each([
+        [CONTROL_REFUSAL.NOT_ALLOWED, "Das darfst du bei diesem Agenten nicht."],
+        [CONTROL_REFUSAL.OWNER_ABSENT, "Sein Besitzer ist nicht hier."],
+        [CONTROL_REFUSAL.PLACE_FULL, "Hier ist kein Platz für einen weiteren Agenten."],
+        [CONTROL_REFUSAL.AGENT_UNAVAILABLE, "Der Agent ist gerade nicht erreichbar."],
+        [CONTROL_REFUSAL.TRY_AGAIN, "Das hat nicht geklappt. Versuch es noch einmal."],
+    ])("CALL-51: shows a refused add as %s in the control's words", async (reason, words) => {
         const page = await installedParticipation();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")] });
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason: CONTROL_REFUSAL.PLACE_FULL });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_REFUSED, { reason });
 
-        expect(page.alert()).toBeTruthy();
+        expect(page.alert()).toContain(words);
     });
 
     it("CALL-51: keeps a refusal that follows the offers frame taking the control away", async () => {
