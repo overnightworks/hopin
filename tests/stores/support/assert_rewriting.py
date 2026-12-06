@@ -2,7 +2,8 @@
 
 It loads before any conftest, which imports those modules.
 
-It lives here, not in `tests.support`: importing that package before the call would raise the already-imported warning."""
+It lives here, not in `tests.support`: importing that package before the call
+would raise the already-imported warning."""
 
 import pytest
 
