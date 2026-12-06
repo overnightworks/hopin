@@ -11,7 +11,7 @@ from speech_client.wire import AUTHORIZATION_HEADER, VoiceId
 
 from hopin.agent.speech_settings import SpeechService
 from tests.participation.support.own_accounts import FRONT_REFUSALS, OWNER
-from tests.support.agent_speak import SENTENCE_SECONDS, speak
+from tests.support.agent_speak import SENTENCE_SECONDS, speak_until_it_ends
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, hold_grants, next_token
 from tests.support.log_lines import captured_lines
 from tests.support.people_export import erase, people_token
@@ -342,13 +342,6 @@ class TestNoHearing:
         response = agent.calls(agent.token())
 
         assert (response.status_code, adding_call.issuer.requests) == (200, [])
-
-
-def speak_until_it_ends(scene):
-    """A sentence spoken to its end, so that the next one does not wait behind it."""
-    spoken = speak(scene)
-    scene.call.pass_time(SENTENCE_SECONDS)
-    return spoken
 
 
 def refusals(logs):
