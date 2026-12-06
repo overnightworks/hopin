@@ -200,10 +200,7 @@ class TestTheEarMark:
         await announced_since(known | set(link.tasks.values()))
         assert (parked, heard_seats(host)[-1]) == ([], [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}])
 
-    async def test_call_361_a_failed_telling_of_the_marks_is_logged_with_the_errors_type_alone(
-        self, dialed, monkeypatch
-    ):
-        """CALL-361."""
+    async def test_a_failed_telling_of_the_marks_is_logged_with_the_errors_type_alone(self, dialed, monkeypatch):
         _host, guest, _agent = dialed
 
         def fail(*_args):
