@@ -208,6 +208,7 @@ class TestTheSecretsAndTheOthersAccounts:
         owner = export_of(joined_agent.call, joined_agent.owner_subject)
 
         assert withheld_of(export) == {("hearing_token", "secret"): 1, ("agent_owner", "others"): 2}
+        assert [entry["kind"] for entry in export["withheld"]] == ["hearing_token", "agent_owner"]
         assert [value for value in (person_token, joined_agent.owner_subject) if value.encode() in answer.content] == []
         assert not [value for value in (person_token, joined_agent.owner_subject) if value in str(export)]
         assert "agent_owner" not in {kind for kind, _ in withheld_of(owner)}

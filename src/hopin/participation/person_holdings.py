@@ -104,7 +104,7 @@ class PersonHoldings:
             Withheld(LINE_KIND, others_lines, WithheldReason.OTHERS),
             Withheld(OWNER_KIND, sum(_owner_of(row.place) is not None for row in rows), WithheldReason.OTHERS),
         )
-        return _listed_above_zero(
+        return PersonPart(
             kinds=(KindCount(LINE_KIND, len(sayings)), KindCount(PLACE_KIND, len(rows))),
             affects_others=(OthersCount(WINDOW_KIND, kept_by_others, OthersAction.REDACT),),
             data=data,
@@ -123,7 +123,7 @@ class PersonHoldings:
             Withheld(HEARING_KIND, tokens, WithheldReason.SECRET),
             Withheld(OWNER_KIND, len(registered), WithheldReason.OTHERS),
         )
-        return _listed_above_zero(
+        return PersonPart(
             kinds=(KindCount(REGISTRATION_KIND, len(registered)), KindCount(HEARING_KIND, tokens)),
             affects_others=(OthersCount(OWNER_KIND, len(owned), OthersAction.REDACT),),
             data=data,
@@ -161,22 +161,6 @@ class PersonHoldings:
             if window.remove_lines_of(account):
                 self._on_window_changed(person, room_id)
         return part
-
-
-def _listed_above_zero(
-    *,
-    kinds: tuple[KindCount, ...],
-    affects_others: tuple[OthersCount, ...],
-    data: Mapping[str, list[ExportValue]],
-    withheld: tuple[Withheld, ...],
-) -> PersonPart:
-    """The part with a data key and a withheld kind only where something is there to list."""
-    return PersonPart(
-        kinds=kinds,
-        affects_others=affects_others,
-        data={key: entries for key, entries in data.items() if entries},
-        withheld=tuple(entry for entry in withheld if entry.count),
-    )
 
 
 def _kept_by_others(
