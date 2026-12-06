@@ -134,25 +134,16 @@ class RecordingDeadlines(InMemoryDeadlines):
         self.pending_keys.discard((kind, key))
 
 
-class RoomGate:
-    """Holds the next `parks` actions of one room as they arrive, until the test opens the gate; the held actions then
-    take the room's lock in the order they arrived. `until_held` waits for that many to be held."""
+class _Held:
+    """Holds the next `parks` accesses of one room to the call store as they arrive, until the test opens the gate; the
+    held ones then go on in the order they arrived. `until_held` waits for that many to be held."""
 
-    def __init__(self, call_store, monkeypatch, room_id, parks):
+    def __init__(self, room_id, parks):
         self._room_id = room_id
         self._parks = parks
         self._held = 0
         self._arrival = asyncio.Event()
         self._opened = asyncio.Event()
-        original = call_store.action
-
-        @contextlib.asynccontextmanager
-        async def gated(room_id):
-            await self._holds(room_id)
-            async with original(room_id) as scope:
-                yield scope
-
-        monkeypatch.setattr(call_store, "action", gated)
 
     async def _holds(self, room_id):
         """Parks the arrival of an access to `room_id` until the gate opens, as long as the gate has parks left."""
@@ -172,11 +163,27 @@ class RoomGate:
         self._opened.set()
 
 
-class RoomReadGate(RoomGate):
-    """Holds the next `parks` reads of one room's record the way `RoomGate` holds its actions."""
+class RoomGate(_Held):
+    """Holds the next `parks` actions of one room; the held ones then take its lock in the order they arrived."""
 
     def __init__(self, call_store, monkeypatch, room_id, parks):
-        super().__init__(call_store, monkeypatch, room_id, parks)
+        super().__init__(room_id, parks)
+        original = call_store.action
+
+        @contextlib.asynccontextmanager
+        async def gated(room_id):
+            await self._holds(room_id)
+            async with original(room_id) as scope:
+                yield scope
+
+        monkeypatch.setattr(call_store, "action", gated)
+
+
+class RoomReadGate(_Held):
+    """Holds the next `parks` reads of one room's record."""
+
+    def __init__(self, call_store, monkeypatch, room_id, parks):
+        super().__init__(room_id, parks)
         original = call_store.find_room
 
         async def gated(room_id):

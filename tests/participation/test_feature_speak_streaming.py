@@ -145,21 +145,20 @@ class TestASentenceThatPlaysWhileItRenders:
         timers_before = len(scheduler.pending_timers())
         loop = asyncio.get_running_loop()
         gate = RoomReadGate(call_store, monkeypatch, streaming.room_id, parks=1)
-        stops = [asyncio.create_task(participation.stop_speaking(GUEST, streaming.room_id))]
+        stop = asyncio.create_task(participation.stop_speaking(GUEST, streaming.room_id))
         await gate.until_held(1)
         opens = (lambda: loop.call_soon(gate.open)) if behind_the_due_callbacks else gate.open
 
         with structlog.testing.capture_logs() as logs:
             await arrive(streaming.streamed, opens)
-            await asyncio.gather(*stops)
+            await stop
             await announced_since(known)
 
         assert (
-            len(stops),
             window_texts(participation, GUEST, streaming.room_id),
             len(scheduler.pending_timers()) - timers_before,
             [log["event"] for log in logs if log["log_level"] == "error"],
-        ) == (1, [("Eins", True, True)], 0, [])
+        ) == ([("Eins", True, True)], 0, [])
 
     async def test_call_60_an_end_of_the_agent_in_the_turn_after_a_stream_ended_sets_no_timer(
         self, participation, streaming, scheduler, room_id
