@@ -1,0 +1,8 @@
+claim_id = "511191aa58e049bd8fb339386a3def8d"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "1b39850eb960632b2b43eb77e4158aca6355442c"
+branch = "claude/issue-1322-f5a-holdoutcome-joins-the-browser-wire-e"
+scope = ["docs/ARCHITECTURE.md", "frontend/src/lib/features/participation", "src/hopin/participation/vocabulary.py", "tests/scripts/test_generate_wire.py"]
+opened_commit = "86c6f1aaed4f9a43314b990077fb62fec7bafdbe"
+whole_reason = "One enum joins the wire owner; its generated file, the hand-written frontend literals that it replaces and their page tests change together."
