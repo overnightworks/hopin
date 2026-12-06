@@ -25,8 +25,10 @@ from webauth.ports import (
     WithheldReason,
 )
 
+from hopin.signaling.features import PersonPart
+
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
 
     from webauth.ports import ExportValue
 
@@ -53,19 +55,21 @@ class HopinHoldings(PersonHoldings):
     def export(self, subject: str) -> HeldExport:
         account = self._identity.account_of(subject)
         held = self._read_call_side(subject)
-        data: dict[str, ExportValue] = {}
-        if account is not None:
-            data[ACCOUNT_DATA_KEY] = {"name": account.username, "role": account.role}
-        if held.seats:
-            data[SEATS_DATA_KEY] = [{"call_id": seat.call_id, "host": seat.host} for seat in held.seats]
-        withheld = (
-            Withheld(RESUME_TOKEN_KIND, len(held.seats), WithheldReason.SECRET),
-            Withheld(CALL_REPLAY_FRAME_KIND, sum(seat.replay_frames for seat in held.seats), WithheldReason.OTHERS),
-            *held.features.withheld,
+        data: dict[str, Sequence[ExportValue]] = {
+            SEATS_DATA_KEY: [{"call_id": seat.call_id, "host": seat.host} for seat in held.seats]
+        }
+        own = PersonPart(
+            data=data,
+            withheld=(
+                Withheld(RESUME_TOKEN_KIND, len(held.seats), WithheldReason.SECRET),
+                Withheld(CALL_REPLAY_FRAME_KIND, sum(seat.replay_frames for seat in held.seats), WithheldReason.OTHERS),
+            ),
         )
-        return HeldExport(
-            data={**data, **held.features.data}, withheld=tuple(entry for entry in withheld if entry.count > 0)
+        listed = PersonPart.merged([own, held.features])
+        account_data: dict[str, ExportValue] = (
+            {} if account is None else {ACCOUNT_DATA_KEY: {"name": account.username, "role": account.role}}
         )
+        return HeldExport(data={**account_data, **listed.data}, withheld=listed.withheld)
 
     def census(self, subject: str) -> PersonCounts:
         account = self._identity.account_of(subject)
