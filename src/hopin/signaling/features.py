@@ -68,14 +68,15 @@ class PersonPart:
             for other in part.affects_others:
                 others[other.kind, other.action] += other.count
             for entry in part.withheld:
-                withheld[entry.kind, entry.reason] += entry.count
+                if entry.count > 0:
+                    withheld[entry.kind, entry.reason] += entry.count
             for key, entries in part.data.items():
                 data.setdefault(key, []).extend(entries)
         return cls(
             kinds=tuple(KindCount(kind, count) for kind, count in kinds.items()),
             affects_others=tuple(OthersCount(kind, count, action) for (kind, action), count in others.items()),
             data=MappingProxyType({key: entries for key, entries in data.items() if entries}),
-            withheld=tuple(Withheld(kind, count, reason) for (kind, reason), count in withheld.items() if count > 0),
+            withheld=tuple(Withheld(kind, count, reason) for (kind, reason), count in withheld.items()),
         )
 
 
