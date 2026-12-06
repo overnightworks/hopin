@@ -1,0 +1,8 @@
+claim_id = "fe3ab541d53043e98b399a08acf35a8e"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "d847e7a6eb82f9f8b7b9b7229eeaef20000eae37"
+branch = "claude/issue-1411-design-047-render-pass"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/words/de.ts", "pyproject.toml", "src/hopin/words.py", "tests/e2e/test_render_languages.py", "uv.lock"]
+opened_commit = "81a81bed1c06fd1eb853d7f76a962e86a9d38715"
+whole_reason = "One pin move: the Python and npm pins of design move together, and the render-pass copy goes with them."
