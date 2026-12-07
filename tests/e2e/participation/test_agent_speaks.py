@@ -1,4 +1,3 @@
-import time
 from contextlib import ExitStack
 from functools import partial
 from http import HTTPStatus
@@ -18,6 +17,7 @@ from tests.support.speech_origin import (
     speech_requests,
     spoken_request,
 )
+from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -34,7 +34,6 @@ ABORTED_VOICE_FAILURE = "net::ERR_INCOMPLETE_CHUNKED_ENCODING"
 ABORTED_VOICE_CONSOLE_LINE = f"Failed to load resource: {ABORTED_VOICE_FAILURE}"
 SOUND_SECONDS = 1.0
 LONGER_SOUND_SECONDS = 5.0
-POLL_SECONDS = 0.2
 LATER_SOUND_SECONDS = (1.5, 1.25)
 PLAYBACK_WAIT_MILLISECONDS = 15_000
 
@@ -334,7 +333,4 @@ def test_an_agent_speaks_with_the_first_ready_voice_of_its_list_and_its_voice_co
 
     voices_of_the_service(VoiceId.KERSTIN, VoiceId.THORSTEN)
 
-    deadline = time.monotonic() + VOICE_RECOVERY_SECONDS * 3
-    while speaker.window().voice_state != VoiceState.AVAILABLE and time.monotonic() < deadline:
-        time.sleep(POLL_SECONDS)
-    assert speaker.window().voice_state == VoiceState.AVAILABLE
+    wait_for(lambda: speaker.window().voice_state, VoiceState.AVAILABLE.__eq__, VOICE_RECOVERY_SECONDS * 3)

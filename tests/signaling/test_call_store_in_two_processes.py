@@ -34,9 +34,9 @@ from tests.stores.support.call_redis import (
     seat_record,
     seats_held,
 )
-from tests.stores.support.waiting import wait_for
 from tests.support.call_state import agent_ids, played_process, seat_in, take_agent_place
 from tests.support.signed_in import signed_in_member
+from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable

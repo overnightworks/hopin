@@ -6,7 +6,6 @@ import os
 import socket
 import subprocess
 import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,6 +14,7 @@ from urllib.parse import urlsplit
 from tests.support.game_environment import GAME_ENVIRONMENT
 from tests.support.page_build import FIXTURE_DIRECTORY
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
+from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
@@ -27,7 +27,6 @@ KILL_AFTER_SECONDS = 10
 RUN_CAP_SECONDS = 300
 START_WAIT_SECONDS = 60
 REQUEST_WAIT_SECONDS = 10
-POLL_SECONDS = 0.2
 DIE_WITH_PYTEST = ["setpriv", "--pdeathsig", "TERM", "timeout", "-k", str(KILL_AFTER_SECONDS), str(RUN_CAP_SECONDS)]
 
 
@@ -70,17 +69,22 @@ class Pod:
         return self.answer(path, method=method, headers=headers)[0]
 
     def wait_until_serving(self, health_path: str) -> None:
-        deadline = time.monotonic() + START_WAIT_SECONDS
-        while time.monotonic() < deadline:
+        def health() -> int | None:
             if self.process.poll() is not None:
-                raise RuntimeError(
-                    f"hopin serve exited with {self.process.returncode}:\n{self.log.read_text()[-2000:]}"
-                )
+                raise RuntimeError(f"hopin serve exited with {self.process.returncode}:\n{self.log_tail()}")
             with contextlib.suppress(OSError):
-                if self.status(health_path) == http.HTTPStatus.OK:
-                    return
-            time.sleep(POLL_SECONDS)
-        raise RuntimeError(f"hopin serve did not answer in {START_WAIT_SECONDS} s:\n{self.log.read_text()[-2000:]}")
+                return self.status(health_path)
+            return None
+
+        try:
+            wait_for(health, http.HTTPStatus.OK.__eq__, START_WAIT_SECONDS)
+        except AssertionError as failure:
+            raise RuntimeError(
+                f"hopin serve did not answer in {START_WAIT_SECONDS} s ({failure}):\n{self.log_tail()}"
+            ) from failure
+
+    def log_tail(self) -> str:
+        return self.log.read_text()[-2000:]
 
 
 def _start_pod(environment: dict[str, str], directory: Path, name: str, launcher_options: Sequence[str] = ()) -> Pod:
