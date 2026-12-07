@@ -122,10 +122,9 @@ class EarMarks:
             self._deadlines.cancel(DeadlineKind.HEARING_BUSY, seat)
 
     def _busy_wait_over(self, seat: str) -> Awaitable[None]:
-        # The state goes before anything can run, so no cancel of the wait races the clearing.
-        state = self._states.pop(PeerId(seat), None)
-        if state is not None:
-            self._tell_room_in_own_turn(state.room_id)
+        # Every end of the state cancels its wait, and a cancelled wait never reaches here, so the state is there.
+        state = self._states.pop(PeerId(seat))
+        self._tell_room_in_own_turn(state.room_id)
         return asyncio.sleep(0)
 
     def _tell_room_in_own_turn(self, room_id: str) -> None:
