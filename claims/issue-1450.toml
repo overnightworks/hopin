@@ -1,8 +1,0 @@
-claim_id = "c052c97005c642ef93e48cbedc84b3ce"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "4d74faebfad0e4416d921065f93adb3a4041d457"
-branch = "claude/issue-1450-webauth-0-58"
-scope = ["pyproject.toml", "tests/game/support/world.py", "tests/support/dialed_call.py", "tests/support/signed_in.py", "tests/support/stores.py", "uv.lock"]
-opened_commit = "6317a2a5e682640915f99fcb9b6bdb0aa53e652a"
-whole_reason = "One pin move: the pin, its lock and the four test modules that import the moved store module change together or the suite does not import."
