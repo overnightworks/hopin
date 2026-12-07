@@ -1,4 +1,5 @@
 import secrets
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING, Final, cast
@@ -14,6 +15,7 @@ from agents.calling import (
     check_accept,
     check_decline,
     control_outcome,
+    row_key,
 )
 from agents.member import DeclineInvitationRefusal
 
@@ -101,6 +103,17 @@ OFFERS_FAILED_EVENT: Final = "agent_offers.failed"
 def _log_offers_failed(error: BaseException) -> None:
     """A telling of the room's offers that failed, by the error's type alone."""
     logger.error(OFFERS_FAILED_EVENT, error_type=type(error).__name__)
+
+
+@dataclass(frozen=True)
+class RowKeys:
+    """The function from an account's subject to its agent's row key, over the session signing key; the key is no field
+    of the repr, so printing or logging the function never prints it."""
+
+    signing_key: bytes = field(repr=False)
+
+    def __call__(self, subject: str) -> str:
+        return row_key(self.signing_key, subject)
 
 
 class Participation(TransitionFeature):

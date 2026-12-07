@@ -1,6 +1,10 @@
+import secrets
+
 import pytest
+from agents.calling import row_key
 from agents.member import LEASE_SECONDS, STANDING_URI
 
+from hopin.participation.feature import RowKeys
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.issuer import build_issuer
@@ -74,3 +78,22 @@ def test_the_here_row_keeps_the_key_the_agent_was_offered_under(scene):
     scene.agent_accepts()
 
     assert here_row_of(scene.owner)["agent_key"] == offered
+
+
+@pytest.mark.parametrize("show", [repr, str], ids=["repr", "str"])
+def test_the_row_key_function_shows_no_part_of_its_signing_key(show):
+    """CALL-323: Printing the function that computes row keys never prints the signing key."""
+    signing_key = secrets.token_bytes(32)
+
+    shown = show(RowKeys(signing_key))
+
+    assert repr(signing_key) not in shown
+    assert repr(signing_key)[2:-1] not in shown
+    assert signing_key.hex() not in shown
+
+
+def test_the_row_key_function_computes_the_row_key_of_its_signing_key_and_subject():
+    """CALL-323: A row key through the function is the row key of the signing key and the subject."""
+    signing_key = secrets.token_bytes(32)
+
+    assert RowKeys(signing_key)("subject-1") == row_key(signing_key, "subject-1")
