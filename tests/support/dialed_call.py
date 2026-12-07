@@ -37,8 +37,8 @@ from tests.support.stores import InThreadIdentity, WatchedSessions, WatchedVoice
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from webauth.single_process_stores import StoredAccount
     from webauth_testing import FakeIssuer
+    from webauth_testing.single_process_stores import StoredAccount
 
     from hopin.agent.mcp import BuiltParticipationFeature
     from tests.support.sign_in_settings import SignInSettings

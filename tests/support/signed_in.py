@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from webauth.config import WebAuthConfig
-    from webauth.single_process_stores import StoredAccount
+    from webauth_testing.single_process_stores import StoredAccount
 
     from tests.support.stores import InThreadIdentity
 
