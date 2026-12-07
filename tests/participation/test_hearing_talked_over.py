@@ -455,6 +455,40 @@ class TestTheAgentContinuesWhileHeld:
             (False, {"continued": True}),
         )
 
+    def test_call_384_a_late_end_of_the_seats_older_hop_leaves_the_turn_of_its_newer_hop_standing(
+        self, agent_speaking, fake_speech
+    ):
+        """CALL-384, CALL-253."""
+        with hop(agent_speaking) as older, ThreadPoolExecutor(max_workers=1) as pool:
+            older.send_bytes(SOUND)
+            older_session = fake_speech.sessions.wait_for(1)
+            lasts(older_session)
+            says_a_word(agent_speaking, older_session)
+            seat_stops(agent_speaking)
+            window_when(agent_speaking, lambda window: "interrupted" in window)
+            older_session.hold_close_reply()
+
+            with hop(agent_speaking) as newer:
+                newer.send_bytes(SOUND)
+                newer_session = fake_speech.sessions.wait_for(2)
+                lasts(newer_session)
+                continuing = pool.submit(
+                    call_in, agent_speaking, tool=CONTINUE_SPEAKING_TOOL, interrupted="1", told_changes=1
+                )
+                older_session.wait_for_held_close_reply()
+                older_session.release_close_reply()
+                closed_with(older)
+                answered_after_the_older_hop_ended, _ = wait({continuing}, timeout=ASKED_SECONDS)
+                newer_session.say(completed("Moment"))
+                continued = continuing.result(timeout=WAIT_SECONDS)
+                newer_session.hang_up()
+                closed_with(newer)
+
+        assert (answered_after_the_older_hop_ended, (continued.is_error, continued.outcome)) == (
+            set(),
+            (False, {"continued": True}),
+        )
+
     def test_call_70_a_continue_with_a_stale_hold_is_refused_not_interrupted_and_the_hold_stands(self, held_agent):
         """CALL-70, CALL-215."""
         refused = call_in(held_agent, tool=CONTINUE_SPEAKING_TOOL, interrupted="9")
