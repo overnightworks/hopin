@@ -1,0 +1,7 @@
+claim_id = "e427f53f31294f709e275d43f0259b3c"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "b7926ab45d45a9c47788c713022b67510fc2bee6"
+branch = "claude/issue-1323-figure-scene-waits-for-invitation"
+scope = ["tests/participation/support/figure_scene.py", "tests/support/own_account_scene.py"]
+opened_commit = "aa36f58cf3345e60b466ec34f99588869f6d060e"
