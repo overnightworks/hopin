@@ -76,11 +76,11 @@ def partial_of(scene, text):
     return lambda window: "talked_over" in window and window["talked_over"]["speech"][0]["text"] == text
 
 
-def says_a_word(scene, session):
+def says_a_word(scene, session, word="Moment"):
     """The person says a word in the turn that talks over the agent, which the window shows as their partial, so no
     hold of that talk-over goes on by itself."""
-    session.say(TranscriptDelta(item_id=ITEM, delta="Moment"))
-    window_when(scene, partial_of(scene, "Moment"))
+    session.say(TranscriptDelta(item_id=ITEM, delta=word))
+    window_when(scene, partial_of(scene, word))
 
 
 class TestAPersonTalksOverTheAgentThroughTheRoute:
@@ -472,8 +472,9 @@ class TestTheAgentContinuesWhileHeld:
                 newer.send_bytes(SOUND)
                 newer_session = fake_speech.sessions.wait_for(2)
                 lasts(newer_session)
+                says_a_word(agent_speaking, newer_session, "Again")
                 continuing = pool.submit(
-                    call_in, agent_speaking, tool=CONTINUE_SPEAKING_TOOL, interrupted="1", told_changes=1
+                    call_in, agent_speaking, tool=CONTINUE_SPEAKING_TOOL, interrupted="1", told_changes=2
                 )
                 older_session.wait_for_held_close_reply()
                 older_session.release_close_reply()
