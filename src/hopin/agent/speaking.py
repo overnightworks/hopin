@@ -28,6 +28,7 @@ from speech_client.speak import (
     Refused,
     SpeakingBounds,
     Spoken,
+    StreamFailure,
     Unreachable,
     speak,
 )
@@ -72,8 +73,6 @@ if TYPE_CHECKING:
     from hopin.participation.participants import Person
 
 _STEPS: Final = logging.getLogger(__name__)
-
-type StreamFailure = Refused | Busy | Cut | PastDeadline | OverCap | Malformed | Unreachable
 
 SPEAK_DEADLINE_SECONDS: Final = 20
 SPEAK_MAX_BYTES: Final = 4 * 1024 * 1024
