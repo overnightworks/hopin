@@ -30,11 +30,14 @@ export function installEarMarks(
     // The participants (null is the own tile) whose tile shows marks now.
     let marked = new Set<string | null>();
 
+    const ownEntry = () => heardSeats.find(({ seat }) => seat === ownSeat());
+    const reasonOf = (notHearing: HeardSeat["not_hearing"]) =>
+        notHearing === null ? undefined : NOT_HEARING_REASONS[notHearing];
+
     function draw() {
         const next = new Map<string | null, HearingMark[]>();
-        let reasonOfOwnSeat: string | undefined;
         for (const { seat, agent_ids: agentIds, not_hearing: notHearing } of heardSeats) {
-            const notHearingReason = notHearing === null ? undefined : NOT_HEARING_REASONS[notHearing];
+            const notHearingReason = reasonOf(notHearing);
             const marks = [...shown.values()]
                 .filter(({ joined }) => agentIds.includes(joined.agent_id))
                 .map(({ joined }) => ({
@@ -43,8 +46,9 @@ export function installEarMarks(
                     ...(notHearingReason !== undefined && { notHearingReason }),
                 }));
             if (marks.length > 0) next.set(seat === ownSeat() ? null : seat, marks);
-            if (seat === ownSeat()) reasonOfOwnSeat = notHearingReason;
         }
+        const own = ownEntry();
+        const reasonOfOwnSeat = own === undefined ? undefined : reasonOf(own.not_hearing);
         if (reasonOfOwnSeat !== ownReason) {
             ownReason = reasonOfOwnSeat;
             showOwnReason(ownReason);
@@ -68,8 +72,7 @@ export function installEarMarks(
     core.on(PARTICIPATION_SIGNAL.AGENT_LEFT, draw);
     core.on(PARTICIPATION_SIGNAL.HEARD_SEATS, (frame) => {
         tell(frame.seats);
-        if (frame.seats.some(({ seat, not_hearing: notHearing }) => seat === ownSeat() && notHearing === null))
-            capture.serviceFreed();
+        if (ownEntry()?.not_hearing === null) capture.serviceFreed();
     });
     core.on(SIGNAL_TYPE.PARTICIPANT_LEFT, (frame) => {
         tell(heardSeats.filter(({ seat }) => seat !== frame.participant_id));
