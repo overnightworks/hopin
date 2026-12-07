@@ -5,7 +5,7 @@ from http import HTTPStatus
 import pytest
 
 from hopin.config.constants import HEALTH_LIVE_PATH, HEALTH_PATH
-from tests.stores.support.waiting import wait_for
+from tests.support.waiting import wait_for
 
 pytestmark = pytest.mark.integration
 
