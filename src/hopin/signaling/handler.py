@@ -16,6 +16,7 @@ from hopin.config.constants import (
 )
 from hopin.errors import HopInError, InvalidMessageError, TooManyCallsError
 from hopin.signaling.call_store import COMMIT_FAILURES, DepartureTold
+from hopin.signaling.every_step import run_every_step
 from hopin.signaling.features import PersonPart, TransitionHost, build_features
 from hopin.signaling.frames import (
     ConnectionOutcomeFrame,
@@ -37,7 +38,7 @@ from hopin.signaling.seats import Connection, SeatSnapshot
 from hopin.signaling.transition import Calls, Committed, CoreTransition, RoomView
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Sequence
+    from collections.abc import Awaitable, Callable, Iterable, Sequence
 
     from hopin.rooms.models import Departure, SeatRecord
     from hopin.signaling.call_store import CallStore
@@ -100,25 +101,37 @@ class SignalingHandler:
             feature.agent_places_changed(room_id)
 
     async def _seat_changed(self, peer_id: PeerId) -> None:
-        for feature in self._features:
-            await feature.seat_changed(peer_id)
+        await self._every_feature(partial(feature.seat_changed, peer_id) for feature in self._features)
 
     async def _seat_left(
-        self, departure: Departure, told_frames: Sequence[tuple[PeerId, JsonObject]]
-    ) -> list[Committed]:
+        self, departure: Departure, told_frames: Sequence[tuple[PeerId, JsonObject]], committed: list[Committed]
+    ) -> None:
         """The room is told of the departure in one commit with each feature's answer to it, so a feature's frame
         supersedes its own outdated ones before any reaches a seat. The room hears of a departure once: the commit
-        that tells it also takes the departure from the room."""
+        that tells it also takes the departure from the room. Every commit lands in `committed` as it is made, so the
+        caller wakes the seats of those that landed when a feature's answer fails."""
         told = CoreTransition()
         told.edit(DepartureTold(departure.room_id, PeerId(departure.peer_id)))
         for peer_id, frame in told_frames:
             told.send(peer_id, frame)
-        committed = [Committed(await self._calls.commit(RoomView(), told))]
-        for feature in self._features:
-            committed += await feature.commit_seat_left(
-                PeerId(departure.peer_id), room_id=departure.room_id, name=departure.name
+        committed.append(Committed(await self._calls.commit(RoomView(), told)))
+        await self._every_feature(
+            partial(
+                feature.commit_seat_left,
+                PeerId(departure.peer_id),
+                room_id=departure.room_id,
+                name=departure.name,
+                committed=committed,
             )
-        return committed
+            for feature in self._features
+        )
+
+    async def _every_feature(self, steps: Iterable[Callable[[], Awaitable[None]]]) -> None:
+        """Run the step of every feature, so a feature's failure never skips the features after it, and raise the first
+        failure once the last has run."""
+        await run_every_step(
+            steps, lambda failure: logger.warning("feature_hook.failed", error_type=type(failure).__name__)
+        )
 
     async def shut_down(self) -> None:
         """Shut the call's features down in order and wait until each has cleaned up; the calls' feature state ends with
@@ -326,8 +339,7 @@ class SignalingHandler:
         match frame:
             case JoinFrame():
                 await self._routing.handle_join(peer_id, frame)
-                for feature in self._features:
-                    await feature.seat_joined(peer_id)
+                await self._every_feature(partial(feature.seat_joined, peer_id) for feature in self._features)
             case RelayFrame():
                 await self._routing.handle_relay(peer_id, frame)
             case LockFrame():
