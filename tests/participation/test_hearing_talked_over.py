@@ -1,7 +1,6 @@
 """A person talking over an agent's sentence through HopIn's real `/ws` hearing route, with fake
 speech services on loopback ports, and the talked-over record read through the real `/mcp`."""
 
-import time
 from concurrent.futures import ThreadPoolExecutor, wait
 
 import pytest
@@ -18,11 +17,11 @@ from tests.support.fake_speech import ITEM, WAIT_SECONDS, a_sentence, a_voice_th
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import event_stream, offering, silent_wav, speaking
+from tests.support.waiting import wait_for
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_speech_origin]
 
 
-POLL_SECONDS = 0.005
 LATER_ITEM = "item_two"
 # How long a call that must not be answered yet is watched, a bound on the check and no wait for an answer.
 ASKED_SECONDS = 0.3
@@ -56,13 +55,7 @@ def agent_speaking(joined_agent):
 
 def window_when(scene, condition):
     """The agent's window once `condition` holds of it; the server handles the service's events on its own thread."""
-    deadline = time.monotonic() + WAIT_SECONDS
-    window = scene.window()
-    while not condition(window):
-        assert time.monotonic() < deadline, f"the window never came to hold what was awaited: {window}"
-        time.sleep(POLL_SECONDS)
-        window = scene.window()
-    return window
+    return wait_for(scene.window, condition)
 
 
 def lasts(session):

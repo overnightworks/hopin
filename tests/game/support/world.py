@@ -33,8 +33,8 @@ from tests.support.stores import InThreadIdentity, session_transaction_of, singl
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from webauth.single_process_stores import SingleProcessSessionStore
     from webauth_testing import FakeIssuer
+    from webauth_testing.single_process_stores import SingleProcessSessionStore
 
     from tests.support.sign_in_settings import SignInSettings
 

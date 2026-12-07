@@ -9,7 +9,7 @@ import pytest
 from webauth.ports import AccountKind
 from webauth.postgres import SessionStoreError
 
-from tests.stores.support.waiting import WAIT_SECONDS, wait_for
+from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
     from tests.stores.support.postgres_identity import PostgresStores

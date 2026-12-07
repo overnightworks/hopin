@@ -422,6 +422,7 @@ class TestWhatTheServiceAnswers:
                     socket.send_bytes(bytes(hearing_route.HOP_FRAME_BYTES))
                 fake_speech.opening.set()
                 session = fake_speech.sessions.wait_for(1)
+                session.wait_for_audio(frames_of_the_opening_bound)
                 for event in a_sentence("Guten Tag"):
                     session.say(event)
                 session.hang_up()

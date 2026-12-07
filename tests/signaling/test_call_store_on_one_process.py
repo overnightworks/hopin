@@ -20,8 +20,8 @@ from hopin.config.constants import (
 )
 from tests.stores.support.call_client import Browser, candidate_to, heard, lock_round_trip, received
 from tests.stores.support.call_redis import call_keys, everything_stored
-from tests.stores.support.waiting import wait_for
 from tests.support.signed_in import signed_in_member
+from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
     from tests.support.signed_in import SignedInMember

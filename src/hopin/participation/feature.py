@@ -1,4 +1,5 @@
 import secrets
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING, Final, cast
@@ -13,6 +14,7 @@ from agents.calling import (
     after_send_away,
     check_accept,
     check_decline,
+    row_key,
 )
 from agents.member import DeclineInvitationRefusal
 
@@ -93,6 +95,17 @@ logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 OFFERS_FAILED_EVENT: Final = "agent_offers.failed"
 """The log event of a telling of the room's offers that failed after a seat parked or resumed."""
+
+
+@dataclass(frozen=True)
+class RowKeys:
+    """The function from an account's subject to its agent's row key, over the session signing key; the key is no field
+    of the repr, so printing or logging the function never prints it."""
+
+    signing_key: bytes = field(repr=False)
+
+    def __call__(self, subject: str) -> str:
+        return row_key(self.signing_key, subject)
 
 
 class Participation(TransitionFeature):
