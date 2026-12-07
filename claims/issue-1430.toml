@@ -1,8 +1,0 @@
-claim_id = "3d1cd96b9af0432fa76b1bbb96f72d81"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "d119dbb2649263976c7ced0414373d50be734545"
-branch = "claude/issue-1430-agents-v0-106"
-scope = ["pyproject.toml", "src/hopin/participation/offers.py", "tests/participation", "uv.lock"]
-opened_commit = "193cf3e50a04b64fa25a7621b44e57d877fa3c76"
-whole_reason = "One pin move with its one call-site change and the tests that build AcceptFacts."
