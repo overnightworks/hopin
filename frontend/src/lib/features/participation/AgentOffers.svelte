@@ -16,13 +16,13 @@
         words: KitWords;
     } = $props();
 
-    // A here row is only for an agent the seat may send away (the page builds none else); a seat that may not add agents
-    // sees those rows and no others.
-    const rows = $derived(view.shown ? view.rows : view.rows.filter((row) => row.state === "here"));
+    // A frame that lists an agent, here ones included, always shows the control, so a control that is not shown has no
+    // rows; an ended row of an agent then waits for the control to show again.
+    const rows = $derived(view.shown ? view.rows : []);
 </script>
 
 <!-- A refusal stays readable when the frame that refused also takes the control away. -->
-{#if view.shown || view.refusal || rows.length > 0}
+{#if view.shown || view.refusal}
     <AgentControl
         {rows}
         full={view.shown && view.full}

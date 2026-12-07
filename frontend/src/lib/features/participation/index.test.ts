@@ -185,12 +185,12 @@ describe("dialed-in agents", () => {
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a1"));
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [], here: hereRowsOf("a1", "a2") });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: hereRowsOf("a1", "a2") });
 
         page.emit(SIGNAL_TYPE.EXISTING_PARTICIPANTS, { participant_id: "new-seat", is_host: false });
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a1"));
         const beforeItsFrame = page.offers().length;
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [], here: hereRowsOf("a1") });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: hereRowsOf("a1") });
         page.buttons()[0]?.click();
 
         expect([[...page.tiles.keys()], beforeItsFrame, page.offers().length, page.sent]).toEqual([

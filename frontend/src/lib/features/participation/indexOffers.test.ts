@@ -310,18 +310,19 @@ describe("calling an agent that has an account of its own", () => {
         ]);
     });
 
-    it("CALL-51: says that no place is free beside the agents in the call only to a seat shown the control", async () => {
+    it("CALL-51: says that no place is free beside the agents in the call to a seat shown the control, and shows a seat that is not shown none", async () => {
         const page = await installedParticipation();
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, full: true, offers: [], here: hereRowsOf("a1") });
-        const notShown = [page.offers().length, (page.sentence() ?? "").includes("kein Platz")];
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, full: true, offers: [], here: [] });
+        const notShown = page.shown();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, full: true, offers: [], here: hereRowsOf("a1") });
 
-        expect([notShown, [page.offers().length, (page.sentence() ?? "").includes("kein Platz")]]).toEqual([
-            [1, false],
-            [1, true],
+        expect([notShown, page.offers().length, (page.sentence() ?? "").includes("kein Platz")]).toEqual([
+            false,
+            1,
+            true,
         ]);
     });
 
@@ -416,7 +417,7 @@ describe("sending an agent away", () => {
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a1"));
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [], here: hereRowsOf(...listed) });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: hereRowsOf(...listed) });
         return page;
     };
     const askToLeave = (page: Awaited<ReturnType<typeof installedParticipation>>) =>
@@ -440,7 +441,7 @@ describe("sending an agent away", () => {
         const page = await installedParticipation();
         page.seat(false);
         const frame = (listed: string[]) => {
-            page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: false, offers: [], here: hereRowsOf(...listed) });
+            page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: hereRowsOf(...listed) });
         };
         if (frameFirst) frame(["a1"]);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a1"));
