@@ -587,11 +587,14 @@ class FeatureTransitions:
         finally:
             del self._works[work.key]
 
-    def in_own_turn(self, step: Coroutine[None, None, None], log_failure: Callable[[BaseException], None]) -> None:
+    def in_own_turn(self, step: Coroutine[None, None, None], failed_event: str, **fields: str) -> None:
         """Run a step of the feature, such as a transition whose seats are woken, in a turn of its own, so its caller
-        never waits on a seat's write; a step that fails is written with `log_failure`, which names the error's type
-        alone, and the shutdown cancels a step that still runs."""
-        self._steps.start(step, log_failure)
+        never waits on a seat's write; a step that fails is logged as `failed_event` with `fields` and the error's
+        type alone, and the shutdown cancels a step that still runs."""
+        self._steps.start(
+            step,
+            lambda error: logger.error(failed_event, **fields, error_type=type(error).__name__),
+        )
 
     def cancel(self, key: str) -> None:
         """Cancel the work of that key, which runs, for a worker whose work ends only so."""
