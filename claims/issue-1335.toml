@@ -1,0 +1,8 @@
+claim_id = "944bc4ba43ac429f96cbc0f9c44924b6"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
+role = "builder"
+base = "330a3aa79661749976008c96c6bc25f74184e46b"
+branch = "claude/issue-1335-no-test-waits-out-a-cap"
+scope = ["pyproject.toml", "tests/game/test_voice_speech.py", "tests/participation/test_feature_listeners_read.py", "tests/participation/test_hearing_route.py", "tests/support/fake_speech.py", "tests/support/log_lines.py", "tests/support/loopback_origin.py"]
+opened_commit = "efdd5d24b1e867e61d75397b57ea7736a7fb9abd"
+whole_reason = "Each of the four tests waits out a cap of the same support code and the pyproject claim holds only when all four are fixed, so one slice measures them together."
