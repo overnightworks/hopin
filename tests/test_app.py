@@ -34,7 +34,6 @@ from hopin.config.constants import (
 )
 from hopin.config.secret_files import StartRefusedError
 from hopin.config.web_policy import AUTH_CALLBACK_PATH, AUTH_START_PATH
-from tests.stores.support.waiting import wait_for
 from tests.support.forwarded_clients import (
     FORWARDED_CLIENT_CASES,
     TRUSTED_PROXY,
@@ -48,6 +47,7 @@ from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
 from tests.support.signaling_fakes import RecordingFeature, WitnessFeatureBuilder
 from tests.support.signed_in import browser_handshake_headers, handshake_headers, signed_in_member
 from tests.support.stores import InThreadIdentity, single_process_stores
+from tests.support.waiting import wait_for
 
 pytestmark = pytest.mark.integration
 

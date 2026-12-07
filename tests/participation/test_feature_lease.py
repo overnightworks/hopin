@@ -6,8 +6,8 @@ from agents.member import LEASE_SECONDS, STANDING_URI
 from hopin.agent.tools import JOIN_CALL, LEAVE_CALL
 from hopin.config.constants import HEALTH_LIVE_PATH
 from tests.participation.support.own_accounts import AGENT, FRONT_REFUSALS, agent_calls_and_listens
-from tests.stores.support.waiting import wait_for
 from tests.support.dialed_call import join_arguments
+from tests.support.waiting import wait_for
 
 pytestmark = pytest.mark.integration
 

@@ -19,10 +19,10 @@ from hopin.main import main, serve_on_migrated_database
 from hopin.stores.postgres import create_database_engine
 from hopin.stores.schema import metadata
 from tests.stores.support.service_gate import ServiceGate
-from tests.stores.support.waiting import WAIT_SECONDS, wait_for
 from tests.support.issuer import issuer_calls_at
 from tests.support.page_build import FIXTURE_DIRECTORY, fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
+from tests.support.waiting import WAIT_SECONDS, wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable
