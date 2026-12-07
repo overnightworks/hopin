@@ -77,7 +77,7 @@ class Pod:
             return None
 
         try:
-            wait_for(health, http.HTTPStatus.OK.__eq__, START_WAIT_SECONDS)
+            wait_for(health, lambda status: status == http.HTTPStatus.OK, START_WAIT_SECONDS)
         except AssertionError as failure:
             raise RuntimeError(
                 f"hopin serve did not answer in {START_WAIT_SECONDS} s ({failure}):\n{self.log_tail()}"
