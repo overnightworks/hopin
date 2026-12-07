@@ -57,18 +57,13 @@ from tests.support.speech_origin import (
     with_data_size,
 )
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_speech_origin]
 
 SENTENCE_MS = 1500
 HEALTH_DEADLINE_FOR_A_STALL_SECONDS = 0.2
 UNKNOWN_VOICE = "de_DE-nobody-medium"
 UNKNOWN_VOICE_EVENT = "voice_list.refused"
 failures_of = speak_failures
-
-
-@pytest.fixture
-def speaking_service(speech_origin):
-    return SpeechService(speech_origin.base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
 
 stop = partial(call_in, tool=STOP_SPEAKING_TOOL)

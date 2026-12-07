@@ -67,11 +67,10 @@ export type AgentFigureDrawer = (
     room?: string,
 ) => AgentFigureHandle;
 
-/** The switch on an agent's tile that lets the agent hear the person: the tile shows `on` and hands each press, as the value it asks for, to `onChange`; it holds no state of its own. */
-export interface AgentHearing {
-    on: boolean;
-    onChange: (on: boolean) => void;
-}
+/** The switch on an agent's tile that lets the agent hear the person: the tile shows `on` and hands each press, as the value it asks for, to `onChange`; it holds no state of its own. An on switch may carry `notHearingReason`, the sentence that says why the agent does not hear the person right now: the tile shows the switch in the kit's not-hearing look. */
+export type AgentHearing =
+    | { on: false; onChange: (on: boolean) => void }
+    | { on: true; onChange: (on: boolean) => void; notHearingReason?: string };
 
 /** The switch on an agent's tile that lets the person hear the agent in their own browser: the tile shows `on` and hands each press, as the value it asks for, to `onChange`; it holds no state of its own. */
 export interface AgentListening {
@@ -141,10 +140,12 @@ export interface TilePlacement {
     spots: readonly TileSpot[];
 }
 
-/** The ear mark of one agent on a person's tile: `key` is the agent's own and tells the marks of one tile apart, `agent` is the name the mark shows. */
+/** The ear mark of one agent on a person's tile: `key` is the agent's own and tells the marks of one tile apart, `agent` is the name the mark shows, and the mark shows the kit's not-hearing look when it carries a reason. */
 export interface HearingMark {
     key: string;
     agent: string;
+    /** Why the agent does not hear the person right now, as a sentence; absent while it hears them. */
+    notHearingReason?: string;
 }
 
 /** `Frames` is the feature's own `<Feature>FrameByType`; a handler takes the frame of the signal it registers for, from the feature's frames or the core's. */

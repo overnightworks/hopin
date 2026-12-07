@@ -1,13 +1,16 @@
 """What the hearing route's tests share: the hearing's scope, the agent's window read through the real `/mcp`, the
-endings the route logs and a sentence the service finished."""
+endings the route logs, a sentence the service finished and the hops that end not heard."""
 
 import json
 import secrets
+from http import HTTPStatus
 
+import pytest
 from agents.member import LEASE_SECONDS
+from speech_client.wire import RefusalCode
 
-from hopin.participation.vocabulary import ParticipationSignal
-from tests.support.fake_speech import a_sentence
+from hopin.participation.vocabulary import HearingClose, HearingFailure, ParticipationSignal
+from tests.support.fake_speech import Refusal, a_sentence, failing, refused_with
 from tests.support.hearing_socket import SOUND, closed_with, hop
 
 AUDIENCE_SCOPE = "speech-audience"
@@ -44,8 +47,19 @@ def endings_of(lines):
     return [line.get("reason", line["outcome"]) for line in lines if line["event"] == "hearing.ended"]
 
 
+def switch_agent(scene, *, on):
+    scene.owner.send({"type": ParticipationSignal.AGENT_HEARING.value, "agent_id": scene.agent_id, "on": on})
+
+
 def switch_off(scene):
-    scene.owner.send({"type": ParticipationSignal.AGENT_HEARING.value, "agent_id": scene.agent_id, "on": False})
+    switch_agent(scene, on=False)
+
+
+def switch_on_and_hear_the_seats_told(scene):
+    """The sponsor's switch on, which the server answers with the seats it tells; the frames before them pass over."""
+    switch_agent(scene, on=True)
+    scene.owner.frame_of_type(ParticipationSignal.AGENT_HEARING.value)
+    return scene.owner.frame_of_type(ParticipationSignal.HEARD_SEATS.value)["seats"]
 
 
 def hear_one_sentence(scene, fake_speech, text="Guten Tag", *, session_number=1, **sentence):
@@ -58,3 +72,110 @@ def hear_one_sentence(scene, fake_speech, text="Guten Tag", *, session_number=1,
             session.say(event)
         session.hang_up()
         return closed_with(socket)
+
+
+def not_hearing_told(seat):
+    """The state the seat is next told for the owner's seat, which the one agent of the scene hears; the frames before
+    it, which name no state, pass over."""
+    while True:
+        [heard] = seat.frame_of_type(ParticipationSignal.HEARD_SEATS.value)["seats"]
+        if heard["not_hearing"] is not None:
+            return heard["not_hearing"]
+
+
+def a_hop_the_service_answers_with(answer):
+    """The drive of a hop whose opening the service answers with `answer`; the code its socket closed with."""
+
+    def drive(scene, fake_speech):
+        fake_speech.refusal = answer
+        with hop(scene) as socket:
+            socket.send_bytes(SOUND)
+            return closed_with(socket)
+
+    return drive
+
+
+def a_hop_the_service_breaks(scene, fake_speech):
+    with hop(scene) as socket:
+        socket.send_bytes(SOUND)
+        fake_speech.sessions.wait_for(1).say(failing(RefusalCode.UNAVAILABLE))
+        return closed_with(socket)
+
+
+def a_hop_to_a_service_that_is_down(scene, fake_speech):
+    fake_speech.stop()
+    with hop(scene) as socket:
+        socket.send_bytes(SOUND)
+        return closed_with(socket)
+
+
+def a_hop_whose_page_sends_text(scene, fake_speech):
+    with hop(scene) as socket:
+        socket.send_text("sound?")
+        return closed_with(socket)
+
+
+def a_hop_whose_token_is_lost(scene, fake_speech):
+    lose_the_held_token(scene)
+    with hop(scene) as socket:
+        return closed_with(socket)
+
+
+def a_hop_whose_connection_the_service_closes_on_the_upgrade(scene, fake_speech):
+    fake_speech.hangs_up = True
+    with hop(scene) as socket:
+        socket.send_bytes(SOUND)
+        return closed_with(socket)
+
+
+def a_hop_whose_service_stays_unavailable(scene, fake_speech):
+    with hop(scene) as socket:
+        socket.send_bytes(SOUND)
+        first = fake_speech.sessions.wait_for(1)
+        first.wait_for_audio(1)
+        fake_speech.refusal = refused_with(RefusalCode.UNAVAILABLE)
+        first.drop()
+        return closed_with(socket)
+
+
+REFUSED = refused_with(RefusalCode.FORBIDDEN)
+
+# Each end that leaves a seat not heard: its drive, the code the browser's socket closes with and the state every seat
+# is told.
+ENDS_NOT_HEARD = [
+    pytest.param(
+        a_hop_the_service_answers_with(refused_with(RefusalCode.BUSY, headers=(("Retry-After", "2"),))),
+        HearingClose.BUSY,
+        HearingFailure.BUSY,
+        id="busy",
+    ),
+    pytest.param(
+        a_hop_the_service_answers_with(REFUSED), HearingClose.SERVICE_FAILED, HearingFailure.FAILED, id="refused"
+    ),
+    pytest.param(
+        a_hop_the_service_answers_with(Refusal(HTTPStatus.OK)),
+        HearingClose.SERVICE_FAILED,
+        HearingFailure.FAILED,
+        id="off_the_wire",
+    ),
+    pytest.param(a_hop_the_service_breaks, HearingClose.SERVICE_FAILED, HearingFailure.FAILED, id="an_error_event"),
+    pytest.param(
+        a_hop_to_a_service_that_is_down, HearingClose.SERVICE_FAILED, HearingFailure.FAILED, id="the_service_down"
+    ),
+    pytest.param(a_hop_whose_page_sends_text, HearingClose.TEXT_FRAME, HearingFailure.FAILED, id="a_text_frame"),
+    pytest.param(
+        a_hop_whose_token_is_lost, HearingClose.NO_TOKEN, HearingFailure.NO_ACCESS, id="no_held_token_at_the_open"
+    ),
+    pytest.param(
+        a_hop_whose_connection_the_service_closes_on_the_upgrade,
+        HearingClose.SERVICE_FAILED,
+        HearingFailure.FAILED,
+        id="the_service_closes_the_connection_on_the_upgrade",
+    ),
+    pytest.param(
+        a_hop_whose_service_stays_unavailable,
+        HearingClose.SERVICE_FAILED,
+        HearingFailure.FAILED,
+        id="the_service_stays_unavailable_after_a_drop",
+    ),
+]

@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from tests.e2e.support.server import RunningServer
     from tests.support.fake_speech import FakeSpeech, Session
 
-pytestmark = [pytest.mark.e2e, pytest.mark.page_clock]
+pytestmark = [pytest.mark.e2e, pytest.mark.page_clock, pytest.mark.speaking]
 
 OWN_SWITCH = HEARING_SWITCH_ON_A_TILE
 SENTENCE = "Guten Tag"
@@ -44,11 +44,6 @@ LATER_SENTENCE = "Auf Wiedersehen"
 THIRD_AGENT_NAME = "Raphael"
 # A sentence counts for the agents whose switch was on when it began, so it begins after the second switch went on.
 AFTER_BOTH_SWITCHES_MILLISECONDS = 5_000
-
-
-@pytest.fixture
-def e2e_server(speaking_server: RunningServer) -> RunningServer:
-    return speaking_server
 
 
 @dataclass

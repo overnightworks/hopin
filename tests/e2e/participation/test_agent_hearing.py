@@ -5,6 +5,7 @@ import pytest
 from design.words import text as kit_text
 from playwright.sync_api import Locator, Page, expect
 
+from hopin.words import text
 from tests.e2e.support.calls import join, open_call, open_host, wait_until_in_the_call
 from tests.e2e.support.dialed_agent import (
     AGENT_HEARING_SWITCH,
@@ -36,7 +37,7 @@ if TYPE_CHECKING:
     from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.speaking]
 
 SWITCH = AGENT_HEARING_SWITCH
 SWITCH_NAME = kit_text("de", "hearing.agentMayHearMe")
@@ -54,11 +55,6 @@ STYLE_COLORS = """
     ];
 }
 """
-
-
-@pytest.fixture
-def e2e_server(hearing_server: RunningServer) -> RunningServer:
-    return hearing_server
 
 
 def luminance(rgb: tuple[float, ...]) -> float:
@@ -94,10 +90,14 @@ def dial_in_by_the_third_person(
     agent_of: Callable[[Page], Agent],
     form_factor: dict[str, Any],
     *scripts: str,
+    muted: bool = False,
 ) -> tuple[Page, Page, Page]:
+    """The third person's agent dials in; `muted` mutes the third person first, so no hop is ever opened."""
     host, guest, invite_link = open_call(open_person, e2e_server.base_url, page_errors, form_factor)
     sponsor = join(open_person, invite_link, form_factor, (RECORD_PEER_CONNECTIONS, *scripts), page_errors)
     wait_for_peer_count(sponsor, 2)
+    if muted:
+        sponsor.click("#muteBtn")
     agent_of(sponsor).dial_in("Claude")
     return host, guest, sponsor
 
@@ -180,38 +180,40 @@ def test_the_switch_stands_out_from_the_glass_over_a_dark_video(
 
 
 AGENT_NAME = "Claude"
+NO_ACCESS_REASON = text("de", "tile.notHearingNoAccess")
 
 
-def the_ear_mark_on_the_heard_persons_tile(person: Page) -> Locator:
-    """The ear mark of the dialed-in agent on the one tile of another person that carries one, which `person` sees."""
+def the_ear_mark_on_the_heard_persons_tile(person: Page, agent_name: str, *, reason: str | None = None) -> Locator:
+    """The ear mark of the agent on the one tile of another person that carries one, which `person` sees."""
     tile = person.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
     expect(tile).to_have_count(1)
-    return ear_mark(tile, AGENT_NAME, person_name_on(tile))
+    return ear_mark(tile, agent_name, person_name_on(tile), reason=reason)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on_their_own(
-    open_person: Callable[..., Page],
-    e2e_server: RunningServer,
-    page_errors: list[str],
-    agent_of: Callable[[Page], Agent],
+    scene_of: Callable[..., Scene],
     form_factor: dict[str, Any],
 ) -> None:
     """CALL-359, CALL-361, CALL-364: Every seat sees the agent's ear mark with its name on the tile of the person it
     hears, at the tile's top left, the heard person on their own tile as "hears you", and no agent's tile carries
     one."""
-    host, guest, sponsor = dial_in_by_the_third_person(open_person, e2e_server, page_errors, agent_of, form_factor)
+    scene = scene_of(form_factor, owner_adds=True)
+    scene.member_adds_and_the_agent_accepts()
+    name = scene.agent.name
 
-    own = ear_mark(sponsor.locator(OWN_TILE), AGENT_NAME)
+    own = ear_mark(scene.owner.locator(OWN_TILE), name)
     expect(own).to_be_visible()
-    assert offset_in(own, sponsor.locator(OWN_TILE)) == pytest.approx((CHIP_INSET_PIXELS,) * 2, abs=TOLERANCE_PIXELS)
-    for other in (host, guest):
-        mark = the_ear_mark_on_the_heard_persons_tile(other)
+    assert offset_in(own, scene.owner.locator(OWN_TILE)) == pytest.approx(
+        (CHIP_INSET_PIXELS,) * 2, abs=TOLERANCE_PIXELS
+    )
+    for other in (scene.host, scene.member):
+        mark = the_ear_mark_on_the_heard_persons_tile(other, name)
         expect(mark).to_be_visible()
         tile = other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
         assert offset_in(mark, tile) == pytest.approx((CHIP_INSET_PIXELS,) * 2, abs=TOLERANCE_PIXELS)
         expect(other.locator(OWN_TILE).locator(EAR_MARKS)).to_have_count(0)
-    for person in (host, guest, sponsor):
+    for person in scene.everyone:
         expect(person.locator(f"{AGENT_TILE} {EAR_MARKS}")).to_have_count(0)
         expect(person.locator(f"#stage {EAR_MARKS}")).to_have_count(1)
 
@@ -237,43 +239,61 @@ def test_a_screen_share_of_the_heard_person_carries_no_ear_mark(
 
 
 def test_the_ear_mark_stays_with_the_microphone_muted_and_leaves_and_returns_with_the_switch(
-    open_person: Callable[..., Page],
-    e2e_server: RunningServer,
-    page_errors: list[str],
-    agent_of: Callable[[Page], Agent],
+    scene_of: Callable[..., Scene],
 ) -> None:
     """CALL-360, CALL-362: A muted microphone keeps the mark in every seat; the switch off takes it from every seat at
     once and the switch on brings it back."""
-    host, guest, sponsor = dial_in_by_the_third_person(open_person, e2e_server, page_errors, agent_of, DESKTOP)
-    marks = [ear_mark(sponsor.locator(OWN_TILE), AGENT_NAME)]
-    marks += [the_ear_mark_on_the_heard_persons_tile(other) for other in (host, guest)]
+    scene = scene_of(DESKTOP, owner_adds=True)
+    scene.member_adds_and_the_agent_accepts()
+    name = scene.agent.name
+    marks = [ear_mark(scene.owner.locator(OWN_TILE), name)]
+    marks += [the_ear_mark_on_the_heard_persons_tile(other, name) for other in (scene.host, scene.member)]
 
-    sponsor.click("#muteBtn")
-    expect(host.locator(f"{PERSON_TILE} .muted:not(.hidden)")).to_have_count(1)
+    scene.owner.keyboard.press("Escape")  # the adder's more menu is still open over the mute button
+    scene.owner.click("#muteBtn")
+    expect(scene.host.locator(f"{PERSON_TILE} .muted:not(.hidden)")).to_have_count(1)
     for mark in marks:
         expect(mark).to_be_visible()
 
-    sponsor.locator(SWITCH).click()
-    for person in (host, guest, sponsor):
+    scene.owner.locator(SWITCH).click()
+    for person in scene.everyone:
         expect(person.locator(f"#stage {EAR_MARKS}")).to_have_count(0)
 
-    sponsor.locator(SWITCH).click()
-    for person in (host, guest, sponsor):
+    scene.owner.locator(SWITCH).click()
+    for person in scene.everyone:
         expect(person.locator(f"#stage {EAR_MARKS}")).to_have_count(1)
 
 
-def test_a_person_who_joins_later_sees_the_ear_mark(
+def test_a_person_who_joins_later_sees_the_ear_mark(scene_of: Callable[..., Scene]) -> None:
+    """CALL-361: A seat that joins after the agent was told the heard seats sees the mark on the heard person's tile."""
+    scene = scene_of(DESKTOP, owner_adds=True)
+    scene.member_adds_and_the_agent_accepts()
+    late = scene.person_joins_late()
+    wait_until_in_the_call(late)
+
+    expect(the_ear_mark_on_the_heard_persons_tile(late, scene.agent.name)).to_be_visible()
+
+
+def test_a_persons_own_agent_shows_not_hearing_from_its_dial_in_in_every_seat_and_on_its_sponsors_switch(
     open_person: Callable[..., Page],
     e2e_server: RunningServer,
     page_errors: list[str],
     agent_of: Callable[[Page], Agent],
 ) -> None:
-    """CALL-361: A seat that joins after the agent was told the heard seats sees the mark on the heard person's tile."""
-    _host, _guest, sponsor = dial_in_by_the_third_person(open_person, e2e_server, page_errors, agent_of, DESKTOP)
-    late = join(open_person, sponsor.url, DESKTOP, page_errors=page_errors)
-    wait_until_in_the_call(late)
+    """CALL-368, CALL-370, CALL-374: A seat only a person's own agent hears shows the not-hearing look with the
+    no-access reason from the dial-in on, on every mark and on the sponsor's switch. The sponsor's microphone is muted
+    first, so no hop is ever opened: the look is the derived state, not a refused hop's."""
+    host, guest, sponsor = dial_in_by_the_third_person(
+        open_person, e2e_server, page_errors, agent_of, DESKTOP, muted=True
+    )
 
-    expect(the_ear_mark_on_the_heard_persons_tile(late)).to_be_visible()
+    own = ear_mark(sponsor.locator(OWN_TILE), AGENT_NAME, reason=NO_ACCESS_REASON)
+    expect(own).to_be_visible()
+    for other in (host, guest):
+        expect(the_ear_mark_on_the_heard_persons_tile(other, AGENT_NAME, reason=NO_ACCESS_REASON)).to_be_visible()
+    switch = sponsor.locator(SWITCH)
+    expect(switch).to_have_attribute("aria-checked", "true")
+    expect(switch).to_have_accessible_description(kit_text("de", "hearing.switchNotHearing", reason=NO_ACCESS_REASON))
 
 
 def test_the_own_tile_as_picture_in_picture_shows_no_ear_mark(

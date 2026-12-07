@@ -118,6 +118,11 @@ class Hearing:
         self._handles[seat] = handle
         return handle
 
+    def is_current(self, handle: HearingHandle) -> bool:
+        """Whether the handle is still the seat's session: no newer one replaced it and it has not ended, as a revoked
+        session ends without leaving the table."""
+        return self._handles.get(handle.seat) is handle and not handle.ended.is_set()
+
     def hearers(self, room_id: str, seat: PeerId) -> frozenset[Person]:
         """The agents that hear the seat now."""
         return self._record.sensing(room_id, seat, Sense.HEARING)

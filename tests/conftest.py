@@ -5,12 +5,14 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
+import pytest_asyncio
 from logline.testing import configured
 
 from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.main import build_application, main, run_uvicorn, uvicorn_options
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import InMemoryDeadlines
+from tests.signaling.support.browsers import Link
 from tests.support.call_state import call_store_over
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.game_environment import set_game_environment  # game
@@ -126,6 +128,13 @@ def deadlines(scheduler):
 @pytest.fixture
 def handler(call_store, scheduler, deadlines):
     return SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines)
+
+
+@pytest_asyncio.fixture
+async def link(handler):
+    link = Link(handler)
+    yield link
+    await link.close_all()
 
 
 @pytest.fixture

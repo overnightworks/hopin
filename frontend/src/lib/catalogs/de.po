@@ -503,6 +503,18 @@ msgctxt "tile.agentPresentLabel"
 msgid "{name}, KI, ist im Anruf"
 msgstr ""
 
+msgctxt "tile.notHearingBusy"
+msgid "Sprachdienst ausgelastet"
+msgstr ""
+
+msgctxt "tile.notHearingFailed"
+msgid "technische Störung"
+msgstr ""
+
+msgctxt "tile.notHearingNoAccess"
+msgid "kein Zugang zum Sprachdienst"
+msgstr ""
+
 msgctxt "game.masterName"
 msgid "Quizmaster"
 msgstr ""
