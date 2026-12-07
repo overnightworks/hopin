@@ -172,9 +172,11 @@ def fail_next_commit(
     monkeypatch: pytest.MonkeyPatch,
     *,
     when: Callable[[Commit], bool] | None = None,
+    error: Exception | None = None,
 ) -> None:
-    """Refuse the next matching `CallStore.commit` with a `RedisError` before it writes anything, then commit as
-    before: a store that refused or never received the commit, not one whose answer was lost."""
+    """Refuse the next matching `CallStore.commit` with `error` (a `RedisError` unless given) before it writes
+    anything, then commit as before: a store that refused or never received the commit, not one whose answer was
+    lost."""
     original = store.commit
     failed = False
 
@@ -182,7 +184,7 @@ def fail_next_commit(
         nonlocal failed
         if not failed and (when is None or when(commit)):
             failed = True
-            raise RedisError
+            raise error or RedisError()
         return await original(commit)
 
     monkeypatch.setattr(store, "commit", failing_commit)

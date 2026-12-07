@@ -4,6 +4,7 @@ from types import MappingProxyType
 import pytest
 import pytest_asyncio
 import structlog
+from tandem import StoreError
 
 from hopin.config.constants import (
     REPLAY_LOG_LIMIT,
@@ -433,12 +434,8 @@ class TestSeveralFeatures:
         ] * 2
 
 
-def logged_errors(logs):
-    return [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"]
-
-
-def logged_warnings(logs):
-    return [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "warning"]
+def logged(logs):
+    return [(entry["log_level"], entry["event"], entry["error_type"]) for entry in logs if "error_type" in entry]
 
 
 def staged_lines(browser):
@@ -504,7 +501,7 @@ class TestAgentPlacesChanged:
             # The turn after the failing one tells the seats, so its frame arrives after the failure was logged.
             await host.socket.wait_until(lambda: len(places_told(host)) == 1)
 
-        assert logged_errors(logs) == [("agent_places_changed.failed", "RuntimeError")]
+        assert logged(logs) == [("error", "agent_places_changed.failed", "RuntimeError")]
         assert "agent-account" not in str(logs)
         assert places_told(host) == [["agent-account"]]
 
@@ -553,23 +550,24 @@ class TestTransitions:
         assert (
             [frame["participant_id"] for frame in host.frames(SignalType.PARTICIPANT_LEFT)],
             staged_lines(host),
-            logged_errors(logs),
-        ) == ([guest.peer_id], [], [("call_end.failed", "RedisError")])
+            logged(logs),
+        ) == ([guest.peer_id], [], [("error", "call_end.failed", "RedisError")])
 
     async def test_a_departure_whose_commits_of_two_features_fail_raises_the_first_and_logs_the_second_by_its_type(
         self, two_staging_link, call_store, monkeypatch
     ):
         _host, guest = await host_and_guest(two_staging_link)
+        # The registration made last wraps the earlier one, so its refusal is the first feature's.
         fail_next_commit(call_store, monkeypatch, when=carrying("staged"))
-        fail_next_commit(call_store, monkeypatch, when=carrying("staged"))
+        fail_next_commit(call_store, monkeypatch, when=carrying("staged"), error=StoreError("refused"))
 
         with structlog.testing.capture_logs() as logs:
             await guest.drop(1000)
 
-        assert (logged_errors(logs), logged_warnings(logs)) == (
-            [("call_end.failed", "RedisError")],
-            [("feature_hook.failed", "RedisError")],
-        )
+        assert logged(logs) == [
+            ("warning", "feature_hook.failed", "RedisError"),
+            ("error", "call_end.failed", "StoreError"),
+        ]
 
     async def test_a_work_that_raised_is_logged_by_its_type_and_has_ended_for_a_later_stop(
         self, working_link, working_feature
@@ -580,7 +578,7 @@ class TestTransitions:
             await host.say({"type": "work", "key": "failing"})
         await host.say({"type": "stop", "key": "failing"})
 
-        assert logged_errors(logs) == [("feature_work.failed", "RuntimeError")]
+        assert logged(logs) == [("error", "feature_work.failed", "RuntimeError")]
         assert working_feature.stop_asked == []
 
     async def test_a_work_whose_frame_is_over_the_stored_cap_commits_nothing_and_fails_loud_with_no_socket_closed(
@@ -594,7 +592,7 @@ class TestTransitions:
             await host.say({"type": "work", "key": "oversized"})
             await host.say({"type": "stop", "key": "oversized"})
 
-        assert logged_errors(logs) == [("feature_work.failed", "CommitRefusedError")]
+        assert logged(logs) == [("error", "feature_work.failed", "CommitRefusedError")]
         assert heard_before == (len(host.socket.sent), len(guest.socket.sent))
         assert (host.socket.closed_with, guest.socket.closed_with) == (None, None)
 
