@@ -14,6 +14,7 @@ from hopin.participation.vocabulary import (
 from hopin.signaling.transition import RoomView, Transition
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS, HeldClose, Hold, host_and_guest
+from tests.signaling.support.flow import without_seq
 from tests.support.call_state import agent_ids, call_store_over
 
 pytestmark = pytest.mark.integration
@@ -23,10 +24,6 @@ NAME = "Claude"
 
 def agent_frames(browser, signal):
     return [frame for socket in browser.sockets for frame in socket.sent if frame["type"] == signal.value]
-
-
-def without_seq(frames):
-    return [{key: value for key, value in frame.items() if key != "seq"} for frame in frames]
 
 
 async def dial(participation, browser, name=NAME):
@@ -51,7 +48,9 @@ class TestJoiningOneLiveSeat:
             "sponsor": "guest",
         }
         for browser in (host, guest):
-            assert without_seq(agent_frames(browser, ParticipationSignal.AGENT_JOINED)) == [expected]
+            assert [without_seq(frame) for frame in agent_frames(browser, ParticipationSignal.AGENT_JOINED)] == [
+                expected
+            ]
 
     async def test_call_48_a_person_without_a_seat_in_the_room_gets_no_seat(self, link, participation):
         """CALL-48: A person with no seat in the room is refused with no_seat."""

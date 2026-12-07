@@ -28,6 +28,7 @@ from tests.signaling.support.browsers import (
     places_told,
     resume_holding_the_first_replayed_frame,
 )
+from tests.signaling.support.flow import without_seq
 from tests.support.call_state import call_store_over, fail_next_commit
 from tests.support.signaling_fakes import (
     RecordingFeature,
@@ -43,10 +44,6 @@ pytestmark = pytest.mark.integration
 
 FOREIGN_TYPE = "quiz_start"
 DECLARES_FOREIGN_TYPE = {"signal_types": {"QUIZ_START": FOREIGN_TYPE}}
-
-
-def without_seq(frame):
-    return {key: value for key, value in frame.items() if key != "seq"}
 
 
 def unknown_type_refusals(browser):

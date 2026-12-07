@@ -29,7 +29,7 @@ from tests.participation.support.own_accounts import GroupReadLog, HeldRead, Wal
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import RecordedVoices
 from tests.participation.support.speaking_scene import SOUND
-from tests.signaling.support.browsers import Link, host_and_guest
+from tests.signaling.support.browsers import host_and_guest
 from tests.support.agent_speak import speak
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.fake_speech import FakeSpeech
@@ -143,9 +143,12 @@ def fake_speech_hearing(fake_speech):
 
 
 @pytest.fixture
-def speaking_service():
-    """The speech service agents speak through; none until a module about speaking names one."""
-    return
+def speaking_service(request):
+    """The speech service agents speak through; none until a module names one, as a module that speaks through its
+    speech origin does with the `speaks_through_speech_origin` marker."""
+    if request.node.get_closest_marker("speaks_through_speech_origin"):
+        return SpeechService(request.getfixturevalue("speech_origin").base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE)
+    return None
 
 
 @pytest.fixture
@@ -253,13 +256,6 @@ def handler(
 def participation(handler) -> Participation:
     host = handler.features[-1]
     return host.feature
-
-
-@pytest_asyncio.fixture
-async def link(handler):
-    link = Link(handler)
-    yield link
-    await link.close_all()
 
 
 @dataclass(eq=False)

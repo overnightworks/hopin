@@ -4,12 +4,11 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 import pytest
-import pytest_asyncio
 
 from hopin.config.constants import ConnectionOutcome, SignalType
 from hopin.errors import HopInError
 from hopin.signaling.transition import Calls
-from tests.signaling.support.browsers import Hold, Link, host_and_guest, note_for
+from tests.signaling.support.browsers import Hold, host_and_guest, note_for
 from tests.support.signaling_fakes import text_frame
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -21,13 +20,6 @@ class Commit:
     received: dict[str, int]
     """The seq each seat of the test had received after the commit; a seat the commit ended is absent."""
     refused: bool = False
-
-
-@pytest_asyncio.fixture
-async def link(handler):
-    link = Link(handler)
-    yield link
-    await link.close_all()
 
 
 @pytest.fixture

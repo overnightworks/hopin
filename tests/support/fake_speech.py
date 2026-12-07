@@ -194,7 +194,8 @@ class _Front:
 
 class FakeSpeech:
     """The service: `sessions` fills as the app connects; `refusal` answers the next upgrades over HTTP, and while
-    `opening` is clear an upgrade waits, so the app holds the sound it is sent. With the loopback port of an HTTP
+    `opening` is clear an upgrade waits, so the app holds the sound it is sent; with `hangs_up` set, an upgrade gets no
+    answer: the connection is closed on it. With the loopback port of an HTTP
     origin that speaks (its health and its sounds), the service's one origin serves both."""
 
     def __init__(self, speaking_port: int | None = None) -> None:
@@ -202,6 +203,7 @@ class FakeSpeech:
         self._speaking_port = speaking_port
         self._front: _Front | None = None
         self.refusal: Refusal | None = None
+        self.hangs_up = False
         self.opening = threading.Event()
         self.opening.set()
         self._server: Server | None = None
@@ -227,6 +229,9 @@ class FakeSpeech:
     def _maybe_refuse(self, connection: ServerConnection, request: Request) -> Response | None:
         assert request.path.startswith(REALTIME_PATH)
         assert self.opening.wait(WAIT_SECONDS), "an upgrade was held for good"
+        if self.hangs_up:
+            connection.socket.close()
+            return None
         if self.refusal is None:
             return None
         response = connection.respond(self.refusal.status, self.refusal.body)

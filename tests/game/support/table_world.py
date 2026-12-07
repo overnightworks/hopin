@@ -9,6 +9,7 @@ from hopin.game.quiz import QUIZ_ROUNDS, QUIZ_TOPICS, REVEAL_REQUEST, Speaker, T
 from hopin.game.table import Line
 from hopin.game.vocabulary import GamePhase, GameSignal
 from tests.game.support.fake_game_master import DEFAULT_QUESTION
+from tests.signaling.support.flow import without_seq
 from tests.support.signaling_fakes import ARRIVAL_CAP_SECONDS, text_frame
 
 START = {"type": GameSignal.GAME_START.value}
@@ -123,10 +124,6 @@ def answer_count(answered, players, *, own=False):
 
 def refused(reason, **fields):
     return {"type": GameSignal.GAME_REFUSED.value, "reason": reason.value, **fields}
-
-
-def without_seq(frame):
-    return {key: value for key, value in frame.items() if key != "seq"}
 
 
 def game_frames(browser):
