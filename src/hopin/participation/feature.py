@@ -14,7 +14,6 @@ from agents.calling import (
     after_send_away,
     check_accept,
     check_decline,
-    control_outcome,
     row_key,
 )
 from agents.member import DeclineInvitationRefusal
@@ -23,7 +22,7 @@ from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
 from hopin.participation.ear_marks import EarMarks
 from hopin.participation.figures import Figure, FigureSource, judge_figure
-from hopin.participation.frames import AgentInvitationEndedFrame, AgentLineFrame, AgentRefusedFrame, ParticipationFrame
+from hopin.participation.frames import AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
 from hopin.participation.invitations import INVITATION_CLOSED_EVENT, Invitations
 from hopin.participation.leases import Leases
@@ -36,7 +35,6 @@ from hopin.participation.places import (
     InvitationStanding,
     Places,
     PlaceStanding,
-    invitation_key,
     state_of,
 )
 from hopin.participation.seeing import Seeing
@@ -62,7 +60,6 @@ from hopin.participation.vocabulary import (
 from hopin.rooms.reference import room_reference
 from hopin.signaling.features import TransitionFeature
 from hopin.signaling.frames import PeerId
-from hopin.signaling.scheduler import DeadlineKind
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
@@ -131,7 +128,6 @@ class Participation(TransitionFeature):
         row_key_of: Callable[[str], str],
     ) -> None:
         self._transitions: FeatureTransitions
-        self._deadlines = deadlines
         self._row_key_of = row_key_of
         self._on_changed = on_changed
         self._on_window_changed = on_window_changed
@@ -178,7 +174,7 @@ class Participation(TransitionFeature):
         self._transitions = transitions
         self._ear_marks.attach(transitions)
         self._agent_speech.attach(transitions)
-        self._leases.attach(transitions)
+        self._leases.attach(transitions, self._invitations)
         self._invitations.attach(transitions)
 
     @property
@@ -411,8 +407,7 @@ class Participation(TransitionFeature):
         sponsor = PeerId(invitation.bound_to)
         agent_id = secrets.token_hex(AGENT_ID_BYTES)
         agent = DialedAgent(agent_id, live.name, person, sponsor, room_id, verdict.shown, voices, invitation.owner)
-        self._places.write(person, room_id, decided.entry)
-        self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+        self._invitations.accepted(person, room_id, decided.entry)
         self._seat(view, agent, transition, brought_by_sponsor=invitation.inviter == invitation.bound_to)
         return agent
 
@@ -515,12 +510,8 @@ class Participation(TransitionFeature):
         invitations = []
         for person, room_id, place in bound:
             if isinstance(place, OpenInvitation):
-                ended = self._places.end_for_departed_owner(person, room_id, now)
-                if (called := self._leases.agents.by_person.get(person)) is not None:
-                    invitations.append(
-                        AbandonedInvitation(room_id, called.key, called.name, PeerId(ended.inviter), ended.outcome)
-                    )
-                self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+                if (abandoned := self._invitations.abandon(person, room_id, now)) is not None:
+                    invitations.append(abandoned)
             else:
                 self._places.take_out(person, room_id)
         if invitations:
@@ -542,12 +533,7 @@ class Participation(TransitionFeature):
             tell_left(agent, view.members, transition)
         self._offer(view, transition)
         for invitation in self._abandoned.pop(peer_id, []):
-            send_in_room(
-                view,
-                transition,
-                [invitation.inviter],
-                AgentInvitationEndedFrame(invitation.agent_key, invitation.name, control_outcome(invitation.outcome)),
-            )
+            self._invitations.tell_abandoned(view, transition, invitation)
 
     def rooms_kept(self) -> tuple[str, ...]:
         return self._places.rooms_held()
@@ -570,7 +556,7 @@ class Participation(TransitionFeature):
         for person in persons:
             await self._leases.end_places(person)
         for person, room_id in self._places.drop_epochs_of(account):
-            self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+            self._invitations.drop(person, room_id)
         self._held_hearing.forget(account)
         await self._update_every_room_offers()
 
