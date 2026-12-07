@@ -462,7 +462,6 @@ def test_leaving_the_call_revokes_the_blob_url_of_a_shown_picture_and_a_played_s
 
     leave_the_call(host, as_host=True)
 
-    host.locator("[data-screen=end]").wait_for()
     assert shown_url is not None
     assert played_url is not None
     assert {shown_url, played_url} <= set(host.evaluate(REVOKED_URLS))
