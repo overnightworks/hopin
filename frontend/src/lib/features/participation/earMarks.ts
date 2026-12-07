@@ -1,25 +1,53 @@
 import { type FeatureCore, type HearingMark } from "#lib/call/feature-port.ts";
+import { words } from "#lib/words.ts";
 import { SIGNAL_TYPE } from "#lib/wire.ts";
-import { PARTICIPATION_SIGNAL, type AgentJoinedFrame, type HeardSeat, type ParticipationFrameByType } from "./wire.ts";
+import {
+    HEARING_FAILURE,
+    PARTICIPATION_SIGNAL,
+    type AgentJoinedFrame,
+    type HeardSeat,
+    type ParticipationFrameByType,
+} from "./wire.ts";
+import type { HearingCapture } from "./hearing.ts";
 
-/** Shows the ear marks of the agents `shown` holds, in the order they were shown, on the tile of each person they hear, as the server's last `heard_seats` snapshot says; the marks follow `shown` after the handlers of the feature that fills it, which also holds the own seat `ownSeat` reads. */
+const NOT_HEARING_REASONS: Record<HEARING_FAILURE, string> = {
+    [HEARING_FAILURE.BUSY]: words["tile.notHearingBusy"],
+    [HEARING_FAILURE.FAILED]: words["tile.notHearingFailed"],
+    [HEARING_FAILURE.NO_ACCESS]: words["tile.notHearingNoAccess"],
+};
+
+/** Shows the ear marks of the agents `shown` holds, in the order they were shown, on the tile of each person they hear, as the server's last `heard_seats` snapshot says; the marks follow `shown` after the handlers of the feature that fills it, which also holds the own seat `ownSeat` reads. A seat the snapshot says is not heard shows the reason on each of its marks, and `showOwnReason` is told the own seat's reason, or none; a snapshot that lists the own seat heard tells `capture` that the service is free. */
 export function installEarMarks(
     core: FeatureCore<ParticipationFrameByType>,
     shown: ReadonlyMap<string, { readonly joined: AgentJoinedFrame }>,
     tileKey: (agentId: string) => string,
     ownSeat: () => string,
+    capture: HearingCapture,
+    showOwnReason: (reason: string | undefined) => void,
 ) {
     let heardSeats: readonly HeardSeat[] = [];
+    let ownReason: string | undefined;
     // The participants (null is the own tile) whose tile shows marks now.
     let marked = new Set<string | null>();
 
     function draw() {
         const next = new Map<string | null, HearingMark[]>();
-        for (const { seat, agent_ids: agentIds } of heardSeats) {
+        let reasonOfOwnSeat: string | undefined;
+        for (const { seat, agent_ids: agentIds, not_hearing: notHearing } of heardSeats) {
+            const notHearingReason = notHearing === null ? undefined : NOT_HEARING_REASONS[notHearing];
             const marks = [...shown.values()]
                 .filter(({ joined }) => agentIds.includes(joined.agent_id))
-                .map(({ joined }) => ({ key: tileKey(joined.agent_id), agent: joined.name }));
+                .map(({ joined }) => ({
+                    key: tileKey(joined.agent_id),
+                    agent: joined.name,
+                    ...(notHearingReason !== undefined && { notHearingReason }),
+                }));
             if (marks.length > 0) next.set(seat === ownSeat() ? null : seat, marks);
+            if (seat === ownSeat()) reasonOfOwnSeat = notHearingReason;
+        }
+        if (reasonOfOwnSeat !== ownReason) {
+            ownReason = reasonOfOwnSeat;
+            showOwnReason(ownReason);
         }
         for (const participant of marked) if (!next.has(participant)) core.showHearingMarks(participant, []);
         for (const [participant, marks] of next) core.showHearingMarks(participant, marks);
@@ -40,6 +68,8 @@ export function installEarMarks(
     core.on(PARTICIPATION_SIGNAL.AGENT_LEFT, draw);
     core.on(PARTICIPATION_SIGNAL.HEARD_SEATS, (frame) => {
         tell(frame.seats);
+        if (frame.seats.some(({ seat, not_hearing: notHearing }) => seat === ownSeat() && notHearing === null))
+            capture.serviceFreed();
     });
     core.on(SIGNAL_TYPE.PARTICIPANT_LEFT, (frame) => {
         tell(heardSeats.filter(({ seat }) => seat !== frame.participant_id));

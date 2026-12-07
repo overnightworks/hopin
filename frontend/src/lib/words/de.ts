@@ -129,6 +129,9 @@ export type Words = {
     readonly "tile.agentWaitingLabel": (gaps: { readonly name: string }) => string;
     readonly "tile.agentSpeakingLabel": (gaps: { readonly name: string }) => string;
     readonly "tile.agentPresentLabel": (gaps: { readonly name: string }) => string;
+    readonly "tile.notHearingBusy": string;
+    readonly "tile.notHearingFailed": string;
+    readonly "tile.notHearingNoAccess": string;
     readonly "game.masterName": string;
     readonly "game.startButton": string;
     readonly "game.startHint": (gaps: { readonly name: string }) => string;
@@ -308,6 +311,9 @@ export const words: Words = {
     "tile.agentWaitingLabel": (gaps: { readonly name: string }) => gaps.name + ", KI, wartet auf Antworten",
     "tile.agentSpeakingLabel": (gaps: { readonly name: string }) => gaps.name + ", KI, spricht",
     "tile.agentPresentLabel": (gaps: { readonly name: string }) => gaps.name + ", KI, ist im Anruf",
+    "tile.notHearingBusy": "Sprachdienst ausgelastet",
+    "tile.notHearingFailed": "technische Störung",
+    "tile.notHearingNoAccess": "kein Zugang zum Sprachdienst",
     "game.masterName": "Quizmaster",
     "game.startButton": "Quiz starten",
     "game.startHint": (gaps: { readonly name: string }) => gaps.name + " fragt die Runde",

@@ -12,6 +12,8 @@ const streamsOf = () => live().map((started) => started.options.stream);
 const freshCapture = () => createHearingCapture(() => "ws://page/hop", captures.startCapture);
 const PAST_DEADLINE = { kind: "hop", close: HopClose.PAST_DEADLINE } as const;
 const ENDED_IN_ORDER = { kind: "hop", close: HopClose.NORMAL } as const;
+const BUSY = { kind: "hop", close: HopClose.BUSY } as const;
+const SERVICE_FAILED = { kind: "hop", close: HopClose.SERVICE_FAILED } as const;
 const OVER_THE_HOLD = { kind: "hop", close: HopClose.OVER_CAP } as const;
 const CONTEXT_STOPPED = { kind: "local", failure: "context-stopped" } as const;
 const ENDS_THAT_REOPEN = [
@@ -169,6 +171,32 @@ describe("a hop that ended", () => {
         capture.setStream(stream("second"));
 
         expect(streamsOf()).toEqual(["second"]);
+    });
+
+    it("CALL-372: opens once more when the server frees a service that was busy, and only once", async () => {
+        const capture = freshCapture();
+        capture.setStream(stream("microphone"));
+        capture.setHearers(1);
+        await captures.started[0]?.end(BUSY);
+
+        capture.serviceFreed();
+        capture.serviceFreed();
+
+        expect([live().length, captures.started.length]).toEqual([1, 2]);
+    });
+
+    it.each([
+        { how: "ended another way", end: SERVICE_FAILED },
+        { how: "still runs", end: null },
+    ])("CALL-372: is not opened by the server freeing a capture that $how", async ({ end }) => {
+        const capture = freshCapture();
+        capture.setStream(stream("microphone"));
+        capture.setHearers(1);
+        if (end !== null) await captures.started[0]?.end(end);
+
+        capture.serviceFreed();
+
+        expect(captures.started).toHaveLength(1);
     });
 
     it.each(ENDS_THAT_REOPEN)(
