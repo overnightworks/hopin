@@ -1,5 +1,5 @@
 claim_id = "3e33420af7db4b44bfea0502aad69d89"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
 role = "builder"
 base = "940b7eca43439f42156919e356ab4830ebc31368"
 branch = "claude/issue-1435-commit-wake-every-feature"
