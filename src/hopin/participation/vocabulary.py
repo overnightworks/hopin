@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum
-from typing import ClassVar, Final
+from typing import ClassVar, Final, Literal
 
 from agents.calling import ControlOutcome, ControlRefusal, InviteRefusal, control_refusal
 
@@ -301,6 +301,25 @@ class HearingClose(IntEnum):
     SERVICE_FAILED = 4502
 
 
+class HearingFailure(StrEnum):
+    """Why a seat is not heard, as the page reads it: the service is busy, the hop failed, or HopIn holds no hearing
+    token for any agent that would serve it."""
+
+    BUSY = "busy"
+    FAILED = "failed"
+    NO_ACCESS = "no_access"
+
+
+@dataclass(frozen=True)
+class ServiceBusy:
+    """A hop that ended because the speech service is busy, and the whole seconds it asks to wait."""
+
+    retry_after_seconds: int
+
+
+type HopFailure = ServiceBusy | Literal[HearingFailure.FAILED, HearingFailure.NO_ACCESS]
+
+
 class FigureRefusal(StrEnum):
     """Why an agent's figure is not kept at its accept or not fetched from its source; logged, never told a seat."""
 
@@ -337,6 +356,7 @@ BROWSER_ENUMS: dict[str, type[StrEnum | IntEnum]] = {
     "CONTROL_REFUSAL": ControlRefusal,
     "CONTROL_OUTCOME": ControlOutcome,
     "HEARING_CLOSE": HearingClose,
+    "HEARING_FAILURE": HearingFailure,
     "FIGURE_GESTURE": FigureGesture,
     "FIGURE_FRAMING": FigureFraming,
     "FIGURE_MOOD": FigureMood,

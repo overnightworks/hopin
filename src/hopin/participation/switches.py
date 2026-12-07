@@ -45,6 +45,7 @@ class Switches:
             transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.NOT_SPONSOR)).to_json())
         elif frame.signal_type == ParticipationSignal.AGENT_HEARING:
             self._hearing.switch(agent, on=on)
+            self._ear_marks.forget_unheard(agent.room_id)
             self._speech.hearing_switched(agent, on=on)
             self.tell_with_ear_marks(view, agent, transition)
         else:

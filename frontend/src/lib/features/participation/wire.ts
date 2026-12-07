@@ -59,6 +59,12 @@ export enum HEARING_CLOSE {
     SERVICE_FAILED = 4502,
 }
 
+export enum HEARING_FAILURE {
+    BUSY = "busy",
+    FAILED = "failed",
+    NO_ACCESS = "no_access",
+}
+
 export enum FIGURE_GESTURE {
     WAVE = "wave",
 }
@@ -102,6 +108,7 @@ export enum HOLD_OUTCOME {
 export interface HeardSeat {
     seat: string;
     agent_ids: string[];
+    not_hearing: HEARING_FAILURE | null;
 }
 
 export interface Offer {

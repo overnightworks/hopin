@@ -3,7 +3,7 @@
 import pytest
 from speech_client.wire import WORKLOAD_TOKEN_HEADER, RefusalCode
 
-from hopin.participation.vocabulary import HearingClose
+from hopin.participation.vocabulary import HearingClose, HearingFailure, ParticipationSignal
 from tests.participation.support.hearing_scene import (
     endings_of,
     entries_of,
@@ -21,16 +21,36 @@ pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 
 @pytest.fixture(params=["issuer", "held_token"])
 def token_lost(request, issuer_clock):
-    """How a scene loses the token a reopening needs: HopIn's own token lapses and the issuer refuses the next one, or
-    the agent's token lapses after the issuer refuses its exchanges."""
+    """How a scene loses the token a reopening needs, with the state the seat is then told: HopIn's own token lapses
+    and the issuer refuses the next one, a failure, or the agent's token lapses after the issuer refuses its exchanges,
+    for want of access."""
     if request.param == "held_token":
-        return lose_the_held_token
+        return lose_the_held_token, HearingFailure.NO_ACCESS
 
     def refuse_the_workload_grant(scene):
         issuer_clock.advance(TOKEN_LIFETIME_SECONDS)
         scene.call.issuer.service_accounts_enabled = False
 
-    return refuse_the_workload_grant
+    return refuse_the_workload_grant, HearingFailure.FAILED
+
+
+def told_state(seat):
+    """The first state the seat is told for the owner's seat, which the scene's one agent hears."""
+    while True:
+        [heard] = seat.frame_of_type(ParticipationSignal.HEARD_SEATS.value)["seats"]
+        if heard["not_hearing"] is not None:
+            return heard["not_hearing"]
+
+
+def a_hop_that_loses_its_token(scene, fake_speech, lose):
+    """A hop whose reopening finds no token; the code its socket closed with and the lines logged."""
+    with captured_lines() as lines, hop(scene) as socket:
+        socket.send_bytes(SOUND)
+        first = fake_speech.sessions.wait_for(1)
+        first.wait_for_audio(1)
+        lose(scene)
+        first.drop()
+        return closed_with(socket), lines
 
 
 class TestAReopenedSession:
@@ -84,15 +104,20 @@ class TestAReopenedSession:
         self, sponsored, fake_speech, token_lost
     ):
         """CALL-58."""
-        with captured_lines() as lines, hop(sponsored) as socket:
-            socket.send_bytes(SOUND)
-            first = fake_speech.sessions.wait_for(1)
-            first.wait_for_audio(1)
-            token_lost(sponsored)
-            first.drop()
-            closed = closed_with(socket)
+        lose, _state = token_lost
+        closed, lines = a_hop_that_loses_its_token(sponsored, fake_speech, lose)
 
         assert (closed, endings_of(lines), len(fake_speech.sessions)) == (HearingClose.NORMAL, ["no_token"], 1)
+
+    def test_call_369_a_reopening_without_a_token_tells_no_access_for_the_agents_token_and_failed_for_hopins_own(
+        self, sponsored, fake_speech, token_lost
+    ):
+        """CALL-369: The seat is told `no_access` when no token is held for the agent, and a failure when the issuer
+        refused HopIn's own."""
+        lose, state = token_lost
+        a_hop_that_loses_its_token(sponsored, fake_speech, lose)
+
+        assert told_state(sponsored.owner) == state
 
     def test_call_58_a_service_that_stays_unavailable_ends_the_hearing_with_a_service_code_logged_as_reconnect_failed(
         self, sponsored, fake_speech
