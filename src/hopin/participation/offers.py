@@ -192,8 +192,7 @@ class Offers:
         """What an accept of the invitation reads of the call now: the owner's presence is judged against the seat the
         invitation is bound to."""
         return AcceptFacts(
-            holds_lease=True,  # the agent's registration is its lease
-            owner=live.owner_subject,
+            lease_owner=live.owner_subject,  # the agent's registration is its lease
             owner_at=_owner_at(view, live.owner_subject, invitation.bound_to),
             agent_seated=self._agent_seated(live, cast("str", view.room_id)),
             seat_free=view.has_free_place,
