@@ -1,7 +1,0 @@
-claim_id = "bddfede6d52a4287915db3f6ca0b9152"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "a6d9b47958a6a6067d24b71e2c9983e65dd28e07"
-branch = "claude/issue-1444-figure-0-11-1"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml"]
-opened_commit = "40b1a17b9b7657259c3744da3810b522ed777079"
