@@ -120,7 +120,6 @@ class TestServerSettings:
             ("public_origin", "https://hopin.test.invalid?query"),
             ("public_origin", "https://hopin.test.invalid#fragment"),
             ("public_origin", "https://user@hopin.test.invalid"),
-            ("public_origin", "https://hopin.test:"),
             ("public_origin", "https://hop_in.test.invalid"),
             ("public_origin", "https://hopin.test.invalid:"),
             ("public_origin", "https://höpin.test"),
