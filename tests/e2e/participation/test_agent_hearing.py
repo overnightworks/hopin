@@ -95,10 +95,14 @@ def dial_in_by_the_third_person(
     agent_of: Callable[[Page], Agent],
     form_factor: dict[str, Any],
     *scripts: str,
+    muted: bool = False,
 ) -> tuple[Page, Page, Page]:
+    """The third person's agent dials in; `muted` mutes the third person first, so no hop is ever opened."""
     host, guest, invite_link = open_call(open_person, e2e_server.base_url, page_errors, form_factor)
     sponsor = join(open_person, invite_link, form_factor, (RECORD_PEER_CONNECTIONS, *scripts), page_errors)
     wait_for_peer_count(sponsor, 2)
+    if muted:
+        sponsor.click("#muteBtn")
     agent_of(sponsor).dial_in("Claude")
     return host, guest, sponsor
 
@@ -284,12 +288,9 @@ def test_a_persons_own_agent_shows_not_hearing_from_its_dial_in_in_every_seat_an
     """CALL-368, CALL-370, CALL-374: A seat only a person's own agent hears shows the not-hearing look with the
     no-access reason from the dial-in on, on every mark and on the sponsor's switch. The sponsor's microphone is muted
     first, so no hop is ever opened: the look is the derived state, not a refused hop's."""
-    host, guest, invite_link = open_call(open_person, e2e_server.base_url, page_errors, DESKTOP)
-    sponsor = join(open_person, invite_link, DESKTOP, (RECORD_PEER_CONNECTIONS,), page_errors)
-    wait_for_peer_count(sponsor, 2)
-    sponsor.click("#muteBtn")
-
-    agent_of(sponsor).dial_in(AGENT_NAME)
+    host, guest, sponsor = dial_in_by_the_third_person(
+        open_person, e2e_server, page_errors, agent_of, DESKTOP, muted=True
+    )
 
     own = ear_mark(sponsor.locator(OWN_TILE), AGENT_NAME, reason=NO_ACCESS_REASON)
     expect(own).to_be_visible()
