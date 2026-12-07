@@ -28,7 +28,7 @@ GRANT_HOLD_CAP_SECONDS = 10
 
 
 def build_issuer_at(
-    issuer_url: str, client_id: str, client_secret: str, *, clock: Callable[[], float] = time.time
+    issuer_url: str, client_id: str, client_secret: str | None = None, *, clock: Callable[[], float] = time.time
 ) -> FakeIssuer:
     """A fake issuer of the realm at `issuer_url`; `clock` is the wall clock the relying party runs on. The grants that
     carry a lifetime answer the scenario's own, never the fake's default."""
@@ -89,7 +89,7 @@ def end_session_url(issuer: FakeIssuer) -> str:
 
 def issuer_calls_at(settings: ServerSettings) -> HopinIssuerCalls:
     """The calls of a fake issuer of the realm `settings` names, for a test that starts the app and signs nobody in."""
-    return issuer_calls(FakeIssuer(issuer=settings.oidc_issuer, client_id=TEST_REALM.client_id))
+    return issuer_calls(build_issuer_at(settings.oidc_issuer, TEST_REALM.client_id))
 
 
 @dataclass(frozen=True)

@@ -60,7 +60,8 @@ def serve_refusal(
     """Asserts `hopin serve` (or another command) refuses in one line naming the setting and never its value."""
 
     def assert_refused(setting: str, value: str | None, expected_line: str, command: str = "serve") -> None:
-        for name, environment_value in sign_in_settings().environment.items():
+        sign_in = sign_in_settings()
+        for name, environment_value in sign_in.environment.items():
             monkeypatch.setenv(name, environment_value)
         if value is None:
             monkeypatch.delenv(setting)
@@ -68,7 +69,7 @@ def serve_refusal(
             monkeypatch.setenv(setting, value)
 
         with pytest.raises(SystemExit) as refusal:
-            main([command])
+            main([command], issuer_calls=issuer_calls_at(sign_in.settings))
 
         assert refusal.value.code == 1
         lines = capsys.readouterr().err.splitlines()

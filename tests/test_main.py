@@ -407,13 +407,14 @@ class TestMain:
         serve_refusal("REALM_ADMIN_GROUP", "/sentinel-elsewhere", "REALM_ADMIN_GROUP must lie below REALM_LOGIN_GROUP")
 
     def test_names_the_faulty_settings_of_every_class_in_one_refusal(self, sign_in_settings, monkeypatch, capsys):
-        for name, value in sign_in_settings().environment.items():
+        sign_in = sign_in_settings()
+        for name, value in sign_in.environment.items():
             monkeypatch.setenv(name, value)
         monkeypatch.delenv("REALM_CLIENT_ID")
         monkeypatch.delenv("HOPIN_PUBLIC_ORIGIN")
 
         with pytest.raises(SystemExit) as refusal:
-            main(["serve"])
+            main(["serve"], issuer_calls=issuer_calls_at(sign_in.settings))
 
         assert refusal.value.code == 1
         assert capsys.readouterr().err.splitlines() == ["REALM_CLIENT_ID is missing", "HOPIN_PUBLIC_ORIGIN is missing"]

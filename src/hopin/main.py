@@ -226,7 +226,7 @@ def serve_on_migrated_database(
     realm: RealmSettings,
     page_build: Path,
     *,
-    issuer_calls: HopinIssuerCalls = ISSUER_OVER_HTTPS,
+    issuer_calls: HopinIssuerCalls,
     subscription_wait_seconds: float = PLACE_SUBSCRIPTION_WAIT_SECONDS,
     run: Callable[[FastAPI, UvicornOptions], None] = run_uvicorn,
 ) -> None:

@@ -95,7 +95,9 @@ def build_sign_in_configs(
         oidc_client = _discover_oidc_client(
             settings, realm, client_secret, feature_scopes, issuer_calls.fetch_provider_metadata
         )
-    except (ValueError, WebAuthError) as refusal:
+    except WebAuthError as refusal:
+        raise SignInConfigurationError(f"HOPIN_OIDC_ISSUER is refused: {refusal}") from None
+    except ValueError as refusal:
         raise SignInConfigurationError(f"HOPIN_OIDC_ISSUER and HOPIN_PUBLIC_ORIGIN are refused: {refusal}") from None
     groups = AdmissionConfig(
         bound_issuer=oidc_client.issuer, login_group=realm.login_group, admin_group=realm.admin_group
@@ -160,7 +162,7 @@ def build_web_auth(
     languages: AppLanguages,
     request_language: Callable[[HTTPConnection], str],
     security_headers: SecurityHeadersPolicy,
-    issuer_calls: IssuerCalls | None = None,
+    issuer_calls: IssuerCalls,
     gate: SessionGate | None = None,
     logout_button_label: Callable[[str], str] = words_logout_button_label,
 ) -> WebAuth:
