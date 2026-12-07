@@ -19,7 +19,6 @@ from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import structlog
-from agents.calling import row_key
 from agents.mcp_server import Caller as FrontCaller
 from agents.mcp_server import McpPersonFront, PersonRequest, PersonTool, PlaceStore, PlaceStoreError, ResourceChanges
 from agents.mcp_server.hearing import MemberHearing
@@ -69,7 +68,7 @@ from hopin.agent.tools import (
 )
 from hopin.agent.video_session import VideoOpening
 from hopin.config.constants import IMMUTABLE_ASSET_CACHE_CONTROL, READ_METHODS, REDIS_FAMILY_PREFIX
-from hopin.participation.feature import Participation
+from hopin.participation.feature import Participation, RowKeys
 from hopin.participation.figure_transport import get_figure_over_https
 from hopin.participation.figures import (
     SERVED_FILE_KINDS,
@@ -506,7 +505,7 @@ class ParticipationFeature:
             voices=self.voices,
             places=RedisPlaceStore(self.redis, key_prefix=REDIS_FAMILY_PREFIX),
             hearing_tokens=_HeldHearingOf(relying_party.issuer, hearing_tokens),
-            row_key_of=partial(row_key, auth_config.signing_key),
+            row_key_of=RowKeys(auth_config.signing_key),
         )
         voice = self._voice(relying_party, hearing_tokens)
         stores = {kind: self._store_of(kind) for kind in SERVED_FILE_KINDS}
