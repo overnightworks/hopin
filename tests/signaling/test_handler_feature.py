@@ -1,4 +1,5 @@
 import asyncio
+from types import MappingProxyType
 
 import pytest
 import pytest_asyncio
@@ -105,6 +106,21 @@ async def working_link(call_store, scheduler, working_feature):
 async def staging_link(call_store, scheduler):
     """A link to a handler that carries the staging feature, closed after the test."""
     link = Link(handler_with(call_store, scheduler, StagingFeature()))
+    yield link
+    await link.close_all()
+
+
+class SecondStagingFeature(StagingFeature):
+    """The staging feature under another name, with no frame type of its own."""
+
+    name = "staging_second"
+    signal_types = MappingProxyType({})
+
+
+@pytest_asyncio.fixture
+async def two_staging_link(call_store, scheduler):
+    """A link to a handler that carries two staging features, closed after the test."""
+    link = Link(handler_with(call_store, scheduler, StagingFeature(), SecondStagingFeature()))
     yield link
     await link.close_all()
 
@@ -421,6 +437,10 @@ def logged_errors(logs):
     return [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"]
 
 
+def logged_warnings(logs):
+    return [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "warning"]
+
+
 def staged_lines(browser):
     return [frame["line"] for frame in browser.socket.sent if frame["type"] == "staged"]
 
@@ -535,6 +555,21 @@ class TestTransitions:
             staged_lines(host),
             logged_errors(logs),
         ) == ([guest.peer_id], [], [("call_end.failed", "RedisError")])
+
+    async def test_a_departure_whose_commits_of_two_features_fail_raises_the_first_and_logs_the_second_by_its_type(
+        self, two_staging_link, call_store, monkeypatch
+    ):
+        _host, guest = await host_and_guest(two_staging_link)
+        fail_next_commit(call_store, monkeypatch, when=carrying("staged"))
+        fail_next_commit(call_store, monkeypatch, when=carrying("staged"))
+
+        with structlog.testing.capture_logs() as logs:
+            await guest.drop(1000)
+
+        assert (logged_errors(logs), logged_warnings(logs)) == (
+            [("call_end.failed", "RedisError")],
+            [("feature_hook.failed", "RedisError")],
+        )
 
     async def test_a_work_that_raised_is_logged_by_its_type_and_has_ended_for_a_later_stop(
         self, working_link, working_feature
