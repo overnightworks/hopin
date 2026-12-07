@@ -1,8 +1,0 @@
-claim_id = "b94a4c5d211e48998a1e600f7676642d"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "330a3aa79661749976008c96c6bc25f74184e46b"
-branch = "claude/issue-1336-one-waiting-helper"
-scope = ["quality/baseline.toml", "tests/e2e/participation/test_agent_speaks.py", "tests/participation/test_feature_lease.py", "tests/participation/test_feature_liveness.py", "tests/participation/test_hearing_talked_over.py", "tests/signaling/test_call_store_in_two_processes.py", "tests/signaling/test_call_store_on_one_process.py", "tests/stores/support/pod_pair.py", "tests/stores/support/waiting.py", "tests/stores/test_postgres.py", "tests/stores/test_postgres_identity.py", "tests/support/waiting.py", "tests/test_app.py"]
-opened_commit = "c40e5a5996a89c1920b966c726254aaf60ffd62d"
-whole_reason = "One waiting helper and its three hand-written copies change together; a split leaves a copy beside the helper that replaced it."
