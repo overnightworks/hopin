@@ -368,7 +368,7 @@ Ruled by the operator:
   - CALL-350: Both refusals leave the agent where it is, no toast is shown, and a refusal that changes the sender's offers is sent after the offers frame, so it stays above the rows that frame leaves.
   - CALL-351: A send-away takes effect at once (CALLING-10): every seat is told, the agent's older accept is stale and the agent can be called again at once (CALLING-12), because the place's epoch rises by the row `after_send_away` returns.
   - CALL-352: An agent that leaves, whose lease ends or whose owner's seat leaves for good raises the epoch by their own rule (CALLING-13).
-  - CALL-353: Each seat's offers frame names the joined agents it may send away (`here` rows, each with its row key and the agent's id), decided by `agents.calling`'s `offer` on the display's facts (one read per seat, CALL-51).
+  - CALL-353: Each seat's offers frame names only the joined agents it may send away (`here` rows, each with its row key and the agent's id), decided by `agents.calling`'s `offer` on the display's facts (one read per seat, CALL-51).
   - CALL-354: The control lists an agent as here, with the kit's send-away button on its row, exactly for those agents (CALLING-16), for a person's own agent and an added one alike.
   - CALL-355: A press sends `agent_remove` with the agent's id, clears a standing refusal and leaves More open.
   - CALL-356: The list follows host and membership changes only when an offers frame goes, so a member dropped from the group keeps the row until the next frame and is refused at the press.

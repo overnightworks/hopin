@@ -36,7 +36,7 @@ export function turnStateOf(outcome: TURN_OUTCOME | undefined): TurnOutcome | un
 
 /** The rows of an agent that is in the call: the row of one that the seat may send away, given its `here` row, under the
  * key the server gave the agent's row, with the outcome it stated, if any; none for any other. */
-export function hereRowsOf(
+export function drawnHereRows(
     here: HereRow | undefined,
     name: string,
     outcome: TURN_OUTCOME | undefined,

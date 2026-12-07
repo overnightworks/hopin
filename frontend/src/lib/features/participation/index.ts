@@ -14,8 +14,8 @@ import { createLooks } from "./looking.ts";
 import {
     agentIdOfRow,
     createAgentOffers,
+    drawnHereRows,
     dropLapsedEnding,
-    hereRowsOf,
     keepStandingEndings,
     outcomeOf,
     redrawKeepingFocus,
@@ -293,7 +293,7 @@ export async function installWith(
     function drawOffers() {
         offersView.rows = rowsOf(
             [...shown.values()].flatMap(({ joined, turnOutcome }) =>
-                hereRowsOf(hereRows.get(joined.agent_id), joined.name, turnOutcome),
+                drawnHereRows(hereRows.get(joined.agent_id), joined.name, turnOutcome),
             ),
             offered,
             endings,
