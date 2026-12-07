@@ -9,7 +9,13 @@ from playwright.sync_api import ConsoleMessage, Page, Request, Route, expect
 from hopin.config.constants import ACCOUNT_CONSOLE_PATH, ACCOUNT_PATH, LOGIN_PATH
 from hopin.config.web_policy import AUTH_START_PATH, LOGOUT_PATH
 from hopin.words import text
-from tests.e2e.support.calls import open_prejoin, record_page_errors, start_call, wait_until_the_prejoin_media_answered
+from tests.e2e.support.calls import (
+    leave_the_call,
+    open_prejoin,
+    record_page_errors,
+    start_call,
+    wait_until_the_prejoin_media_answered,
+)
 from tests.e2e.support.page_assertions import ACCOUNT_AVATAR, ACCOUNT_MENU, expect_both_legal_links
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE, stored_id_token
 from tests.support.sign_in_settings import END_SESSION_URL, TEST_ISSUER, TEST_REALM
@@ -90,12 +96,6 @@ def tab_back_to(person: Page, selector: str) -> None:
     pytest.fail(f"keyboard focus never reached {selector}")
 
 
-def leave_the_call(host: Page) -> None:
-    host.click("#leaveBtn")
-    host.click("#leaveYes")
-    expect(host.locator("[data-screen=end]")).to_be_visible()
-
-
 def log_out_from_the_open_menu(person: Page, e2e_server: RunningServer, id_token: SecretStr) -> None:
     documents = []
     person.on("request", lambda request: request.is_navigation_request() and documents.append(request))
@@ -168,7 +168,7 @@ def test_end_screen_has_the_avatar_beside_its_own_buttons(
     host = watch(open_person(**form_factor), page_errors)
     start_call(host, base_url)
 
-    leave_the_call(host)
+    leave_the_call(host, as_host=True)
 
     expect(host.locator(AVATAR)).to_be_visible()
     expect(host.locator("[data-screen=end] .end-actions").get_by_role("button")).to_have_text(
@@ -264,7 +264,7 @@ def test_log_out_from_the_end_screen_menu_ends_the_session_the_same_way(
     expected_request_failures.append(END_SESSION_URL)
     host = watch(open_person(**DESKTOP), page_errors)
     start_call(host, e2e_server.base_url)
-    leave_the_call(host)
+    leave_the_call(host, as_host=True)
     host.locator(AVATAR).click()
 
     log_out_from_the_open_menu(host, e2e_server, stored_id_token(e2e_server, member_of(host)))

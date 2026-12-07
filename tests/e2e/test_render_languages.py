@@ -11,7 +11,7 @@ from playwright.sync_api import Page, expect
 from hopin.config.constants import LOGIN_PATH, NO_ACCESS_PATH
 from hopin.config.web_policy import AUTH_CALLBACK_PATH
 from hopin.words import LANGUAGES, SOURCE_LANGUAGE, Key, text
-from tests.e2e.support.calls import call_link_of, press_through_the_prejoin, record_page_errors
+from tests.e2e.support.calls import call_link_of, leave_the_call, press_through_the_prejoin, record_page_errors
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -86,7 +86,5 @@ def test_the_home_prejoin_call_and_end_screens_render_in_the_language_the_browse
     expect(person.locator("[data-screen=call]")).to_be_visible()
     assert_renders_in(person, language)
 
-    person.click("#leaveBtn")
-    person.click("#leaveYes")
-    expect(person.locator("[data-screen=end]")).to_be_visible()
+    leave_the_call(person, as_host=True)
     assert_renders_in(person, language)

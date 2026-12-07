@@ -46,6 +46,7 @@ from tests.e2e.support.calls import (
     add_init_scripts,
     call_link_of,
     join,
+    leave_the_call,
     open_call,
     open_host,
     open_more,
@@ -101,11 +102,6 @@ window.WebSocket = class extends PageWebSocket {
 };
 """
 DELIVER_SERVER_FRAME = "(frame) => pageSocket.dispatchEvent(new MessageEvent('message', {data: JSON.stringify(frame)}))"
-
-
-def leave_the_call(guest: Page) -> None:
-    """A guest leaves at once; only the host's Leave asks first."""
-    guest.click("#leaveBtn")
 
 
 def expect_idle(person: Page) -> None:
