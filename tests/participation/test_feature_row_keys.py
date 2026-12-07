@@ -51,9 +51,7 @@ def test_another_session_secret_offers_another_key(tmp_path):
 
 def test_agents_of_two_accounts_are_offered_under_two_keys(scene):
     """CALL-323: Each agent's row key is over its own account, so two accounts' agents are offered under two keys."""
-    second_token = scene.call.agent_token(owner=scene.owner_subject, subject="agent-two", agent_name="Leonardo")
-    scene.call.standing(second_token)
-    scene.call.listen(second_token, [STANDING_URI])
+    scene.offer_second_agent()
 
     assert scene.key_of_offer_named(scene.agent_name) != scene.key_of_offer_named("Leonardo")
 
