@@ -1,12 +1,23 @@
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from design.words import text as kit_text
 from playwright.sync_api import Page, expect
+from speech_client.wire import RefusalCode
 
-from tests.e2e.support.dialed_agent import AGENT_HEARING_SWITCH, room_of_link
+from hopin.words import text
+from tests.e2e.support.dialed_agent import (
+    AGENT_HEARING_SWITCH,
+    EAR_MARKS,
+    OWN_TILE,
+    PERSON_TILE,
+    ear_mark,
+    person_name_on,
+    room_of_link,
+)
 from tests.e2e.support.hearing_hops import Hops, settle, until
 from tests.e2e.support.people import FORM_FACTORS
-from tests.support.fake_speech import a_sentence
+from tests.support.fake_speech import a_sentence, refused_with
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -47,6 +58,7 @@ class Sponsor:
     sponsor's, and each of the two other people's."""
 
     def __init__(self, scene: Scene, member_of: Callable[[Page], Any], speech: FakeSpeech) -> None:
+        self.scene = scene
         self.page = scene.owner
         self.agent = scene.agent
         self.hops = Hops()
@@ -158,3 +170,31 @@ def test_a_hop_whose_audio_context_stops_is_opened_once_more_and_a_second_stop_l
     until(page, lambda: sponsor.hops.opened[1].closed, "the new hop's close after its audio context stopped")
     settle(page)
     assert len(sponsor.hops.opened) == 2
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_a_busy_service_shows_not_hearing_in_every_seat_and_the_hop_opens_once_more_after_its_retry_after(
+    sponsor: Sponsor, fake_speech: FakeSpeech
+) -> None:
+    """CALL-59, CALL-368, CALL-372: A busy speech service puts the sponsor's marks and switch, and the marks every other
+    seat sees, in the not-hearing look with the busy reason; at its Retry-After the look goes and the sponsor's page
+    opens the hop once more, which then streams."""
+    reason = text("de", "tile.notHearingBusy")
+    name = sponsor.agent.name
+    fake_speech.refusal = refused_with(RefusalCode.BUSY, headers=(("Retry-After", "1"),))
+    try:
+        sponsor.press_the_switch()
+
+        own = ear_mark(sponsor.page.locator(OWN_TILE), name, reason=reason)
+        expect(own).to_be_visible()
+        for other in (sponsor.scene.host, sponsor.scene.member):
+            tile = other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
+            expect(ear_mark(tile, name, person_name_on(tile), reason=reason)).to_be_visible()
+        expect(sponsor.page.locator(SWITCH)).to_have_accessible_description(
+            kit_text("de", "hearing.switchNotHearing", reason=reason)
+        )
+    finally:
+        fake_speech.refusal = None
+
+    expect(own).to_have_count(0)
+    sponsor.session(1).wait_for_audio(1)

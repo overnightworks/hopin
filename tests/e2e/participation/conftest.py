@@ -44,19 +44,6 @@ def participation_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[R
 
 
 @pytest.fixture(scope="session")
-def hearing_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[RunningServer]:
-    """`participation_server` with the setting that lets agents hear on."""
-    loopback = loopback_sign_in(tmp_path_factory.mktemp("hearing-sign-in"))
-    with running_hopin(
-        loopback,
-        tmp_path_factory.mktemp("hearing-tls"),
-        participation=True,
-        hears=True,
-    ) as server:
-        yield server
-
-
-@pytest.fixture(scope="session")
 def fake_speech() -> Iterator[FakeSpeech]:
     """A speech service on a loopback port, which records each hop's session and says what a test scripts."""
     service = FakeSpeech()
@@ -67,7 +54,7 @@ def fake_speech() -> Iterator[FakeSpeech]:
 
 @pytest.fixture(scope="session")
 def speaking_server(tmp_path_factory: pytest.TempPathFactory, fake_speech: FakeSpeech) -> Iterator[RunningServer]:
-    """`hearing_server` whose speech service is `fake_speech`."""
+    """A server with the setting that lets agents hear on, whose speech service is `fake_speech`."""
     loopback = loopback_sign_in(tmp_path_factory.mktemp("speaking-sign-in"))
     with running_hopin(
         loopback,
