@@ -16,6 +16,31 @@ const NOT_HEARING_REASONS: Record<HEARING_FAILURE, string> = {
     [HEARING_FAILURE.NO_ACCESS]: words["tile.notHearingNoAccess"],
 };
 
+const reasonOf = (notHearing: HeardSeat["not_hearing"]) =>
+    notHearing === null ? undefined : NOT_HEARING_REASONS[notHearing];
+
+/** The marks each heard seat's tile shows, keyed by the seat's participant, or null for the own seat `ownSeat`. */
+function marksBySeat(
+    heardSeats: readonly HeardSeat[],
+    shown: ReadonlyMap<string, { readonly joined: AgentJoinedFrame }>,
+    tileKey: (agentId: string) => string,
+    ownSeat: string,
+) {
+    const marksOfSeats = new Map<string | null, HearingMark[]>();
+    for (const { seat, agent_ids: agentIds, not_hearing: notHearing } of heardSeats) {
+        const notHearingReason = reasonOf(notHearing);
+        const marks = [...shown.values()]
+            .filter(({ joined }) => agentIds.includes(joined.agent_id))
+            .map(({ joined }) => ({
+                key: tileKey(joined.agent_id),
+                agent: joined.name,
+                ...(notHearingReason !== undefined && { notHearingReason }),
+            }));
+        if (marks.length > 0) marksOfSeats.set(seat === ownSeat ? null : seat, marks);
+    }
+    return marksOfSeats;
+}
+
 /** Shows the ear marks of the agents `shown` holds, in the order they were shown, on the tile of each person they hear, as the server's last `heard_seats` snapshot says; the marks follow `shown` after the handlers of the feature that fills it, which also holds the own seat `ownSeat` reads. A seat the snapshot says is not heard shows the reason on each of its marks, and `showOwnReason` is told the own seat's reason, or none; a snapshot that lists the own seat heard tells `capture` that the service is free. */
 export function installEarMarks(
     core: FeatureCore<ParticipationFrameByType>,
@@ -31,22 +56,8 @@ export function installEarMarks(
     let marked = new Set<string | null>();
 
     const ownEntry = () => heardSeats.find(({ seat }) => seat === ownSeat());
-    const reasonOf = (notHearing: HeardSeat["not_hearing"]) =>
-        notHearing === null ? undefined : NOT_HEARING_REASONS[notHearing];
-
     function draw() {
-        const next = new Map<string | null, HearingMark[]>();
-        for (const { seat, agent_ids: agentIds, not_hearing: notHearing } of heardSeats) {
-            const notHearingReason = reasonOf(notHearing);
-            const marks = [...shown.values()]
-                .filter(({ joined }) => agentIds.includes(joined.agent_id))
-                .map(({ joined }) => ({
-                    key: tileKey(joined.agent_id),
-                    agent: joined.name,
-                    ...(notHearingReason !== undefined && { notHearingReason }),
-                }));
-            if (marks.length > 0) next.set(seat === ownSeat() ? null : seat, marks);
-        }
+        const next = marksBySeat(heardSeats, shown, tileKey, ownSeat());
         const own = ownEntry();
         const reasonOfOwnSeat = own === undefined ? undefined : reasonOf(own.not_hearing);
         if (reasonOfOwnSeat !== ownReason) {
