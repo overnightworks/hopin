@@ -1,8 +1,0 @@
-claim_id = "e25f820ea47f49c98689ed09b5e582bf"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "c5e6fd883bc5e0b3613767a729c5489005d76f14"
-branch = "claude/issue-1455-finding-3-s-remaining-test-builders-live"
-scope = ["tests/e2e/participation/conftest.py", "tests/e2e/test_account_menu.py", "tests/e2e/test_names.py", "tests/game/support/call_world.py", "tests/game/support/world.py", "tests/participation", "tests/support"]
-opened_commit = "d95e3c118e4cf5e4d6be4bb1e41c2e9f45912f0b"
-whole_reason = "One finding: each copied builder moves to its one owner, and the copies span these test modules."
