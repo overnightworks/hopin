@@ -1,0 +1,8 @@
+claim_id = "bed8101faa4a444bb1b22f62e55f730e"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
+role = "builder"
+base = "e6b3a525d1d65a385059eb0704efc60115a9c85c"
+branch = "claude/issue-1283-late-end-leaves-new-turn"
+scope = ["docs/call.md", "src/hopin/agent/hearing_route.py", "src/hopin/participation/agent_speech.py", "src/hopin/participation/feature.py", "src/hopin/participation/speech_in_windows.py", "tests/participation", "tests/support/fake_speech.py"]
+opened_commit = "fd4f581f2698099bd366300894196568c98b2a56"
+whole_reason = "One owner, SpeechInWindows, takes the hop that began a turn; its callers and their test support pass the hop, so they change together."
