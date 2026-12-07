@@ -29,6 +29,7 @@ each writing its logged frames in the order of their seq.
 
 import asyncio
 from dataclasses import dataclass, field, replace
+from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -66,6 +67,10 @@ if TYPE_CHECKING:
     from hopin.signaling.seats import SeatSocket
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
+
+
+def _log_broken_write(event: str, error: BaseException) -> None:
+    logger.error(event, error_type=type(error).__name__)
 
 
 @dataclass(frozen=True)
@@ -173,10 +178,10 @@ class SendingChange(StoreChange):
         one; a frame whose write has begun is written all the same."""
         self.frames.append(Outbound(peer_id, frame, supersedes))
 
-    def log_broken_writes_with(self, log: Callable[[BaseException], None]) -> None:
-        """Log a seat's broken write of this change's frames with `log`, which writes the error's type alone, instead
-        of raising it; every other seat has its frames either way."""
-        self.log_broken_write = log
+    def log_broken_writes_as(self, event: str) -> None:
+        """Log a seat's broken write of this change's frames as `event`, by the error's type alone and never a
+        frame's text, instead of raising it; every other seat has its frames either way."""
+        self.log_broken_write = partial(_log_broken_write, event)
 
     def outbound(self) -> Sequence[Outbound]:
         return self.frames

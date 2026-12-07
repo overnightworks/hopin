@@ -116,19 +116,6 @@ class GameMaster(Protocol):
         """Release what the game master holds; called once, when the game shuts down."""
 
 
-# A broken write is logged by the frames it should have carried, by the error's type alone and never a frame's text.
-def _log_run_write_broke(error: BaseException) -> None:
-    logger.error("game_driver.failed", error_type=type(error).__name__)
-
-
-def _log_end_write_broke(error: BaseException) -> None:
-    logger.error("game_end.failed", error_type=type(error).__name__)
-
-
-def _log_count_write_broke(error: BaseException) -> None:
-    logger.error("game_answer_count.failed", error_type=type(error).__name__)
-
-
 def _refusal_frame(refusal: Refused | BusyRefused) -> BusyRefusedFrame | RefusedFrame:
     match refusal:
         case BusyRefused(retry_after_seconds=wait):
@@ -298,7 +285,7 @@ class Game(TransitionFeature):
         table = replace(table, quiz=quiz)
         present = frozenset(player for player in quiz.players if player in view.members)
         transition.put(TABLE, table)
-        transition.log_broken_writes_with(_log_count_write_broke)
+        transition.log_broken_writes_as("game_answer_count.failed")
         for seat in view.members:
             frame = AnswerCountFrame(
                 answered=quiz.answered_count(present),
@@ -434,7 +421,7 @@ class Game(TransitionFeature):
         run = table.run(key)
         if live.stopped or run is None or run.ended:
             return _Delivery(ended=run is not None and run.ended)
-        transition.log_broken_writes_with(_log_run_write_broke)
+        transition.log_broken_writes_as("game_driver.failed")
         recipients = view.members
         quiz = self._deliver(run, outcome, recipients, transition)
         # Each phase's recipients are read in the same step that sets it, so every seat seated now is told here, a
@@ -539,7 +526,7 @@ def _end_for_everyone(view: RoomView, table: _Table, notice: EndedFrame, transit
         transition.stop(run.key)
     ended_runs = tuple(replace(run, ended=True, quiz=run.quiz.ended()) for run in table.runs)
     transition.put(TABLE, _Table(runs=ended_runs))
-    transition.log_broken_writes_with(_log_end_write_broke)
+    transition.log_broken_writes_as("game_end.failed")
     _send_each(transition, view.members, notice, _AN_END)
     _send_each(transition, view.members, IdlePhaseFrame(GamePhase.IDLE))
 
@@ -571,7 +558,7 @@ def _tell_thinking(key: str, live: _LiveRun, view: RoomView, transition: Transit
         return
     recipients = [seat for seat in view.members if seat not in table.phase.told]
     transition.put(TABLE, replace(table, phase=replace(table.phase, told=table.phase.told | set(recipients))))
-    transition.log_broken_writes_with(_log_run_write_broke)
+    transition.log_broken_writes_as("game_driver.failed")
     _send_each(transition, recipients, table.phase.frame)
 
 
@@ -581,7 +568,7 @@ def _send_voice_frame(
     view: RoomView,
     transition: Transition,
 ) -> None:
-    transition.log_broken_writes_with(_log_run_write_broke)
+    transition.log_broken_writes_as("game_driver.failed")
     _send_each(transition, (seat for seat in recipients if seat in view.members), frame)
 
 
