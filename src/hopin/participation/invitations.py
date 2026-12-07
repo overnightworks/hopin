@@ -4,10 +4,10 @@ from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
 import structlog
-from agents.calling import Ended, control_outcome, expired
+from agents.calling import BookEntry, CallOutcome, Ended, control_outcome, expired
 
 from hopin.participation.frames import AgentInvitationEndedFrame
-from hopin.participation.places import invitation_key, invitation_of
+from hopin.participation.places import AbandonedInvitation, invitation_key, invitation_of
 from hopin.participation.telling import send_in_room
 from hopin.rooms.reference import room_reference
 from hopin.signaling.frames import PeerId
@@ -80,12 +80,36 @@ class Invitations:
         agent = self._leases.agents.by_person.get(person)
         if agent is None:
             return
-        send_in_room(
-            view,
-            transition,
-            [PeerId(ended.inviter)],
-            AgentInvitationEndedFrame(agent.key, agent.name, control_outcome(ended.outcome)),
-        )
+        self._tell(view, transition, PeerId(ended.inviter), agent.key, agent.name, ended.outcome)
+
+    def abandon(self, person: Person, room_id: str, now: datetime) -> AbandonedInvitation | None:
+        """End the person's invitation because the owner's seat left: what its inviter is told once the seat's departure
+        is announced, or nothing when the agent's registration has ended meanwhile."""
+        ended = self._places.end_for_departed_owner(person, room_id, now)
+        self.drop(person, room_id)
+        called = self._leases.agents.by_person.get(person)
+        if called is None:
+            return None
+        return AbandonedInvitation(room_id, called.key, called.name, PeerId(ended.inviter), ended.outcome)
+
+    def tell_abandoned(self, view: RoomView, transition: Transition, abandoned: AbandonedInvitation) -> None:
+        """Tell the inviter how an invitation ended that the owner's seat abandoned."""
+        self._tell(view, transition, abandoned.inviter, abandoned.agent_key, abandoned.name, abandoned.outcome)
+
+    def accepted(self, person: Person, room_id: str, entry: BookEntry) -> None:
+        """Close the invitation the agent accepted: the room keeps `entry` and the timer stops."""
+        self._places.write(person, room_id, entry)
+        self.drop(person, room_id)
+
+    def drop(self, person: Person, room_id: str) -> None:
+        """Stop the timer of the person's invitation in the room, for a place that is gone or goes by other means."""
+        self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+
+    @staticmethod
+    def _tell(
+        view: RoomView, transition: Transition, inviter: PeerId, agent_key: str, name: str, outcome: CallOutcome
+    ) -> None:
+        send_in_room(view, transition, [inviter], AgentInvitationEndedFrame(agent_key, name, control_outcome(outcome)))
 
     async def _timer(self, key: str) -> None:
         person, room_id = invitation_of(key)
@@ -109,5 +133,5 @@ class Invitations:
 
     def _close(self, person: Person, room_id: str, ended: Ended) -> None:
         self._places.write(person, room_id, ended.entry)
-        self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+        self.drop(person, room_id)
         self._on_changed(person)

@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 from hopin.participation.live_agents import LiveAgents
 from hopin.participation.participants import DialedAgent, Person
-from hopin.participation.places import invitation_key
 from hopin.participation.telling import tell_left
 from hopin.signaling.scheduler import DeadlineKind
 
@@ -16,6 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
     from datetime import datetime
 
+    from hopin.participation.invitations import Invitations
     from hopin.participation.live_agents import LiveAgent
     from hopin.participation.participants import OwnAccount
     from hopin.participation.places import Places
@@ -37,6 +37,7 @@ class Leases:
         row_key: Callable[[Person], str],
     ) -> None:
         self._transitions: FeatureTransitions
+        self._invitations: Invitations
         self._deadlines = deadlines
         deadlines.register(DeadlineKind.LEASE, self._timer)
         self._lease_seconds = lease_seconds
@@ -47,8 +48,9 @@ class Leases:
         self._row_key = row_key
         self.agents = LiveAgents()
 
-    def attach(self, transitions: FeatureTransitions) -> None:
+    def attach(self, transitions: FeatureTransitions, invitations: Invitations) -> None:
         self._transitions = transitions
+        self._invitations = invitations
 
     def clear(self) -> None:
         self.agents = LiveAgents()
@@ -124,4 +126,4 @@ class Leases:
             self._agent_ended(place, transition)
             tell_left(place, view.members, transition)
         else:
-            self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+            self._invitations.drop(person, room_id)
