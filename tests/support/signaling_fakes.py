@@ -415,7 +415,7 @@ class WorkingFeature(TransitionFeature):
         if frame.signal_type == "work":
             transition.dispatch(Work(key, frame.data.get("seat", peer_id)))
         elif frame.signal_type == "step":
-            self._transitions.in_own_turn(self._step(key), lambda _error: None)
+            self._transitions.in_own_turn(self._step(key), "working_step.failed")
         else:
             transition.stop(key)
         return True
