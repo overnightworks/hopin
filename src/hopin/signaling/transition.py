@@ -69,8 +69,8 @@ if TYPE_CHECKING:
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
-def _log_broken_write(event: str, error: BaseException) -> None:
-    logger.error(event, error_type=type(error).__name__)
+def _log_failure(event: str, error: BaseException, **fields: str) -> None:
+    logger.error(event, **fields, error_type=type(error).__name__)
 
 
 @dataclass(frozen=True)
@@ -181,7 +181,7 @@ class SendingChange(StoreChange):
     def log_broken_writes_as(self, event: str) -> None:
         """Log a seat's broken write of this change's frames as `event`, by the error's type alone and never a
         frame's text, instead of raising it; every other seat has its frames either way."""
-        self.log_broken_write = partial(_log_broken_write, event)
+        self.log_broken_write = partial(_log_failure, event)
 
     def outbound(self) -> Sequence[Outbound]:
         return self.frames
@@ -609,7 +609,7 @@ class FeatureTransitions:
             await self._worker.run_work(work, self._live_seats, room)
         except Exception as error:
             # Only the type is logged, never what the work carried.
-            logger.error("feature_work.failed", feature=self._worker.name, error_type=type(error).__name__)
+            _log_failure("feature_work.failed", error, feature=self._worker.name)
         finally:
             del self._works[work.key]
 
@@ -617,10 +617,7 @@ class FeatureTransitions:
         """Run a step of the feature, such as a transition whose seats are woken, in a turn of its own, so its caller
         never waits on a seat's write; a step that fails is logged as `failed_event` with `fields` and the error's
         type alone, and the shutdown cancels a step that still runs."""
-        self._steps.start(
-            step,
-            lambda error: logger.error(failed_event, **fields, error_type=type(error).__name__),
-        )
+        self._steps.start(step, lambda error: _log_failure(failed_event, error, **fields))
 
     def cancel(self, key: str) -> None:
         """Cancel the work of that key, which runs, for a worker whose work ends only so."""
