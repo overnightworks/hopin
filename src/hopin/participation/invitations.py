@@ -132,6 +132,5 @@ class Invitations:
         return False
 
     def _close(self, person: Person, room_id: str, ended: Ended) -> None:
-        self._places.write(person, room_id, ended.entry)
-        self.drop(person, room_id)
+        self.accepted(person, room_id, ended.entry)
         self._on_changed(person)
