@@ -23,10 +23,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from tests.e2e.support.participation_scene import Scene
-    from tests.e2e.support.server import RunningServer
     from tests.support.fake_speech import FakeSpeech, Session
 
-pytestmark = [pytest.mark.e2e, pytest.mark.page_clock]
+pytestmark = [pytest.mark.e2e, pytest.mark.page_clock, pytest.mark.speaking]
 
 SWITCH = AGENT_HEARING_SWITCH
 MUTE = "#muteBtn"
@@ -46,11 +45,6 @@ RECORD_CAPTURE_CONTEXTS = """
 }
 """
 STOP_THE_CAPTURE_CONTEXT = "(index) => window.captureContexts[index].suspend()"
-
-
-@pytest.fixture
-def e2e_server(speaking_server: RunningServer) -> RunningServer:
-    return speaking_server
 
 
 class Sponsor:

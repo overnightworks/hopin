@@ -42,11 +42,9 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/e2e/game/test_game_agent_tile.py" = { helpers = 1 }
 "tests/e2e/game/test_game_voice.py" = { helpers = 1 }
 "tests/e2e/participation/conftest.py" = { helpers = 3 }
-"tests/e2e/participation/test_agent_hears_sponsor.py" = { helpers = 1 }
 "tests/e2e/participation/test_agent_held.py" = { helpers = 1 }
 "tests/e2e/participation/test_agent_speaks.py" = { helpers = 1 }
 "tests/e2e/participation/test_agent_voice_mute.py" = { helpers = 1 }
-"tests/e2e/participation/test_two_agents_one_seat.py" = { helpers = 1 }
 "tests/game/support/call_world.py" = { helpers = 3 }
 "tests/game/support/table_world.py" = { helpers = 2 }
 "tests/game/support/world.py" = { helpers = 1 }

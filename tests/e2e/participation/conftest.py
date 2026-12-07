@@ -82,8 +82,11 @@ def open_person(request: pytest.FixtureRequest, open_person: Callable[..., Page]
 
 
 @pytest.fixture
-def e2e_server(participation_server: RunningServer) -> RunningServer:
-    return participation_server
+def e2e_server(request: pytest.FixtureRequest) -> RunningServer:
+    """The server a test runs against, started only when a test asks for it: the `speaking_server` for a test marked
+    `speaking`, else the `participation_server`."""
+    speaks = request.node.get_closest_marker("speaking") is not None
+    return request.getfixturevalue("speaking_server" if speaks else "participation_server")
 
 
 @pytest.fixture

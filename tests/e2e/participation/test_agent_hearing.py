@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
 
-pytestmark = pytest.mark.e2e
+pytestmark = [pytest.mark.e2e, pytest.mark.speaking]
 
 SWITCH = AGENT_HEARING_SWITCH
 SWITCH_NAME = kit_text("de", "hearing.agentMayHearMe")
@@ -55,11 +55,6 @@ STYLE_COLORS = """
     ];
 }
 """
-
-
-@pytest.fixture
-def e2e_server(speaking_server: RunningServer) -> RunningServer:
-    return speaking_server
 
 
 def luminance(rgb: tuple[float, ...]) -> float:
