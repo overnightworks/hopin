@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from pydantic import AfterValidator, BeforeValidator, Field, RedisDsn, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from webauth.admission import GroupPath
+from webauth.https_client import is_https_url
 
 from hopin.config.constants import (
     DEFAULT_HOST,
@@ -23,12 +24,12 @@ def _require_no_trailing_slash(issuer: str) -> str:
 
 
 def _require_https_origin_without_path(origin: str) -> str:
-    # Sign-in registers URLs under the origin and refuses a non-https one; refusing it here keeps a bad origin from
-    # reaching the issuer first.
-    if not origin.startswith("https://"):
+    # Sign-in registers URLs under the origin and webauth refuses them after the issuer was asked; refusing a bad
+    # origin here keeps it from reaching the issuer first.
+    if not is_https_url(origin):
         raise ValueError("must be an https origin")
-    if origin.removeprefix("https://").partition("/")[1]:
-        raise ValueError("must be an origin without a path")
+    if set("/?#") & set(origin.removeprefix("https://")):
+        raise ValueError("must be an origin without a path, query or fragment")
     return origin
 
 
