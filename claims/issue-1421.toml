@@ -1,8 +1,0 @@
-claim_id = "443c11c8b99c4dbeb567bae5eba16ab3"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "82e95f29780f67191f4cc659e2e234fcb159688e"
-branch = "claude/issue-1421-invitation-ends-through-invitations"
-scope = ["src/hopin/participation/feature.py", "src/hopin/participation/invitations.py", "src/hopin/participation/leases.py", "tests/participation"]
-opened_commit = "9693aa1bcf29f3eee047142c6af19dfd367e59e9"
-whole_reason = "One decision, ending an invitation, moves into its one owner from the three modules that make it today."
