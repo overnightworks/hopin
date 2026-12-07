@@ -3,6 +3,10 @@ from logline import WEBSOCKET_EVENT
 POLICY_VIOLATION_CODE = 1008
 
 
+def without_seq(frame):
+    return {key: value for key, value in frame.items() if key != "seq"}
+
+
 def events_named(logs, event):
     return [entry for entry in logs if entry["event"] == event]
 

@@ -14,13 +14,6 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 
 @pytest_asyncio.fixture
-async def link(handler):
-    link = Link(handler)
-    yield link
-    await link.close_all()
-
-
-@pytest_asyncio.fixture
 async def staging_link(call_store, scheduler, deadlines):
     """A link to a handler whose only feature keeps a section in the room and has no hook for a person's data."""
     handler = SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines, (StagingFeature(),))

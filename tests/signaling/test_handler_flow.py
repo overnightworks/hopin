@@ -16,17 +16,19 @@ from hopin.config.constants import (
     SignalType,
 )
 from hopin.config.web_policy import AUTH_CALLBACK_PATH, AUTH_START_PATH
-from tests.signaling.support.flow import POLICY_VIOLATION_CODE, events_named, expires_at, lines_of_the_handler
+from tests.signaling.support.flow import (
+    POLICY_VIOLATION_CODE,
+    events_named,
+    expires_at,
+    lines_of_the_handler,
+    without_seq,
+)
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, person_claims
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signed_in import browser_handshake_headers
 from tests.support.stores import single_process_stores
-
-
-def without_seq(frame):
-    return {key: value for key, value in frame.items() if key != "seq"}
 
 
 def open_room(connect, account):
