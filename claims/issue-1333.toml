@@ -1,8 +1,0 @@
-claim_id = "284938683c494e11b194c1c489922ac3"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "5e9fd451bf70fd22948863d7cafb2c4f0965db36"
-branch = "claude/issue-1333-close-the-page-callers"
-scope = ["tests/e2e/participation/test_agent_turn_outcome.py", "tests/e2e/support/calls.py", "tests/e2e/test_mesh.py", "tests/e2e/test_waiting_card.py"]
-opened_commit = "ea846f6d5df35b0808056d7f708dc36f1ad82e0e"
-whole_reason = "One shared leave helper and the three browser tests that call it."
