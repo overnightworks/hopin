@@ -18,6 +18,7 @@ from hopin.agent.speech import SpeechVoice
 from hopin.agent.speech_settings import SpeechService
 from hopin.game.vocabulary import VOICE_DEADLINE_SECONDS, VOICE_MAX_BYTES
 from tests.game.support.world import OFFERING_GERMAN_AND_ENGLISH, build_world
+from tests.support.issuer import grant_types
 from tests.support.log_lines import captured_lines
 from tests.support.loopback_origin import ARRIVAL_CAP_SECONDS, Origin
 from tests.support.speech_origin import (
@@ -108,7 +109,7 @@ class TestSpeaking:
 
         await voice_of(world, origin).speak(starter, TEXT, asyncio.Event())
 
-        assert world.grant_types() == ["refresh_token", "client_credentials"]
+        assert grant_types(world.issuer) == ["refresh_token", "client_credentials"]
         workload_grant = world.issuer.requests[1]
         assert workload_grant.form["scope"] == AUDIENCE_SCOPE
 
@@ -161,7 +162,7 @@ class TestTheLanguageOfALine:
         with captured_lines() as logs:
             wav = await voice_of(world, origin, voice_name=VoiceId.THORSTEN).speak(starter, TEXT, asyncio.Event())
 
-        assert (wav, failures_of(logs), world.grant_types(), origin.requests) == (
+        assert (wav, failures_of(logs), grant_types(world.issuer), origin.requests) == (
             None,
             ["language_unavailable"],
             [],
@@ -253,7 +254,7 @@ class TestWithoutAVoice:
         with captured_lines() as logs:
             wav = await voice_of(world, origin).speak(starter, TEXT, asyncio.Event())
 
-        assert (wav, failures_of(logs), world.grant_types(), origin.requests) == (
+        assert (wav, failures_of(logs), grant_types(world.issuer), origin.requests) == (
             None,
             ["starter_token_refused"],
             [],

@@ -3,7 +3,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from webauth.single_process_stores import (
+from webauth_testing.single_process_stores import (
     SingleProcessAccountStore,
     SingleProcessSessionStore,
     SingleProcessSignInTransaction,
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
         SessionTransaction,
         SignInStores,
     )
-    from webauth.single_process_stores import StoredAccount
+    from webauth_testing.single_process_stores import StoredAccount
 
 
 def session_transaction_of(sessions: SessionRecordStore) -> SessionTransaction:

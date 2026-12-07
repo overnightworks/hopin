@@ -62,6 +62,11 @@ def refresh_token_for(issuer: FakeIssuer, subject: str) -> str:
     return refresh_token
 
 
+def grant_types(issuer: FakeIssuer) -> list[str]:
+    """The grant type of each request the issuer has answered, in order."""
+    return [request.form["grant_type"] for request in issuer.requests]
+
+
 def grant_groups(issuer: FakeIssuer, subject: str, groups: tuple[str, ...]) -> None:
     """The group paths the ID token of the subject's grants holds."""
     issuer.subject_claims[subject]["groups"] = list(groups)

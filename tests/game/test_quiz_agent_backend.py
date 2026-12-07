@@ -30,7 +30,7 @@ from tests.game.support.world import (
     cancelled,
     wait_in_a_worker,
 )
-from tests.support.issuer import grant_groups, hold_grants
+from tests.support.issuer import grant_groups, grant_types, hold_grants
 from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -63,7 +63,7 @@ class TestThePerson:
         [run] = world.backend.runs
         assert outcome == Line(Succeeds().text)
         assert run.groups == {"/scenario/one", "/scenario/two"}
-        assert world.grant_types() == ["refresh_token"]
+        assert grant_types(world.issuer) == ["refresh_token"]
 
     @pytest.mark.parametrize("cookie", [None, "__Host-session_id=forged"])
     async def test_ask_without_a_session_cookie_is_sign_in_again_before_any_grant(self, world, cookie):
@@ -83,7 +83,7 @@ class TestThePerson:
         world.issuer.end_sso_session()
 
         assert await world.game_master.ask(starter, OPENING) == Refused(GameRefusal.SIGN_IN_AGAIN)
-        assert (world.grant_types(), world.backend.runs) == (["refresh_token"], [])
+        assert (grant_types(world.issuer), world.backend.runs) == (["refresh_token"], [])
 
     async def test_ask_from_an_ended_session_is_sign_in_again(self, world):
         starter, member = world.starter()
@@ -158,7 +158,7 @@ class TestHeldGrants:
         await wait_in_a_worker(world.sessions.stored_refresh_token)
         await asyncio.sleep(0)
 
-        assert (world.grant_types(), world.backend.runs) == (["refresh_token"], [])
+        assert (grant_types(world.issuer), world.backend.runs) == (["refresh_token"], [])
         assert world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value() != seeded
 
     async def test_a_session_ended_during_the_refresh_grant_is_sign_in_again_and_not_recreated(self, world):
@@ -171,7 +171,7 @@ class TestHeldGrants:
         hold.release.set()
 
         assert await run == Refused(GameRefusal.SIGN_IN_AGAIN)
-        assert (world.grant_types(), world.backend.runs) == (["refresh_token"], [])
+        assert (grant_types(world.issuer), world.backend.runs) == (["refresh_token"], [])
         assert world.stores.sessions.load(member.session.session_id) is None
 
     async def test_the_next_run_after_a_cancelled_refresh_grant_sends_the_rotated_token_and_succeeds(self, world):

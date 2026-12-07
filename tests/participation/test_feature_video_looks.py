@@ -13,14 +13,13 @@ from types import SimpleNamespace
 import pytest
 from logline import unit_trace
 from logline.testing import configured
-from speech_client.wire import TRACEPARENT_HEADER, VoiceId
+from speech_client.wire import TRACEPARENT_HEADER
 from video_client.session_wire import SessionCreated, SessionInfo, SessionUpdate, SessionUpdated, error_event
 from video_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, RefusalCode, caller_headers
 from websockets.frames import CloseCode
 
 from hopin.agent import video_session
 from hopin.agent.mcp import ParticipationFeature
-from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import AcceptedVideoLooks
 from hopin.agent.video_settings import VideoService
 from hopin.participation.figures import FIGURE_FILES
@@ -46,10 +45,9 @@ from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.log_lines import captured_lines
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
-from tests.support.speech_origin import AUDIENCE_SCOPE as SPEECH_SCOPE
 from tests.support.speech_origin import header_of, speech_requests
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_speech_origin]
 
 VIDEO_SCOPE = "video-service-audience"
 ENDED_EVENT = "video_session.ended"
@@ -100,11 +98,6 @@ def turn_gate():
 @pytest.fixture
 def turn_provider(turn_gate):
     return FakeTransport(body=turn_gate)
-
-
-@pytest.fixture
-def speaking_service(speech_origin):
-    return SpeechService(speech_origin.base_url, VoiceId.THORSTEN, SPEECH_SCOPE)
 
 
 @pytest.fixture

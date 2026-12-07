@@ -33,8 +33,8 @@ from tests.support.stores import InThreadIdentity, session_transaction_of, singl
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from webauth.single_process_stores import SingleProcessSessionStore
     from webauth_testing import FakeIssuer
+    from webauth_testing.single_process_stores import SingleProcessSessionStore
 
     from tests.support.sign_in_settings import SignInSettings
 
@@ -95,9 +95,6 @@ class World:
     def connection_with(self, cookie):
         headers = [] if cookie is None else [(b"cookie", cookie.encode())]
         return HTTPConnection({"type": "websocket", "app": self.app, "headers": headers})
-
-    def grant_types(self):
-        return [request.form["grant_type"] for request in self.issuer.requests]
 
 
 def build_world(sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES) -> World:
