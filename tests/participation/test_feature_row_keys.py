@@ -53,7 +53,7 @@ def test_agents_of_two_accounts_are_offered_under_two_keys(scene):
     """CALL-323: Each agent's row key is over its own account, so two accounts' agents are offered under two keys."""
     scene.offer_second_agent()
 
-    assert scene.key_of_offer_named(scene.agent_name) != scene.key_of_offer_named("Leonardo")
+    assert scene.key_of_offer_named(scene.agent_name) != scene.key_of_offer_named(scene.second_agent_name)
 
 
 def test_a_new_registration_keeps_the_agents_key(scene):
