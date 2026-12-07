@@ -23,13 +23,5 @@
 
 <!-- A refusal stays readable when the frame that refused also takes the control away. -->
 {#if view.shown || view.refusal}
-    <AgentControl
-        {rows}
-        full={view.shown && view.full}
-        {onCall}
-        {onSendAway}
-        {onOutcomeEnd}
-        refusal={view.refusal}
-        {words}
-    />
+    <AgentControl {rows} full={view.full} {onCall} {onSendAway} {onOutcomeEnd} refusal={view.refusal} {words} />
 {/if}
