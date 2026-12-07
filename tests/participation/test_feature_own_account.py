@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 
 import pytest
 import structlog.testing
@@ -17,6 +18,7 @@ from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
 from tests.support.dialed_call import accept_arguments, decline_arguments
 from tests.support.issuer import grant_groups
 from tests.support.log_lines import captured_lines
+from tests.support.own_account_scene import STANDING_NOT_CHANGED
 
 pytestmark = pytest.mark.integration
 
@@ -40,6 +42,14 @@ class TestAddingTheAgent:
         joined = scene.owner.frame_of_type(JOINED)
         assert joined["name"] == scene.agent_name
         assert [item["state"] for item in scene.standings()] == ["active"]
+
+    def test_an_early_pending_offers_frame_does_not_stand_for_an_invitation_that_is_not_open(self, scene, monkeypatch):
+        # The one forced seam: the server cannot send a pending frame before the invitation opens, so the wait for it
+        # returns at once, as an early frame would.
+        monkeypatch.setattr(type(scene.member), "until_offer_pending", lambda seat, agent_name=None: None)
+
+        with pytest.raises(AssertionError, match=re.escape(STANDING_NOT_CHANGED)):
+            scene.add_awaiting_invitation("a key no offer holds", timeout_seconds=0.1)
 
     def test_no_frame_a_seat_receives_carries_the_agents_username(self, scene):
         scene.invite()
@@ -334,7 +344,8 @@ class TestAPlaceSignalThatFails:
 
         monkeypatch.setattr(ResourceChanges, "changed", fail)
         with structlog.testing.capture_logs() as logs:
-            scene.invite()
+            scene.add(scene.key_of_offer())  # the wake it would await is the signal that fails
+            scene.until_pending()
             scene.call.client.portal.call(let_tasks_end, PLACE_SIGNAL_TASK_NAME)
 
         assert PLACE_SIGNAL_FAILED_EVENT in [entry["event"] for entry in logs]
