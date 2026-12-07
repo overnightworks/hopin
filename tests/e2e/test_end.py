@@ -23,6 +23,7 @@ from tests.e2e.support.calls import (
     add_init_scripts,
     call_link_of,
     join_by_link,
+    leave_the_call,
     open_prejoin_by_link,
     press_start_call,
     press_through_the_prejoin,
@@ -204,13 +205,8 @@ def guest_leaves(call: Call) -> None:
     call.guest.click("#leaveBtn")
 
 
-def leave_with_confirmation(person: Page) -> None:
-    person.click("#leaveBtn")
-    person.click("#leaveYes")
-
-
 def host_leaves(call: Call) -> None:
-    leave_with_confirmation(call.host)
+    leave_the_call(call.host, as_host=True)
 
 
 def test_guest_who_leaves_sees_the_left_screen_and_no_live_media_track(call: Call) -> None:
@@ -275,7 +271,7 @@ def test_media_requested_in_the_call_that_arrives_after_the_host_left_is_stopped
     person.on("pageerror", lambda error: page_errors.append(error))
     request_media_in_the_call(person, base_url)
     person.wait_for_function(MEDIA_REQUEST_IS_HELD)
-    leave_with_confirmation(person)
+    leave_the_call(person, as_host=True)
     expect_end_title(person, LEFT_BY_HOST)
     status_before_the_media_arrives = person.locator("#status").text_content()
     tracks_before_the_media_arrives = person.evaluate(REQUESTED_TRACK_COUNT)
@@ -293,7 +289,7 @@ def test_host_who_shared_the_screen_and_leaves_has_no_live_media_track(hosted_ca
     """CALL-20: Host who shared the screen and leaves has no live media track."""
     share_the_screen(hosted_call.host)
 
-    leave_with_confirmation(hosted_call.host)
+    leave_the_call(hosted_call.host, as_host=True)
 
     expect_end_screen(hosted_call.host, LEFT_BY_HOST)
 
@@ -310,7 +306,7 @@ def test_host_who_presses_share_twice_while_the_picker_is_open_and_leaves_has_no
     host.evaluate(RELEASE_MEDIA)
     expect(host.locator("#screenBtn")).to_have_attribute("aria-pressed", "true")
 
-    leave_with_confirmation(host)
+    leave_the_call(host, as_host=True)
 
     expect_end_screen(host, LEFT_BY_HOST)
 

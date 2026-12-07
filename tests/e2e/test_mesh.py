@@ -215,9 +215,7 @@ def test_leaving_while_a_newcomers_offer_is_being_answered_raises_no_page_error(
     join_by_link(newcomer, connected_pair.invite_link)
     wait_for(host, ANSWER_CREATION_STARTED, started_before)
 
-    host.click("#leaveBtn")
-    host.click("#leaveYes")
-    host.locator("[data-screen=end]").wait_for(timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
+    leave_the_call(host, as_host=True)
     host.evaluate(RELEASE_ANSWER_CREATION)
 
     wait_for(host, ANSWER_CREATION_SETTLED, settled_before)
@@ -232,8 +230,7 @@ def test_peer_removed_in_the_middle_of_a_restart_episode_stops_the_restart_sched
     connected_pair.force_failed_on(guest)
     assert _restart_offers(guest) == 1
 
-    host.click("#leaveBtn")
-    host.click("#leaveYes")
+    leave_the_call(host, as_host=True)
     wait_for_peer_count(guest, 0)
     guest.clock.run_for(sum(RESTART_DELAY_BY_ATTEMPT.values()))
 
