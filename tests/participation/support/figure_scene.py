@@ -36,8 +36,7 @@ def accept_with(scene, figure, *, token=None, name=None, looks=None):
     if name is None:
         scene.invite()
     else:
-        scene.add(scene.key_of_offer_named(name))
-        scene.until_pending(name)
+        scene.add_awaiting_invitation(scene.key_of_offer_named(name), name=name, token=token)
     return accept_invitation(scene, figure, token=token, looks=looks)
 
 

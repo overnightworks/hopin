@@ -14,6 +14,7 @@ from hopin.config.constants import MAX_PARTICIPANTS_PER_ROOM
 from hopin.participation.feature import Participation
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
+from tests.support import own_account_scene
 from tests.support.dialed_call import accept_arguments, decline_arguments
 from tests.support.issuer import grant_groups
 from tests.support.log_lines import captured_lines
@@ -40,6 +41,14 @@ class TestAddingTheAgent:
         joined = scene.owner.frame_of_type(JOINED)
         assert joined["name"] == scene.agent_name
         assert [item["state"] for item in scene.standings()] == ["active"]
+
+    def test_an_early_pending_offers_frame_does_not_stand_for_an_invitation_that_is_not_open(self, scene, monkeypatch):
+        monkeypatch.setattr(type(scene.member), "until_offer_pending", lambda seat, agent_name=None: None)
+        monkeypatch.setattr(type(scene), "add", lambda scene, key: None)
+        monkeypatch.setattr(own_account_scene, "LISTEN_TIMEOUT_SECONDS", 0.1)
+
+        with pytest.raises(AssertionError):
+            scene.invite()
 
     def test_no_frame_a_seat_receives_carries_the_agents_username(self, scene):
         scene.invite()
@@ -334,7 +343,8 @@ class TestAPlaceSignalThatFails:
 
         monkeypatch.setattr(ResourceChanges, "changed", fail)
         with structlog.testing.capture_logs() as logs:
-            scene.invite()
+            scene.add(scene.key_of_offer())  # the wake it would await is the signal that fails
+            scene.until_pending()
             scene.call.client.portal.call(let_tasks_end, PLACE_SIGNAL_TASK_NAME)
 
         assert PLACE_SIGNAL_FAILED_EVENT in [entry["event"] for entry in logs]
