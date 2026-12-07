@@ -1,0 +1,8 @@
+claim_id = "3778bd0d106e478999a82a4f47a1a5dc"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
+role = "builder"
+base = "2de635dbf51c84cb488e1e172abaad13c230ca79"
+branch = "claude/issue-1416-one-owner-for-failed-turn-log"
+scope = ["src/hopin/participation/agent_speech.py", "src/hopin/participation/ear_marks.py", "src/hopin/participation/feature.py", "src/hopin/signaling/transition.py"]
+opened_commit = "a49fad05470691b32708f9158fb9484860beb9b4"
+whole_reason = "One logging shape moves into its one owner, and its three copies go in the same change."
