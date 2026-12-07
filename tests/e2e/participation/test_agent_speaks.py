@@ -8,7 +8,7 @@ from agents.member import SpeakRefusal, Spoken, VoiceState, Written
 from playwright.sync_api import Page, expect
 from speech_client.wire import VoiceId
 
-from hopin.participation.vocabulary import VOICE_PATH, VOICE_RECOVERY_SECONDS, AgentRefusal
+from hopin.participation.vocabulary import VOICE_PATH, AgentRefusal
 from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS
 from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.speaker import RECORD_PLAYBACK, SPEAKING_TILE, Speaker
@@ -17,7 +17,6 @@ from tests.support.speech_origin import (
     speech_requests,
     spoken_request,
 )
-from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -333,6 +332,4 @@ def test_an_agent_speaks_with_the_first_ready_voice_of_its_list_and_its_voice_co
 
     voices_of_the_service(VoiceId.KERSTIN, VoiceId.THORSTEN)
 
-    wait_for(
-        lambda: speaker.window().voice_state, lambda state: state == VoiceState.AVAILABLE, VOICE_RECOVERY_SECONDS * 3
-    )
+    speaker.until_window(lambda window: window.voice_state == VoiceState.AVAILABLE, "the voice's recovery")

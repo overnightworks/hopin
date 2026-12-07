@@ -33,6 +33,7 @@ from playwright.sync_api import Locator, Page, expect
 from pydantic import SecretStr
 
 from hopin.agent.tools import CALL_KIND, JOIN_CALL, LOOK, SAY
+from hopin.config.web_policy import RATE_LIMIT_POLICY
 from tests.e2e.support.calls import INVITE_LINK_PATTERN
 from tests.e2e.support.people import PHONE
 from tests.support.issuer import agent_access_token
@@ -73,6 +74,10 @@ NAME_PILL_ON_A_TILE = f"{AGENT_TILE} .name"
 OFFER = "#agentOffers li"
 COUNT = "#participantCount .num"
 REQUEST_SECONDS = 30
+
+# Every agent request spends from the budget of the agent's address. A wait that reads the window at twice the interval
+# at which the budget refills leaves the other half for the test's own calls.
+WINDOW_READ_MILLISECONDS = 2 * RATE_LIMIT_POLICY.default.window_seconds * 1000 // RATE_LIMIT_POLICY.default.max_requests
 TOLERANCE_PIXELS = 1
 TILES_ABOVE_THE_CONTROLS = """
 () => {

@@ -46,12 +46,13 @@ class Hops:
         return [hop for hop in self.opened if not hop.closed]
 
 
-def until(page: Page, condition: Callable[[], bool], what: str) -> None:
-    """Let the page run until `condition` holds; the page's events arrive while it waits."""
-    for _ in range(HOP_SECONDS * 1000 // POLL_MILLISECONDS):
+def until(page: Page, condition: Callable[[], bool], what: str, poll_milliseconds: int = POLL_MILLISECONDS) -> None:
+    """Let the page run until `condition` holds; the page's events arrive while it waits. A condition that reads the
+    agent endpoint passes a `poll_milliseconds` its rate limit leaves room for."""
+    for _ in range(HOP_SECONDS * 1000 // poll_milliseconds):
         if condition():
             return
-        page.wait_for_timeout(POLL_MILLISECONDS)
+        page.wait_for_timeout(poll_milliseconds)
     pytest.fail(f"{what} did not happen within {HOP_SECONDS} seconds")
 
 
