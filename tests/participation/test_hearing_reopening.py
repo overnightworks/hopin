@@ -1,17 +1,19 @@
 """The reopened hearing session, at HopIn's real `/ws` with a fake speech service and issuer."""
 
 import pytest
-from speech_client.wire import WORKLOAD_TOKEN_HEADER, RefusalCode
+from speech_client.wire import WORKLOAD_TOKEN_HEADER
 
-from hopin.participation.vocabulary import HearingClose, HearingFailure, ParticipationSignal
+from hopin.participation.vocabulary import HearingClose, HearingFailure
 from tests.participation.support.hearing_scene import (
+    a_hop_whose_service_stays_unavailable,
     endings_of,
     entries_of,
     header_of,
     lose_the_held_token,
+    not_hearing_told,
 )
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
-from tests.support.fake_speech import a_sentence, refused_with
+from tests.support.fake_speech import a_sentence
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.issuer import TOKEN_LIFETIME_SECONDS, next_token
 from tests.support.log_lines import captured_lines
@@ -32,14 +34,6 @@ def token_lost(request, issuer_clock):
         scene.call.issuer.service_accounts_enabled = False
 
     return refuse_the_workload_grant, HearingFailure.FAILED
-
-
-def told_state(seat):
-    """The first state the seat is told for the owner's seat, which the scene's one agent hears."""
-    while True:
-        [heard] = seat.frame_of_type(ParticipationSignal.HEARD_SEATS.value)["seats"]
-        if heard["not_hearing"] is not None:
-            return heard["not_hearing"]
 
 
 def a_hop_that_loses_its_token(scene, fake_speech, lose):
@@ -112,23 +106,18 @@ class TestAReopenedSession:
     def test_call_369_a_reopening_without_a_token_tells_no_access_for_the_agents_token_and_failed_for_hopins_own(
         self, sponsored, fake_speech, token_lost
     ):
-        """CALL-369: The seat is told `no_access` when no token is held for the agent, and a failure when the issuer
-        refused HopIn's own."""
+        """CALL-369, CALL-370: The seat is told `no_access` when no token is held for the agent, and a failure when the
+        issuer refused HopIn's own."""
         lose, state = token_lost
         a_hop_that_loses_its_token(sponsored, fake_speech, lose)
 
-        assert told_state(sponsored.owner) == state
+        assert not_hearing_told(sponsored.owner) == state
 
     def test_call_58_a_service_that_stays_unavailable_ends_the_hearing_with_a_service_code_logged_as_reconnect_failed(
         self, sponsored, fake_speech
     ):
         """CALL-58."""
-        with captured_lines() as lines, hop(sponsored) as socket:
-            socket.send_bytes(SOUND)
-            first = fake_speech.sessions.wait_for(1)
-            first.wait_for_audio(1)
-            fake_speech.refusal = refused_with(RefusalCode.UNAVAILABLE)
-            first.drop()
-            closed = closed_with(socket)
+        with captured_lines() as lines:
+            closed = a_hop_whose_service_stays_unavailable(sponsored, fake_speech)
 
         assert (closed, endings_of(lines)) == (HearingClose.SERVICE_FAILED, ["reconnect_failed"])
