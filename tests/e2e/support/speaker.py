@@ -11,7 +11,9 @@ from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId, Word
 
 from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import LEAVE_CALL
+from hopin.config.web_policy import RATE_LIMIT_POLICY
 from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS, OwnAccountAgent, call_place, room_of_link
+from tests.e2e.support.hearing_hops import until
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
@@ -33,6 +35,10 @@ if TYPE_CHECKING:
     from tests.support.loopback_origin import Origin
 
 SPEAKING_TILE = re.compile(r"\bspeaking\b")
+
+# Every agent request spends from the budget of the agent's address. A wait that reads the window at twice the interval
+# at which the budget refills leaves the other half for the test's own calls.
+WINDOW_READ_MILLISECONDS = 2 * RATE_LIMIT_POLICY.default.window_seconds * 1000 // RATE_LIMIT_POLICY.default.max_requests
 
 # Each page records the length of every sound its players start, how many sources it stopped and how often a player
 # suspended and resumed its context, which is what a pause and its resume do. A sound has ended when the source that
@@ -178,6 +184,11 @@ class Speaker:
 
     def window(self) -> PlaceWindow:
         return self.scene.agent.window(self.room)
+
+    def until_window(self, holds: Callable[[PlaceWindow], bool], what: str) -> None:
+        """Let the owner's page run until `holds` of the agent's window; the wait reads the window no oftener than the
+        request budget of the agent's address leaves room for."""
+        until(self.scene.owner, lambda: holds(self.window()), what, WINDOW_READ_MILLISECONDS)
 
     def stop(self) -> dict[str, Any]:
         return self.scene.agent.call(STOP_SPEAKING_TOOL, {"place": call_place(self.room).model_dump()})
