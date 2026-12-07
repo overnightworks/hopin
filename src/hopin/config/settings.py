@@ -6,6 +6,7 @@ from pydantic import AfterValidator, BeforeValidator, Field, RedisDsn, model_val
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from webauth.admission import GroupPath
 from webauth.https_client import is_https_url
+from webauth.oidc._client_config import PLAIN_AUTHORITY
 
 from hopin.config.constants import (
     DEFAULT_HOST,
@@ -23,13 +24,14 @@ def _require_no_trailing_slash(issuer: str) -> str:
     return issuer
 
 
-def _require_https_origin_without_path(origin: str) -> str:
+def _require_plain_https_origin(origin: str) -> str:
     # Sign-in registers URLs under the origin and webauth refuses them after the issuer was asked; refusing a bad
-    # origin here keeps it from reaching the issuer first.
+    # origin here keeps it from reaching the issuer first, and from being blamed on the issuer.
     if not is_https_url(origin):
         raise ValueError("must be an https origin")
-    if set("/?#") & set(origin.removeprefix("https://")):
-        raise ValueError("must be an origin without a path, query or fragment")
+    authority = urlsplit(origin).netloc
+    if origin != f"https://{authority}" or not PLAIN_AUTHORITY.fullmatch(authority):
+        raise ValueError("must be an https origin: a plain host and an optional port, with nothing after them")
     return origin
 
 
@@ -62,7 +64,7 @@ def _require_postgres_url_without_password(url: str) -> str:
 
 
 IssuerUrl = Annotated[str, AfterValidator(_require_no_trailing_slash)]
-OriginUrl = Annotated[str, AfterValidator(_require_https_origin_without_path)]
+OriginUrl = Annotated[str, AfterValidator(_require_plain_https_origin)]
 AbsolutePath = Annotated[Path, AfterValidator(_require_absolute_path)]
 PasswordlessPostgresUrl = Annotated[str, AfterValidator(_require_postgres_url_without_password)]
 
