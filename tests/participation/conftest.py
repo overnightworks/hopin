@@ -190,6 +190,13 @@ def wall_clock(scheduler):
 
 
 @pytest.fixture
+def features_before_participation():
+    """The call features the handler places before participation, as the game comes first in the app; none unless a
+    module names them."""
+    return ()
+
+
+@pytest.fixture
 def handler(
     call_store,
     scheduler,
@@ -204,6 +211,7 @@ def handler(
     voices,
     held_hearing,
     row_key_of,
+    features_before_participation,
 ):
     async def groups_of(connection):
         group_reads.append(connection.account.name)
@@ -219,6 +227,7 @@ def handler(
         scheduler,
         deadlines,
         [
+            *features_before_participation,
             Participation(
                 deadlines=deadlines,
                 lease_seconds=LEASE_SECONDS,
@@ -232,17 +241,17 @@ def handler(
                 voices=voices,
                 held_hearing=held_hearing,
                 row_key_of=row_key_of,
-            )
+            ),
         ],
     )
-    [host] = handler.features
+    host = handler.features[-1]
     changes.watch(host.feature)
     return handler
 
 
 @pytest.fixture
 def participation(handler) -> Participation:
-    [host] = handler.features
+    host = handler.features[-1]
     return host.feature
 
 

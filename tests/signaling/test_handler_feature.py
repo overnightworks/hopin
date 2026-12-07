@@ -26,7 +26,7 @@ from tests.signaling.support.browsers import (
     places_told,
     resume_holding_the_first_replayed_frame,
 )
-from tests.support.call_state import call_store_over
+from tests.support.call_state import call_store_over, fail_next_commit
 from tests.support.signaling_fakes import (
     RecordingFeature,
     SocketAccountResolver,
@@ -425,6 +425,11 @@ def staged_lines(browser):
     return [frame["line"] for frame in browser.socket.sent if frame["type"] == "staged"]
 
 
+def carrying(frame_type):
+    """Whether a commit logs a frame of that type."""
+    return lambda commit: any(outbound.frame["type"] == frame_type for outbound in commit.frames)
+
+
 @pytest.mark.asyncio
 class TestAgentPlacesChanged:
     async def test_a_place_taken_is_heard_by_every_feature_on_the_view_after_it_and_its_frames_reach_the_seats(
@@ -502,6 +507,34 @@ class TestTransitions:
         await guest.drop(1000)
 
         assert staged_lines(host) == ["guest left"]
+
+    async def test_a_follower_whose_commit_fails_leaves_the_first_commit_held_and_its_seats_woken(
+        self, staging_link, call_store, monkeypatch
+    ):
+        host, guest = await host_and_guest(staging_link)
+        fail_next_commit(call_store, monkeypatch, when=carrying("chained"))
+
+        await host.say({"type": "chain", "line": "first"})
+
+        assert (staged_lines(guest), [frame for frame in guest.socket.sent if frame["type"] == "chained"]) == (
+            ["first"],
+            [],
+        )
+
+    async def test_a_departure_whose_feature_follower_fails_is_still_told_to_the_room_at_once(
+        self, staging_link, call_store, monkeypatch
+    ):
+        host, guest = await host_and_guest(staging_link)
+        fail_next_commit(call_store, monkeypatch, when=carrying("staged"))
+
+        with structlog.testing.capture_logs() as logs:
+            await guest.drop(1000)
+
+        assert (
+            [frame["participant_id"] for frame in host.frames(SignalType.PARTICIPANT_LEFT)],
+            staged_lines(host),
+            logged_errors(logs),
+        ) == ([guest.peer_id], [], [("call_end.failed", "RedisError")])
 
     async def test_a_work_that_raised_is_logged_by_its_type_and_has_ended_for_a_later_stop(
         self, working_link, working_feature
