@@ -381,14 +381,11 @@ class TestRefusedExchange:
         assert (within_the_lease, len(exchanges(adding_call))) == (1, 2)
 
 
+@pytest.mark.speaks_through_speech_origin
 class TestARenewalRefusedWhileSpeaking:
     @pytest.fixture
     def hearing_service(self):
         return None
-
-    @pytest.fixture
-    def speaking_service(self, speech_origin):
-        return SpeechService(speech_origin.base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
     @pytest.fixture
     def joined_agent(self, person_token, joined_agent):

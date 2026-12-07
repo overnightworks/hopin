@@ -10,7 +10,7 @@ from hopin.game.vocabulary import GameRefusal, GameSignal
 from hopin.participation.vocabulary import VOICE_PATH
 from tests.game.support.call_world import asked, serving_call
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Succeeds
-from tests.support.issuer import build_issuer
+from tests.support.issuer import build_issuer, grant_types
 from tests.support.loopback_origin import ARRIVAL_CAP_SECONDS, Origin
 from tests.support.speech_origin import AUDIENCE_SCOPE, SPOKEN_WAV, chunked_wav, refusal_answer, speaking
 
@@ -144,7 +144,7 @@ class TestWithoutTheVoice:
             assert guest.frames(3) == asked(guest, FIRST)
             guest.answer("Lissabon")
 
-        assert (call.grant_types(), origin.requests) == (["refresh_token"], [])
+        assert (grant_types(call.issuer), origin.requests) == (["refresh_token"], [])
 
     @pytest.mark.parametrize(
         "answer",

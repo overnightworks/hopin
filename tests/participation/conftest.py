@@ -32,7 +32,7 @@ from tests.participation.support.speaking_scene import SOUND
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.agent_speak import speak
 from tests.support.dialed_call import serving_dialed_call
-from tests.support.fake_speech import FakeSpeech
+from tests.support.fake_speech import running_fake_speech
 from tests.support.fake_turn import turn_on
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, next_token
@@ -467,10 +467,8 @@ def speaking_behind(joined_agent):
 
 @pytest.fixture
 def fake_speech():
-    service = FakeSpeech()
-    service.start()
-    yield service
-    service.stop()
+    with running_fake_speech() as service:
+        yield service
 
 
 @pytest.fixture

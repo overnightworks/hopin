@@ -5,6 +5,7 @@ import logging
 import queue
 import socket
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -278,3 +279,14 @@ def refused_with(code: RefusalCode, *, headers: tuple[tuple[str, str], ...] = ()
     """The service's refusal of `code`, with the status and body the wire gives it."""
     wired = refusal(code)
     return Refusal(wired.status, wired.model_dump_json(), headers)
+
+
+@contextmanager
+def running_fake_speech() -> Iterator[FakeSpeech]:
+    """A fake speech service on a loopback port, stopped on exit."""
+    service = FakeSpeech()
+    service.start()
+    try:
+        yield service
+    finally:
+        service.stop()

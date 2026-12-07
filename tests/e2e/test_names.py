@@ -3,14 +3,14 @@ import re
 from typing import TYPE_CHECKING
 
 import pytest
-from playwright.sync_api import Locator, Page, Route, WebSocketRoute, expect
+from playwright.sync_api import Locator, Page, WebSocketRoute, expect
 
 from hopin.config.constants import SignalType
 from hopin.words import text
 from tests.e2e.support.calls import join_by_link, record_page_errors, say_in_chat, start_call, wait_until_in_the_call
 from tests.e2e.support.dialed_agent import OWN_TILE
 from tests.e2e.support.media import MEDIA_FLOWING_TIMEOUT_MILLISECONDS, OTHER_TILE, poll_until
-from tests.e2e.support.people import DESKTOP, PHONE
+from tests.e2e.support.people import DESKTOP, PHONE, end_the_session_and_answer_401
 from tests.support.sign_in_settings import TEST_ISSUER
 
 if TYPE_CHECKING:
@@ -230,11 +230,7 @@ def test_home_whose_session_ended_goes_through_the_sign_in_when_the_account_answ
     documents: list[str] = []
     person.on("request", lambda request: documents.append(request.url) if request.resource_type == "document" else None)
 
-    def end_the_session_and_answer_401(route: Route) -> None:
-        e2e_server.stores.sessions.delete(member_of(person).session.session_id)
-        route.fulfill(status=401, body=json.dumps({}))
-
-    person.route(ACCOUNT_ROUTE, end_the_session_and_answer_401)
+    person.route(ACCOUNT_ROUTE, end_the_session_and_answer_401(e2e_server, member_of, person))
 
     with person.expect_event("requestfailed"):
         person.goto(f"{e2e_server.base_url}/")
