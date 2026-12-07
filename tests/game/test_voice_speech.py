@@ -218,6 +218,7 @@ class TestWithoutAVoice:
             assert await asyncio.to_thread(origin.received[SPEECH_PATH].wait, ARRIVAL_CAP_SECONDS)
             cut.set()
             wav = await call
+            origin.release[SPEECH_PATH].set()
 
         ended = [line for line in logs if line["event"] == "game_voice.ended"]
         assert (wav, [(line["outcome"], line.get("reason")) for line in ended]) == (
@@ -238,6 +239,7 @@ class TestWithoutAVoice:
             call.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await call
+            origin.release[SPEECH_PATH].set()
 
         assert [line["outcome"] for line in logs if line["event"] == "game_voice.ended"] == [Outcome.CANCELLED]
 
