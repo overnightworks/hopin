@@ -1,7 +1,0 @@
-claim_id = "b1be56037b2f4e1692814903d77a589e"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "b7926ab45d45a9c47788c713022b67510fc2bee6"
-branch = "claude/issue-1422-participation-e2e-agent-leak"
-scope = ["tests/e2e/participation/conftest.py"]
-opened_commit = "3803008b35f71e454258d8056f14e3f5e475d787"
