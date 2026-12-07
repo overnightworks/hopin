@@ -1,0 +1,8 @@
+claim_id = "092f1f2e31e044ffae1c40ea4ab2c6d1"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
+role = "builder"
+base = "a6d9b47958a6a6067d24b71e2c9983e65dd28e07"
+branch = "claude/issue-1340-sign-in-reads-oidc-discovery"
+scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "src/hopin/app.py", "src/hopin/auth/sign_in.py", "src/hopin/main.py", "tests"]
+opened_commit = "32ec7f6f90930f8084bc307f524dbd8fdac7bd7e"
+whole_reason = "The issuer's endpoints are one decision read once at start; every start path, its test fakes and the two documents change together, or a test start reaches the real network."
