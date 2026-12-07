@@ -142,7 +142,7 @@ def host_on_a_killed_pod(pods, page_on, member, redis) -> tuple[Browser, str]:
 def wait_for_the_lapse_to_be_served(redis: Redis, member: SignedInMember, host: Browser) -> None:
     wait_for(
         lambda: seats_held(redis, member.account.id) == 0 and room_record(redis, host.room_id) is None,
-        LAPSE_WAIT_SECONDS,
+        seconds=LAPSE_WAIT_SECONDS,
     )
 
 
@@ -395,7 +395,7 @@ class TestWhatALostProcessLeaves:
         assert kept_by_stale_release == {"agent"}
 
         lost.lose()
-        wait_for(lambda: not agent_ids(room_record(redis, host.room_id)), LAPSE_WAIT_SECONDS)
+        wait_for(lambda: not agent_ids(room_record(redis, host.room_id)), seconds=LAPSE_WAIT_SECONDS)
         assert keys_naming(redis, lost.generation) == set()
 
     def test_a_departure_its_process_never_announced_is_told_once_at_the_lapse_and_counts_nowhere(
@@ -424,7 +424,7 @@ class TestWhatALostProcessLeaves:
         assert all(seat_on(second, third_member).stays_quiet() for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT))
 
         lost.lose()
-        wait_for(lambda: not room_record(redis, host.room_id).departures, LAPSE_WAIT_SECONDS)
+        wait_for(lambda: not room_record(redis, host.room_id).departures, seconds=LAPSE_WAIT_SECONDS)
         host.reconnect()
         guest.reconnect()
         assert [received(page, SignalType.PARTICIPANT_LEFT, "participant_id") for page in (host, guest)] == [
