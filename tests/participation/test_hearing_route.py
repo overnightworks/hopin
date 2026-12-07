@@ -29,6 +29,7 @@ from tests.participation.support.hearing_scene import (
     not_hearing_told,
     switch_off,
     switch_on_and_hear_the_seats_told,
+    told_before_a_hop_is_left,
 )
 from tests.participation.support.scene_ends import lease_ends, leaves, sent_away, shuts_down
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
@@ -640,9 +641,16 @@ class TestANotHeardSeatIsTold:
     def test_call_369_each_end_not_heard_tells_every_seat_its_state(self, sponsored, fake_speech, drive, _close, state):
         """CALL-368, CALL-369, CALL-370: A hop that ends not heard, or is refused for want of a token, tells every
         seat the seat's state."""
-        drive(sponsored, fake_speech)
+        with told_before_a_hop_is_left(sponsored.owner, sponsored.member) as told:
+            drive(sponsored, fake_speech)
 
-        assert (not_hearing_told(sponsored.owner), not_hearing_told(sponsored.member)) == (state, state)
+        assert told == [state, state]
+
+    def test_a_seat_waiting_for_a_frame_no_hop_sends_fails_within_the_deadline_naming_the_frames_read(self, sponsored):
+        sponsored.owner.listen_timeout_seconds = 0.5
+
+        with pytest.raises(AssertionError, match=r"No frame in 0\.5 seconds.*heard_seats"):
+            not_hearing_told(sponsored.owner)
 
     @pytest.mark.parametrize(
         "drive",
@@ -658,15 +666,14 @@ class TestANotHeardSeatIsTold:
 
     def test_call_373_a_hop_refused_at_the_token_check_clears_nothing(self, sponsored, fake_speech):
         """CALL-373: A refused hop leaves a state standing: no frame names the seat heard in between."""
-        a_hop_whose_token_is_lost(sponsored, fake_speech)
-        not_hearing_told(sponsored.owner)
+        with told_before_a_hop_is_left(sponsored.owner):
+            a_hop_whose_token_is_lost(sponsored, fake_speech)
         told = len(states_told(sponsored.owner))
-        with hop(sponsored) as socket:
+        with told_before_a_hop_is_left(sponsored.owner) as told_again, hop(sponsored) as socket:
             closed_with(socket)
 
-        again = not_hearing_told(sponsored.owner)
-
-        assert (again, states_told(sponsored.owner)[told:]) == (HearingFailure.NO_ACCESS, [HearingFailure.NO_ACCESS])
+        assert told_again == [HearingFailure.NO_ACCESS]
+        assert states_told(sponsored.owner)[told:] == [HearingFailure.NO_ACCESS]
 
     @pytest.mark.parametrize(
         "unheard",
@@ -677,8 +684,8 @@ class TestANotHeardSeatIsTold:
         self, sponsored, fake_speech, second_agents_token, unheard
     ):
         """CALL-373: A state the seat's hops left goes when no agent hears the seat, and a later hearer meets none."""
-        a_hop_the_service_answers_with(REFUSED)(sponsored, fake_speech)
-        not_hearing_told(sponsored.owner)
+        with told_before_a_hop_is_left(sponsored.owner):
+            a_hop_the_service_answers_with(REFUSED)(sponsored, fake_speech)
 
         unheard(sponsored)
         sponsored.add_second_agent()
@@ -688,8 +695,8 @@ class TestANotHeardSeatIsTold:
 
     def test_call_373_a_seat_no_agent_hears_is_not_listed(self, sponsored, fake_speech):
         """CALL-373: A seat whose agent is switched off is listed in no frame, whatever state its hops left."""
-        a_hop_the_service_answers_with(REFUSED)(sponsored, fake_speech)
-        not_hearing_told(sponsored.owner)
+        with told_before_a_hop_is_left(sponsored.owner):
+            a_hop_the_service_answers_with(REFUSED)(sponsored, fake_speech)
 
         switch_off(sponsored)
 
@@ -697,8 +704,8 @@ class TestANotHeardSeatIsTold:
 
     def test_call_373_a_hop_that_passes_the_token_check_clears_the_state(self, sponsored, fake_speech):
         """CALL-373: A state stands until the seat's next hop passes HopIn's token check."""
-        a_hop_the_service_answers_with(REFUSED)(sponsored, fake_speech)
-        not_hearing_told(sponsored.owner)
+        with told_before_a_hop_is_left(sponsored.owner):
+            a_hop_the_service_answers_with(REFUSED)(sponsored, fake_speech)
         fake_speech.refusal = None
 
         with hop(sponsored) as socket:
