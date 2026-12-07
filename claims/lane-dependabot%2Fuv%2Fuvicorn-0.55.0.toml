@@ -1,7 +1,0 @@
-claim_id = "16c50e6e8dfd46ce8648216d3fb45539"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "0131329ab7732903e84a7b1bd1964a5ba7b88c71"
-branch = "dependabot/uv/uvicorn-0.55.0"
-scope = ["uv.lock"]
-opened_commit = "2c6ba72f439bdfec2634bf9a9dad501d0288c926"
