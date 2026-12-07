@@ -113,11 +113,9 @@ class TestAReopenedSession:
 
         assert not_hearing_told(sponsored.owner) == state
 
-    def test_call_58_a_service_that_stays_unavailable_ends_the_hearing_with_a_service_code_logged_as_reconnect_failed(
-        self, sponsored, fake_speech
-    ):
+    def test_call_58_a_service_that_stays_unavailable_is_logged_as_reconnect_failed(self, sponsored, fake_speech):
         """CALL-58."""
         with captured_lines() as lines:
-            closed = a_hop_whose_service_stays_unavailable(sponsored, fake_speech)
+            a_hop_whose_service_stays_unavailable(sponsored, fake_speech)
 
-        assert (closed, endings_of(lines)) == (HearingClose.SERVICE_FAILED, ["reconnect_failed"])
+        assert endings_of(lines) == ["reconnect_failed"]

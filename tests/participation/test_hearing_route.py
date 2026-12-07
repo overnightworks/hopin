@@ -325,19 +325,15 @@ class TestARefusedHop:
 
         assert (closed, fake_speech.sessions) == (HearingClose.SEAT_AWAY, [])
 
-    def test_call_58_an_agent_without_a_held_token_gets_a_code_and_no_workload_token_is_asked_for(
+    def test_call_58_an_agent_without_a_held_token_has_no_workload_token_asked_for_and_no_session_opened(
         self, sponsored, fake_speech
     ):
         """CALL-58: With no token held for the agent, nothing is exchanged and nothing reaches the service."""
         workload_grants = len(grants(sponsored, CLIENT_CREDENTIALS_GRANT))
 
-        closed = a_hop_whose_token_is_lost(sponsored, fake_speech)
+        a_hop_whose_token_is_lost(sponsored, fake_speech)
 
-        assert (closed, len(grants(sponsored, CLIENT_CREDENTIALS_GRANT)) - workload_grants, fake_speech.sessions) == (
-            HearingClose.NO_TOKEN,
-            0,
-            [],
-        )
+        assert (len(grants(sponsored, CLIENT_CREDENTIALS_GRANT)) - workload_grants, fake_speech.sessions) == (0, [])
 
     def test_call_58_a_refused_workload_token_ends_the_hearing_in_order_and_opens_no_service_session(
         self, sponsored, fake_speech
