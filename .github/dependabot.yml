@@ -16,14 +16,22 @@ updates:
   - package-ecosystem: uv
     directory: /
     schedule:
-      interval: daily
+      interval: cron
+      cronjob: "0 5 * * *"
     cooldown:
       default-days: 7
-    # why: these are direct git references; Dependabot looks a direct reference
-    # up on PyPI by name, so a published or squatted name would become a
-    # proposal against the git pin. They move by their owners' release items.
+      exclude:
+        - "overnightworks-*"
+    groups:
+      fleet:
+        patterns:
+          - "overnightworks-*"
+    # why: the two client packages live in repositories whose tags are their
+    # apps' releases in the same v stream, so Dependabot cannot tell their
+    # versions apart; they move by their owners' release items.
     ignore:
-      - dependency-name: "overnightworks-*"
+      - dependency-name: "overnightworks-speech-client"
+      - dependency-name: "overnightworks-video-client"
   - package-ecosystem: docker
     directory: /
     schedule:
