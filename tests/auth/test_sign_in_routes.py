@@ -50,11 +50,9 @@ class TestStart:
         response = harness.start(harness.browser(), "/c/abc")
         location = urlsplit(response.headers["location"])
         query = parse_qs(location.query)
+        authorization_endpoint = f"{location.scheme}://{location.netloc}{location.path}"
         assert response.status_code == 303
-        assert (
-            f"{location.scheme}://{location.netloc}{location.path}"
-            == (discovery_document(harness.issuer)["authorization_endpoint"])
-        )
+        assert authorization_endpoint == discovery_document(harness.issuer)["authorization_endpoint"]
         assert {name: query[name] for name in ("client_id", "redirect_uri", "response_type", "scope")} == {
             "client_id": [TEST_REALM.client_id],
             "redirect_uri": [TEST_PUBLIC_ORIGIN + AUTH_CALLBACK_PATH],
