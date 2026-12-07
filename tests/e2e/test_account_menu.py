@@ -17,7 +17,7 @@ from tests.e2e.support.calls import (
     wait_until_the_prejoin_media_answered,
 )
 from tests.e2e.support.page_assertions import ACCOUNT_AVATAR, ACCOUNT_MENU, expect_both_legal_links
-from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE, stored_id_token
+from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE, end_the_session_and_answer_401, stored_id_token
 from tests.support.sign_in_settings import END_SESSION_URL, TEST_ISSUER, TEST_REALM
 
 if TYPE_CHECKING:
@@ -303,11 +303,7 @@ def test_session_that_ended_goes_through_the_sign_in_once_when_the_account_answe
     sign_in_starts: list[str] = []
     person.on("request", lambda request: sign_in_starts.append(request.url) if AUTH_START_PATH in request.url else None)
 
-    def end_the_session_and_answer_401(route: Route) -> None:
-        e2e_server.stores.sessions.delete(member_of(person).session.session_id)
-        route.fulfill(status=401, body=json.dumps({}))
-
-    person.route(ACCOUNT_ROUTE, end_the_session_and_answer_401)
+    person.route(ACCOUNT_ROUTE, end_the_session_and_answer_401(e2e_server, member_of, person))
 
     with person.expect_event("requestfailed"):
         person.goto(f"{e2e_server.base_url}/")

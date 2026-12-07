@@ -1,10 +1,14 @@
 import itertools
+import json
 from ipaddress import IPv4Address
 from typing import TYPE_CHECKING
 
 import pytest
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from playwright.sync_api import Page, Route
     from pydantic import SecretStr
 
     from tests.e2e.support.server import RunningServer
@@ -27,3 +31,15 @@ def stored_id_token(e2e_server: RunningServer, member: SignedInMember) -> Secret
     stored = e2e_server.stores.sessions.load(member.session.session_id)
     assert stored is not None
     return stored.id_token
+
+
+def end_the_session_and_answer_401(
+    e2e_server: RunningServer, member_of: Callable[[Page], SignedInMember], person: Page
+) -> Callable[[Route], None]:
+    """A route handler that ends the person's session on the server and answers the request with 401."""
+
+    def handler(route: Route) -> None:
+        e2e_server.stores.sessions.delete(member_of(person).session.session_id)
+        route.fulfill(status=401, body=json.dumps({}))
+
+    return handler

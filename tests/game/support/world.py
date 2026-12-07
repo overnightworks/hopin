@@ -96,9 +96,6 @@ class World:
         headers = [] if cookie is None else [(b"cookie", cookie.encode())]
         return HTTPConnection({"type": "websocket", "app": self.app, "headers": headers})
 
-    def grant_types(self):
-        return [request.form["grant_type"] for request in self.issuer.requests]
-
 
 def build_world(sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES) -> World:
     issuer = build_issuer(sign_in)

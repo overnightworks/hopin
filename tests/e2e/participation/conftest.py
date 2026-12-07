@@ -20,7 +20,7 @@ from tests.e2e.support.participation_scene import Scene
 from tests.e2e.support.server import UNREACHABLE_HEARING, RunningServer, loopback_sign_in, running_hopin
 from tests.e2e.support.speaker import Speaker, speaking_hopin
 from tests.participation.support.figures import SOURCE_PREFIX, FigureOrigin
-from tests.support.fake_speech import FakeSpeech
+from tests.support.fake_speech import FakeSpeech, running_fake_speech
 from tests.support.issuer import grant_groups
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import AUDIENCE_SCOPE, offering
@@ -46,10 +46,8 @@ def participation_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[R
 @pytest.fixture(scope="session")
 def fake_speech() -> Iterator[FakeSpeech]:
     """A speech service on a loopback port, which records each hop's session and says what a test scripts."""
-    service = FakeSpeech()
-    service.start()
-    yield service
-    service.stop()
+    with running_fake_speech() as service:
+        yield service
 
 
 @pytest.fixture(scope="session")

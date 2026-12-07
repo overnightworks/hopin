@@ -125,9 +125,6 @@ class Call:
         """What a seat's browser gets fetching the voice at the path its frame names, on its session cookie."""
         return self.client.get(path, headers={"cookie": member.session.cookie_header})
 
-    def grant_types(self):
-        return [request.form["grant_type"] for request in self.issuer.requests]
-
     def refresh_tokens_granted(self):
         return [
             request.form["refresh_token"]
