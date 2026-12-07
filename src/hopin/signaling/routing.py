@@ -88,7 +88,7 @@ class RoomRouting:
         self,
         calls: Calls,
         deadlines: Deadlines,
-        on_seat_left: Callable[[Departure, Sequence[tuple[PeerId, JsonObject]]], Awaitable[list[Committed]]],
+        on_seat_left: Callable[[Departure, Sequence[tuple[PeerId, JsonObject]], list[Committed]], Awaitable[None]],
     ) -> None:
         self._calls = calls
         self._deadlines = deadlines
@@ -319,19 +319,23 @@ class RoomRouting:
             return
 
         committed: list[Committed] = []
-        async with self._store.action(departure.room_id):
-            room = await self._store.find_room(departure.room_id)
-            # Read now, not at the leave: a host back before the announcement has cleared the grace.
-            stored = None if room is None else room.departure_naming(departure.peer_id)
-            if room is None or stored is None:
-                return
-            told: list[tuple[PeerId, JsonObject]] = []
-            for peer_id in stored.remaining:
-                if stored.host_left and room.grace is not None:
-                    told.append((PeerId(peer_id), self._host_away_frame(room.grace).to_json()))
-                told.append((PeerId(peer_id), ParticipantLeftFrame(participant_id=PeerId(stored.peer_id)).to_json()))
-            committed = await self._on_seat_left(stored, told)
-        await self._calls.wake_committed(committed)
+        try:
+            async with self._store.action(departure.room_id):
+                room = await self._store.find_room(departure.room_id)
+                # Read now, not at the leave: a host back before the announcement has cleared the grace.
+                stored = None if room is None else room.departure_naming(departure.peer_id)
+                if room is None or stored is None:
+                    return
+                told: list[tuple[PeerId, JsonObject]] = []
+                for peer_id in stored.remaining:
+                    if stored.host_left and room.grace is not None:
+                        told.append((PeerId(peer_id), self._host_away_frame(room.grace).to_json()))
+                    told.append(
+                        (PeerId(peer_id), ParticipantLeftFrame(participant_id=PeerId(stored.peer_id)).to_json())
+                    )
+                await self._on_seat_left(stored, told, committed)
+        finally:
+            await self._calls.wake_committed(committed)
         await logger.ainfo("participant.left", room_ref=room_reference(departure.room_id), peer_id=departure.peer_id)
 
     async def _expire_grace(self, room_id: str) -> None:

@@ -51,7 +51,7 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/game/test_quiz_agent_backend.py" = { helpers = 1 }
 "tests/game/test_quiz_agent_backend_runs.py" = { helpers = 1 }
 "tests/game/test_voice_speech.py" = { helpers = 2 }
-"tests/participation/conftest.py" = { helpers = 2 }
+"tests/participation/conftest.py" = { helpers = 1 }
 "tests/participation/support/figures.py" = { helpers = 1 }
 "tests/participation/support/speaking_scene.py" = { helpers = 2 }
 "tests/participation/test_feature_adding.py" = { helpers = 1 }
@@ -59,7 +59,7 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/participation/test_feature_figure.py" = { helpers = 1 }
 "tests/participation/test_feature_frames.py" = { helpers = 2 }
 "tests/participation/test_feature_invitation.py" = { helpers = 1 }
-"tests/participation/test_feature_lease_timer.py" = { helpers = 2 }
+"tests/participation/test_feature_lease_timer.py" = { helpers = 1 }
 "tests/participation/test_feature_look.py" = { helpers = 1 }
 "tests/participation/test_feature_persona_room.py" = { helpers = 1 }
 "tests/participation/test_feature_removal.py" = { helpers = 1 }
