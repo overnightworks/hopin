@@ -1,0 +1,8 @@
+claim_id = "990848d258f84b78975b27d491eb1ab7"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
+role = "builder"
+base = "a6d9b47958a6a6067d24b71e2c9983e65dd28e07"
+branch = "claude/issue-1334-the-copied-test-helpers-of-the-handler-g"
+scope = ["quality/baseline.toml", "tests/conftest.py", "tests/game/support/call_world.py", "tests/game/support/table_world.py", "tests/game/support/world.py", "tests/participation/conftest.py", "tests/participation/test_feature_dial_in.py", "tests/participation/test_hearing_talked_over.py", "tests/participation/test_hearing_trace.py", "tests/participation/test_speaking_failure.py", "tests/participation/test_speaking_tool.py", "tests/signaling/support/browsers.py", "tests/signaling/support/flow.py", "tests/signaling/test_handler.py", "tests/signaling/test_handler_commits.py", "tests/signaling/test_handler_connection_outcome.py", "tests/signaling/test_handler_feature.py", "tests/signaling/test_handler_flow.py", "tests/signaling/test_handler_person_end.py", "tests/signaling/test_handler_resume.py", "tests/signaling/test_handler_seat_cap.py", "tests/signaling/test_seats_close_intent.py", "tests/stage/conftest.py", "tests/support/dialed_call.py"]
+opened_commit = "a12aa9618abf528b55303d46bfbc93d9fe82fc31"
+whole_reason = "Each helper is one decision copied across directories; a split would leave copies whose removal needs a sibling's owner, and their baseline entries fall together in one file."
