@@ -65,8 +65,11 @@ def _set_event() -> threading.Event:
 class _HoldingConnection(ServerConnection):
     """A connection whose answer to a close of the app's waits while its session holds the close reply."""
 
-    close_reply_open: threading.Event
-    close_reply_waits: threading.Event
+    def __init__(self, *args, **kwargs) -> None:
+        # The receive thread starts inside the base constructor, so a close may arrive before the handler runs.
+        self.close_reply_open = _set_event()
+        self.close_reply_waits = threading.Event()
+        super().__init__(*args, **kwargs)
 
     def send_data(self) -> None:
         if self.protocol.state is State.CLOSING:
