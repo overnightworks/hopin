@@ -33,7 +33,6 @@ from tests.participation.support.hearing_scene import (
 )
 from tests.participation.support.scene_ends import lease_ends, leaves, sent_away, shuts_down
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
-from tests.support import dialed_call
 from tests.support.dialed_call import join_arguments
 from tests.support.fake_speech import a_sentence, completed
 from tests.support.hearing_socket import SOUND, closed_with, hop
@@ -647,10 +646,8 @@ class TestANotHeardSeatIsTold:
 
         assert told == [state, state]
 
-    def test_call_369_a_state_never_told_fails_the_wait_with_the_frames_read(self, sponsored, monkeypatch):
-        """CALL-369: A seat that waits for a not-hearing state no hop left fails within its deadline and names the
-        frames it read."""
-        monkeypatch.setattr(dialed_call, "LISTEN_TIMEOUT_SECONDS", 0.5)
+    def test_a_seat_waiting_for_a_frame_no_hop_sends_fails_within_the_deadline_naming_the_frames_read(self, sponsored):
+        sponsored.owner.listen_timeout_seconds = 0.5
 
         with pytest.raises(AssertionError, match=r"No frame in 0\.5 seconds.*heard_seats"):
             not_hearing_told(sponsored.owner)
@@ -669,15 +666,14 @@ class TestANotHeardSeatIsTold:
 
     def test_call_373_a_hop_refused_at_the_token_check_clears_nothing(self, sponsored, fake_speech):
         """CALL-373: A refused hop leaves a state standing: no frame names the seat heard in between."""
-        a_hop_whose_token_is_lost(sponsored, fake_speech)
-        not_hearing_told(sponsored.owner)
+        with told_before_a_hop_is_left(sponsored.owner):
+            a_hop_whose_token_is_lost(sponsored, fake_speech)
         told = len(states_told(sponsored.owner))
-        with hop(sponsored) as socket:
+        with told_before_a_hop_is_left(sponsored.owner) as told_again, hop(sponsored) as socket:
             closed_with(socket)
 
-        again = not_hearing_told(sponsored.owner)
-
-        assert (again, states_told(sponsored.owner)[told:]) == (HearingFailure.NO_ACCESS, [HearingFailure.NO_ACCESS])
+        assert told_again == [HearingFailure.NO_ACCESS]
+        assert states_told(sponsored.owner)[told:] == [HearingFailure.NO_ACCESS]
 
     @pytest.mark.parametrize(
         "unheard",

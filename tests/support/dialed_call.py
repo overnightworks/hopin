@@ -57,6 +57,7 @@ class Seat:
         self.participant_id = None
         self.room_id = None
         self.received = []
+        self.listen_timeout_seconds = LISTEN_TIMEOUT_SECONDS
         self._reading = ThreadPoolExecutor(max_workers=1)
 
     def join(self, room_id=None):
@@ -116,12 +117,13 @@ class Seat:
 
     def next_frame(self):
         """The next frame the server sends; a frame that does not arrive within the deadline fails the test with the
-        frames read so far, instead of waiting out the job."""
+        frames read so far, instead of waiting out the job. A seat whose read timed out is not read again: its
+        abandoned read stays blocked and would take the next frame."""
         reading = self._reading.submit(self._socket.receive_json)
         try:
-            frame = reading.result(timeout=LISTEN_TIMEOUT_SECONDS)
+            frame = reading.result(timeout=self.listen_timeout_seconds)
         except TimeoutError:
-            message = f"No frame in {LISTEN_TIMEOUT_SECONDS} seconds; the frames read so far: {self.received}"
+            message = f"No frame in {self.listen_timeout_seconds} seconds; the frames read so far: {self.received}"
             raise AssertionError(message) from None
         self.received.append(frame)
         return {key: value for key, value in frame.items() if key != "seq"}

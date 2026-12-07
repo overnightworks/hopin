@@ -18,8 +18,9 @@ _BEFORE_LEAVING: ContextVar[Callable[[], None] | None] = ContextVar("before_a_ho
 
 @contextmanager
 def hop_held_until(wait: Callable[[], None]):
-    """Every hop left within the block stays open until `wait` returns: the route finishes its work after it closes
-    the socket, and leaving the hop ends that work."""
+    """The one hop left within the block stays open until `wait` returns: the route finishes its work after it closes
+    the socket, and leaving the hop ends that work. `wait` runs at every hop left, so a block holds exactly one hop
+    when `wait` reads frames."""
     token = _BEFORE_LEAVING.set(wait)
     try:
         yield
