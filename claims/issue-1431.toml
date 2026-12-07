@@ -1,8 +1,0 @@
-claim_id = "09ee17b1f6504f40a07cbaedeaf13db2"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "940b7eca43439f42156919e356ab4830ebc31368"
-branch = "claude/issue-1431-design-v0-48"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/words/de.ts", "pyproject.toml", "quality/config.toml", "src/hopin/words.py", "tests/e2e/test_render_languages.py", "uv.lock"]
-opened_commit = "f41d6e495034872100b7e9d5e640c7334936a93d"
-whole_reason = "One design release taken whole: both pins, the generated words and the render-pass allowances it narrows."
