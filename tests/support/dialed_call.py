@@ -6,6 +6,7 @@ import json
 import secrets
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -56,6 +57,7 @@ class Seat:
         self.participant_id = None
         self.room_id = None
         self.received = []
+        self._reading = ThreadPoolExecutor(max_workers=1)
 
     def join(self, room_id=None):
         join = {"type": SignalType.JOIN.value}
@@ -113,7 +115,14 @@ class Seat:
             pass
 
     def next_frame(self):
-        frame = self._socket.receive_json()
+        """The next frame the server sends; a frame that does not arrive within the deadline fails the test with the
+        frames read so far, instead of waiting out the job."""
+        reading = self._reading.submit(self._socket.receive_json)
+        try:
+            frame = reading.result(timeout=LISTEN_TIMEOUT_SECONDS)
+        except TimeoutError:
+            message = f"No frame in {LISTEN_TIMEOUT_SECONDS} seconds; the frames read so far: {self.received}"
+            raise AssertionError(message) from None
         self.received.append(frame)
         return {key: value for key, value in frame.items() if key != "seq"}
 

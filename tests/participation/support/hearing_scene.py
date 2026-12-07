@@ -3,6 +3,7 @@ endings the route logs, a sentence the service finished and the hops that end no
 
 import json
 import secrets
+from contextlib import contextmanager
 from http import HTTPStatus
 
 import pytest
@@ -11,7 +12,7 @@ from speech_client.wire import RefusalCode
 
 from hopin.participation.vocabulary import HearingClose, HearingFailure, ParticipationSignal
 from tests.support.fake_speech import Refusal, a_sentence, failing, refused_with
-from tests.support.hearing_socket import SOUND, closed_with, hop
+from tests.support.hearing_socket import SOUND, closed_with, hop, hop_held_until
 
 AUDIENCE_SCOPE = "speech-audience"
 
@@ -72,6 +73,15 @@ def hear_one_sentence(scene, fake_speech, text="Guten Tag", *, session_number=1,
             session.say(event)
         session.hang_up()
         return closed_with(socket)
+
+
+@contextmanager
+def told_before_a_hop_is_left(*seats):
+    """The state each seat is next told, in the order of the seats, for the hops the block drives; each hop stays open
+    until the seats are told, so the route has finished the hop's end."""
+    told = []
+    with hop_held_until(lambda: told.extend(not_hearing_told(seat) for seat in seats)):
+        yield told
 
 
 def not_hearing_told(seat):

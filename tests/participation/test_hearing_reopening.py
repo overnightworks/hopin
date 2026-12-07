@@ -10,7 +10,7 @@ from tests.participation.support.hearing_scene import (
     entries_of,
     header_of,
     lose_the_held_token,
-    not_hearing_told,
+    told_before_a_hop_is_left,
 )
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
 from tests.support.fake_speech import a_sentence
@@ -109,9 +109,10 @@ class TestAReopenedSession:
         """CALL-369, CALL-370: The seat is told `no_access` when no token is held for the agent, and a failure when the
         issuer refused HopIn's own."""
         lose, state = token_lost
-        a_hop_that_loses_its_token(sponsored, fake_speech, lose)
+        with told_before_a_hop_is_left(sponsored.owner) as told:
+            a_hop_that_loses_its_token(sponsored, fake_speech, lose)
 
-        assert not_hearing_told(sponsored.owner) == state
+        assert told == [state]
 
     def test_call_58_a_service_that_stays_unavailable_is_logged_as_reconnect_failed(self, sponsored, fake_speech):
         """CALL-58."""
