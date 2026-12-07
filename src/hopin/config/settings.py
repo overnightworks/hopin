@@ -6,7 +6,6 @@ from pydantic import AfterValidator, BeforeValidator, Field, RedisDsn, model_val
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from webauth.admission import GroupPath
 from webauth.https_client import is_https_url
-from webauth.oidc._client_config import PLAIN_AUTHORITY
 
 from hopin.config.constants import (
     DEFAULT_HOST,
@@ -24,14 +23,21 @@ def _require_no_trailing_slash(issuer: str) -> str:
     return issuer
 
 
-def _require_plain_https_origin(origin: str) -> str:
-    # Sign-in registers URLs under the origin and webauth refuses them after the issuer was asked; refusing a bad
-    # origin here keeps it from reaching the issuer first, and from being blamed on the issuer.
+def _require_https_origin(origin: str) -> str:
+    # HOPIN_PUBLIC_ORIGIN's form is decided here: https, a host and an optional port, nothing else. Sign-in
+    # registers URLs under it and webauth checks them only after it asked the issuer; refusing a bad origin here
+    # keeps it from reaching the issuer first, and from being blamed on the issuer.
     if not is_https_url(origin):
         raise ValueError("must be an https origin")
-    authority = urlsplit(origin).netloc
-    if origin != f"https://{authority}" or not PLAIN_AUTHORITY.fullmatch(authority):
-        raise ValueError("must be an https origin: a plain host and an optional port, with nothing after them")
+    try:
+        parts = urlsplit(origin)
+        port = parts.port
+    except ValueError:
+        raise ValueError("must be an https origin") from None
+    host = f"[{parts.hostname}]" if ":" in (parts.hostname or "") else parts.hostname
+    authority = host if port is None else f"{host}:{port}"
+    if not host or origin != f"https://{authority}":
+        raise ValueError("must be an https origin: a host and an optional port, with nothing after them")
     return origin
 
 
@@ -64,7 +70,7 @@ def _require_postgres_url_without_password(url: str) -> str:
 
 
 IssuerUrl = Annotated[str, AfterValidator(_require_no_trailing_slash)]
-OriginUrl = Annotated[str, AfterValidator(_require_plain_https_origin)]
+OriginUrl = Annotated[str, AfterValidator(_require_https_origin)]
 AbsolutePath = Annotated[Path, AfterValidator(_require_absolute_path)]
 PasswordlessPostgresUrl = Annotated[str, AfterValidator(_require_postgres_url_without_password)]
 
