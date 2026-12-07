@@ -190,6 +190,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "d287d78da50d4ccaa23e37fc6c6dea3e-3",
+      "start_tip": "a17d8a9c8b81d042461b27e7297c6d405f4e8b42",
+      "follows": true
     }
   ]
 }
