@@ -1,7 +1,0 @@
-claim_id = "aa4840ec114c404ca16abb7cef65128e"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "1377ab1ab81763edf7aa35c5f3fb522d262d6bd1"
-branch = "claude/issue-1428-speech-client-0-30"
-scope = ["pyproject.toml", "src/hopin/agent/speaking.py", "uv.lock"]
-opened_commit = "4ddd91ac5e0e870fb9b75233fa6c092ecbc1a290"
