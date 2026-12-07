@@ -333,4 +333,6 @@ def test_an_agent_speaks_with_the_first_ready_voice_of_its_list_and_its_voice_co
 
     voices_of_the_service(VoiceId.KERSTIN, VoiceId.THORSTEN)
 
-    wait_for(lambda: speaker.window().voice_state, lambda state: state == VoiceState.AVAILABLE, VOICE_RECOVERY_SECONDS * 3)
+    wait_for(
+        lambda: speaker.window().voice_state, lambda state: state == VoiceState.AVAILABLE, VOICE_RECOVERY_SECONDS * 3
+    )
