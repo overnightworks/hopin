@@ -82,7 +82,7 @@ def test_the_here_row_keeps_the_key_the_agent_was_offered_under(scene):
 
 @pytest.mark.parametrize("show", [repr, str], ids=["repr", "str"])
 def test_the_row_key_function_shows_no_part_of_its_signing_key(show):
-    """CALL-323: Printing the function that computes row keys never prints the signing key."""
+    """Printing the function that computes row keys never prints the signing key."""
     signing_key = secrets.token_bytes(32)
 
     shown = show(RowKeys(signing_key))
