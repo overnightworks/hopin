@@ -8,7 +8,7 @@ from agents.calling import ControlOutcome
 from agents.member import INVITATION_SECONDS, LEASE_SECONDS, DeclineInvitationRefusal
 
 from hopin.config.constants import SESSION_RECHECK_SECONDS, SignalType
-from hopin.participation.feature import INVITATION_CLOSED_EVENT
+from hopin.participation.invitations import INVITATION_CLOSED_EVENT
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.participants import DialedAgent
 from hopin.participation.places import PlaceState

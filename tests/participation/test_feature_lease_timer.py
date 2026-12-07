@@ -39,10 +39,10 @@ def changed():
 
 
 @pytest.fixture
-def handler(call_store, scheduler, deadlines, changed):
+def handler(call_store, scheduler, deadlines, changed, row_key_of):
     """A call's handler running participation, which no seat ever reaches."""
     return SignalingHandler(
-        call_store, SocketAccountResolver(), scheduler, deadlines, [_participation(deadlines, changed)]
+        call_store, SocketAccountResolver(), scheduler, deadlines, [_participation(deadlines, changed, row_key_of)]
     )
 
 
@@ -52,7 +52,7 @@ def participation(handler):
     return host.feature
 
 
-def _participation(deadlines, changed):
+def _participation(deadlines, changed, row_key_of):
     return Participation(
         deadlines=deadlines,
         lease_seconds=LEASE,
@@ -65,6 +65,7 @@ def _participation(deadlines, changed):
         hearing=Hearing(MemberHearingRecord(MemberHearing()), enabled=False),
         voices=VoiceStore(),
         held_hearing=HeldHearingFake(),
+        row_key_of=row_key_of,
     )
 
 

@@ -1,6 +1,6 @@
 import { flushSync } from "svelte";
 import type { AgentControlOutcome, AgentControlRefusal, AgentRow, TurnOutcome } from "overnightworks-design";
-import { CONTROL_OUTCOME, CONTROL_REFUSAL, TURN_OUTCOME, type Offer } from "./wire.ts";
+import { CONTROL_OUTCOME, CONTROL_REFUSAL, TURN_OUTCOME, type HereRow, type Offer } from "./wire.ts";
 
 /** What the page shows of the agents a seat may call: whether the control shows, whether no place is free for an agent,
  * its rows and the refusal of the last call. */
@@ -34,9 +34,20 @@ export function turnStateOf(outcome: TURN_OUTCOME | undefined): TurnOutcome | un
     return outcome === undefined ? undefined : TURN_STATE_OF_OUTCOME[outcome];
 }
 
-/** The row of an agent that is in the call and that the seat may send away, with the outcome it stated, if any. */
-export function hereRowOf(agentId: string, name: string, outcome: TURN_OUTCOME | undefined): AgentRow {
-    return { key: agentId, name, state: "here", turnState: turnStateOf(outcome) };
+/** The rows of an agent that is in the call: the row of one that the seat may send away, given its `here` row, under the
+ * key the server gave the agent's row, with the outcome it stated, if any; none for any other. */
+export function drawnHereRows(
+    here: HereRow | undefined,
+    name: string,
+    outcome: TURN_OUTCOME | undefined,
+): readonly AgentRow[] {
+    return here === undefined ? [] : [{ key: here.agent_key, name, state: "here", turnState: turnStateOf(outcome) }];
+}
+
+/** The id of the agent whose here row the control sent away under `rowKey`: the control lists only the rows of the last
+ * offers frame. */
+export function agentIdOfRow(here: ReadonlyMap<string, HereRow>, rowKey: string): string {
+    return ([...here.values()].find((row) => row.agent_key === rowKey) as HereRow).agent_id;
 }
 
 /** The rows of the control: the agents in the call first, then those of an offers frame; an agent whose last invitation
@@ -57,11 +68,18 @@ export function rowsOf(here: readonly AgentRow[], offers: Offer[], endings: Read
 }
 
 /** Keeps the ended rows an offers frame leaves standing: an owner-away row outlives the agent's absence from the list
- * and goes when the owner is back; any other goes when the agent is invited again or no longer listed. */
-export function keepStandingEndings(endings: Map<string, Ending>, offers: readonly Offer[]): void {
+ * and goes when the owner is back; any other goes when the agent is invited again or no longer listed; one goes too
+ * when the agent is here, so no key shows twice. */
+export function keepStandingEndings(
+    endings: Map<string, Ending>,
+    offers: readonly Offer[],
+    here: readonly HereRow[],
+): void {
     for (const [key, { outcome }] of endings) {
         const offer = offers.find((candidate) => candidate.agent_key === key);
-        const stays = outcome === "owner-absent" ? offer === undefined : offer !== undefined && !offer.pending;
+        const stays =
+            !here.some((row) => row.agent_key === key) &&
+            (outcome === "owner-absent" ? offer === undefined : offer !== undefined && !offer.pending);
         if (!stays) endings.delete(key);
     }
 }

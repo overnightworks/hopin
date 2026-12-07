@@ -17,11 +17,14 @@ from tests.participation.support.own_accounts import (
     acceptance_of,
     agent_calls,
     agent_calls_and_listens,
+    control_shown_to,
+    full_told_to,
+    here_told_to,
     let_reads_finish,
     let_reads_start,
     offers_sent_to,
-    send_away_told_to,
 )
+from tests.support.signaling_fakes import ROOM_LIMIT
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -135,7 +138,7 @@ class TestAMemberSendsTheAgentAway:
         self, call, groups_of_seat
     ):
         """CALL-357: the display still named the agent; the read at the press finds the member outside the group."""
-        assert send_away_told_to(call.member) == [call.agent.agent_id]
+        assert here_told_to(call.member) == [call.agent.agent_id]
         groups_of_seat["guest"] = frozenset()
         seen = len(call.member.frames(OFFERS, REFUSED))
 
@@ -144,7 +147,7 @@ class TestAMemberSendsTheAgentAway:
         assert (
             kinds_sent_after(call.member, seen),
             refusals_sent_to(call.member),
-            send_away_told_to(call.member),
+            here_told_to(call.member),
             len(await call.participation.standings_of(AGENT)),
         ) == ([OFFERS.value, REFUSED.value], [ControlRefusal.NOT_ALLOWED.value], [], 1)
 
@@ -319,7 +322,7 @@ class TestWhoIsToldItMayBeSentAway:
         }
         await let_reads_finish()
 
-        assert (send_away_told_to(browsers[who]) or []) == ([call.agent.agent_id] if sees_it else [])
+        assert (here_told_to(browsers[who]) or []) == ([call.agent.agent_id] if sees_it else [])
 
     @pytest.mark.parametrize("who", ["owner", "host"])
     async def test_a_failed_read_leaves_the_owner_and_the_host_their_send_away(
@@ -330,7 +333,7 @@ class TestWhoIsToldItMayBeSentAway:
 
         call = await joined_call(link, participation, listeners)
 
-        assert send_away_told_to(getattr(call, who)) == [call.agent.agent_id]
+        assert here_told_to(getattr(call, who)) == [call.agent.agent_id]
 
     async def test_a_seat_whose_own_read_failed_is_offered_no_send_away_by_membership(self, call, link, groups_of_seat):
         """CALL-84: a seat whose own read failed is offered no send away by membership."""
@@ -338,12 +341,25 @@ class TestWhoIsToldItMayBeSentAway:
         bystander = await link.join("bystander", call.room_id)
         await let_reads_finish()
 
-        assert (send_away_told_to(bystander) or []) == []
+        assert (here_told_to(bystander) or []) == []
 
-    async def test_a_frame_goes_when_only_the_send_away_list_changed(self, call):
-        """CALL-84: the owner's offers, its control and the full place stay as they were; only its list changes."""
+    async def test_a_frame_goes_when_only_the_here_list_changed(self, call):
+        """CALL-84: the owner's offers, its control and the full place stay as they were; only its here rows change."""
         before = len(call.owner.frames(OFFERS))
 
         await call.press(call.member)
 
-        assert [frame["send_away"] for frame in call.owner.frames(OFFERS)[before - 1 :]] == [[call.agent.agent_id], []]
+        assert [[row["agent_id"] for row in frame["here"]] for frame in call.owner.frames(OFFERS)[before - 1 :]] == [
+            [call.agent.agent_id],
+            [],
+        ]
+
+    async def test_the_control_shows_to_an_owner_who_may_only_send_its_agent_away(self, call, link):
+        """CALL-367: The control shows to a seat that has a here row, and says the place is full when none is free."""
+        assert (control_shown_to(call.owner), full_told_to(call.owner)) == (True, False)
+
+        for number in range(ROOM_LIMIT - 4):
+            await link.join(f"person{number}", call.room_id)
+        await let_reads_finish()
+
+        assert (control_shown_to(call.owner), full_told_to(call.owner)) == (True, True)

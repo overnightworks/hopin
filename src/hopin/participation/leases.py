@@ -2,7 +2,6 @@
 lease that runs out or a change of owner ends the agent's places in every room, and the rooms are told what the call
 may add."""
 
-import secrets
 from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING
@@ -11,7 +10,6 @@ from hopin.participation.live_agents import LiveAgents
 from hopin.participation.participants import DialedAgent, Person
 from hopin.participation.places import invitation_key
 from hopin.participation.telling import tell_left
-from hopin.participation.vocabulary import AGENT_ID_BYTES
 from hopin.signaling.scheduler import DeadlineKind
 
 if TYPE_CHECKING:
@@ -36,6 +34,7 @@ class Leases:
         on_changed: Callable[[Person], None],
         agent_ended: Callable[[DialedAgent, Change], None],
         update_every_room_offers: Callable[[], Awaitable[None]],
+        row_key: Callable[[Person], str],
     ) -> None:
         self._transitions: FeatureTransitions
         self._deadlines = deadlines
@@ -45,6 +44,7 @@ class Leases:
         self._on_changed = on_changed
         self._agent_ended = agent_ended
         self._update_every_room_offers = update_every_room_offers
+        self._row_key = row_key
         self.agents = LiveAgents()
 
     def attach(self, transitions: FeatureTransitions) -> None:
@@ -66,7 +66,7 @@ class Leases:
             own_account.name,
             now=self._deadlines.now(),
             lease_seconds=self._lease_seconds,
-            new_key=partial(secrets.token_hex, AGENT_ID_BYTES),
+            key=self._row_key(person),
         )
         self.agents = admission.agents
         if admission.registered:

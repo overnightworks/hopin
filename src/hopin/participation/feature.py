@@ -14,7 +14,6 @@ from agents.calling import (
     check_accept,
     check_decline,
     control_outcome,
-    expired,
 )
 from agents.member import DeclineInvitationRefusal
 
@@ -24,6 +23,7 @@ from hopin.participation.ear_marks import EarMarks
 from hopin.participation.figures import Figure, FigureSource, judge_figure
 from hopin.participation.frames import AgentInvitationEndedFrame, AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
+from hopin.participation.invitations import INVITATION_CLOSED_EVENT, Invitations
 from hopin.participation.leases import Leases
 from hopin.participation.memberships import Membership, SeatViews
 from hopin.participation.offers import Offers
@@ -35,7 +35,6 @@ from hopin.participation.places import (
     Places,
     PlaceStanding,
     invitation_key,
-    invitation_of,
     state_of,
 )
 from hopin.participation.seeing import Seeing
@@ -94,8 +93,13 @@ if TYPE_CHECKING:
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
-INVITATION_CLOSED_EVENT: Final = "agent_invitation.closed"
-"""The log event of an invitation that ends, with the reason it ended."""
+OFFERS_FAILED_EVENT: Final = "agent_offers.failed"
+"""The log event of a telling of the room's offers that failed after a seat parked or resumed."""
+
+
+def _log_offers_failed(error: BaseException) -> None:
+    """A telling of the room's offers that failed, by the error's type alone."""
+    logger.error(OFFERS_FAILED_EVENT, error_type=type(error).__name__)
 
 
 class Participation(TransitionFeature):
@@ -115,10 +119,11 @@ class Participation(TransitionFeature):
         hearing: Hearing,
         voices: VoiceStore,
         held_hearing: HeldHearing,
+        row_key_of: Callable[[str], str],
     ) -> None:
         self._transitions: FeatureTransitions
         self._deadlines = deadlines
-        deadlines.register(DeadlineKind.INVITATION, self._invitation_timer)
+        self._row_key_of = row_key_of
         self._on_changed = on_changed
         self._on_window_changed = on_window_changed
         self._wall_clock = wall_clock
@@ -128,7 +133,7 @@ class Participation(TransitionFeature):
         self._held_hearing = held_hearing
         self._places = Places()
         self._seat_views = SeatViews()
-        self._offers = Offers(self._places, listens_to_standing, self._is_working, self._seat_views)
+        self._offers = Offers(self._places, listens_to_standing, self._is_working, self._seat_views, self._row_key)
         self.speech = SpeechInWindows(
             self._places, hearing, self._seat_views, self._seat_view, on_window_changed, deadlines
         )
@@ -141,8 +146,15 @@ class Participation(TransitionFeature):
         self._ear_marks = EarMarks(self._places, hearing)
         self._switches = Switches(self._places, hearing, self.speech, self._seeing, self._ear_marks)
         self._leases = Leases(
-            deadlines, lease_seconds, self._places, on_changed, self._agent_ended, self._update_every_room_offers
+            deadlines,
+            lease_seconds,
+            self._places,
+            on_changed,
+            self._agent_ended,
+            self._update_every_room_offers,
+            self._row_key,
         )
+        self._invitations = Invitations(deadlines, self._places, self._leases, on_changed, self._now, self._offer)
         self._holdings = PersonHoldings(
             self._places, self._leases, held_hearing, on_window_changed, on_changed, self._now
         )
@@ -157,6 +169,7 @@ class Participation(TransitionFeature):
         self._transitions = transitions
         self._agent_speech.attach(transitions)
         self._leases.attach(transitions)
+        self._invitations.attach(transitions)
 
     @property
     def browser_modules(self) -> tuple[str, ...]:
@@ -375,7 +388,7 @@ class Participation(TransitionFeature):
         decided = check_accept(entry, accepted, facts, now=self._now())
         if isinstance(decided, AcceptRefused):
             if decided.ended is not None:
-                self._end_invitation(view, person, decided.ended, transition)
+                self._invitations.end(view, person, decided.ended, transition)
             return AgentRefusal(decided.refusal.value)
         sponsor = PeerId(invitation.bound_to)
         agent_id = secrets.token_hex(AGENT_ID_BYTES)
@@ -402,7 +415,7 @@ class Participation(TransitionFeature):
         decided = check_decline(self._places.entry(person, view.room_id), declined, now=self._now())
         if isinstance(decided, DeclineInvitationRefusal):
             return decided
-        self._end_invitation(view, person, decided, transition)
+        self._invitations.end(view, person, decided, transition)
         return None
 
     async def agent_called(self, person: Person, own_account: OwnAccount) -> None:
@@ -418,7 +431,7 @@ class Participation(TransitionFeature):
     def on_frame(self, view: RoomView, peer_id: PeerId, frame: ForeignFrame, transition: Transition) -> bool:
         match frame.signal_type:
             case ParticipationSignal.AGENT_REMOVE:
-                if agent := self._offers.on_send_away(peer_id, frame, view, transition):
+                if agent := self._offers.on_send_away(peer_id, frame, view, transition, now=self._now()):
                     self._send_away(view, agent, transition)
             case ParticipationSignal.AGENT_ADD:
                 self._offers.on_add(self._leases.agents, peer_id, frame, view, transition)
@@ -467,6 +480,8 @@ class Participation(TransitionFeature):
                     self._agent_speech.park(place)
                     self._seeing.ended(place)
         self._ear_marks.seat_changed(view, self._transitions)
+        if view.room_id is not None:
+            self._transitions.in_own_turn(self._update_offers(view.room_id), _log_offers_failed)
         self._tell_sponsors(bound)
 
     def _tell_sponsors(self, bound: list[tuple[Person, str, Place]]) -> None:
@@ -608,12 +623,12 @@ class Participation(TransitionFeature):
             refusal = AgentRefusal.UNAVAILABLE
         else:
             now = self._now()
-            lapsed = self._close_lapsed(view, adding.agent.person, now)
+            lapsed = self._invitations.close_lapsed(view, adding.agent.person, now)
             refusal = self._invite(view, seat, adding.agent, now, inviter_is_member=membership is Membership.MEMBER)
         self._offer(view, transition)
         if lapsed is not None:
             # The call replaced an invitation that ran out unnoticed; its inviter hears of it after the final offers.
-            self._tell_outcome(view, adding.agent.person, lapsed, transition)
+            self._invitations.tell_outcome(view, adding.agent.person, lapsed, transition)
         if refusal is not None:
             # After the offers: every offers frame a seat gets after a refusal is a later one, which clears it.
             transition.send(seat, AgentRefusedFrame(control_refusal_of(refusal)).to_json())
@@ -622,23 +637,13 @@ class Participation(TransitionFeature):
         self, view: RoomView, seat: PeerId, sending: SendingAway, membership: Membership, transition: Transition
     ) -> None:
         """Send the agent away when the call as the read leaves it allows it, else the offers go before any refusal."""
-        decided = self._offers.after_send_away_read(view, seat, sending.agent, membership)
+        decided = self._offers.after_send_away_read(view, seat, sending.agent, membership, now=self._now())
         if isinstance(decided, DialedAgent):
             self._send_away(view, decided, transition)
             return
         self._offer(view, transition)
         if decided is not None:
             transition.send(seat, AgentRefusedFrame(control_refusal_of(decided)).to_json())
-
-    def _close_lapsed(self, view: RoomView, person: Person, now: datetime) -> Ended | None:
-        """End the person's invitation in the room when the wall clock lapsed it, so the call replaces it with a new
-        one; the end its inviter has yet to hear of, or nothing."""
-        room_id = cast("str", view.room_id)  # the inviter sits in it
-        lapsed = expired(self._places.entry(person, room_id), now=now)
-        if lapsed is not None:
-            self._close_invitation(person, room_id, lapsed)
-            logger.info(INVITATION_CLOSED_EVENT, room_ref=room_reference(room_id), reason="expired")
-        return lapsed
 
     def _invite(
         self, view: RoomView, inviter: PeerId, live: LiveAgent, now: datetime, *, inviter_is_member: bool
@@ -660,59 +665,10 @@ class Participation(TransitionFeature):
             return decided
         if decided.entry != before:
             self._places.write(live.person, room_id, decided.entry)
-            self._arm_invitation(live.person, room_id, decided.invitation.expires_at, now)
+            self._invitations.arm(live.person, room_id, decided.invitation.expires_at, now)
             self._on_changed(live.person)
             logger.info("agent.invited", room_ref=room_reference(room_id))
         return None
-
-    def _arm_invitation(self, person: Person, room_id: str, expires_at: datetime, now: datetime) -> None:
-        """Arm the invitation's timer to fire when it expires; the wall clock decides whether it has."""
-        self._deadlines.set(
-            DeadlineKind.INVITATION, invitation_key(person, room_id), (expires_at - now).total_seconds()
-        )
-
-    async def _invitation_timer(self, key: str) -> None:
-        person, room_id = invitation_of(key)
-        if await self._transitions.apply(room_id, partial(self._invitation_ran_out, person)):
-            await logger.ainfo(INVITATION_CLOSED_EVENT, room_ref=room_reference(room_id), reason="expired")
-
-    def _invitation_ran_out(self, person: Person, view: RoomView, transition: Transition) -> bool:
-        """End the person's invitation in the room when it ran out, and say whether one ended; an invitation the wall
-        clock still holds open arms the timer for the rest."""
-        if view.room_id is None:
-            return False
-        entry = self._places.entry(person, view.room_id)
-        now = self._now()
-        ended = expired(entry, now=now)
-        if ended is not None:
-            self._end_invitation(view, person, ended, transition)
-            return True
-        if entry.invitation is not None:  # an end that took the room first found this timer already started
-            self._arm_invitation(person, view.room_id, entry.invitation.expires_at, now)
-        return False
-
-    def _end_invitation(self, view: RoomView, person: Person, ended: Ended, transition: Transition) -> None:
-        self._close_invitation(person, cast("str", view.room_id), ended)  # the invitation is open in it
-        self._offer(view, transition)
-        self._tell_outcome(view, person, ended, transition)
-
-    def _close_invitation(self, person: Person, room_id: str, ended: Ended) -> None:
-        self._places.write(person, room_id, ended.entry)
-        self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
-        self._on_changed(person)
-
-    def _tell_outcome(self, view: RoomView, person: Person, ended: Ended, transition: Transition) -> None:
-        """Tell the inviter the outcome, unless the agent's registration has ended meanwhile; callers send it after the
-        final offers, so no later offers frame clears it."""
-        agent = self._leases.agents.by_person.get(person)
-        if agent is None:
-            return
-        send_in_room(
-            view,
-            transition,
-            [PeerId(ended.inviter)],
-            AgentInvitationEndedFrame(agent.key, agent.name, control_outcome(ended.outcome)),
-        )
 
     async def _standing_in(self, person: Person, room_id: str, place: Place) -> PlaceStanding:
         state = state_of(place, await self._transitions.view(room_id))
@@ -746,6 +702,10 @@ class Participation(TransitionFeature):
         self._seeing.ended(agent)
         self.figures.agent_ended(agent)
         self.video_looks.agent_ended(agent)
+
+    def _row_key(self, person: Person) -> str:
+        """The key of the person's agent's row: the one rule that names a row by its account."""
+        return self._row_key_of(person.subject)
 
     def _now(self) -> datetime:
         """The wall clock's time, which every decision of the calling standard reads."""
@@ -796,4 +756,4 @@ class Participation(TransitionFeature):
         await self._transitions.apply(room_id, partial(self._offer, read=read))
 
     def _offer(self, view: RoomView, transition: Transition, *, read: bool = True) -> None:
-        self._offers.send(view, transition, self._leases.agents, read=read)
+        self._offers.send(view, transition, self._leases.agents, now=self._now(), read=read)

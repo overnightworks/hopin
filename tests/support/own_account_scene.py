@@ -16,6 +16,7 @@ class Scene:
     its standing once."""
 
     agent_name = "Mozart"
+    second_agent_name = "Leonardo"
     agent_username = "agent-subject-username"
     agent_subject = "agent-subject"
     owner_subject = OWNER_SUBJECT
@@ -99,13 +100,20 @@ class Scene:
         self.accept(self.standings()[0], **more)
         return self.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)["agent_id"]
 
-    def add_second_agent(self, **more):
-        """The owner also adds a second agent of an account of its own, Leonardo, from its own seat and it accepts with
-        `more`; `second_token` is the second agent's and `second_agent_id` the id the seats are told."""
-        self.second_token = self.call.agent_token(owner=self.owner_subject, subject="agent-two", agent_name="Leonardo")
+    def offer_second_agent(self):
+        """A second agent of an account of its own, Leonardo, stands and listens, so it is offered to the owner;
+        `second_token` is its token."""
+        self.second_token = self.call.agent_token(
+            owner=self.owner_subject, subject="agent-two", agent_name=self.second_agent_name
+        )
         self.call.standing(self.second_token)
         self.call.listen(self.second_token, [STANDING_URI])
-        self.owner.adds_the_offered_agent("Leonardo")
+
+    def add_second_agent(self, **more):
+        """The owner also adds the second agent from its own seat and it accepts with `more`; `second_token` is the
+        second agent's and `second_agent_id` the id the seats are told."""
+        self.offer_second_agent()
+        self.owner.adds_the_offered_agent(self.second_agent_name)
         [standing] = self.call.standing(self.second_token)
         self.call.call(self.second_token, ACCEPT_INVITATION_TOOL, accept_arguments(standing) | more)
         self.second_agent_id = self.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)["agent_id"]

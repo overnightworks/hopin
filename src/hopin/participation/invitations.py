@@ -1,0 +1,113 @@
+"""How an invitation of an agent ends: its timer, its close in the room's places and the outcome its inviter is told."""
+
+from functools import partial
+from typing import TYPE_CHECKING, Final, cast
+
+import structlog
+from agents.calling import Ended, control_outcome, expired
+
+from hopin.participation.frames import AgentInvitationEndedFrame
+from hopin.participation.places import invitation_key, invitation_of
+from hopin.participation.telling import send_in_room
+from hopin.rooms.reference import room_reference
+from hopin.signaling.frames import PeerId
+from hopin.signaling.scheduler import DeadlineKind
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from datetime import datetime
+
+    from hopin.participation.leases import Leases
+    from hopin.participation.participants import Person
+    from hopin.participation.places import Places
+    from hopin.signaling.scheduler import Deadlines
+    from hopin.signaling.transition import FeatureTransitions, RoomView, Transition
+
+logger: structlog.stdlib.BoundLogger = structlog.get_logger()
+
+INVITATION_CLOSED_EVENT: Final = "agent_invitation.closed"
+"""The log event of an invitation that ends, with the reason it ended."""
+
+
+class Invitations:
+    """The ends of the invitations of the agents: each arms a timer, and the wall clock decides whether it ran out."""
+
+    def __init__(
+        self,
+        deadlines: Deadlines,
+        places: Places,
+        leases: Leases,
+        on_changed: Callable[[Person], None],
+        now: Callable[[], datetime],
+        offer: Callable[[RoomView, Transition], None],
+    ) -> None:
+        self._transitions: FeatureTransitions
+        self._deadlines = deadlines
+        self._places = places
+        self._leases = leases
+        self._on_changed = on_changed
+        self._now = now
+        self._offer = offer
+        deadlines.register(DeadlineKind.INVITATION, self._timer)
+
+    def attach(self, transitions: FeatureTransitions) -> None:
+        self._transitions = transitions
+
+    def arm(self, person: Person, room_id: str, expires_at: datetime, now: datetime) -> None:
+        """Arm the invitation's timer to fire when it expires; the wall clock decides whether it has."""
+        self._deadlines.set(
+            DeadlineKind.INVITATION, invitation_key(person, room_id), (expires_at - now).total_seconds()
+        )
+
+    def close_lapsed(self, view: RoomView, person: Person, now: datetime) -> Ended | None:
+        """End the person's invitation in the room when the wall clock lapsed it, so the call replaces it with a new
+        one; the end its inviter has yet to hear of, or nothing."""
+        room_id = cast("str", view.room_id)  # the inviter sits in it
+        lapsed = expired(self._places.entry(person, room_id), now=now)
+        if lapsed is not None:
+            self._close(person, room_id, lapsed)
+            logger.info(INVITATION_CLOSED_EVENT, room_ref=room_reference(room_id), reason="expired")
+        return lapsed
+
+    def end(self, view: RoomView, person: Person, ended: Ended, transition: Transition) -> None:
+        self._close(person, cast("str", view.room_id), ended)  # the invitation is open in it
+        self._offer(view, transition)
+        self.tell_outcome(view, person, ended, transition)
+
+    def tell_outcome(self, view: RoomView, person: Person, ended: Ended, transition: Transition) -> None:
+        """Tell the inviter the outcome, unless the agent's registration has ended meanwhile; callers send it after the
+        final offers, so no later offers frame clears it."""
+        agent = self._leases.agents.by_person.get(person)
+        if agent is None:
+            return
+        send_in_room(
+            view,
+            transition,
+            [PeerId(ended.inviter)],
+            AgentInvitationEndedFrame(agent.key, agent.name, control_outcome(ended.outcome)),
+        )
+
+    async def _timer(self, key: str) -> None:
+        person, room_id = invitation_of(key)
+        if await self._transitions.apply(room_id, partial(self._ran_out, person)):
+            await logger.ainfo(INVITATION_CLOSED_EVENT, room_ref=room_reference(room_id), reason="expired")
+
+    def _ran_out(self, person: Person, view: RoomView, transition: Transition) -> bool:
+        """End the person's invitation in the room when it ran out, and say whether one ended; an invitation the wall
+        clock still holds open arms the timer for the rest."""
+        if view.room_id is None:
+            return False
+        entry = self._places.entry(person, view.room_id)
+        now = self._now()
+        ended = expired(entry, now=now)
+        if ended is not None:
+            self.end(view, person, ended, transition)
+            return True
+        if entry.invitation is not None:  # an end that took the room first found this timer already started
+            self.arm(person, view.room_id, entry.invitation.expires_at, now)
+        return False
+
+    def _close(self, person: Person, room_id: str, ended: Ended) -> None:
+        self._places.write(person, room_id, ended.entry)
+        self._deadlines.cancel(DeadlineKind.INVITATION, invitation_key(person, room_id))
+        self._on_changed(person)

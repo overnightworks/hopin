@@ -1,12 +1,15 @@
 import asyncio
+import secrets
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 from typing import NamedTuple
 
 import pytest
 import pytest_asyncio
+from agents.calling import row_key
 from agents.mcp_server.hearing import MemberHearing
 from agents.mcp_server.redis_place_store import RedisPlaceStore
 from agents.member import LEASE_SECONDS
@@ -90,6 +93,12 @@ def changes():
 def window_changes():
     """The (person, room) each `on_window_changed` call named, in order."""
     return []
+
+
+@pytest.fixture
+def row_key_of():
+    """The key function the connector builds from the session secret, over a secret of the test's own."""
+    return partial(row_key, secrets.token_bytes(32))
 
 
 @pytest.fixture
@@ -194,6 +203,7 @@ def handler(
     hearing,
     voices,
     held_hearing,
+    row_key_of,
 ):
     async def groups_of(connection):
         group_reads.append(connection.account.name)
@@ -221,6 +231,7 @@ def handler(
                 hearing=hearing,
                 voices=voices,
                 held_hearing=held_hearing,
+                row_key_of=row_key_of,
             )
         ],
     )
