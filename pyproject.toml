@@ -150,7 +150,9 @@ addopts = [
     "--durations=0",
     "--durations-min=1",
 ]
-# The slowest unit test takes under 1 s, so one still running after 120 s is stuck; any test past it dumps every thread's stack.
+# A unit test takes 6 s at most, so one still running after 120 s is stuck; any test past it dumps every thread's stack. The
+# 6 s is tests/participation/test_feature_listeners_read.py, which waits for the lapse of an ended listen: the agents
+# library fixes that at 5 s plus its 1 s poll, and the test cannot shorten it.
 faulthandler_timeout = 120
 markers = [
     "integration: integration tests",
