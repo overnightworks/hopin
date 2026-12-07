@@ -1,0 +1,8 @@
+claim_id = "a94ce788bf304c3c85a22b6267c4ddbc"
+agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+role = "builder"
+base = "75f61b280b6d312e5c72e9990aa349649e27b9e1"
+branch = "claude/issue-1424-quality-v0-35"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "quality/baseline.toml", "quality/config.toml"]
+opened_commit = "6f71457c042b1aa9d29a31a5726f7536f2295a5e"
+whole_reason = "One pin move across the three workflow files and the baseline it rewrites."
