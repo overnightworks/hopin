@@ -49,6 +49,7 @@ class DeadlineKind(StrEnum):
     HOST_GRACE = "host_grace"
     RESUME_WINDOW = "resume_window"
     HEARING_LEASE = "hearing_lease"
+    HEARING_BUSY = "hearing_busy"
     LEASE = "lease"
     INVITATION = "invitation"
     SENTENCE_END = "sentence_end"

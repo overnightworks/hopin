@@ -15,7 +15,7 @@
 {#if marks.length > 0}
     <div class="ear-marks">
         {#each marks as mark (mark.key)}
-            <EarMark agent={mark.agent} {person} {compact} {words} />
+            <EarMark agent={mark.agent} notHearingReason={mark.notHearingReason} {person} {compact} {words} />
         {/each}
     </div>
 {/if}

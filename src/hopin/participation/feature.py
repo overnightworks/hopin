@@ -76,6 +76,7 @@ if TYPE_CHECKING:
     from hopin.participation.places import Place
     from hopin.participation.speaking import Renderer, StopResult, VoicesOffered
     from hopin.participation.speaking_queue import ContinueResult, SpeakResult
+    from hopin.participation.vocabulary import HopFailure
     from hopin.participation.voice import VoiceStore
     from hopin.signaling.features import PersonPart
     from hopin.signaling.frames import ForeignFrame
@@ -143,7 +144,7 @@ class Participation(TransitionFeature):
         )
         self._seeing = Seeing(hearing, self._places, deadlines, self._tell, self._recipients)
         self.video_looks = VideoLooks(self._places)
-        self._ear_marks = EarMarks(self._places, hearing)
+        self._ear_marks = EarMarks(self._places, hearing, deadlines)
         self._switches = Switches(self._places, hearing, self.speech, self._seeing, self._ear_marks)
         self._leases = Leases(
             deadlines,
@@ -167,6 +168,7 @@ class Participation(TransitionFeature):
 
     def attach(self, transitions: FeatureTransitions) -> None:
         self._transitions = transitions
+        self._ear_marks.attach(transitions)
         self._agent_speech.attach(transitions)
         self._leases.attach(transitions)
         self._invitations.attach(transitions)
@@ -337,6 +339,14 @@ class Participation(TransitionFeature):
             return HearingRefusal.SEAT_AWAY
         return self._hearing.open(account, view.room_id, seat, holds_token)
 
+    def hop_failed(self, handle: HearingHandle, failure: HopFailure) -> None:
+        """The seat's hop ended not heard, or was refused at the token check: every seat is told why."""
+        self._ear_marks.hop_failed(handle, failure)
+
+    def hop_opened(self, handle: HearingHandle) -> None:
+        """The seat's hop passed HopIn's token check and goes to the speech service."""
+        self._ear_marks.hop_opened(handle)
+
     async def heard(self, seat: PeerId, text: str, began_at: float, item_id: str, *, ends_turn: bool) -> None:
         """Add a finished sentence the seat said, which began at `began_at` on the deadlines' clock and which the
         speech service knows as `item_id`, to the window of each joined agent that hears the seat, under the name the
@@ -479,7 +489,7 @@ class Participation(TransitionFeature):
                 if isinstance(place, DialedAgent):
                     self._agent_speech.park(place)
                     self._seeing.ended(place)
-        self._ear_marks.seat_changed(view, self._transitions)
+        self._ear_marks.seat_changed(view)
         if view.room_id is not None:
             self._transitions.in_own_turn(self._update_offers(view.room_id), _log_offers_failed)
         self._tell_sponsors(bound)
@@ -511,6 +521,7 @@ class Participation(TransitionFeature):
         for agent in joined:
             self._agent_ended(agent, change)
         self._hearing.seat_ended(seat_room, peer_id)
+        self._ear_marks.forget_unheard(seat_room)
         if joined:
             self._departed[peer_id] = joined
         self._tell_sponsors(bound)
@@ -560,6 +571,7 @@ class Participation(TransitionFeature):
         self._forget_seats_of_ended_room(room_id)
         holders = {person for person, held_room, _ in self._places.entries() if held_room == room_id}
         self._hearing.room_ended(room_id)
+        self._ear_marks.forget_unheard(room_id)
         ended = self._places.joined_in(room_id)
         self._places.drop_room(room_id)
         for agent in ended:
@@ -577,6 +589,7 @@ class Participation(TransitionFeature):
     async def shut_down(self) -> None:  # NOSONAR(S7503) the call core awaits a feature's shutdown
         for room_id in {agent.room_id for agent in self._places.joined()}:
             self._hearing.room_ended(room_id)
+            self._ear_marks.forget_unheard(room_id)
         ended = self._places.joined()
         self._places.clear()
         self.speech.stop_recovery()
@@ -695,6 +708,7 @@ class Participation(TransitionFeature):
         """The agent's removal, leave or lease end: it frees its place and hears and speaks nothing more."""
         change.release_agent_place(agent.agent_id)
         self._hearing.agent_ended(agent)
+        self._ear_marks.forget_unheard(agent.room_id)
         self._end_looks_and_voice(agent)
 
     def _end_looks_and_voice(self, agent: DialedAgent) -> None:

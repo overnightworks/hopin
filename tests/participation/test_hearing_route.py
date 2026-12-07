@@ -3,32 +3,37 @@ issuer, and the agent's window read through the real `/mcp`."""
 
 import json
 import logging
-from http import HTTPStatus
 
 import pytest
 from logline.testing import configured
 from speech_client.hearing import OPENING_SECONDS
 from speech_client.realtime_wire import SessionInput, SessionUpdate, SustainedSpeech
 from speech_client.relay import HOP_FRAME_SAMPLES, HopClose
-from speech_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Language, RefusalCode
+from speech_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Language
 from starlette.websockets import WebSocketDisconnect
 
 from hopin.agent import hearing_route
 from hopin.agent.tools import JOIN_CALL
 from hopin.config.constants import POLICY_VIOLATION_CLOSE_CODE, SESSION_RECHECK_SECONDS, SignalType
 from hopin.participation.feature import Participation
-from hopin.participation.vocabulary import HearingClose, HearingRefusal, ParticipationSignal
+from hopin.participation.vocabulary import HearingClose, HearingFailure, HearingRefusal, ParticipationSignal
 from tests.participation.support.hearing_scene import (
+    ENDS_NOT_HEARD,
+    REFUSED,
+    a_hop_the_service_answers_with,
+    a_hop_whose_token_is_lost,
     entries_of,
     header_of,
     hear_one_sentence,
     lose_the_held_token,
+    not_hearing_told,
     switch_off,
+    switch_on_and_hear_the_seats_told,
 )
 from tests.participation.support.scene_ends import lease_ends, leaves, sent_away, shuts_down
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
 from tests.support.dialed_call import join_arguments
-from tests.support.fake_speech import Refusal, a_sentence, completed, failing, refused_with
+from tests.support.fake_speech import a_sentence, completed
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 
@@ -320,21 +325,15 @@ class TestARefusedHop:
 
         assert (closed, fake_speech.sessions) == (HearingClose.SEAT_AWAY, [])
 
-    def test_call_58_an_agent_without_a_held_token_gets_a_code_and_no_workload_token_is_asked_for(
+    def test_call_58_an_agent_without_a_held_token_has_no_workload_token_asked_for_and_no_session_opened(
         self, sponsored, fake_speech
     ):
         """CALL-58: With no token held for the agent, nothing is exchanged and nothing reaches the service."""
-        lose_the_held_token(sponsored)
         workload_grants = len(grants(sponsored, CLIENT_CREDENTIALS_GRANT))
 
-        with hop(sponsored) as socket:
-            closed = closed_with(socket)
+        a_hop_whose_token_is_lost(sponsored, fake_speech)
 
-        assert (closed, len(grants(sponsored, CLIENT_CREDENTIALS_GRANT)) - workload_grants, fake_speech.sessions) == (
-            HearingClose.NO_TOKEN,
-            0,
-            [],
-        )
+        assert (len(grants(sponsored, CLIENT_CREDENTIALS_GRANT)) - workload_grants, fake_speech.sessions) == (0, [])
 
     def test_call_58_a_refused_workload_token_ends_the_hearing_in_order_and_opens_no_service_session(
         self, sponsored, fake_speech
@@ -368,44 +367,14 @@ class TestTheCloseCodes:
 
 
 class TestWhatTheServiceAnswers:
-    @pytest.mark.parametrize(
-        ("answer", "close"),
-        [
-            pytest.param(refused_with(RefusalCode.BUSY, headers=(("Retry-After", "2"),)), HearingClose.BUSY, id="busy"),
-            pytest.param(refused_with(RefusalCode.FORBIDDEN), HearingClose.SERVICE_FAILED, id="refused"),
-            pytest.param(Refusal(HTTPStatus.OK), HearingClose.SERVICE_FAILED, id="off_the_wire"),
-        ],
-    )
-    def test_call_58_a_refused_upgrade_closes_the_browser_with_the_code_of_its_kind(
-        self, sponsored, fake_speech, answer, close
+    @pytest.mark.parametrize(("drive", "close", "_state"), ENDS_NOT_HEARD)
+    def test_call_58_an_end_not_heard_closes_the_browser_with_the_code_of_its_kind_and_enters_no_line(
+        self, sponsored, fake_speech, drive, close, _state
     ):
         """CALL-58."""
-        fake_speech.refusal = answer
+        closed = drive(sponsored, fake_speech)
 
-        with hop(sponsored) as socket:
-            socket.send_bytes(SOUND)
-            closed = closed_with(socket)
-
-        assert closed == close
-
-    def test_call_58_an_error_event_ends_the_hop_with_a_service_code_and_no_entry(self, sponsored, fake_speech):
-        """CALL-58."""
-        with hop(sponsored) as socket:
-            socket.send_bytes(SOUND)
-            fake_speech.sessions.wait_for(1).say(failing(RefusalCode.UNAVAILABLE))
-            closed = closed_with(socket)
-
-        assert (closed, entries_of(sponsored)) == (HearingClose.SERVICE_FAILED, [])
-
-    def test_call_58_a_service_that_is_down_closes_the_browser_with_a_service_code(self, sponsored, fake_speech):
-        """CALL-58."""
-        fake_speech.stop()
-
-        with hop(sponsored) as socket:
-            socket.send_bytes(SOUND)
-            closed = closed_with(socket)
-
-        assert closed == HearingClose.SERVICE_FAILED
+        assert (closed, entries_of(sponsored)) == (close, [])
 
     def test_call_58_a_hop_past_its_deadline_closes_with_its_own_code(self, sponsored, fake_speech, monkeypatch):
         """CALL-58."""
@@ -417,16 +386,13 @@ class TestWhatTheServiceAnswers:
 
         assert closed == HearingClose.PAST_DEADLINE
 
-    def test_call_58_a_frame_that_is_text_or_too_large_ends_the_hop_with_its_code(self, sponsored, fake_speech):
+    def test_call_58_a_frame_that_is_too_large_ends_the_hop_with_its_code(self, sponsored, fake_speech):
         """CALL-58."""
         with hop(sponsored) as socket:
-            socket.send_text("sound?")
-            text_closed = closed_with(socket)
-        with hop(sponsored) as socket:
             socket.send_bytes(bytes(hearing_route.HOP_FRAME_BYTES + 1))
-            large_closed = closed_with(socket)
+            closed = closed_with(socket)
 
-        assert (text_closed, large_closed) == (HearingClose.TEXT_FRAME, HearingClose.FRAME_TOO_LARGE)
+        assert closed == HearingClose.FRAME_TOO_LARGE
 
     def test_call_58_more_sound_than_the_hold_allows_before_the_service_opens_ends_the_hop(
         self, sponsored, fake_speech
@@ -639,6 +605,107 @@ class TestTheSessionIsRechecked:
         checking.result(timeout=10)
 
         assert len(_rechecks_waiting(call)) == of_the_seats
+
+
+HEARD_SEATS = ParticipationSignal.HEARD_SEATS.value
+
+
+def a_hop_the_service_closes_in_order(scene, fake_speech):
+    hear_one_sentence(scene, fake_speech)
+
+
+def a_hop_the_browser_leaves(scene, fake_speech):
+    with hop(scene) as socket:
+        socket.send_bytes(SOUND)
+        fake_speech.sessions.wait_for(1)
+        socket.close()
+
+
+def a_hop_the_switch_ends(scene, fake_speech):
+    with hop(scene) as socket:
+        socket.send_bytes(SOUND)
+        fake_speech.sessions.wait_for(1)
+        switch_off(scene)
+        closed_with(socket)
+
+
+def states_told(seat):
+    """The state of the owner's seat in each `heard_seats` frame the seat has read."""
+    return [heard["not_hearing"] for frame in seat.received if frame["type"] == HEARD_SEATS for heard in frame["seats"]]
+
+
+class TestANotHeardSeatIsTold:
+    @pytest.mark.parametrize(("drive", "_close", "state"), ENDS_NOT_HEARD)
+    def test_call_369_each_end_not_heard_tells_every_seat_its_state(self, sponsored, fake_speech, drive, _close, state):
+        """CALL-368, CALL-369, CALL-370: A hop that ends not heard, or is refused for want of a token, tells every
+        seat the seat's state."""
+        drive(sponsored, fake_speech)
+
+        assert (not_hearing_told(sponsored.owner), not_hearing_told(sponsored.member)) == (state, state)
+
+    @pytest.mark.parametrize(
+        "drive",
+        [a_hop_the_service_closes_in_order, a_hop_the_browser_leaves, a_hop_the_switch_ends],
+        ids=["the_service_closes_in_order", "the_browser_leaves", "the_switch_goes_off"],
+    )
+    def test_call_369_an_end_in_order_or_the_persons_own_tells_no_state(self, sponsored, fake_speech, drive):
+        """CALL-369: A hop that ends in order, by the person leaving or by the switch, leaves the seat heard."""
+        drive(sponsored, fake_speech)
+        switch_on_and_hear_the_seats_told(sponsored)
+
+        assert set(states_told(sponsored.owner)) == {None}
+
+    def test_call_373_a_hop_refused_at_the_token_check_clears_nothing(self, sponsored, fake_speech):
+        """CALL-373: A refused hop leaves a state standing: no frame names the seat heard in between."""
+        a_hop_whose_token_is_lost(sponsored, fake_speech)
+        not_hearing_told(sponsored.owner)
+        told = len(states_told(sponsored.owner))
+        with hop(sponsored) as socket:
+            closed_with(socket)
+
+        again = not_hearing_told(sponsored.owner)
+
+        assert (again, states_told(sponsored.owner)[told:]) == (HearingFailure.NO_ACCESS, [HearingFailure.NO_ACCESS])
+
+    @pytest.mark.parametrize(
+        "unheard",
+        [switch_off, leaves, sent_away, lease_ends],
+        ids=["the_switch_goes_off", "the_agent_leaves", "the_agent_is_sent_away", "the_lease_ends"],
+    )
+    def test_call_373_a_state_goes_when_nobody_hears_the_seat_and_does_not_return_with_a_new_hearer(
+        self, sponsored, fake_speech, second_agents_token, unheard
+    ):
+        """CALL-373: A state the seat's hops left goes when no agent hears the seat, and a later hearer meets none."""
+        a_hop_the_service_answers_with(REFUSED)(sponsored, fake_speech)
+        not_hearing_told(sponsored.owner)
+
+        unheard(sponsored)
+        sponsored.add_second_agent()
+
+        [heard] = sponsored.owner.frame_of_type(HEARD_SEATS)["seats"]
+        assert heard["not_hearing"] is None
+
+    def test_call_373_a_seat_no_agent_hears_is_not_listed(self, sponsored, fake_speech):
+        """CALL-373: A seat whose agent is switched off is listed in no frame, whatever state its hops left."""
+        a_hop_the_service_answers_with(REFUSED)(sponsored, fake_speech)
+        not_hearing_told(sponsored.owner)
+
+        switch_off(sponsored)
+
+        assert sponsored.owner.frame_of_type(HEARD_SEATS)["seats"] == []
+
+    def test_call_373_a_hop_that_passes_the_token_check_clears_the_state(self, sponsored, fake_speech):
+        """CALL-373: A state stands until the seat's next hop passes HopIn's token check."""
+        a_hop_the_service_answers_with(REFUSED)(sponsored, fake_speech)
+        not_hearing_told(sponsored.owner)
+        fake_speech.refusal = None
+
+        with hop(sponsored) as socket:
+            socket.send_bytes(SOUND)
+            fake_speech.sessions.wait_for(1)
+            [heard] = switch_on_and_hear_the_seats_told(sponsored)
+
+        assert heard["not_hearing"] is None
 
 
 class TestHearingOff:

@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from playwright.sync_api import Page, expect
 
+from hopin.words import text
 from tests.e2e.stage.stage_page import (
     BACKDROP_COLOR,
     FRAME,
@@ -263,15 +264,16 @@ CHAIR_INSET_FRACTION = 0.12
 def test_at_a_chair_the_ear_mark_is_only_the_ear_top_left_apart_from_the_mute_mark_and_a_tap_on_it_reaches_the_table(
     seated_call: SeatedCall, agent_of: Callable[[Page], Agent]
 ) -> None:
-    """CALL-366, ST-26: A chair tile shows the agent's ear mark as only its ear in its top left corner, clear of the
-    mute mark in the other corner, and a tap on the mark reaches the app's page."""
+    """CALL-366, CALL-368, CALL-374, ST-26: A chair tile shows the agent's ear mark as only its ear in its top left
+    corner, clear of the mute mark in the other corner, and a tap on the mark reaches the app's page; a person's own
+    agent's mark carries the no-access reason from the dial-in."""
     host, guest, _invite_link, _keys = seated_call(DESKTOP)
     agent_of(host).dial_in("Claude")
     host.click("#muteBtn")
     tile = guest.locator(PLACED_OTHER)
     expect(tile.locator(MUTE_MARK)).to_be_visible(timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
 
-    mark = ear_mark(tile, "Claude", person_name_on(tile))
+    mark = ear_mark(tile, "Claude", person_name_on(tile), reason=text("de", "tile.notHearingNoAccess"))
 
     expect(mark).to_be_visible()
     expect(tile.locator(EAR_MARK_PILL)).to_have_count(0)

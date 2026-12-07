@@ -1,7 +1,7 @@
 import { loadKitWords } from "overnightworks-design";
 import { createPlayer as createSpeechPlayer, startCapture } from "overnightworks-speech-browser";
 import { mount } from "svelte";
-import { AGENT_ACTIVITY, type FeatureCore } from "#lib/call/feature-port.ts";
+import { AGENT_ACTIVITY, type AgentHearing, type FeatureCore } from "#lib/call/feature-port.ts";
 import { featureView } from "#lib/ui/chat.svelte.ts";
 import { language } from "#lib/words.ts";
 import { SIGNAL_TYPE, type ServerFrameByType } from "#lib/wire.ts";
@@ -79,6 +79,17 @@ function tileKey(agentId: string) {
     return `agent-${agentId}`;
 }
 
+/** The hearing switch of an agent's tile, absent until the server's record of it came; the reason shows only on a switch that is on. */
+function hearingSwitch(
+    on: boolean | undefined,
+    notHearingReason: string | undefined,
+    onChange: (on: boolean) => void,
+): AgentHearing | undefined {
+    if (on === undefined) return undefined;
+    if (!on) return { on, onChange };
+    return { on, onChange, ...(notHearingReason !== undefined && { notHearingReason }) };
+}
+
 export function install(core: FeatureCore<ParticipationFrameByType>): Promise<void> {
     return installWith(core, createSpeechPlayer);
 }
@@ -118,6 +129,12 @@ export async function installWith(
     // Agents whose switch the person pressed off and whose record has not answered yet: until it does, the capture
     // stays closed, for no sound sent after the press may reach them, whichever other agents still hear the person.
     const pressedOff = new Set<string>();
+    let notHearingReason: string | undefined; // why the agents do not hear this seat's person now, if they do not
+
+    function showOwnReason(reason: string | undefined) {
+        notHearingReason = reason;
+        shown.forEach(draw);
+    }
 
     function hearingAgents() {
         if (pressedOff.size > 0) return 0;
@@ -139,19 +156,13 @@ export async function installWith(
                 gestures: frame.gestures,
                 room: frame.room,
                 framing: framing ?? frame.framing,
-                hearing:
-                    hearing === undefined
-                        ? undefined
-                        : {
-                              on: hearing,
-                              onChange: (on: boolean) => {
-                                  if (!on) {
-                                      pressedOff.add(frame.agent_id);
-                                      capture.setHearers(hearingAgents());
-                                  }
-                                  core.send({ type: PARTICIPATION_SIGNAL.AGENT_HEARING, agent_id: frame.agent_id, on });
-                              },
-                          },
+                hearing: hearingSwitch(hearing, notHearingReason, (on: boolean) => {
+                    if (!on) {
+                        pressedOff.add(frame.agent_id);
+                        capture.setHearers(hearingAgents());
+                    }
+                    core.send({ type: PARTICIPATION_SIGNAL.AGENT_HEARING, agent_id: frame.agent_id, on });
+                }),
                 listening: {
                     on: !voices.isMuted(frame.agent_id),
                     onChange: (on: boolean) => {
@@ -401,5 +412,5 @@ export async function installWith(
         for (const agentId of shown.keys()) hide(agentId);
         clearOffers();
     });
-    installEarMarks(core, shown, tileKey, () => seatId);
+    installEarMarks(core, shown, tileKey, () => seatId, capture, showOwnReason);
 }

@@ -54,7 +54,7 @@ from webauth.oidc import OidcRefusal
 from hopin.agent.workload_token import workload_token
 from hopin.config.constants import POLICY_VIOLATION_CLOSE_CODE, SESSION_RECHECK_SECONDS
 from hopin.participation.participants import Person
-from hopin.participation.vocabulary import HearingClose, HearingRefusal
+from hopin.participation.vocabulary import HearingClose, HearingFailure, HearingRefusal, ServiceBusy
 from hopin.rooms.reference import room_reference
 from hopin.signaling.frames import PeerId
 
@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from hopin.agent.speech_settings import SpeechService
     from hopin.participation.feature import Participation
     from hopin.participation.hearing import HearingHandle
+    from hopin.participation.vocabulary import HopFailure
     from hopin.signaling.identity import IdentityResolver
     from hopin.signaling.scheduler import Scheduler, TimerHandle
 
@@ -208,8 +209,10 @@ class HearingRoute:
             await _close_unopened(websocket, HearingClose[handle.name])
             return
         if self._tokens.held(handle.agent) is None:
+            self._participation().hop_failed(handle, HearingFailure.NO_ACCESS)
             await _close_unopened(websocket, HearingClose.NO_TOKEN)
             return
+        self._participation().hop_opened(handle)
         # The hop ends when its record ends it or its session is revoked; both set `handle.ended`, watched from the
         # grant on.
         recheck = _SessionRecheck(self._resolver, self._scheduler, websocket, handle.ended)
@@ -244,6 +247,9 @@ class HearingRoute:
             reason = ending_reason(outcome)
             if reason is not None:
                 step.refuse(reason)
+            failure = failure_of(outcome, token_held=self._tokens.held(handle.agent) is not None)
+            if failure is not None:
+                self._participation().hop_failed(handle, failure)
 
     def _callbacks(self, handle: HearingHandle) -> HearingCallbacks:
         clock = _AudioClock(self._scheduler.now())
@@ -340,5 +346,22 @@ def ending_reason(outcome: UtteranceOutcome) -> str | None:
             return "no_token"
         case ReconnectFailed():
             return "reconnect_failed"
+        case _:  # pragma: no cover - the type checker proves the match exhaustive
+            assert_never(outcome)
+
+
+def failure_of(outcome: UtteranceOutcome, *, token_held: bool) -> HopFailure | None:
+    """Why a hop that ended left its seat not heard, in participation's terms; nothing for an end the page answers by
+    opening the hop again or that the person or the app chose. A hop whose token source gave out ends `NoToken`: it is
+    `no_access` when no token is held for the agent, and a failure when the issuer refused HopIn's own."""
+    match outcome:
+        case Busy(wait=wait):
+            return ServiceBusy(wait.retry_after_seconds)
+        case Refused() | ServiceFailed() | Malformed() | Cut() | Unreachable() | ReconnectFailed() | RuleBroken():
+            return HearingFailure.FAILED
+        case NoToken():
+            return HearingFailure.FAILED if token_held else HearingFailure.NO_ACCESS
+        case Closed() | PastDeadline() | OverCap() | BrowserLeft() | AppEnded():
+            return None
         case _:  # pragma: no cover - the type checker proves the match exhaustive
             assert_never(outcome)
