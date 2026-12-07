@@ -239,8 +239,9 @@ async def test_a_failed_telling_of_the_marks_is_logged_with_the_errors_type_alon
     owner, _member, _agent = await invitation_of(OWNER)
     handle = await _opened_for(participation, owner)
     redis_server.connected = False
+    client = redis_client(redis_server)
     with pytest.raises(RedisConnectionError) as refusal:
-        await redis_client(redis_server).get("any")
+        await client.get("any")
 
     with captured_lines() as logs:
         await reported(participation.hop_failed, handle, HearingFailure.FAILED)
@@ -413,7 +414,8 @@ class TestNotHearing:
         assert newest_seats(member) == [a_seat(owner, [agent], HearingFailure.BUSY)]
 
         await advanced(scheduler, 1)
-        assert [newest_seats(owner), newest_seats(member)] == [[a_seat(owner, [agent], None)]] * 2
+        cleared = [newest_seats(owner), newest_seats(member)]
+        assert cleared == [[a_seat(owner, [agent], None)]] * 2
 
     @pytest.mark.parametrize(
         "no_longer_current", [_replaced_by_a_newer_hop, _ended_with_its_session], ids=["replaced", "session_ended"]
@@ -429,7 +431,8 @@ class TestNotHearing:
 
         await reported(participation.hop_failed, handle, HearingFailure.FAILED)
 
-        assert (heard_seats(owner), heard_seats(member)) == told
+        after = (heard_seats(owner), heard_seats(member))
+        assert after == told
 
     async def test_call_373_a_state_stands_until_the_seats_next_hop_opens(self, participation, invitation_of):
         """CALL-373: A hop refused at the token check leaves a state standing, as `no_access`; the next hop that passes
