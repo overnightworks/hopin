@@ -1,8 +1,0 @@
-claim_id = "61e52bdd42c7496da77029cde9f64153"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "9f913a4363735e9e419025149f5b17220c437bb7"
-branch = "claude/issue-1418-one-shared-leave-helper"
-scope = ["tests/e2e/game/test_game_master.py", "tests/e2e/support/calls.py", "tests/e2e/test_account_menu.py", "tests/e2e/test_end.py"]
-opened_commit = "cad25a6ddd79d643100c957be99720dde299f5ba"
-whole_reason = "One shared leave helper taken up by the three browser tests that still copy it."
