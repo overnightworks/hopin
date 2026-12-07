@@ -284,10 +284,10 @@ class FakeSpeech:
 
     def _converse(self, connection: ServerConnection) -> None:
         session = Session(dict(connection.request.headers.items()))
-        self.sessions.arrive(session)
         assert isinstance(connection, _HoldingConnection)
-        connection.close_reply_open = session.close_reply_open
         connection.close_reply_waits = session.close_reply_waits
+        connection.close_reply_open = session.close_reply_open
+        self.sessions.arrive(session)
         try:
             connection.send(SessionCreated(session=TranscriptionSession(type="transcription")).model_dump_json())
             self._serve(connection, session)
