@@ -9,6 +9,7 @@ from hopin.participation.vocabulary import ParticipationSignal
 from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED, accept_arguments
 
 OWNER_SUBJECT = "subject-owner"
+STANDING_NOT_CHANGED = "the agent's standing did not change after the add"
 
 
 class Scene:
@@ -62,13 +63,13 @@ class Scene:
         the offers show it as pending."""
         self.add_awaiting_invitation(self.key_of_offer())
 
-    def add_awaiting_invitation(self, key, *, name=None, token=None):
+    def add_awaiting_invitation(self, key, *, name=None, token=None, timeout_seconds=LISTEN_TIMEOUT_SECONDS):
         """The member adds the agent of the key (the one of that name and token, when given) and returns once the
         invitation stands in the agent's standing and the member is told it is pending. The standing's own change is
         awaited, as an offers frame the member was sent before the add was decided shows no invitation."""
         with self.call.open_listen(token or self.token, [STANDING_URI]) as standing_changed:
             self.add(key)
-            assert standing_changed.wait_for(RESOURCE_UPDATED, LISTEN_TIMEOUT_SECONDS)
+            assert standing_changed.wait_for(RESOURCE_UPDATED, timeout_seconds), STANDING_NOT_CHANGED
         self.until_pending(name)
 
     def until_pending(self, name=None):

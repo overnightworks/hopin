@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 
 import pytest
 import structlog.testing
@@ -14,10 +15,10 @@ from hopin.config.constants import MAX_PARTICIPANTS_PER_ROOM
 from hopin.participation.feature import Participation
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
-from tests.support import own_account_scene
 from tests.support.dialed_call import accept_arguments, decline_arguments
 from tests.support.issuer import grant_groups
 from tests.support.log_lines import captured_lines
+from tests.support.own_account_scene import STANDING_NOT_CHANGED
 
 pytestmark = pytest.mark.integration
 
@@ -43,12 +44,12 @@ class TestAddingTheAgent:
         assert [item["state"] for item in scene.standings()] == ["active"]
 
     def test_an_early_pending_offers_frame_does_not_stand_for_an_invitation_that_is_not_open(self, scene, monkeypatch):
+        # The one forced seam: the server cannot send a pending frame before the invitation opens, so the wait for it
+        # returns at once, as an early frame would.
         monkeypatch.setattr(type(scene.member), "until_offer_pending", lambda seat, agent_name=None: None)
-        monkeypatch.setattr(type(scene), "add", lambda scene, key: None)
-        monkeypatch.setattr(own_account_scene, "LISTEN_TIMEOUT_SECONDS", 0.1)
 
-        with pytest.raises(AssertionError):
-            scene.invite()
+        with pytest.raises(AssertionError, match=re.escape(STANDING_NOT_CHANGED)):
+            scene.add_awaiting_invitation("a key no offer holds", timeout_seconds=0.1)
 
     def test_no_frame_a_seat_receives_carries_the_agents_username(self, scene):
         scene.invite()
