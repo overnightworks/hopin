@@ -359,11 +359,12 @@ STAGED_LINE = Section[str]("staged_line")
 class StagingFeature(TransitionFeature):
     """A call feature on transitions: `stage` keeps its line as the room's state and tells every seat the line; a line
     `refused` is kept and told, then refused. `show` tells its sender the line the room keeps. A seat's leave keeps
-    `<name> left` as the line and follows with a hook that tells every seat still in the room the line it keeps."""
+    `<name> left` as the line and follows with a hook that tells every seat still in the room the line it keeps. `chain`
+    stages its line as `stage` does and follows with a hook that tells every seat a `chained` frame."""
 
     name = "staging"
     browser_modules = ()
-    signal_types = MappingProxyType({"STAGE": "stage", "SHOW": "show"})
+    signal_types = MappingProxyType({"STAGE": "stage", "SHOW": "show", "CHAIN": "chain"})
 
     def on_frame(self, view, peer_id, frame, transition):
         if frame.signal_type == "show":
@@ -375,6 +376,8 @@ class StagingFeature(TransitionFeature):
             transition.send(member, {"type": "staged", "line": line})
         if line == "refused":
             raise InvalidMessageError("The line is refused")
+        if frame.signal_type == "chain":
+            transition.follow(self._tell_the_chain)
         return True
 
     def seat_joined(self, view, peer_id, transition):
@@ -387,6 +390,10 @@ class StagingFeature(TransitionFeature):
     def _tell_the_line(self, view, transition):
         for member in view.members:
             transition.send(member, {"type": "staged", "line": view.section(STAGED_LINE)})
+
+    def _tell_the_chain(self, view, transition):
+        for member in view.members:
+            transition.send(member, {"type": "chained"})
 
 
 class WorkingFeature(TransitionFeature):
@@ -415,7 +422,7 @@ class WorkingFeature(TransitionFeature):
         if frame.signal_type == "work":
             transition.dispatch(Work(key, frame.data.get("seat", peer_id)))
         elif frame.signal_type == "step":
-            self._transitions.in_own_turn(self._step(key), lambda _error: None)
+            self._transitions.in_own_turn(self._step(key), "working_step.failed")
         else:
             transition.stop(key)
         return True

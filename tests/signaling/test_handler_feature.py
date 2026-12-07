@@ -1,8 +1,10 @@
 import asyncio
+from types import MappingProxyType
 
 import pytest
 import pytest_asyncio
 import structlog
+from tandem import StoreError
 
 from hopin.config.constants import (
     REPLAY_LOG_LIMIT,
@@ -27,7 +29,7 @@ from tests.signaling.support.browsers import (
     resume_holding_the_first_replayed_frame,
 )
 from tests.signaling.support.flow import without_seq
-from tests.support.call_state import call_store_over
+from tests.support.call_state import call_store_over, fail_next_commit
 from tests.support.signaling_fakes import (
     RecordingFeature,
     SocketAccountResolver,
@@ -102,6 +104,21 @@ async def working_link(call_store, scheduler, working_feature):
 async def staging_link(call_store, scheduler):
     """A link to a handler that carries the staging feature, closed after the test."""
     link = Link(handler_with(call_store, scheduler, StagingFeature()))
+    yield link
+    await link.close_all()
+
+
+class SecondStagingFeature(StagingFeature):
+    """The staging feature under another name, with no frame type of its own."""
+
+    name = "staging_second"
+    signal_types = MappingProxyType({})
+
+
+@pytest_asyncio.fixture
+async def two_staging_link(call_store, scheduler):
+    """A link to a handler that carries two staging features, closed after the test."""
+    link = Link(handler_with(call_store, scheduler, StagingFeature(), SecondStagingFeature()))
     yield link
     await link.close_all()
 
@@ -414,12 +431,17 @@ class TestSeveralFeatures:
         ] * 2
 
 
-def logged_errors(logs):
-    return [(entry["event"], entry["error_type"]) for entry in logs if entry["log_level"] == "error"]
+def logged(logs):
+    return [(entry["log_level"], entry["event"], entry["error_type"]) for entry in logs if "error_type" in entry]
 
 
 def staged_lines(browser):
     return [frame["line"] for frame in browser.socket.sent if frame["type"] == "staged"]
+
+
+def carrying(frame_type):
+    """Whether a commit logs a frame of that type."""
+    return lambda commit: any(outbound.frame["type"] == frame_type for outbound in commit.frames)
 
 
 @pytest.mark.asyncio
@@ -476,7 +498,7 @@ class TestAgentPlacesChanged:
             # The turn after the failing one tells the seats, so its frame arrives after the failure was logged.
             await host.socket.wait_until(lambda: len(places_told(host)) == 1)
 
-        assert logged_errors(logs) == [("agent_places_changed.failed", "RuntimeError")]
+        assert logged(logs) == [("error", "agent_places_changed.failed", "RuntimeError")]
         assert "agent-account" not in str(logs)
         assert places_told(host) == [["agent-account"]]
 
@@ -500,6 +522,50 @@ class TestTransitions:
 
         assert staged_lines(host) == ["guest left"]
 
+    async def test_a_follower_whose_commit_fails_leaves_the_first_commit_held_and_its_seats_woken(
+        self, staging_link, call_store, monkeypatch
+    ):
+        host, guest = await host_and_guest(staging_link)
+        fail_next_commit(call_store, monkeypatch, when=carrying("chained"))
+
+        await host.say({"type": "chain", "line": "first"})
+
+        assert (staged_lines(guest), [frame for frame in guest.socket.sent if frame["type"] == "chained"]) == (
+            ["first"],
+            [],
+        )
+
+    async def test_a_departure_whose_feature_follower_fails_is_still_told_to_the_room_at_once(
+        self, staging_link, call_store, monkeypatch
+    ):
+        host, guest = await host_and_guest(staging_link)
+        fail_next_commit(call_store, monkeypatch, when=carrying("staged"))
+
+        with structlog.testing.capture_logs() as logs:
+            await guest.drop(1000)
+
+        assert (
+            [frame["participant_id"] for frame in host.frames(SignalType.PARTICIPANT_LEFT)],
+            staged_lines(host),
+            logged(logs),
+        ) == ([guest.peer_id], [], [("error", "call_end.failed", "RedisError")])
+
+    async def test_a_departure_whose_commits_of_two_features_fail_raises_the_first_and_logs_the_second_by_its_type(
+        self, two_staging_link, call_store, monkeypatch
+    ):
+        _host, guest = await host_and_guest(two_staging_link)
+        # The registration made last wraps the earlier one, so its refusal is the first feature's.
+        fail_next_commit(call_store, monkeypatch, when=carrying("staged"))
+        fail_next_commit(call_store, monkeypatch, when=carrying("staged"), error=StoreError("refused"))
+
+        with structlog.testing.capture_logs() as logs:
+            await guest.drop(1000)
+
+        assert logged(logs) == [
+            ("warning", "feature_hook.failed", "RedisError"),
+            ("error", "call_end.failed", "StoreError"),
+        ]
+
     async def test_a_work_that_raised_is_logged_by_its_type_and_has_ended_for_a_later_stop(
         self, working_link, working_feature
     ):
@@ -509,7 +575,7 @@ class TestTransitions:
             await host.say({"type": "work", "key": "failing"})
         await host.say({"type": "stop", "key": "failing"})
 
-        assert logged_errors(logs) == [("feature_work.failed", "RuntimeError")]
+        assert logged(logs) == [("error", "feature_work.failed", "RuntimeError")]
         assert working_feature.stop_asked == []
 
     async def test_a_work_whose_frame_is_over_the_stored_cap_commits_nothing_and_fails_loud_with_no_socket_closed(
@@ -523,7 +589,7 @@ class TestTransitions:
             await host.say({"type": "work", "key": "oversized"})
             await host.say({"type": "stop", "key": "oversized"})
 
-        assert logged_errors(logs) == [("feature_work.failed", "CommitRefusedError")]
+        assert logged(logs) == [("error", "feature_work.failed", "CommitRefusedError")]
         assert heard_before == (len(host.socket.sent), len(guest.socket.sent))
         assert (host.socket.closed_with, guest.socket.closed_with) == (None, None)
 

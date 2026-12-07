@@ -4,8 +4,6 @@ import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-import structlog
-
 from hopin.participation.frames import HeardSeat, HeardSeatsFrame
 from hopin.participation.telling import send_in_room
 from hopin.participation.vocabulary import HearingFailure, ParticipationSignal, ServiceBusy
@@ -23,14 +21,8 @@ if TYPE_CHECKING:
     from hopin.signaling.scheduler import Deadlines
     from hopin.signaling.transition import FeatureTransitions, RoomView, Transition
 
-logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 NEWEST_SNAPSHOT = Supersedes(frozenset({ParticipationSignal.HEARD_SEATS}))
-
-
-def _log_telling_failed(error: BaseException) -> None:
-    """A telling of the room's ear marks that failed, by the error's type alone."""
-    logger.error("ear_marks.failed", error_type=type(error).__name__)
 
 
 @dataclass(frozen=True)
@@ -131,7 +123,7 @@ class EarMarks:
         """Tell every seat of the room its marks in a turn of its own: the room's marks are read when that turn runs,
         once the change has been made."""
         if self.shows_marks_in(room_id):
-            self._transitions.in_own_turn(self._tell_room(room_id), _log_telling_failed)
+            self._transitions.in_own_turn(self._tell_room(room_id), "ear_marks.failed")
 
     async def _tell_room(self, room_id: str) -> None:
         await self._transitions.apply(room_id, lambda view, transition: self.tell(view, transition, view.members))

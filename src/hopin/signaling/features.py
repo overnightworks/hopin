@@ -24,7 +24,6 @@ from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-import structlog
 from webauth.ports import KindCount, OthersAction, OthersCount, Withheld, WithheldReason
 
 from hopin.config.constants import SignalType
@@ -39,8 +38,6 @@ if TYPE_CHECKING:
 
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.transition import Calls, LiveSeats, Work, WorkRoom
-
-logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
 def members_by_name[Vocabulary: Enum](vocabulary: type[Vocabulary]) -> dict[str, Vocabulary]:
@@ -200,24 +197,26 @@ class TransitionHost:
         return self._feature.signal_types
 
     async def on_frame(self, peer_id: PeerId, frame: ForeignFrame) -> bool:
-        async def step(view: RoomView) -> tuple[bool, list[Committed]]:
-            return await self._transitions.run(view, partial(self._feature.on_frame, view, peer_id, frame), peer_id)
+        async def step(view: RoomView, committed: list[Committed]) -> bool:
+            return await self._transitions.run(
+                view, partial(self._feature.on_frame, view, peer_id, frame), committed, peer_id
+            )
 
         return await self._transitions.in_seat_room(peer_id, step)
 
     async def seat_joined(self, peer_id: PeerId) -> None:
-        async def step(view: RoomView) -> tuple[None, list[Committed]]:
-            return await self._transitions.run(view, partial(self._feature.seat_joined, view, peer_id), peer_id)
+        async def step(view: RoomView, committed: list[Committed]) -> None:
+            await self._transitions.run(view, partial(self._feature.seat_joined, view, peer_id), committed, peer_id)
 
         await self._transitions.in_seat_room(peer_id, step)
 
-    async def commit_seat_left(self, peer_id: PeerId, *, room_id: str, name: str) -> list[Committed]:
-        """Apply the feature's `seat_left` to the room the seat left and commit it, leaving its seats to be woken
-        together with the departure that tells the room."""
+    async def commit_seat_left(self, peer_id: PeerId, *, room_id: str, name: str, committed: list[Committed]) -> None:
+        """Apply the feature's `seat_left` to the room the seat left and commit it into `committed`, leaving its seats
+        to be woken together with the departure that tells the room."""
         view = (await self._transitions.view(room_id)).naming(peer_id, name)
         transition = Transition()
         self._feature.seat_left(view, peer_id, transition)
-        return await self._transitions.commit(view, transition)
+        await self._transitions.commit(view, transition, committed)
 
     async def seat_changed(self, peer_id: PeerId) -> None:
         """Apply the feature's `seat_changed` to the view of the seat's room now and commit it at once; it cannot send,
@@ -225,7 +224,7 @@ class TransitionHost:
         view = await self._transitions.seat_view(peer_id)
         change = Change()
         self._feature.seat_changed(view, peer_id, change)
-        await self._transitions.commit(view, change)
+        await self._transitions.commit(view, change, [])
 
     async def person_part(self, account: str, ending_calls: frozenset[str]) -> PersonPart:
         """What the feature holds of the account in every room this process holds state for, merged."""
@@ -279,18 +278,14 @@ class TransitionHost:
         room is released."""
         self._transitions.in_own_turn(
             self._transitions.apply(room_id, self._feature.agent_places_changed),
-            partial(_log_places_failed, self._feature.name),
+            "agent_places_changed.failed",
+            feature=self._feature.name,
         )
 
     async def shut_down(self) -> None:
         """Stop the feature's work, wait until it has ended, then shut the feature down."""
         await self._transitions.shut_down()
         await self._feature.shut_down()
-
-
-def _log_places_failed(feature: str, error: BaseException) -> None:
-    """A feature's step on a room's agent places that failed, by the error's type alone."""
-    logger.error("agent_places_changed.failed", feature=feature, error_type=type(error).__name__)
 
 
 class FeatureClashError(StartRefusedError):

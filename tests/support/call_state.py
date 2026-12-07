@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from fakeredis import FakeAsyncRedis, FakeServer
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from tandem import Hold
 
 from hopin.rooms.models import Account, Room, SeatRecord, TakenPlace, hash_token
@@ -30,6 +31,8 @@ from tests.support.signaling_fakes import ROOM_LIMIT
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+
+    import pytest
 
 # A test never waits for a lease to lapse; it ends one with `Leases.end`.
 LEASE_LASTS = timedelta(hours=1)
@@ -162,3 +165,26 @@ async def strip_agent_accounts(server: FakeServer | str, room_id: str) -> None:
     stored = json.loads(await redis.hget(room_key(room_id), "d"))
     del stored["agent_accounts"]
     await redis.hset(room_key(room_id), "d", json.dumps(stored))
+
+
+def fail_next_commit(
+    store: CallStore,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    when: Callable[[Commit], bool] | None = None,
+    error: Exception | None = None,
+) -> None:
+    """Refuse the next matching `CallStore.commit` with `error` (a `RedisError` unless given) before it writes
+    anything, then commit as before: a store that refused or never received the commit, not one whose answer was
+    lost."""
+    original = store.commit
+    failed = False
+
+    async def failing_commit(commit: Commit) -> tuple[PeerId, ...]:
+        nonlocal failed
+        if not failed and (when is None or when(commit)):
+            failed = True
+            raise error or RedisError()
+        return await original(commit)
+
+    monkeypatch.setattr(store, "commit", failing_commit)

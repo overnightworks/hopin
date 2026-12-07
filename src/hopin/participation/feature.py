@@ -100,11 +100,6 @@ OFFERS_FAILED_EVENT: Final = "agent_offers.failed"
 """The log event of a telling of the room's offers that failed after a seat parked or resumed."""
 
 
-def _log_offers_failed(error: BaseException) -> None:
-    """A telling of the room's offers that failed, by the error's type alone."""
-    logger.error(OFFERS_FAILED_EVENT, error_type=type(error).__name__)
-
-
 @dataclass(frozen=True)
 class RowKeys:
     """The function from an account's subject to its agent's row key, over the session signing key; the key is no field
@@ -504,7 +499,7 @@ class Participation(TransitionFeature):
                     self._seeing.ended(place)
         self._ear_marks.seat_changed(view)
         if view.room_id is not None:
-            self._transitions.in_own_turn(self._update_offers(view.room_id), _log_offers_failed)
+            self._transitions.in_own_turn(self._update_offers(view.room_id), OFFERS_FAILED_EVENT)
         self._tell_sponsors(bound)
 
     def _tell_sponsors(self, bound: list[tuple[Person, str, Place]]) -> None:

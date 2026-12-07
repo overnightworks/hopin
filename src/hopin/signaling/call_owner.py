@@ -10,6 +10,7 @@ commit whose reply never came, which no socket holds, is swept.
 import asyncio
 import contextlib
 from datetime import timedelta
+from functools import partial
 from typing import TYPE_CHECKING, Protocol
 
 import structlog
@@ -22,7 +23,8 @@ from hopin.config.constants import (
     SERVER_ERROR_CLOSE_CODE,
     SESSION_RECHECK_SECONDS,
 )
-from hopin.signaling.transition import Change, RoomView
+from hopin.signaling.every_step import run_every_step
+from hopin.signaling.transition import RoomView, StoreChange
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -186,17 +188,11 @@ class CallOwner:
         stop every retry at the same seat and leave the sockets of the rest open: each seat is tried and its socket
         closed, and the first failure is raised after them to the caller (the lapse handler logs it and returns the
         lapse)."""
-        first_failure: Exception | None = None
-        for peer_id, _ in await self._handler.calls.store.seats_of_generation(generation):
-            try:
-                await self._leave_by_lapse(peer_id)
-            except Exception as failure:
-                if first_failure is None:
-                    first_failure = failure
-                else:
-                    logger.warning("call_owner.lapse_leave_failed", error_type=type(failure).__name__)
-        if first_failure is not None:
-            raise first_failure
+        seats = await self._handler.calls.store.seats_of_generation(generation)
+        await run_every_step(
+            (partial(self._leave_by_lapse, peer_id) for peer_id, _ in seats),
+            lambda failure: logger.warning("call_owner.lapse_leave_failed", error_type=type(failure).__name__),
+        )
 
     async def _leave_by_lapse(self, peer_id: PeerId) -> None:
         """Free a seat of a lapsed generation; the socket this process still holds for it, which a stalled process has,
@@ -212,7 +208,7 @@ class CallOwner:
 
     async def _release_place(self, room_id: str, agent_id: str) -> None:
         calls = self._handler.calls
-        change = Change()
+        change = StoreChange()
         change.release_agent_place(agent_id)
         async with calls.action(room_id):
             await calls.commit(RoomView(room_id=room_id), change)
