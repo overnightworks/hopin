@@ -288,8 +288,7 @@ def test_a_toast_started_just_before_leave_does_not_stand_over_the_end_screen(
     host.click(COPY_BUTTON)
     expect_toast(host, text("de", "invite.linkCopiedToast"), CHECK_ICON_PATH)
 
-    host.click("#leaveBtn")
-    host.click("#leaveYes")
+    leave_the_call(host, as_host=True)
 
     expect(host.locator("[data-screen=end]")).to_be_visible()
     assert host.evaluate("() => document.getElementById('toasts').childElementCount") == 0

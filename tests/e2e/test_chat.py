@@ -12,7 +12,7 @@ from playwright.sync_api import expect
 
 from hopin.config.constants import FILE_LIMITS, LINE_LIMITS
 from hopin.words import text
-from tests.e2e.support.calls import join, open_call, open_host, say_in_chat
+from tests.e2e.support.calls import join, leave_the_call, open_call, open_host, say_in_chat
 from tests.e2e.support.media import RECORD_PEER_CONNECTIONS, WITHHOLD_RECEIPTS, wait_for_peer_count
 from tests.e2e.support.page_assertions import LIST_IS_AT_THE_BOTTOM, MESSAGES_IN_A_LONG_HISTORY
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
@@ -460,8 +460,7 @@ def test_leaving_the_call_revokes_the_blob_url_of_a_shown_picture_and_a_played_s
     host.click(f"{HEARD_FILE}:has-text('kept-too.wav') {LOAD_BUTTON}")
     played_url = host.locator(PLAYER).get_attribute("src")
 
-    host.click("#leaveBtn")
-    host.click("#leaveYes")
+    leave_the_call(host, as_host=True)
 
     host.locator("[data-screen=end]").wait_for()
     assert shown_url is not None
