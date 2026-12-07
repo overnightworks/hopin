@@ -22,7 +22,6 @@ from tests.signaling.support.browsers import (
     MISSING,
     Browser,
     HeldWrite,
-    Link,
     fill_server_log,
     host_and_guest,
     note_for,
@@ -91,13 +90,6 @@ class TestEndedRoomSeats:
                 await browser.drop(SEAT_CLOSED_BY_SERVER_CODE)
 
         assert [log for log in logs if log["event"] == "websocket.failed"] == []
-
-
-@pytest_asyncio.fixture
-async def link(handler):
-    link = Link(handler)
-    yield link
-    await link.close_all()
 
 
 def next_pending_timer(scheduler):

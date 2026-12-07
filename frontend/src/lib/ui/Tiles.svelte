@@ -149,8 +149,7 @@
                 {#if agent.hearing !== undefined}
                     <HearingSwitch
                         kind="hear"
-                        on={agent.hearing.on}
-                        onChange={agent.hearing.onChange}
+                        {...agent.hearing}
                         words={kitWords}
                         agent={agent.name}
                         compact={chips.hearing}

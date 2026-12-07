@@ -46,7 +46,7 @@ from tests.support.speech_origin import (
     with_sample_rate,
 )
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_speech_origin]
 
 VOICE_UNAVAILABLE = "agent_voice.lost"
 STREAM_BROKEN = "voice_stream.broken"
@@ -58,11 +58,6 @@ breaks_of = partial(failures_in, event=STREAM_BROKEN)
 def voices_lost(lines):
     """The reason and the room reference of each line that says the agent's voice was lost."""
     return [(line["reason"], line["room_ref"]) for line in failures_in(lines, VOICE_UNAVAILABLE)]
-
-
-@pytest.fixture
-def speaking_service(speech_origin):
-    return SpeechService(speech_origin.base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
 
 SPEECH_FAILS = [

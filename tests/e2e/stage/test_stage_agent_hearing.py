@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from playwright.sync_api import Page, expect
 
+from hopin.words import text
 from tests.e2e.stage.stage_page import expect_table_on_stage, show_table, table_link
 from tests.e2e.support.calls import join, open_call
 from tests.e2e.support.dialed_agent import (
@@ -43,6 +44,7 @@ CORNER_INSET_PIXELS = 2
 REFLOW_PHONE = {"viewport": {"width": 320, "height": 568}, "is_mobile": True, "has_touch": True}
 NARROW_WINDOW = {"viewport": PHONE["viewport"]}
 IS_COMPACT = "chip => chip.classList.contains('compact')"
+NO_ACCESS_REASON = text("de", "tile.notHearingNoAccess")
 
 
 @pytest.fixture
@@ -361,15 +363,15 @@ def test_each_switch_stands_in_its_corner_of_a_narrow_strip_tile(
 def test_the_ear_mark_on_a_narrow_strip_tile_is_only_the_ear_named_by_its_sentence(
     call_with_an_agent: tuple[Page, Page, str], stub_skat: StubSkat
 ) -> None:
-    """CALL-365: On a strip tile under 97 px wide the ear mark is never hidden and is only its ear, whole inside the
-    tile, with the sentence as its name."""
+    """CALL-365, CALL-368, CALL-374: On a strip tile under 97 px wide the ear mark is never hidden and is only its ear,
+    whole inside the tile, with the sentence as its name, which for a person's own agent states why it is not heard."""
     host, guest, _ = call_with_an_agent
     show_a_table(host, guest, stub_skat)
     tile = guest.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
     expect(tile).to_have_count(1)
     assert box_of(tile)["width"] < WHOLE_CHIP_FITS_FROM_PIXELS
 
-    mark = ear_mark(tile, "Claude", person_name_on(tile))
+    mark = ear_mark(tile, "Claude", person_name_on(tile), reason=NO_ACCESS_REASON)
 
     expect(mark).to_be_visible()
     expect(tile.locator(EAR_MARK_PILL)).to_have_count(0)

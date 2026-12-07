@@ -67,6 +67,13 @@ class Browser(Sockets):
         self.token = resumed["resume_token"]
 
 
+async def connect(link, name):
+    """A browser whose socket is open but has not joined a room."""
+    browser = Browser(link, name)
+    browser.sockets.append(await link.open(account_named(name)))
+    return browser
+
+
 class Link:
     """Runs sockets through the handler as tasks, as the web server would."""
 

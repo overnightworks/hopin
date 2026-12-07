@@ -3,11 +3,12 @@ import { mount, unmount } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENT_ACTIVITY } from "#lib/call/feature-port.ts";
 import { SIGNAL_TYPE } from "#lib/wire.ts";
-import type { CaptureOptions } from "overnightworks-speech-browser";
+import { words } from "#lib/words.ts";
+import { HopClose, type CaptureOptions } from "overnightworks-speech-browser";
 import { fakeCaptures } from "./capture.fixture.ts";
 import { install } from "./index.ts";
 import { ME, hereRowsOf, installedParticipation, joined, tileActivities } from "./page.fixture.ts";
-import { FIGURE_END, HEARING_PATH, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
+import { FIGURE_END, HEARING_FAILURE, HEARING_PATH, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
 
 type Page = Awaited<ReturnType<typeof installedParticipation>>;
 
@@ -440,7 +441,9 @@ describe("the ear mark on a heard person's tile", () => {
         return page;
     }
 
-    const heardSeats = (...seats: { seat: string; agent_ids: string[] }[]) => ({ seats });
+    const heardSeats = (...seats: { seat: string; agent_ids: string[]; not_hearing?: HEARING_FAILURE }[]) => ({
+        seats: seats.map((seat) => ({ not_hearing: null, ...seat })),
+    });
 
     it("CALL-359: shows each agent's mark with its name on the tile of the person it hears, the own tile included", async () => {
         const page = await hearingPage();
@@ -456,6 +459,63 @@ describe("the ear mark on a heard person's tile", () => {
                 [PEER, [{ key: "agent-a2", agent: "Hal" }]],
             ]),
         );
+    });
+
+    it("CALL-368: shows a failed seat's reason on every mark of the seat and on the own switch that is on", async () => {
+        const page = await hearingPage();
+        page.emit(PARTICIPATION_SIGNAL.AGENT_HEARING, { agent_id: "a1", on: true });
+
+        page.emit(
+            PARTICIPATION_SIGNAL.HEARD_SEATS,
+            heardSeats(
+                { seat: ME, agent_ids: ["a1"], not_hearing: HEARING_FAILURE.FAILED },
+                { seat: PEER, agent_ids: ["a1", "a2"] },
+            ),
+        );
+
+        const reason = words["tile.notHearingFailed"];
+        const switchOf = page.tiles.get("agent-a1")?.hearing;
+        expect([
+            page.hearingMarks.get(null)?.map((mark) => mark.notHearingReason),
+            page.hearingMarks.get(PEER)?.map((mark) => mark.notHearingReason),
+            switchOf?.on ? switchOf.notHearingReason : undefined,
+        ]).toEqual([[reason], [undefined, undefined], reason]);
+    });
+
+    describe("a capture that a busy service ended", () => {
+        const MICROPHONE = "microphone" as unknown as MediaStream;
+
+        beforeEach(captures.clear);
+
+        async function busyEndedPage() {
+            const page = await hearingPage();
+            page.emit(PARTICIPATION_SIGNAL.AGENT_HEARING, { agent_id: "a1", on: true });
+            page.hear(MICROPHONE);
+            await captures.started[0]?.end({ kind: "hop", close: HopClose.BUSY });
+            return page;
+        }
+
+        it("CALL-372: opens once more at the snapshot that lists the own seat heard again", async () => {
+            const page = await busyEndedPage();
+            page.emit(
+                PARTICIPATION_SIGNAL.HEARD_SEATS,
+                heardSeats({ seat: ME, agent_ids: ["a1"], not_hearing: HEARING_FAILURE.BUSY }),
+            );
+            const whileBusy = captures.started.length;
+
+            page.emit(PARTICIPATION_SIGNAL.HEARD_SEATS, heardSeats({ seat: ME, agent_ids: ["a1"] }));
+
+            expect([whileBusy, captures.started.length]).toEqual([1, 2]);
+        });
+
+        it("CALL-372: stays closed for a snapshot that leaves the own seat out or lists another seat heard", async () => {
+            const page = await busyEndedPage();
+
+            page.emit(PARTICIPATION_SIGNAL.HEARD_SEATS, heardSeats());
+            page.emit(PARTICIPATION_SIGNAL.HEARD_SEATS, heardSeats({ seat: PEER, agent_ids: ["a1"] }));
+
+            expect(captures.started).toHaveLength(1);
+        });
     });
 
     it("CALL-363: stacks the marks in the order the agents joined, whatever order the frame names them", async () => {

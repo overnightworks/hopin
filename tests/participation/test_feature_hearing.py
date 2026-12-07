@@ -8,6 +8,7 @@ from agents.mcp_server import Caller as FrontCaller
 from agents.member import LEASE_SECONDS, PlaceRef, Sense, place_window_uri
 from agents.tools import Principal
 from pydantic import ValidationError
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.agent.mcp import MemberResources
@@ -18,7 +19,7 @@ from hopin.participation.feature import OFFERS_FAILED_EVENT
 from hopin.participation.hearing import Hearing, HearingHandle
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.offers import Offers
-from hopin.participation.vocabulary import HearingRefusal, ParticipationSignal
+from hopin.participation.vocabulary import HearingFailure, HearingRefusal, ParticipationSignal, ServiceBusy
 from tests.participation.support.ends import (
     end_by_the_host,
     leave_by_the_agent,
@@ -39,6 +40,7 @@ from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import announced_since
 from tests.participation.support.windows import dial
 from tests.signaling.support.browsers import host_and_guest
+from tests.support.call_state import redis_client
 from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
@@ -163,21 +165,19 @@ class TestTheDefault:
 
 class TestTheEarMark:
     async def test_call_359_at_an_agents_join_every_seat_is_told_only_the_heard_seats_and_agent_ids(
-        self, link, participation
+        self, invitation_of
     ):
         """CALL-361: Every seat is told each heard seat with the ids of the agents that hear it, and no token, sound or
         text."""
-        host, guest = await host_and_guest(link)
+        owner, member, agent = await invitation_of(OWNER)
 
-        agent = await dial(participation, guest)
-
-        marked = [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}]
+        marked = [{"seat": owner.peer_id, "agent_ids": [agent.agent_id], "not_hearing": None}]
         assert [
             [
                 {key: value for key, value in frame.items() if key != "seq"}
                 for frame in browser.frames(ParticipationSignal.HEARD_SEATS)
             ]
-            for browser in (host, guest)
+            for browser in (owner, member)
         ] == [[{"type": "heard_seats", "seats": marked}]] * 2
 
     async def test_call_359_an_agent_another_member_added_marks_no_seat(self, invitation_of):
@@ -186,62 +186,88 @@ class TestTheEarMark:
 
         assert (heard_seats(owner)[-1:], heard_seats(member)[-1:]) == ([[]], [[]])
 
-    async def test_call_359_a_parked_seat_is_marked_by_nobody_until_it_resumes(self, link, participation, dialed):
+    async def test_call_359_a_parked_seat_is_marked_by_nobody_until_it_resumes(self, link, invitation_of):
         """CALL-362: The mark goes with the seat's park and comes back with its resume."""
-        host, guest, agent = dialed
+        owner, member, agent = await invitation_of(OWNER)
         known = asyncio.all_tasks()
 
-        await guest.drop()
+        await owner.drop()
         await announced_since(known)
 
-        parked = heard_seats(host)[-1]
+        parked = heard_seats(member)[-1]
         known = asyncio.all_tasks()
-        await guest.resume()
-        await guest.accept_resumption()
+        await owner.resume()
+        await owner.accept_resumption()
         await announced_since(known | set(link.tasks.values()))
-        assert (parked, heard_seats(host)[-1]) == ([], [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}])
+        assert (parked, heard_seats(member)[-1]) == (
+            [],
+            [{"seat": owner.peer_id, "agent_ids": [agent.agent_id], "not_hearing": None}],
+        )
 
-    async def test_call_359_another_seat_of_the_same_account_carries_no_mark(self, link, dialed):
+    async def test_call_359_another_seat_of_the_same_account_carries_no_mark(self, link, invitation_of):
         """CALL-360: The record is the seat's, so the account's other seat is never marked."""
-        host, guest, agent = dialed
+        owner, _member, agent = await invitation_of(OWNER)
 
-        other = await link.join("guest", host.room_id)
+        other = await link.join(OWNER, owner.room_id)
 
-        assert heard_seats(other)[-1] == [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}]
+        assert heard_seats(other)[-1] == [{"seat": owner.peer_id, "agent_ids": [agent.agent_id], "not_hearing": None}]
 
     @pytest.mark.parametrize("on", [False, True], ids=["off", "back_on"])
-    async def test_call_359_the_sponsors_switch_takes_the_mark_from_every_seat_and_gives_it_back(self, dialed, on):
+    async def test_call_359_the_sponsors_switch_takes_the_mark_from_every_seat_and_gives_it_back(
+        self, invitation_of, on
+    ):
         """CALL-362: A mark goes at once with the switch off and comes back with it on."""
-        host, guest, agent = dialed
-        await guest.say(switch(agent.agent_id, on=False))
+        owner, member, agent = await invitation_of(OWNER)
+        await owner.say(switch(agent.agent_id, on=False))
 
-        await guest.say(switch(agent.agent_id, on=on))
+        await owner.say(switch(agent.agent_id, on=on))
 
-        expected = [{"seat": guest.peer_id, "agent_ids": [agent.agent_id]}] if on else []
-        assert (heard_seats(host)[-2:], heard_seats(guest)[-1]) == ([[], expected], expected)
+        expected = [{"seat": owner.peer_id, "agent_ids": [agent.agent_id], "not_hearing": None}] if on else []
+        assert (heard_seats(member)[-2:], heard_seats(owner)[-1]) == ([[], expected], expected)
 
 
-@pytest.mark.parametrize(
-    ("owner", "method", "event"),
-    [(Hearing, "hearers", "ear_marks.failed"), (Offers, "send", OFFERS_FAILED_EVENT)],
-    ids=["the_ear_marks", "the_offers"],
-)
-async def test_a_failed_telling_after_a_seat_change_is_logged_with_the_errors_type_alone(
-    dialed, monkeypatch, owner, method, event
+def _logged_with_the_errors_type_alone(logs, event, message):
+    [failure] = [log for log in logs if log["event"] == event]
+    return (failure["error_type"], "exc_info" in failure, message in str(failure))
+
+
+async def test_a_failed_telling_of_the_marks_is_logged_with_the_errors_type_alone(
+    redis_server, participation, invitation_of
+):
+    """The call store the telling reads the room from is unreachable: the failure is logged by its type, and the report
+    that started the telling is not interrupted."""
+    owner, _member, _agent = await invitation_of(OWNER)
+    handle = await _opened_for(participation, owner)
+    redis_server.connected = False
+    client = redis_client(redis_server)
+    with pytest.raises(RedisConnectionError) as refusal:
+        await client.get("any")
+
+    with captured_lines() as logs:
+        await reported(participation.hop_failed, handle, HearingFailure.FAILED)
+
+    assert _logged_with_the_errors_type_alone(logs, "ear_marks.failed", str(refusal.value)) == (
+        "ConnectionError",
+        False,
+        False,
+    )
+
+
+async def test_a_failed_telling_of_the_offers_after_a_seat_change_is_logged_with_the_errors_type_alone(
+    dialed, monkeypatch
 ):
     _host, guest, _agent = dialed
 
     def fail(*_args, **_kwargs):
         raise RuntimeError("the failure carries the record")
 
-    monkeypatch.setattr(owner, method, fail)
+    monkeypatch.setattr(Offers, "send", fail)
     known = asyncio.all_tasks()
     with captured_lines() as logs:
         await guest.drop()
         await announced_since(known)
 
-    [failure] = [log for log in logs if log["event"] == event]
-    assert (failure["error_type"], "exc_info" in failure, "carries the record" in str(failure)) == (
+    assert _logged_with_the_errors_type_alone(logs, OFFERS_FAILED_EVENT, "the failure carries the record") == (
         "RuntimeError",
         False,
         False,
@@ -305,6 +331,208 @@ async def _left(participation, owner, agent):
 
 
 AN_AGENT_ENDS_HEARING = pytest.mark.parametrize("stops_hearing", [_switched_off, _left], ids=["switch_off", "leave"])
+
+
+async def reported(report, *arguments):
+    """Report a hop's end or opening to participation and wait for the telling of the seats that follows it, which
+    runs in a task the report starts."""
+    known = asyncio.all_tasks()
+    report(*arguments)
+    await announced_since(known)
+
+
+async def advanced(scheduler, seconds):
+    """Move the clock on and wait for the tellings the deadlines that fell due started."""
+    known = asyncio.all_tasks()
+    await scheduler.advance(seconds)
+    await announced_since(known)
+
+
+def newest_seats(browser):
+    return heard_seats(browser)[-1]
+
+
+def a_seat(owner, agents, state):
+    return {"seat": owner.peer_id, "agent_ids": [agent.agent_id for agent in agents], "not_hearing": state}
+
+
+async def _persons_own_agent_alone(link, participation, invitation_of):
+    host, guest = await host_and_guest(link)
+    agent = await dial(participation, guest)
+    return (host, guest), guest, [agent]
+
+
+async def _beside_an_own_account_agent(link, participation, invitation_of):
+    owner, member, added = await invitation_of(OWNER)
+    return (owner, member), owner, [added, await dial(participation, owner)]
+
+
+async def _opened_for(participation, owner):
+    return await open_hearing(participation, person_named(OWNER), owner.peer_id)
+
+
+async def _replaced_by_a_newer_hop(participation, owner, _handle):
+    await _opened_for(participation, owner)
+
+
+async def _ended_with_its_session(_participation, _owner, handle):
+    handle.ended.set()
+
+
+class TestNotHearing:
+    """A seat's hop that ends not heard, on an agent with an account of its own: a person's own agent would show the
+    derived state of CALL-374 and hide the recorded one."""
+
+    @pytest.mark.parametrize("state", [HearingFailure.FAILED, HearingFailure.NO_ACCESS], ids=["failed", "no_access"])
+    async def test_call_371_a_seat_not_heard_is_told_to_every_seat_with_only_its_state_token(
+        self, participation, invitation_of, state
+    ):
+        """CALL-368, CALL-371: Every seat is told the seat's state as one closed token, and no token, sound or text."""
+        owner, member, agent = await invitation_of(OWNER)
+        handle = await _opened_for(participation, owner)
+
+        await reported(participation.hop_failed, handle, state)
+
+        assert [
+            {key: value for key, value in browser.frames(ParticipationSignal.HEARD_SEATS)[-1].items() if key != "seq"}
+            for browser in (owner, member)
+        ] == [{"type": "heard_seats", "seats": [a_seat(owner, [agent], state)]}] * 2
+
+    async def test_call_372_a_busy_seat_clears_at_its_retry_after_and_not_before(
+        self, scheduler, participation, invitation_of
+    ):
+        """CALL-372: The state `busy` clears at the service's Retry-After; a new busy starts a new wait."""
+        owner, member, agent = await invitation_of(OWNER)
+        first = await _opened_for(participation, owner)
+        await reported(participation.hop_failed, first, ServiceBusy(2))
+        await advanced(scheduler, 1)
+        assert newest_seats(owner) == [a_seat(owner, [agent], HearingFailure.BUSY)]
+
+        second = await _opened_for(participation, owner)
+        await reported(participation.hop_failed, second, ServiceBusy(2))
+        await advanced(scheduler, 1.5)
+        assert newest_seats(member) == [a_seat(owner, [agent], HearingFailure.BUSY)]
+
+        await advanced(scheduler, 1)
+        cleared = [newest_seats(owner), newest_seats(member)]
+        assert cleared == [[a_seat(owner, [agent], None)]] * 2
+
+    @pytest.mark.parametrize(
+        "no_longer_current", [_replaced_by_a_newer_hop, _ended_with_its_session], ids=["replaced", "session_ended"]
+    )
+    async def test_call_375_a_hop_no_longer_current_changes_nothing(
+        self, participation, invitation_of, no_longer_current
+    ):
+        """CALL-375: Only the seat's current hop counts: not one a newer hop replaced, nor one whose session ended."""
+        owner, member, _agent = await invitation_of(OWNER)
+        handle = await _opened_for(participation, owner)
+        await no_longer_current(participation, owner, handle)
+        told = (heard_seats(owner), heard_seats(member))
+
+        await reported(participation.hop_failed, handle, HearingFailure.FAILED)
+
+        after = (heard_seats(owner), heard_seats(member))
+        assert after == told
+
+    async def test_call_373_a_state_stands_until_the_seats_next_hop_opens(self, participation, invitation_of):
+        """CALL-373: A hop refused at the token check leaves a state standing, as `no_access`; the next hop that passes
+        the check clears it."""
+        owner, _member, agent = await invitation_of(OWNER)
+        await reported(participation.hop_failed, await _opened_for(participation, owner), HearingFailure.FAILED)
+        told = len(heard_seats(owner))
+
+        await reported(participation.hop_failed, await _opened_for(participation, owner), HearingFailure.NO_ACCESS)
+        refused = heard_seats(owner)[told:]
+        await reported(participation.hop_opened, await _opened_for(participation, owner))
+
+        assert [seats[0]["not_hearing"] for seats in refused] == [HearingFailure.NO_ACCESS]
+        assert newest_seats(owner) == [a_seat(owner, [agent], None)]
+
+    async def test_call_373_a_parked_seat_keeps_its_state_and_its_wait(
+        self, scheduler, link, participation, invitation_of
+    ):
+        """CALL-373: A park keeps the seat's state and its wait: the state is told again at the resume and clears at the
+        Retry-After."""
+        owner, member, agent = await invitation_of(OWNER)
+        await reported(participation.hop_failed, await _opened_for(participation, owner), ServiceBusy(5))
+        known = asyncio.all_tasks()
+        await owner.drop()
+        await announced_since(known)
+
+        known = asyncio.all_tasks()
+        await owner.resume()
+        await owner.accept_resumption()
+        await announced_since(known | set(link.tasks.values()))
+        resumed = newest_seats(member)
+        await advanced(scheduler, 5)
+
+        assert (resumed, newest_seats(member)) == (
+            [a_seat(owner, [agent], HearingFailure.BUSY)],
+            [a_seat(owner, [agent], None)],
+        )
+
+    @pytest.mark.parametrize(
+        "ends", [leave_by_the_sponsor, end_by_the_host, shut_down], ids=["leave", "end", "shutdown"]
+    )
+    async def test_call_373_the_seats_leave_and_the_calls_end_drop_the_state_and_its_wait(
+        self, scheduler, participation, invitation_of, ends
+    ):
+        """CALL-373: The seat's leave and the call's end drop the state and its wait."""
+        owner, _member, agent = await invitation_of(OWNER)
+        await reported(participation.hop_failed, await _opened_for(participation, owner), ServiceBusy(41))
+        assert [timer for timer in scheduler.pending_timers() if timer.delay == 41] != []
+
+        await ends(participation, owner, owner, agent)
+
+        assert [timer for timer in scheduler.pending_timers() if timer.delay == 41] == []
+
+    async def test_call_369_a_non_busy_state_cancels_a_pending_busy_wait(self, scheduler, participation, invitation_of):
+        """CALL-369: A hop's end other than busy replaces a busy state, and the wait of that busy never clears it."""
+        owner, _member, agent = await invitation_of(OWNER)
+        await reported(participation.hop_failed, await _opened_for(participation, owner), ServiceBusy(2))
+        await reported(participation.hop_failed, await _opened_for(participation, owner), HearingFailure.NO_ACCESS)
+        told = len(heard_seats(owner))
+
+        await advanced(scheduler, 3)
+
+        assert (len(heard_seats(owner)), newest_seats(owner)) == (
+            told,
+            [a_seat(owner, [agent], HearingFailure.NO_ACCESS)],
+        )
+
+    @pytest.mark.parametrize(
+        ("arrangement", "state"),
+        [
+            pytest.param(_persons_own_agent_alone, HearingFailure.NO_ACCESS, id="a_persons_own_agent_alone"),
+            pytest.param(_beside_an_own_account_agent, None, id="beside_an_own_account_agent"),
+        ],
+    )
+    async def test_call_374_a_seat_heard_only_by_agents_without_an_account_shows_no_access_before_any_hop(
+        self, link, participation, invitation_of, arrangement, state
+    ):
+        """CALL-374: A seat only persons' own agents hear shows `no_access` from the start; one an agent with an account
+        of its own also hears does not."""
+        watchers, owner, agents = await arrangement(link, participation, invitation_of)
+
+        assert [newest_seats(watcher) for watcher in watchers] == [[a_seat(owner, agents, state)]] * 2
+
+    async def test_call_374_the_derived_no_access_wins_over_a_state_the_seats_hops_left(
+        self, participation, invitation_of
+    ):
+        """CALL-374: The seat's frame names one state, and the one derived from the agents that hear it wins."""
+        owner, member, added = await invitation_of(OWNER)
+        own = await dial(participation, owner)
+        served = await open_hearing(
+            participation, person_named(OWNER), owner.peer_id, holding=lambda agent: agent == added.person
+        )
+        await reported(participation.hop_failed, served, ServiceBusy(2))
+        assert newest_seats(owner) == [a_seat(owner, [added, own], HearingFailure.BUSY)]
+
+        await owner.say(switch(added.agent_id, on=False))
+
+        assert [newest_seats(browser) for browser in (owner, member)] == [
+            [a_seat(owner, [own], HearingFailure.NO_ACCESS)]
+        ] * 2
 
 
 class TestTwoAgentsOfOneSponsor:

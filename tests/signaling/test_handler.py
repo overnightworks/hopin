@@ -4,7 +4,6 @@ import secrets
 import weakref
 
 import pytest
-import pytest_asyncio
 import structlog
 import structlog.testing
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
@@ -20,10 +19,9 @@ from hopin.rooms.models import Account
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import InMemoryDeadlines
 from tests.signaling.support.browsers import (
-    Browser,
-    Link,
     assert_refused_as_invalid_message,
     clear_sent,
+    connect,
     deliver,
     seat_in_room,
     sent_frames,
@@ -54,20 +52,6 @@ class RaisingIdentityResolver:
 
 async def raise_disconnect(_text):
     raise WebSocketDisconnect(code=1006)
-
-
-@pytest_asyncio.fixture
-async def link(handler):
-    link = Link(handler)
-    yield link
-    await link.close_all()
-
-
-async def connect(link, name):
-    """A browser whose socket is open but has not joined a room."""
-    browser = Browser(link, name)
-    browser.sockets.append(await link.open(account_named(name)))
-    return browser
 
 
 def sent_types(browser):

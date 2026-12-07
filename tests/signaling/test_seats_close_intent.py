@@ -1,7 +1,6 @@
 import json
 
 import pytest
-import pytest_asyncio
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from hopin.config.constants import (
@@ -10,19 +9,12 @@ from hopin.config.constants import (
     ErrorReason,
     SignalType,
 )
-from tests.signaling.support.browsers import Link, host_and_guest
+from tests.signaling.support.browsers import host_and_guest
 from tests.support.signaling_fakes import disconnect_frame
 
 ABNORMAL_CLOSE_CODE = 1006
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
-
-
-@pytest_asyncio.fixture
-async def link(handler):
-    link = Link(handler)
-    yield link
-    await link.close_all()
 
 
 def fail_every_send_like_a_half_closed_socket(socket):

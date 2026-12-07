@@ -10,6 +10,7 @@ from hopin.participation.vocabulary import (
     FigureFraming,
     FigureGesture,
     FigureMood,
+    HearingFailure,
     ParticipationSignal,
     TurnOutcome,
 )
@@ -38,10 +39,11 @@ class HereRow(WireRecord):
 
 @dataclass(frozen=True)
 class HeardSeat(WireRecord):
-    """A seat some joined agents hear, and their ids."""
+    """A seat some joined agents hear, their ids, and why the seat is not heard, none while it is."""
 
     seat: str
     agent_ids: list[str]
+    not_hearing: HearingFailure | None
 
 
 @dataclass(frozen=True)

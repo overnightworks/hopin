@@ -446,14 +446,15 @@ def person_name_on(tile: Locator) -> str:
     return tile.locator(".name-text").text_content() or ""
 
 
-def ear_mark(tile: Locator, agent: str, person: str | None = None) -> Locator:
-    """The ear mark of the agent on a tile: on the tile of the heard person it is `person`, on their own tile none."""
-    sentence = (
-        kit_text("de", "hearing.agentHearsYou", agent=agent)
-        if person is None
-        else kit_text("de", "hearing.agentHearsPerson", agent=agent, name=person)
-    )
-    return tile.get_by_role("img", name=sentence, exact=True)
+def ear_mark(tile: Locator, agent: str, person: str | None = None, *, reason: str | None = None) -> Locator:
+    """The ear mark of the agent on a tile: on the tile of the heard person it is `person`, on their own tile none. With
+    a `reason` it is the mark's not-hearing look."""
+    named = {"agent": agent} if person is None else {"agent": agent, "name": person}
+    if reason is None:
+        key = "hearing.agentHearsYou" if person is None else "hearing.agentHearsPerson"
+        return tile.get_by_role("img", name=kit_text("de", key, **named), exact=True)
+    key = "hearing.agentNotHearingYou" if person is None else "hearing.agentNotHearingPerson"
+    return tile.get_by_role("img", name=kit_text("de", key, **named, reason=reason), exact=True)
 
 
 def offset_in(inner: Locator, outer: Locator) -> tuple[float, float]:
