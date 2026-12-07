@@ -115,7 +115,6 @@ class Participation(TransitionFeature):
         row_key_of: Callable[[str], str],
     ) -> None:
         self._transitions: FeatureTransitions
-        self._deadlines = deadlines
         self._row_key_of = row_key_of
         self._on_changed = on_changed
         self._on_window_changed = on_window_changed
