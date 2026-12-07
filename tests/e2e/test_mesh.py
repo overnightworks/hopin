@@ -5,7 +5,7 @@ import pytest
 from playwright.sync_api import Expect, Page
 
 from hopin.config.constants import SignalType
-from tests.e2e.support.calls import close_the_page, join_by_link, start_call
+from tests.e2e.support.calls import join_by_link, leave_the_call, start_call
 from tests.e2e.support.media import (
     AFTER_PENDING_REJECTIONS_ARE_REPORTED,
     EVERY_VIDEO_CAP_IS,
@@ -201,7 +201,7 @@ def test_six_person_call_caps_every_video_upload_by_call_size(open_person: Calla
     for person in people:
         _wait_for_video_targets_at_most(person, *FIVE_CAPS_PER_CONNECTION)
 
-    close_the_page(people[-1])
+    leave_the_call(people[-1])
     _wait_for_video_caps(people[:-1], *FOUR_CAPS_PER_CONNECTION)
 
 
@@ -215,9 +215,7 @@ def test_leaving_while_a_newcomers_offer_is_being_answered_raises_no_page_error(
     join_by_link(newcomer, connected_pair.invite_link)
     wait_for(host, ANSWER_CREATION_STARTED, started_before)
 
-    host.click("#leaveBtn")
-    host.click("#leaveYes")
-    host.locator("[data-screen=end]").wait_for(timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
+    leave_the_call(host, as_host=True)
     host.evaluate(RELEASE_ANSWER_CREATION)
 
     wait_for(host, ANSWER_CREATION_SETTLED, settled_before)
@@ -232,8 +230,7 @@ def test_peer_removed_in_the_middle_of_a_restart_episode_stops_the_restart_sched
     connected_pair.force_failed_on(guest)
     assert _restart_offers(guest) == 1
 
-    host.click("#leaveBtn")
-    host.click("#leaveYes")
+    leave_the_call(host, as_host=True)
     wait_for_peer_count(guest, 0)
     guest.clock.run_for(sum(RESTART_DELAY_BY_ATTEMPT.values()))
 

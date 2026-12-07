@@ -3,7 +3,14 @@ from typing import TYPE_CHECKING
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.e2e.support.calls import join_by_link, open_more, record_page_errors, start_call, toggle_the_lock
+from tests.e2e.support.calls import (
+    join_by_link,
+    leave_the_call,
+    open_more,
+    record_page_errors,
+    start_call,
+    toggle_the_lock,
+)
 from tests.e2e.support.media import MEDIA_FLOWING_TIMEOUT_MILLISECONDS, OTHER_TILE
 from tests.e2e.support.people import DESKTOP, PHONE
 
@@ -29,8 +36,7 @@ def test_account_in_the_call_on_two_devices_stays_host_while_either_is_there(
         expect(person.locator(OTHER_TILE)).to_have_count(OTHERS_IN_THE_CALL, timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
     expect(open_more(phone).locator("#lockBtn")).to_be_visible()
 
-    laptop.click("#leaveBtn")
-    laptop.click("#leaveYes")
+    leave_the_call(laptop, as_host=True)
     for remaining in (phone, guest):
         expect(remaining.locator(OTHER_TILE)).to_have_count(1, timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
     toggle_the_lock(phone)

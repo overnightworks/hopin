@@ -7,8 +7,8 @@ from hopin.words import text
 from tests.e2e.support.calls import (
     add_init_scripts,
     call_link_of,
-    close_the_page,
     join,
+    leave_the_call,
     press_start_call,
     record_page_errors,
     start_call,
@@ -218,7 +218,7 @@ def test_the_card_comes_back_with_the_same_link_when_the_guest_leaves(
     guest = join(open_person, call_link, page_errors=page_errors)
     expect(host.locator(CARD)).not_to_be_visible()
 
-    close_the_page(guest)
+    leave_the_call(guest)
 
     expect(host.locator(CARD)).to_be_visible()
     expect(host.locator(LINK_TEXT)).to_have_text(call_link)
@@ -288,8 +288,7 @@ def test_a_toast_started_just_before_leave_does_not_stand_over_the_end_screen(
     host.click(COPY_BUTTON)
     expect_toast(host, text("de", "invite.linkCopiedToast"), CHECK_ICON_PATH)
 
-    host.click("#leaveBtn")
-    host.click("#leaveYes")
+    leave_the_call(host, as_host=True)
 
     expect(host.locator("[data-screen=end]")).to_be_visible()
     assert host.evaluate("() => document.getElementById('toasts').childElementCount") == 0

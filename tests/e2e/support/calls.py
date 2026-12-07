@@ -87,9 +87,12 @@ def wait_until_in_the_call(person: Page) -> None:
     )
 
 
-def close_the_page(person: Page) -> None:
-    """The person closes their tab: the page runs its unload steps, as a browser does, and leaves the call."""
-    person.close(run_before_unload=True)
+def leave_the_call(person: Page, *, as_host: bool = False) -> None:
+    """The person presses Leave, so the server sees a leave and never a dropped socket; a host confirms first."""
+    person.click("#leaveBtn")
+    if as_host:
+        person.click("#leaveYes")
+    expect(person.locator("[data-screen=end]")).to_be_visible()
 
 
 def join(
