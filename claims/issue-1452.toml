@@ -3,5 +3,5 @@ agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
 role = "builder"
 base = "74f69a8539400673b35cfc6d455f0d45c3aa1c66"
 branch = "claude/issue-1452-game-table-failure-log"
-scope = ["src/hopin/game/table.py"]
+scope = ["src/hopin/game/table.py", "src/hopin/signaling/transition.py"]
 opened_commit = "05fcc5cc9283080a603f00b2dd561a05691f10df"
