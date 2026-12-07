@@ -418,10 +418,10 @@ class TestNotHearing:
     @pytest.mark.parametrize(
         "no_longer_current", [_replaced_by_a_newer_hop, _ended_with_its_session], ids=["replaced", "session_ended"]
     )
-    async def test_call_369_a_hop_no_longer_current_changes_nothing(
+    async def test_call_375_a_hop_no_longer_current_changes_nothing(
         self, participation, invitation_of, no_longer_current
     ):
-        """CALL-369: Only the seat's current hop counts: not one a newer hop replaced, nor one whose session ended."""
+        """CALL-375: Only the seat's current hop counts: not one a newer hop replaced, nor one whose session ended."""
         owner, member, _agent = await invitation_of(OWNER)
         handle = await _opened_for(participation, owner)
         await no_longer_current(participation, owner, handle)
