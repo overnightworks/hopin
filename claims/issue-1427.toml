@@ -1,7 +1,0 @@
-claim_id = "2abc8201ab364eab9afd77391c533402"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "2de635dbf51c84cb488e1e172abaad13c230ca79"
-branch = "claude/issue-1427-row-key-repr"
-scope = ["src/hopin/agent/mcp.py", "src/hopin/participation/feature.py", "tests/participation/test_feature_row_keys.py"]
-opened_commit = "befcfdccf475546902f939fced0e8cf497567d68"
