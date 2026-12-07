@@ -1,7 +1,0 @@
-claim_id = "c1f31cde986246f880c9e93a007335ce"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "74f69a8539400673b35cfc6d455f0d45c3aa1c66"
-branch = "claude/issue-1454-call-369-wait-never-hangs"
-scope = ["tests/participation/support/hearing_scene.py", "tests/participation/test_hearing_route.py", "tests/support/dialed_call.py"]
-opened_commit = "72a144d26a23c0e19281a89093baa4e58ebd2fdb"
