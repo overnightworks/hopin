@@ -11,8 +11,14 @@ from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId, Word
 
 from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import LEAVE_CALL
-from hopin.config.web_policy import RATE_LIMIT_POLICY
-from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS, OwnAccountAgent, call_place, room_of_link
+from tests.e2e.support.dialed_agent import (
+    AGENT_TILE,
+    REQUEST_SECONDS,
+    WINDOW_READ_MILLISECONDS,
+    OwnAccountAgent,
+    call_place,
+    room_of_link,
+)
 from tests.e2e.support.hearing_hops import until
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.support.speech_origin import (
@@ -35,10 +41,6 @@ if TYPE_CHECKING:
     from tests.support.loopback_origin import Origin
 
 SPEAKING_TILE = re.compile(r"\bspeaking\b")
-
-# Every agent request spends from the budget of the agent's address. A wait that reads the window at twice the interval
-# at which the budget refills leaves the other half for the test's own calls.
-WINDOW_READ_MILLISECONDS = 2 * RATE_LIMIT_POLICY.default.window_seconds * 1000 // RATE_LIMIT_POLICY.default.max_requests
 
 # Each page records the length of every sound its players start, how many sources it stopped and how often a player
 # suspended and resumed its context, which is what a pause and its resume do. A sound has ended when the source that

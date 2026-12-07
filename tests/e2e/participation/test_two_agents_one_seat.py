@@ -19,6 +19,7 @@ from tests.e2e.support.dialed_agent import (
     OWN_TILE,
     OWNER_SUBJECT,
     TOLERANCE_PIXELS,
+    WINDOW_READ_MILLISECONDS,
     OwnAccountAgent,
     box_of,
     ear_mark,
@@ -118,7 +119,12 @@ def seat_of(
 
 
 def wait_for_sentence(seat: Seat, agent: OwnAccountAgent, text: str) -> None:
-    until(seat.page, lambda: text in seat.heard_by(agent), f"{text!r} in {agent.name}'s window")
+    until(
+        seat.page,
+        lambda: text in seat.heard_by(agent),
+        f"{text!r} in {agent.name}'s window",
+        WINDOW_READ_MILLISECONDS,
+    )
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
