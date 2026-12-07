@@ -230,17 +230,14 @@ def _logged_with_the_errors_type_alone(logs, event):
 
 
 async def test_a_failed_telling_of_the_marks_is_logged_with_the_errors_type_alone(
-    call_store, monkeypatch, participation, invitation_of
+    redis_server, participation, invitation_of
 ):
-    """The store the telling reads the room from is unreachable: the failure is logged by its type, and the report that
-    started the telling is not interrupted."""
+    """The call store the telling reads the room from is unreachable: the failure is logged by its type, and the report
+    that started the telling is not interrupted."""
     owner, _member, _agent = await invitation_of(OWNER)
     handle = await _opened_for(participation, owner)
+    redis_server.connected = False
 
-    async def unreachable(_room_id):
-        raise ConnectionError("the failure carries the record")
-
-    monkeypatch.setattr(call_store, "find_room", unreachable)
     with captured_lines() as logs:
         await reported(participation.hop_failed, handle, HearingFailure.FAILED)
 
