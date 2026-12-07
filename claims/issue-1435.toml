@@ -1,8 +1,0 @@
-claim_id = "3e33420af7db4b44bfea0502aad69d89"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "940b7eca43439f42156919e356ab4830ebc31368"
-branch = "claude/issue-1435-commit-wake-every-feature"
-scope = ["src/hopin/signaling/call_owner.py", "src/hopin/signaling/every_step.py", "src/hopin/signaling/features.py", "src/hopin/signaling/handler.py", "src/hopin/signaling/routing.py", "src/hopin/signaling/transition.py", "tests/participation/conftest.py", "tests/participation/test_feature_commit_failure.py", "tests/signaling/support/browsers.py", "tests/signaling/test_handler_feature.py", "tests/support/call_state.py", "tests/support/signaling_fakes.py"]
-opened_commit = "d88760c586cb16a66fd48399b52ac123cc83db5c"
-whole_reason = "One signaling change: the change-type layering, the wake lists and the run-every-feature loop share transition.py and handler.py and prove each other's failure paths."
