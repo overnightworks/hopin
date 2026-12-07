@@ -1,5 +1,5 @@
 claim_id = "386e7dac939344a688c0bf7eb9bf9ba4"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
 role = "builder"
 base = "913c2c9fc55595c39213104086444794e29ce739"
 branch = "claude/issue-1366-not-hearing-with-reason"
