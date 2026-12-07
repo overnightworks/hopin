@@ -271,7 +271,9 @@ class TestAddressResolution:
 
 class TestTrustedProxiesSetting:
     @pytest.mark.parametrize("value", ["not-an-address", "10.0.0.0/33", f"{PROXY_ADDRESS},not-an-address"])
-    def test_a_malformed_list_stops_the_start_naming_the_setting_and_never_the_value(self, sign_in_settings, value):
+    def test_a_malformed_list_stops_the_start_naming_the_setting_and_never_the_value_without_asking_the_issuer(
+        self, sign_in_settings, value
+    ):
         sign_in = sign_in_settings(trusted_proxies=value)
         issuer = build_issuer(sign_in)
 

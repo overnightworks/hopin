@@ -7,7 +7,7 @@ import structlog
 from fastapi import APIRouter
 from webauth import WebAuthError
 from webauth.admission import AdmissionConfig
-from webauth.config import SessionLifetime, WebAuthConfig
+from webauth.config import SessionLifetime, WebAuthConfig, WebAuthSettingError
 from webauth.https_client import fetch_provider_metadata_over_https
 from webauth.oidc import OidcClientConfig, ProviderMetadataFetch, discover_oidc_client_config
 from webauth.policies import CsrfPolicy, RateLimitPolicy
@@ -65,6 +65,13 @@ class HopinIssuerCalls(IssuerCalls):
 
 ISSUER_OVER_HTTPS = HopinIssuerCalls()
 
+# The settings behind the client config values hopin takes from its operator; webauth names a refusal by its field.
+_SETTING_OF_REFUSED_FIELD = {
+    "issuer": "HOPIN_OIDC_ISSUER",
+    "redirect_uri": "HOPIN_PUBLIC_ORIGIN",
+    "post_logout_redirect_uri": "HOPIN_PUBLIC_ORIGIN",
+}
+
 
 @dataclass(frozen=True)
 class SignInConfigs:
@@ -97,8 +104,8 @@ def build_sign_in_configs(
         )
     except WebAuthError as refusal:
         raise SignInConfigurationError(f"HOPIN_OIDC_ISSUER is refused: {refusal}") from None
-    except ValueError as refusal:
-        raise SignInConfigurationError(f"HOPIN_OIDC_ISSUER and HOPIN_PUBLIC_ORIGIN are refused: {refusal}") from None
+    except WebAuthSettingError as refusal:
+        raise SignInConfigurationError(f"{_SETTING_OF_REFUSED_FIELD[refusal.field]} is refused: {refusal}") from None
     groups = AdmissionConfig(
         bound_issuer=oidc_client.issuer, login_group=realm.login_group, admin_group=realm.admin_group
     )

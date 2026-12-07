@@ -5,8 +5,8 @@ import json
 import secrets
 import threading
 import time
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any
 
 from webauth_testing import FakeIssuer
 
@@ -80,6 +80,15 @@ def issuer_calls(issuer: FakeIssuer, *, monotonic_clock: Callable[[], float] = t
 def discovery_document(issuer: FakeIssuer) -> dict[str, str]:
     """The metadata document the fake issuer answers; the fake answers the same for any URL it is asked."""
     return json.loads(issuer.fetch_provider_metadata(""))
+
+
+def issuer_calls_serving(issuer: FakeIssuer, rewrite: Callable[[dict[str, Any]], dict[str, Any]]) -> HopinIssuerCalls:
+    """The calls of `issuer`, whose metadata document the start reads as `rewrite` makes it."""
+
+    def fetch_rewritten_document(url: str) -> bytes:
+        return json.dumps(rewrite(json.loads(issuer.fetch_provider_metadata(url)))).encode()
+
+    return replace(issuer_calls(issuer), fetch_provider_metadata=fetch_rewritten_document)
 
 
 def end_session_url(issuer: FakeIssuer) -> str:

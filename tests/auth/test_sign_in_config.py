@@ -1,7 +1,7 @@
 import json
 import secrets
 import traceback
-from dataclasses import replace
+from typing import Any
 
 import pytest
 from webauth.config import installed_web_auth_config
@@ -11,7 +11,7 @@ from hopin.auth.sign_in import SignInConfigurationError, build_sign_in_configs
 from hopin.config.secret_files import StartRefusedError
 from hopin.config.settings import RealmSettings, ServerSettings
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.issuer import build_issuer, discovery_document, issuer_calls, issuer_calls_at
+from tests.support.issuer import build_issuer, discovery_document, issuer_calls, issuer_calls_at, issuer_calls_serving
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.stores import single_process_stores
@@ -40,7 +40,7 @@ def corrupt_secret_file(settings, setting, state, sentinel):
 class TestSecretFiles:
     @pytest.mark.parametrize("setting", SECRET_FILE_SETTINGS)
     @pytest.mark.parametrize("state", ["missing", "unreadable", "empty", "only a newline", "not text"])
-    def test_a_secret_file_that_cannot_be_used_stops_the_start_without_leaking(
+    def test_a_secret_file_that_cannot_be_used_stops_the_start_without_leaking_or_asking_the_issuer(
         self, sign_in_settings, capsys, setting, state
     ):
         sign_in = sign_in_settings()
@@ -154,17 +154,26 @@ class TestSecretFiles:
 
 
 class TestRefusedUrls:
-    def test_an_http_issuer_stops_the_start_naming_the_settings_and_not_the_value_without_asking_the_issuer(
+    def test_an_http_issuer_stops_the_start_naming_the_issuer_setting_and_not_the_value_without_asking_the_issuer(
         self, sign_in_settings
     ):
         value = "http://issuer.test.invalid/realms/test"
         sign_in = sign_in_settings(oidc_issuer=value)
         issuer = build_issuer(sign_in)
         rate_limits = in_thread_stores().rate_limits
-        with pytest.raises(SignInConfigurationError, match="HOPIN_OIDC_ISSUER and HOPIN_PUBLIC_ORIGIN") as refusal:
+        with pytest.raises(SignInConfigurationError, match="HOPIN_OIDC_ISSUER is refused") as refusal:
             build_sign_in_configs(sign_in.settings, TEST_REALM, (), rate_limits, issuer_calls(issuer))
+        assert "HOPIN_PUBLIC_ORIGIN" not in str(refusal.value)
         assert value not in str(refusal.value)
         assert issuer.provider_metadata_fetches == []
+
+
+def document_with_other_paths(document: dict[str, Any]) -> dict[str, Any]:
+    """The document with every endpoint at a path no hand-built client config would use."""
+    return {
+        name: f"{document['issuer']}/discovered/{name}" if name.endswith(("endpoint", "uri")) else value
+        for name, value in document.items()
+    }
 
 
 class TestBuiltConfigs:
@@ -181,23 +190,12 @@ class TestBuiltConfigs:
     def test_the_client_endpoints_are_the_ones_the_issuers_discovery_document_names(self, sign_in_settings):
         sign_in = sign_in_settings()
         issuer = build_issuer(sign_in)
-        document = {
-            name: value.replace("/protocol/openid-connect/", "/oauth2/")
-            if name.endswith(("endpoint", "uri"))
-            else value
-            for name, value in discovery_document(issuer).items()
-        }
-
-        def fetch_document_with_other_paths(_url: str) -> bytes:
-            return json.dumps(document).encode()
+        calls = issuer_calls_serving(issuer, document_with_other_paths)
 
         client = build_sign_in_configs(
-            sign_in.settings,
-            TEST_REALM,
-            (),
-            in_thread_stores().rate_limits,
-            replace(issuer_calls(issuer), fetch_provider_metadata=fetch_document_with_other_paths),
+            sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits, calls
         ).oidc_client
+        document = document_with_other_paths(discovery_document(issuer))
         assert client.issuer == sign_in.settings.oidc_issuer
         assert (client.authorization_endpoint, client.token_endpoint, client.jwks_url, client.end_session_endpoint) == (
             document["authorization_endpoint"],

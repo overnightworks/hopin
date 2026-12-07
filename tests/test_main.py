@@ -1,9 +1,7 @@
 import importlib
-import json
 import pkgutil
 import shutil
 import socket
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -22,7 +20,7 @@ from hopin.participation.vocabulary import HEARING_PATH
 from hopin.words import SOURCE_LANGUAGE
 from tests.support.dialed_call import METADATA_PATH
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.issuer import build_issuer, issuer_calls, issuer_calls_at
+from tests.support.issuer import build_issuer, issuer_calls, issuer_calls_at, issuer_calls_serving
 from tests.support.page_build import FIXTURE_DIRECTORY, fixture_page_build
 from tests.support.sign_in_settings import TEST_DATABASE_URL, TEST_ISSUER, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.stores import single_process_stores
@@ -71,11 +69,7 @@ def calls_of_an_issuer_of_another_realm(_issuer: FakeIssuer) -> HopinIssuerCalls
 
 
 def calls_of_an_issuer_without_s256(issuer: FakeIssuer) -> HopinIssuerCalls:
-    def fetch_listing_plain_only(url: str) -> bytes:
-        document = json.loads(issuer.fetch_provider_metadata(url))
-        return json.dumps({**document, "code_challenge_methods_supported": ["plain"]}).encode()
-
-    return replace(issuer_calls(issuer), fetch_provider_metadata=fetch_listing_plain_only)
+    return issuer_calls_serving(issuer, lambda document: {**document, "code_challenge_methods_supported": ["plain"]})
 
 
 @pytest.fixture
@@ -354,7 +348,7 @@ class TestMain:
             pytest.param("HOPIN_OIDC_ISSUER", None, "HOPIN_OIDC_ISSUER is missing", id="missing_issuer"),
             pytest.param(
                 "HOPIN_PUBLIC_ORIGIN",
-                "http://sentinel-origin.test/path",
+                "https://sentinel-origin.test/path",
                 "HOPIN_PUBLIC_ORIGIN is malformed",
                 id="malformed_origin",
             ),
