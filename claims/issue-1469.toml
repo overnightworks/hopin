@@ -1,0 +1,8 @@
+claim_id = "7d221937dff84e29879ddd8cdd526920"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
+role = "builder"
+base = "98edff6d727398bd88b62efe570ad9f34f032d21"
+branch = "claude/issue-1469-quality-0-36"
+scope = [".github/dependabot.yml", ".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "pyproject.toml", "uv.lock"]
+opened_commit = "b3155f266f76ee5cbed0cba61fd8e0a87fb99131"
+whole_reason = "One quality release pin, which is a pin move in the workflows plus the package-host form and the Dependabot entry its fleet-source rule checks; they go green together."
