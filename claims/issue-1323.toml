@@ -1,5 +1,5 @@
 claim_id = "e427f53f31294f709e275d43f0259b3c"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
 role = "builder"
 base = "b7926ab45d45a9c47788c713022b67510fc2bee6"
 branch = "claude/issue-1323-figure-scene-waits-for-invitation"
