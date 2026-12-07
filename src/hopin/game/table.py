@@ -74,6 +74,7 @@ QUIZ_KIND: Final = "quiz"
 QUIZ_TRANSCRIPT_KIND: Final = "quiz_transcript"
 RUN_ENDED_REASON: Final = "ended"
 RUN_KEY_BYTES: Final = 8
+_DRIVER_FAILED: Final = "game_driver.failed"
 # A seat a slow write holds back gets only the newest count, and nothing of a run an end has ended.
 _A_NEWER_COUNT: Final = Supersedes(frozenset({GameSignal.GAME_ANSWER_COUNT}))
 _AN_END: Final = Supersedes(frozenset({GameSignal.GAME_LINE, GameSignal.GAME_VOICE, GameSignal.GAME_ANSWER_COUNT}))
@@ -421,7 +422,7 @@ class Game(TransitionFeature):
         run = table.run(key)
         if live.stopped or run is None or run.ended:
             return _Delivery(ended=run is not None and run.ended)
-        transition.log_broken_writes_as("game_driver.failed")
+        transition.log_broken_writes_as(_DRIVER_FAILED)
         recipients = view.members
         quiz = self._deliver(run, outcome, recipients, transition)
         # Each phase's recipients are read in the same step that sets it, so every seat seated now is told here, a
@@ -558,7 +559,7 @@ def _tell_thinking(key: str, live: _LiveRun, view: RoomView, transition: Transit
         return
     recipients = [seat for seat in view.members if seat not in table.phase.told]
     transition.put(TABLE, replace(table, phase=replace(table.phase, told=table.phase.told | set(recipients))))
-    transition.log_broken_writes_as("game_driver.failed")
+    transition.log_broken_writes_as(_DRIVER_FAILED)
     _send_each(transition, recipients, table.phase.frame)
 
 
@@ -568,7 +569,7 @@ def _send_voice_frame(
     view: RoomView,
     transition: Transition,
 ) -> None:
-    transition.log_broken_writes_as("game_driver.failed")
+    transition.log_broken_writes_as(_DRIVER_FAILED)
     _send_each(transition, (seat for seat in recipients if seat in view.members), frame)
 
 
