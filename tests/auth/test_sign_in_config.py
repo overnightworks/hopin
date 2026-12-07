@@ -10,6 +10,7 @@ from hopin.auth.sign_in import SignInConfigurationError, build_sign_in_configs
 from hopin.config.secret_files import StartRefusedError
 from hopin.config.settings import RealmSettings, ServerSettings
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, discovery_document, issuer_calls, issuer_calls_at
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.stores import single_process_stores
@@ -47,7 +48,7 @@ class TestSecretFiles:
 
         rate_limits = in_thread_stores().rate_limits
         with pytest.raises(StartRefusedError, match=setting.upper()) as refusal:
-            build_sign_in_configs(settings, TEST_REALM, (), rate_limits)
+            build_sign_in_configs(settings, TEST_REALM, (), rate_limits, issuer_calls_at(settings))
 
         error = refusal.value
         assert error.__cause__ is None
@@ -63,20 +64,24 @@ class TestSecretFiles:
         settings.session_secret_file.write_text(secrets.token_urlsafe(24)[:31])
         rate_limits = in_thread_stores().rate_limits
         with pytest.raises(SignInConfigurationError, match="HOPIN_SESSION_SECRET_FILE"):
-            build_sign_in_configs(settings, TEST_REALM, (), rate_limits)
+            build_sign_in_configs(settings, TEST_REALM, (), rate_limits, issuer_calls_at(settings))
 
     def test_a_session_secret_of_32_characters_is_accepted(self, sign_in_settings):
         settings = sign_in_settings().settings
         settings.session_secret_file.write_text(secrets.token_urlsafe(24)[:32])
-        build_sign_in_configs(settings, TEST_REALM, (), in_thread_stores().rate_limits)
+        build_sign_in_configs(settings, TEST_REALM, (), in_thread_stores().rate_limits, issuer_calls_at(settings))
 
     def test_the_client_asks_for_the_sign_in_scopes_alone_without_a_feature(self, sign_in_settings):
-        configs = build_sign_in_configs(sign_in_settings().settings, TEST_REALM, (), in_thread_stores().rate_limits)
+        settings = sign_in_settings().settings
+        configs = build_sign_in_configs(
+            settings, TEST_REALM, (), in_thread_stores().rate_limits, issuer_calls_at(settings)
+        )
         assert configs.oidc_client.scopes == ("openid", "profile", "groups")
 
     def test_the_client_also_asks_for_the_scopes_a_feature_names(self, sign_in_settings):
+        settings = sign_in_settings().settings
         configs = build_sign_in_configs(
-            sign_in_settings().settings, TEST_REALM, ("feature-audience",), in_thread_stores().rate_limits
+            settings, TEST_REALM, ("feature-audience",), in_thread_stores().rate_limits, issuer_calls_at(settings)
         )
         assert configs.oidc_client.scopes == ("openid", "profile", "groups", "feature-audience")
 
@@ -86,7 +91,9 @@ class TestSecretFiles:
         elsewhere = {name: f"/elsewhere/{name}" for name in RealmSettings.model_fields}
         monkeypatch.setenv("HOPIN_REALM", json.dumps(elsewhere))
 
-        configs = build_sign_in_configs(ServerSettings(), RealmSettings(), (), in_thread_stores().rate_limits)
+        configs = build_sign_in_configs(
+            ServerSettings(), RealmSettings(), (), in_thread_stores().rate_limits, issuer_calls_at(ServerSettings())
+        )
 
         assert configs.oidc_client.client_id == TEST_REALM.client_id
         assert (configs.groups.login_group, configs.groups.admin_group) == (
@@ -96,7 +103,9 @@ class TestSecretFiles:
 
     def test_each_secret_loses_one_trailing_newline(self, sign_in_settings):
         sign_in = sign_in_settings()
-        configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits)
+        configs = build_sign_in_configs(
+            sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits, issuer_calls_at(sign_in.settings)
+        )
         assert configs.oidc_client.client_secret.get_secret_value() == sign_in.client_secret
         assert configs.web_auth.session_secret.get_secret_value() == sign_in.session_secret
 
@@ -116,7 +125,9 @@ class TestSecretFiles:
         settings.oidc_client_secret_file.write_bytes((secret + ending).encode())
         settings.session_secret_file.write_bytes((secret + ending).encode())
 
-        configs = build_sign_in_configs(settings, TEST_REALM, (), in_thread_stores().rate_limits)
+        configs = build_sign_in_configs(
+            settings, TEST_REALM, (), in_thread_stores().rate_limits, issuer_calls_at(settings)
+        )
 
         expected = secret + expected_ending
         assert configs.oidc_client.client_secret.get_secret_value() == expected
@@ -146,37 +157,46 @@ class TestRefusedUrls:
         settings = sign_in_settings(**{setting: value}).settings
         rate_limits = in_thread_stores().rate_limits
         with pytest.raises(SignInConfigurationError, match="HOPIN_OIDC_ISSUER and HOPIN_PUBLIC_ORIGIN") as refusal:
-            build_sign_in_configs(settings, TEST_REALM, (), rate_limits)
+            build_sign_in_configs(settings, TEST_REALM, (), rate_limits, issuer_calls_at(settings))
         assert value not in str(refusal.value)
 
 
 class TestBuiltConfigs:
     def test_the_client_registers_the_callback_and_the_post_logout_page_under_the_public_origin(self, sign_in_settings):
         sign_in = sign_in_settings()
-        client = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits).oidc_client
+        client = build_sign_in_configs(
+            sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits, issuer_calls_at(sign_in.settings)
+        ).oidc_client
         origin = sign_in.settings.public_origin
         assert client.redirect_uri == f"{origin}/auth/callback"
         assert client.post_logout_redirect_uri == f"{origin}/login"
         assert client.client_id == TEST_REALM.client_id
 
-    def test_the_client_endpoints_derive_from_the_issuer(self, sign_in_settings):
+    def test_the_client_endpoints_are_the_ones_the_issuers_discovery_document_names(self, sign_in_settings):
         sign_in = sign_in_settings()
-        client = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits).oidc_client
-        issuer = sign_in.settings.oidc_issuer
-        assert client.issuer == issuer
-        assert client.authorization_endpoint == f"{issuer}/protocol/openid-connect/auth"
-        assert client.token_endpoint == f"{issuer}/protocol/openid-connect/token"
-        assert client.jwks_url == f"{issuer}/protocol/openid-connect/certs"
-        assert client.end_session_endpoint == f"{issuer}/protocol/openid-connect/logout"
+        issuer = build_issuer(sign_in)
+        client = build_sign_in_configs(
+            sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits, issuer_calls(issuer)
+        ).oidc_client
+        document = discovery_document(issuer)
+        assert client.issuer == sign_in.settings.oidc_issuer
+        assert (client.authorization_endpoint, client.token_endpoint, client.jwks_url, client.end_session_endpoint) == (
+            document["authorization_endpoint"],
+            document["token_endpoint"],
+            document["jwks_uri"],
+            document["end_session_endpoint"],
+        )
 
     def test_a_session_lasts_twelve_hours_in_a_secure_lax_cookie(self, sign_in_settings):
+        settings = sign_in_settings().settings
         web_auth = installed_web_auth_config(
             create_app(
-                sign_in_settings().settings,
+                settings,
                 TEST_REALM,
                 page_build=fixture_page_build(),
                 shared_stores=in_thread_stores(),
                 identity=single_process_stores(),
+                issuer_calls=issuer_calls_at(settings),
             )
         )
         assert web_auth.session_lifetime.idle_seconds == SESSION_LENGTH_SECONDS
@@ -193,6 +213,7 @@ class TestBuiltConfigs:
                 page_build=fixture_page_build(),
                 shared_stores=in_thread_stores(),
                 identity=single_process_stores(),
+                issuer_calls=issuer_calls_at(settings),
             )
         )
         assert web_auth.allowed_hosts_exact == frozenset({"hopin.test.invalid:8443"})

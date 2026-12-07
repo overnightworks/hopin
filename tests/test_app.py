@@ -42,7 +42,7 @@ from tests.support.forwarded_clients import (
     lines_of_event,
 )
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.issuer import build_issuer, issuer_calls, person_claims
+from tests.support.issuer import build_issuer, issuer_calls, issuer_calls_at, person_claims
 from tests.support.page_build import FIXTURE_SCRIPT_HASH, SIGN_IN_ICON, SIGN_IN_STYLESHEET, fixture_page_build
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import RecordingFeature, WitnessFeatureBuilder
@@ -62,7 +62,12 @@ SESSION_COOKIE = "__Host-session_id"
 def signed_in_client(settings: ServerSettings) -> TestClient:
     stores = single_process_stores()
     app = create_app(
-        settings, TEST_REALM, page_build=fixture_page_build(), shared_stores=in_thread_stores(), identity=stores
+        settings,
+        TEST_REALM,
+        page_build=fixture_page_build(),
+        shared_stores=in_thread_stores(),
+        identity=stores,
+        issuer_calls=issuer_calls_at(settings),
     )
     member = signed_in_member(stores, installed_web_auth_config(app))
     headers = {"cookie": member.session.cookie_header}
@@ -71,22 +76,26 @@ def signed_in_client(settings: ServerSettings) -> TestClient:
 
 class TestCreateApp:
     def test_returns_fastapi_application(self, sign_in_settings):
+        settings = sign_in_settings().settings
         app = create_app(
-            sign_in_settings().settings,
+            settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
             identity=single_process_stores(),
+            issuer_calls=issuer_calls_at(settings),
         )
         assert isinstance(app, FastAPI)
 
     def test_uses_provided_settings(self, sign_in_settings):
+        settings = sign_in_settings(port=9999).settings
         app = create_app(
-            sign_in_settings(port=9999).settings,
+            settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
             identity=single_process_stores(),
+            issuer_calls=issuer_calls_at(settings),
         )
         assert app.state.settings.port == 9999
 
@@ -99,6 +108,7 @@ class TestCreateApp:
                 page_build=fixture_page_build(),
                 shared_stores=in_thread_stores(),
                 identity=single_process_stores(),
+                issuer_calls=issuer_calls_at(sign_in.settings),
             )
         )
         assert isinstance(config, WebAuthConfig)
@@ -116,6 +126,7 @@ class TestCreateApp:
                 page_build=page_build,
                 shared_stores=shared_stores,
                 identity=single_process_stores(),
+                issuer_calls=issuer_calls_at(settings),
             )
 
     @staticmethod
@@ -123,12 +134,14 @@ class TestCreateApp:
         realm = realm.model_copy(
             update={"login_group": GroupPath("/teams/test"), "admin_group": GroupPath("/teams/test/admin")}
         )
+        settings = sign_in_settings().settings
         return create_app(
-            sign_in_settings().settings,
+            settings,
             realm,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
             identity=single_process_stores(),
+            issuer_calls=issuer_calls_at(settings),
         )
 
     def test_a_login_group_that_is_no_app_group_ends_the_start_in_one_line_while_the_people_client_is_set(
@@ -169,6 +182,7 @@ class TestCreateApp:
                 shared_stores=shared_stores,
                 call_features=call_features,
                 identity=single_process_stores(),
+                issuer_calls=issuer_calls_at(settings),
             )
 
     def test_signs_a_member_in_through_the_issuer_it_is_given(self, sign_in_settings):
@@ -276,12 +290,14 @@ class TestCreateApp:
                 assert (response.status_code, "location" in response.headers) == (200, False)
 
     def test_registers_routes(self, sign_in_settings):
+        settings = sign_in_settings().settings
         app = create_app(
-            sign_in_settings().settings,
+            settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
             identity=single_process_stores(),
+            issuer_calls=issuer_calls_at(settings),
         )
         with TestClient(app) as client:
             assert client.get("/health").status_code == 200
@@ -294,12 +310,14 @@ class TestCreateApp:
             raise RuntimeError
 
         monkeypatch.setattr(tandem.Leases, "serve_lapses", failing)
+        settings = sign_in_settings().settings
         app = create_app(
-            sign_in_settings().settings,
+            settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
             identity=single_process_stores(),
+            issuer_calls=issuer_calls_at(settings),
         )
 
         with structlog.testing.capture_logs() as logs, TestClient(app) as client:
@@ -358,6 +376,7 @@ class TestCreateApp:
                 shared_stores=in_thread_stores(),
                 call_features=features,
                 identity=single_process_stores(),
+                issuer_calls=issuer_calls_at(settings),
             ),
             base_url=TEST_PUBLIC_ORIGIN,
         ).get("/health")
@@ -406,13 +425,15 @@ class TestExpiredSessionSweep:
     @pytest.fixture
     def swept(self, sign_in_settings, scheduler):
         stores = single_process_stores()
+        settings = sign_in_settings().settings
         app = create_app(
-            sign_in_settings().settings,
+            settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
             identity=stores,
             scheduler=scheduler,
+            issuer_calls=issuer_calls_at(settings),
         )
         account = stores.accounts.create_for_subject("subject", "name", "user", kind=AccountKind.PERSON)
         # Opening a session deletes the expired ones, so the live one opens first.
@@ -470,13 +491,15 @@ class TestExpiredSessionSweep:
     def test_a_sweep_queued_before_shutdown_removes_nothing_once_the_lifespan_has_stopped(self, sign_in_settings):
         stores = single_process_stores()
         scheduler = QueuingScheduler()
+        settings = sign_in_settings().settings
         app = create_app(
-            sign_in_settings().settings,
+            settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
             identity=stores,
             scheduler=scheduler,
+            issuer_calls=issuer_calls_at(settings),
         )
         account = stores.accounts.create_for_subject("subject", "name", "user", kind=AccountKind.PERSON)
         expired = an_expired_session(stores, app, account)
@@ -547,12 +570,14 @@ class ProxiedStack(NamedTuple):
 @pytest.fixture
 def proxied_stack(sign_in_settings) -> ProxiedStack:
     stores = single_process_stores()
+    settings = sign_in_settings(trusted_proxies=TRUSTED_PROXY).settings
     app = create_app(
-        sign_in_settings(trusted_proxies=TRUSTED_PROXY).settings,
+        settings,
         TEST_REALM,
         page_build=fixture_page_build(),
         shared_stores=in_thread_stores(),
         identity=stores,
+        issuer_calls=issuer_calls_at(settings),
     )
     return ProxiedStack(app, stores)
 
@@ -573,12 +598,14 @@ def proxied_client(proxied_stack) -> Callable[..., TestClient]:
 
 class TestRequestLine:
     def test_a_request_writes_one_json_line_with_its_route_and_without_its_path(self, sign_in_settings, capsys):
+        settings = sign_in_settings().settings
         app = create_app(
-            sign_in_settings().settings,
+            settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
             identity=single_process_stores(),
+            issuer_calls=issuer_calls_at(settings),
         )
         probe = secrets.token_urlsafe(8)
 

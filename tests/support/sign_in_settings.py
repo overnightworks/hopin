@@ -10,7 +10,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 TEST_ISSUER = "https://issuer.test.invalid/realms/test"
-END_SESSION_URL = f"{TEST_ISSUER}/protocol/openid-connect/logout"
 TEST_PUBLIC_ORIGIN = "https://hopin.test.invalid"
 TEST_REDIS_URL = "redis://redis.test.invalid:6379"
 TEST_DATABASE_URL = "postgresql://hopin@postgres.test.invalid:5432/hopin"

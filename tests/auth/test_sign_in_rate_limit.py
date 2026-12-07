@@ -10,7 +10,7 @@ from hopin.auth.sign_in import SignInConfigurationError, build_sign_in_configs
 from hopin.config.constants import ACCOUNT_PATH, HEALTH_LIVE_PATH, HEALTH_PATH, LOGIN_PATH, NO_ACCESS_PATH
 from hopin.config.web_policy import AUTH_CALLBACK_PATH, AUTH_START_PATH, LOGOUT_PATH, SIGN_IN_PATHS
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.issuer import build_issuer, issuer_calls, person_claims
+from tests.support.issuer import build_issuer, issuer_calls, issuer_calls_at, person_claims
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.stores import single_process_stores
@@ -276,7 +276,7 @@ class TestTrustedProxiesSetting:
 
         rate_limits = in_thread_stores().rate_limits
         with pytest.raises(SignInConfigurationError, match="HOPIN_TRUSTED_PROXIES") as refusal:
-            build_sign_in_configs(settings, TEST_REALM, (), rate_limits)
+            build_sign_in_configs(settings, TEST_REALM, (), rate_limits, issuer_calls_at(settings))
 
         assert value not in str(refusal.value)
         assert "HOPIN_SESSION_SECRET_FILE" not in str(refusal.value)
@@ -286,5 +286,5 @@ class TestTrustedProxiesSetting:
 
         assert settings.trusted_proxies == ""
         assert not build_sign_in_configs(
-            settings, TEST_REALM, (), in_thread_stores().rate_limits
+            settings, TEST_REALM, (), in_thread_stores().rate_limits, issuer_calls_at(settings)
         ).trusted_proxies.networks

@@ -16,8 +16,9 @@ from tests.e2e.support.page_assertions import (
     expect_both_legal_links_in_the_same_tab,
 )
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE, SMALL_PHONE_LANDSCAPE, stored_id_token
+from tests.support.issuer import end_session_url
 from tests.support.page_inventory import inventory_of
-from tests.support.sign_in_settings import END_SESSION_URL, TEST_ISSUER, TEST_REALM
+from tests.support.sign_in_settings import TEST_ISSUER, TEST_REALM
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -48,7 +49,6 @@ BUILT_SIGN_IN_PAGES = [
     pytest.param(FORGED_CALLBACK, id="login-failed"),
     pytest.param(NO_ACCESS_PATH, id="no-access"),
 ]
-END_SESSION_PATH = "/realms/test/protocol/openid-connect/logout"
 
 
 def open_login_failed(
@@ -201,7 +201,7 @@ def test_log_out_ends_the_session_and_the_loop_stops_at_the_issuers_end_session_
     form_factor: dict[str, Any],
 ) -> None:
     """The loop stops at the issuer: the test issuer does not resolve, so the return to Signed out is #25 row 4f's."""
-    expected_request_failures.append(END_SESSION_URL)
+    expected_request_failures.append(end_session_url(e2e_server.issuer))
     person = record_page_errors(open_person(**form_factor), page_errors)
     console_messages: list[str] = []
     person.on("console", lambda message: console_messages.append(message.text))
@@ -212,13 +212,15 @@ def test_log_out_ends_the_session_and_the_loop_stops_at_the_issuers_end_session_
 
     # The test issuer's host does not resolve, so the browser's request for the end-session endpoint
     # (not blocked by the logout page's form-action) is where the loop ends here.
-    with person.expect_event("requestfailed", lambda request: request.url.startswith(END_SESSION_URL)):
+    with person.expect_event(
+        "requestfailed", lambda request: request.url.startswith(end_session_url(e2e_server.issuer))
+    ):
         person.get_by_role("button", name=kit_text("de", "signIn.logOut")).click()
 
     assert [(request.method, urlsplit(request.url).path) for request in documents] == [
         ("GET", NO_ACCESS_PATH),
         ("POST", LOGOUT_PATH),
-        ("POST", END_SESSION_PATH),
+        ("POST", urlsplit(end_session_url(e2e_server.issuer)).path),
     ]
     assert documents[1].response().status == 200
     assert documents[2].failure == ISSUER_NOT_REACHABLE

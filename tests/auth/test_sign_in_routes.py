@@ -6,7 +6,7 @@ import time
 from datetime import timedelta
 from functools import partial
 from html.parser import HTMLParser
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
 import pytest
 import structlog.testing
@@ -22,7 +22,7 @@ from hopin.auth.sign_in import (
 from hopin.config.constants import HOME_PATH, LOGIN_PATH, NO_ACCESS_PATH, SESSION_LIFETIME_SECONDS
 from hopin.config.web_policy import AUTH_CALLBACK_PATH, LOGOUT_PATH
 from hopin.words import text
-from tests.support.issuer import build_issuer, person_claims
+from tests.support.issuer import build_issuer, discovery_document, end_session_url, person_claims
 from tests.support.sign_in_harness import (
     PENDING_COOKIE_PREFIX,
     SESSION_COOKIE,
@@ -34,7 +34,7 @@ from tests.support.sign_in_harness import (
     set_cookies,
     with_query_value,
 )
-from tests.support.sign_in_settings import TEST_ISSUER, TEST_PUBLIC_ORIGIN, TEST_REALM
+from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signed_in import signed_in_member
 
 pytestmark = pytest.mark.integration
@@ -51,8 +51,9 @@ class TestStart:
         location = urlsplit(response.headers["location"])
         query = parse_qs(location.query)
         assert response.status_code == 303
-        assert f"{location.scheme}://{location.netloc}{location.path}" == (
-            f"{harness.sign_in.settings.oidc_issuer}/protocol/openid-connect/auth"
+        assert (
+            f"{location.scheme}://{location.netloc}{location.path}"
+            == (discovery_document(harness.issuer)["authorization_endpoint"])
         )
         assert {name: query[name] for name in ("client_id", "redirect_uri", "response_type", "scope")} == {
             "client_id": [TEST_REALM.client_id],
@@ -214,7 +215,7 @@ class TestLogout:
         cookies = set_cookies(response)
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
-        assert page.action == f"{TEST_ISSUER}/protocol/openid-connect/logout"
+        assert page.action == end_session_url(harness.issuer)
         assert page.fields == {
             "client_id": TEST_REALM.client_id,
             "post_logout_redirect_uri": TEST_PUBLIC_ORIGIN + LOGIN_PATH,
@@ -433,6 +434,20 @@ class TestRefusedLogin:
         # webauth clears the cookie named for the state it was handed, which is not the one the start set
         assert_refused(harness, response, cleared_under_start_name=False)
         assert harness.issuer.requests == []
+
+    def test_a_callback_without_the_issuer_parameter_is_refused_before_any_token_request(self, harness):
+        browser = harness.browser()
+        start = harness.start(browser)
+        query = harness.issuer.authorize(
+            start.headers["location"],
+            subject=SUBJECT,
+            claims=person_claims(groups=[str(TEST_REALM.login_group)], username=USERNAME),
+        )
+        without_issuer = urlencode([(name, value) for name, value in parse_qsl(query) if name != "iss"])
+        response = browser.get(f"{AUTH_CALLBACK_PATH}?{without_issuer}")
+        assert_refused(harness, response)
+        assert harness.issuer.requests == []
+        assert harness.who(browser) == {"user": None}
 
     def test_another_browsers_callback_is_refused_and_spends_nothing_of_the_first(self, harness):
         owner, intruder = harness.browser(), harness.browser()

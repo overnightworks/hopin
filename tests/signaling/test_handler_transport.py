@@ -14,6 +14,7 @@ from hopin.app import create_app
 from hopin.config.constants import UVICORN_WEBSOCKET_IMPLEMENTATION, SignalType
 from hopin.signaling.frames import SEQUENCE_KEY
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import issuer_calls_at
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signed_in import SignedInMember, handshake_headers, signed_in_member
@@ -71,12 +72,14 @@ async def call(sign_in_settings) -> AsyncIterator[Call]:
     listening.listen()
     port = listening.getsockname()[1]
     stores = single_process_stores()
+    settings = sign_in_settings().settings
     app = create_app(
-        sign_in_settings().settings,
+        settings,
         TEST_REALM,
         page_build=fixture_page_build(),
         shared_stores=in_thread_stores(),
         identity=stores,
+        issuer_calls=issuer_calls_at(settings),
     )
     web_auth = installed_web_auth_config(app)
     host_member = signed_in_member(stores, web_auth)

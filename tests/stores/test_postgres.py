@@ -20,6 +20,7 @@ from hopin.stores.postgres import create_database_engine
 from hopin.stores.schema import metadata
 from tests.stores.support.service_gate import ServiceGate
 from tests.stores.support.waiting import WAIT_SECONDS, wait_for
+from tests.support.issuer import issuer_calls_at
 from tests.support.page_build import FIXTURE_DIRECTORY, fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 
@@ -58,7 +59,9 @@ def health_while_serving(settings: ServerSettings, between: Callable[[], None] =
             between()
             ask(client)
 
-    serve_on_migrated_database(settings, TEST_REALM, fixture_page_build(), run=probe)
+    serve_on_migrated_database(
+        settings, TEST_REALM, fixture_page_build(), issuer_calls=issuer_calls_at(settings), run=probe
+    )
     return answers
 
 
@@ -144,7 +147,7 @@ class TestServe:
         self, empty_database, served_environment, capsys
     ):
         with pytest.raises(SystemExit) as refusal:
-            main(["serve"], build_directory=FIXTURE_DIRECTORY)
+            main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=issuer_calls_at(ServerSettings()))
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()

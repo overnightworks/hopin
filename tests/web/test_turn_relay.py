@@ -22,6 +22,7 @@ from tests.support.fake_turn import (
     turn_on,
 )
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import issuer_calls_at
 from tests.support.log_lines import captured_lines, ended_steps
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
@@ -62,6 +63,7 @@ def member_client(settings, transport, *, signed_in: bool = True) -> TestClient:
         page_build=fixture_page_build(),
         shared_stores=in_thread_stores(),
         identity=stores,
+        issuer_calls=issuer_calls_at(settings),
         turn_transport=transport,
     )
     headers = dict(FETCH_ACCEPT)
@@ -92,6 +94,7 @@ def refusal_of(settings) -> StartRefusedError:
         "page_build": fixture_page_build(),
         "shared_stores": in_thread_stores(),
         "identity": single_process_stores(),
+        "issuer_calls": issuer_calls_at(settings),
         "turn_transport": FakeTransport(),
     }
     with pytest.raises(StartRefusedError) as refusal:

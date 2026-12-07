@@ -9,6 +9,7 @@ from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.game.vocabulary import FEATURE_NAME
 from hopin.main import serve
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import issuer_calls_at
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 from tests.support.signed_in import signed_in_member
@@ -28,12 +29,14 @@ def test_the_served_app_offers_a_member_the_game_as_the_calls_feature(
     stores = single_process_stores()
 
     served: list[FastAPI] = []
+    settings = ServerSettings()
     serve(
-        ServerSettings(),
+        settings,
         RealmSettings(),
         fixture_page_build(),
         in_thread_stores(),
         stores,
+        issuer_calls_at(settings),
         run=lambda application, _options: served.append(application),
     )
     (served_app,) = served
