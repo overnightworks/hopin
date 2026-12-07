@@ -261,8 +261,10 @@ class TestMain:
         for name, value in sign_in.environment.items():
             monkeypatch.setenv(name, value)
 
+        issuer_calls_to_refuse = calls_of(build_issuer(sign_in))
+
         with pytest.raises(SystemExit) as refusal:
-            main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=calls_of(build_issuer(sign_in)))
+            main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=issuer_calls_to_refuse)
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
