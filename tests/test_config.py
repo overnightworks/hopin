@@ -114,6 +114,7 @@ class TestServerSettings:
         ("setting", "value"),
         [
             ("oidc_issuer", "https://issuer.test.invalid/realms/test/"),
+            ("public_origin", "http://hopin.test.invalid"),
             ("public_origin", "https://hopin.test.invalid/"),
             ("public_origin", "https://hopin.test.invalid/apps/hopin"),
             ("oidc_client_secret_file", "relative/client-secret"),

@@ -1,6 +1,7 @@
 import json
 import secrets
 import traceback
+from dataclasses import replace
 
 import pytest
 from webauth.config import installed_web_auth_config
@@ -42,13 +43,15 @@ class TestSecretFiles:
     def test_a_secret_file_that_cannot_be_used_stops_the_start_without_leaking(
         self, sign_in_settings, capsys, setting, state
     ):
-        settings = sign_in_settings().settings
+        sign_in = sign_in_settings()
+        settings = sign_in.settings
+        issuer = build_issuer(sign_in)
         sentinel = secrets.token_urlsafe(16)
         corrupt_secret_file(settings, setting, state, sentinel)
 
         rate_limits = in_thread_stores().rate_limits
         with pytest.raises(StartRefusedError, match=setting.upper()) as refusal:
-            build_sign_in_configs(settings, TEST_REALM, (), rate_limits, issuer_calls_at(settings))
+            build_sign_in_configs(settings, TEST_REALM, (), rate_limits, issuer_calls(issuer))
 
         error = refusal.value
         assert error.__cause__ is None
@@ -58,13 +61,18 @@ class TestSecretFiles:
         assert str(getattr(settings, setting)) not in rendered
         assert "Errno" not in rendered
         assert capsys.readouterr() == ("", "")
+        assert issuer.provider_metadata_fetches == []
 
-    def test_a_session_secret_of_31_characters_is_refused_naming_its_setting(self, sign_in_settings):
-        settings = sign_in_settings().settings
-        settings.session_secret_file.write_text(secrets.token_urlsafe(24)[:31])
+    def test_a_session_secret_of_31_characters_is_refused_naming_its_setting_without_asking_the_issuer(
+        self, sign_in_settings
+    ):
+        sign_in = sign_in_settings()
+        issuer = build_issuer(sign_in)
+        sign_in.settings.session_secret_file.write_text(secrets.token_urlsafe(24)[:31])
         rate_limits = in_thread_stores().rate_limits
         with pytest.raises(SignInConfigurationError, match="HOPIN_SESSION_SECRET_FILE"):
-            build_sign_in_configs(settings, TEST_REALM, (), rate_limits, issuer_calls_at(settings))
+            build_sign_in_configs(sign_in.settings, TEST_REALM, (), rate_limits, issuer_calls(issuer))
+        assert issuer.provider_metadata_fetches == []
 
     def test_a_session_secret_of_32_characters_is_accepted(self, sign_in_settings):
         settings = sign_in_settings().settings
@@ -146,19 +154,17 @@ class TestSecretFiles:
 
 
 class TestRefusedUrls:
-    @pytest.mark.parametrize(
-        ("setting", "value"),
-        [
-            ("oidc_issuer", "http://issuer.test.invalid/realms/test"),
-            ("public_origin", "http://hopin.test.invalid"),
-        ],
-    )
-    def test_an_http_url_stops_the_start_naming_the_settings_and_not_the_value(self, sign_in_settings, setting, value):
-        settings = sign_in_settings(**{setting: value}).settings
+    def test_an_http_issuer_stops_the_start_naming_the_settings_and_not_the_value_without_asking_the_issuer(
+        self, sign_in_settings
+    ):
+        value = "http://issuer.test.invalid/realms/test"
+        sign_in = sign_in_settings(oidc_issuer=value)
+        issuer = build_issuer(sign_in)
         rate_limits = in_thread_stores().rate_limits
         with pytest.raises(SignInConfigurationError, match="HOPIN_OIDC_ISSUER and HOPIN_PUBLIC_ORIGIN") as refusal:
-            build_sign_in_configs(settings, TEST_REALM, (), rate_limits, issuer_calls_at(settings))
+            build_sign_in_configs(sign_in.settings, TEST_REALM, (), rate_limits, issuer_calls(issuer))
         assert value not in str(refusal.value)
+        assert issuer.provider_metadata_fetches == []
 
 
 class TestBuiltConfigs:
@@ -175,10 +181,23 @@ class TestBuiltConfigs:
     def test_the_client_endpoints_are_the_ones_the_issuers_discovery_document_names(self, sign_in_settings):
         sign_in = sign_in_settings()
         issuer = build_issuer(sign_in)
+        document = {
+            name: value.replace("/protocol/openid-connect/", "/oauth2/")
+            if name.endswith(("endpoint", "uri"))
+            else value
+            for name, value in discovery_document(issuer).items()
+        }
+
+        def fetch_document_with_other_paths(_url: str) -> bytes:
+            return json.dumps(document).encode()
+
         client = build_sign_in_configs(
-            sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits, issuer_calls(issuer)
+            sign_in.settings,
+            TEST_REALM,
+            (),
+            in_thread_stores().rate_limits,
+            replace(issuer_calls(issuer), fetch_provider_metadata=fetch_document_with_other_paths),
         ).oidc_client
-        document = discovery_document(issuer)
         assert client.issuer == sign_in.settings.oidc_issuer
         assert (client.authorization_endpoint, client.token_endpoint, client.jwks_url, client.end_session_endpoint) == (
             document["authorization_endpoint"],

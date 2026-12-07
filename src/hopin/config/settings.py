@@ -22,8 +22,12 @@ def _require_no_trailing_slash(issuer: str) -> str:
     return issuer
 
 
-def _require_origin_without_path(origin: str) -> str:
-    if origin.removeprefix("https://").removeprefix("http://").partition("/")[1]:
+def _require_https_origin_without_path(origin: str) -> str:
+    # Sign-in registers URLs under the origin and refuses a non-https one; refusing it here keeps a bad origin from
+    # reaching the issuer first.
+    if not origin.startswith("https://"):
+        raise ValueError("must be an https origin")
+    if origin.removeprefix("https://").partition("/")[1]:
         raise ValueError("must be an origin without a path")
     return origin
 
@@ -57,7 +61,7 @@ def _require_postgres_url_without_password(url: str) -> str:
 
 
 IssuerUrl = Annotated[str, AfterValidator(_require_no_trailing_slash)]
-OriginUrl = Annotated[str, AfterValidator(_require_origin_without_path)]
+OriginUrl = Annotated[str, AfterValidator(_require_https_origin_without_path)]
 AbsolutePath = Annotated[Path, AfterValidator(_require_absolute_path)]
 PasswordlessPostgresUrl = Annotated[str, AfterValidator(_require_postgres_url_without_password)]
 

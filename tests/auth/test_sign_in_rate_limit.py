@@ -272,12 +272,14 @@ class TestAddressResolution:
 class TestTrustedProxiesSetting:
     @pytest.mark.parametrize("value", ["not-an-address", "10.0.0.0/33", f"{PROXY_ADDRESS},not-an-address"])
     def test_a_malformed_list_stops_the_start_naming_the_setting_and_never_the_value(self, sign_in_settings, value):
-        settings = sign_in_settings(trusted_proxies=value).settings
+        sign_in = sign_in_settings(trusted_proxies=value)
+        issuer = build_issuer(sign_in)
 
         rate_limits = in_thread_stores().rate_limits
         with pytest.raises(SignInConfigurationError, match="HOPIN_TRUSTED_PROXIES") as refusal:
-            build_sign_in_configs(settings, TEST_REALM, (), rate_limits, issuer_calls_at(settings))
+            build_sign_in_configs(sign_in.settings, TEST_REALM, (), rate_limits, issuer_calls(issuer))
 
+        assert issuer.provider_metadata_fetches == []
         assert value not in str(refusal.value)
         assert "HOPIN_SESSION_SECRET_FILE" not in str(refusal.value)
 
