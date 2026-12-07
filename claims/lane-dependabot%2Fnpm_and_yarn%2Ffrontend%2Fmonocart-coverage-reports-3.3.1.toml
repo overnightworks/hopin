@@ -1,7 +1,0 @@
-claim_id = "1404ea5ded2d48deb088a95228732ac0"
-agent = "Claude 98d4e5bd-cafa-48f3-a33a-4ceb52fb8439"
-role = "builder"
-base = "1d812fa3cad9f7bc43ef1dc3fe21b81e2164a71f"
-branch = "dependabot/npm_and_yarn/frontend/monocart-coverage-reports-3.3.1"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml"]
-opened_commit = "f8368f16c784bfbdb075e2296b5fb2f8962d16b2"
