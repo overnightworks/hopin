@@ -1,8 +1,0 @@
-claim_id = "8be77f987eb6476b8b668535d310dd16"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "816c2649a4d9f30657573656a9deb3dce977a8ac"
-branch = "claude/issue-1467-e2e-wait-under-rate-limit"
-scope = ["tests/e2e/participation/test_agent_held.py", "tests/e2e/support/dialed_agent.py", "tests/e2e/support/hearing_hops.py", "tests/e2e/support/speaker.py"]
-opened_commit = "f13f3d1b07fe4bb313b9947dc5b1cf09370b84d9"
-whole_reason = "One wait helper and its three callers in the e2e support change together."
