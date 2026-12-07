@@ -9,7 +9,6 @@ from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 from speech_client.realtime_wire import SpeechStarted, TranscriptDelta
 from speech_client.wire import VoiceId, Word
 
-from hopin.agent.speech_settings import SpeechService
 from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS, HoldOutcome, ParticipationSignal
 from tests.participation.support.speaking import hold_report
 from tests.participation.support.speaking_scene import refusal_of
@@ -18,9 +17,9 @@ from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
 from tests.support.fake_speech import ITEM, WAIT_SECONDS, a_sentence, a_voice_that_lasts, completed
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.loopback_origin import Origin
-from tests.support.speech_origin import AUDIENCE_SCOPE, event_stream, offering, silent_wav, speaking
+from tests.support.speech_origin import event_stream, offering, silent_wav, speaking
 
-pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
+pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_speech_origin]
 
 
 POLL_SECONDS = 0.005
@@ -45,11 +44,6 @@ def speech_origin(sentence_words):
     speaking(origin, event_stream(silent_wav(SENTENCE_SECONDS), words=sentence_words))
     yield origin
     origin.close()
-
-
-@pytest.fixture
-def speaking_service(speech_origin):
-    return SpeechService(speech_origin.base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
 
 @pytest.fixture

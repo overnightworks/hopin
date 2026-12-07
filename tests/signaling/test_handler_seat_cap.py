@@ -1,26 +1,12 @@
 import pytest
-import pytest_asyncio
 
 from hopin.config.constants import ErrorReason, SignalType
-from tests.signaling.support.browsers import Browser, Link
-from tests.support.signaling_fakes import ROOM_LIMIT, account_named, text_frame
+from tests.signaling.support.browsers import connect
+from tests.support.signaling_fakes import ROOM_LIMIT, text_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 EXTRA_GUESTS = 3
-
-
-@pytest_asyncio.fixture
-async def link(handler):
-    link = Link(handler)
-    yield link
-    await link.close_all()
-
-
-async def connect(link, name):
-    browser = Browser(link, name)
-    browser.sockets.append(await link.open(account_named(name)))
-    return browser
 
 
 class TestSeatCap:

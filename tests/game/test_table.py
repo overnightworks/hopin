@@ -49,10 +49,10 @@ from tests.game.support.table_world import (
     start_and_hold,
     thinking,
     wait_within_cap,
-    without_seq,
     yield_until,
 )
 from tests.signaling.support.browsers import Browser, Link
+from tests.signaling.support.flow import without_seq
 from tests.support.call_state import call_store_over
 from tests.support.log_lines import captured_lines
 from tests.support.signaling_fakes import SocketAccountResolver, account_named, text_frame

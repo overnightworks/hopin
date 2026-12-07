@@ -1,7 +1,6 @@
 """A seat reports how its peer connections went as a closed code, which the server writes down."""
 
 import pytest
-import pytest_asyncio
 import structlog.testing
 
 from hopin.config.constants import (
@@ -12,19 +11,12 @@ from hopin.config.constants import (
     SignalType,
 )
 from hopin.rooms.reference import room_reference
-from tests.signaling.support.browsers import Browser, Link, host_and_guest
+from tests.signaling.support.browsers import Browser, host_and_guest
 from tests.support.signaling_fakes import account_named
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 OUTCOME_EVENT = "connection.reported"
-
-
-@pytest_asyncio.fixture
-async def link(handler):
-    link = Link(handler)
-    yield link
-    await link.close_all()
 
 
 def report(outcome):

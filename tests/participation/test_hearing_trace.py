@@ -12,16 +12,15 @@ from dataclasses import dataclass
 import pytest
 from logline import WEBSOCKET_EVENT, unit_trace
 from logline.testing import configured
-from speech_client.wire import TRACEPARENT_HEADER, VoiceId
+from speech_client.wire import TRACEPARENT_HEADER
 
-from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import JOIN_CALL, SAY
 from tests.support.agent_speak import SENTENCE_SECONDS, speak
 from tests.support.fake_speech import a_sentence
 from tests.support.hearing_socket import SOUND, closed_with, hop
-from tests.support.speech_origin import AUDIENCE_SCOPE, header_of, speech_requests
+from tests.support.speech_origin import header_of, speech_requests
 
-pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
+pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_speech_origin]
 
 
 DROP_HANDLED_SECONDS = 10
@@ -55,11 +54,6 @@ class Turn:
 @pytest.fixture
 def turn():
     return Turn(trace_id=secrets.token_hex(16), span_id=secrets.token_hex(8), item_id=f"item_{secrets.token_hex(4)}")
-
-
-@pytest.fixture
-def speaking_service(speech_origin):
-    return SpeechService(speech_origin.base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
 
 def hear_the_turn(scene, fake_speech, turn):
