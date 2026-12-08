@@ -282,9 +282,9 @@ def _principal_of_person(person: Person) -> Principal:
 def _front_caller_of(issuer: str, scope: Scope) -> FrontCaller:
     person = resource_person(HTTPConnection(scope))
     # webauth binds the store to one issuer, and an account's id is that issuer's `sub`; the issuer goes out exactly
-    # as the relying party holds it. It resolves `agent` exactly for a token of the realm's agent group, which is an
-    # agent account.
-    return FrontCaller(Principal(iss=issuer, sub=person.id), agent_account=person.agent is not None)
+    # as the relying party holds it. webauth resolves `agent` exactly for a token of the realm's agent group, which is
+    # an agent account.
+    return FrontCaller(Principal(iss=issuer, sub=person.id), agent_account=_own_account_of(scope) is not None)
 
 
 def _own_account_of(scope: Scope) -> OwnAccount | None:

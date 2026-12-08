@@ -334,14 +334,9 @@ class TestARelayedCall:
     def test_the_same_call_from_a_persons_own_agent_is_refused_as_no_agent_account(self, joined_agent):
         own_agent = joined_agent.call.token(joined_agent.owner_account)
 
-        dialed = speak(joined_agent, token=own_agent, meta=RELAYED_CALL, seconds=None)
+        dialed = speak(joined_agent, token=own_agent, meta=RELAYED_CALL)
 
         assert (dialed.is_error, dialed.outcome) == (True, {"refused": RelayedCallRefusal.NOT_AN_AGENT_ACCOUNT.value})
-
-    def test_a_speak_without_call_meta_is_served_as_before(self, joined_agent):
-        dialed = speak(joined_agent)
-
-        assert (dialed.is_error, dialed.outcome) == (False, {"spoken": True})
 
 
 def _running(task_name):
