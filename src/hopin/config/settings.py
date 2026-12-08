@@ -1,3 +1,5 @@
+import ipaddress
+import string
 from pathlib import Path
 from typing import Annotated, Self
 from urllib.parse import urlsplit
@@ -23,22 +25,29 @@ def _require_no_trailing_slash(issuer: str) -> str:
     return issuer
 
 
+_HOST_NAME_CHARACTERS = frozenset(string.ascii_lowercase + string.digits + ".-")
+
+
+def _is_plain_host(hostname: str) -> bool:
+    # A bracketed address has no zone id; a name is ASCII letters, digits, dots and hyphens.
+    if ":" in hostname:
+        return ipaddress.IPv6Address(hostname).scope_id is None
+    return bool(hostname) and set(hostname) <= _HOST_NAME_CHARACTERS
+
+
 def _require_https_origin(origin: str) -> str:
-    # HOPIN_PUBLIC_ORIGIN's form is decided here: https, a host and an optional port, nothing else. Sign-in
+    # HOPIN_PUBLIC_ORIGIN's form is decided here: https, a plain host and an optional port, nothing else. Sign-in
     # registers URLs under it and webauth checks them only after it asked the issuer; refusing a bad origin here
     # keeps it from reaching the issuer first, and from being blamed on the issuer.
     if not is_https_url(origin):
         raise ValueError("must be an https origin")
-    try:
-        parts = urlsplit(origin)
-        port = parts.port
-    except ValueError:
-        raise ValueError("must be an https origin") from None
-    host = f"[{parts.hostname}]" if ":" in (parts.hostname or "") else parts.hostname
-    authority = host if port is None else f"{host}:{port}"
+    parts = urlsplit(origin)
+    hostname = parts.hostname or ""
+    host = f"[{hostname}]" if ":" in hostname else hostname
+    authority = host if parts.port is None else f"{host}:{parts.port}"
     # urlsplit lowercases the host, and the host's case is not part of its identity.
-    if not host or parts.netloc.lower() != authority or origin != f"https://{parts.netloc}":
-        raise ValueError("must be an https origin: a host and an optional port, with nothing after them")
+    if not _is_plain_host(hostname) or parts.netloc.lower() != authority or origin != f"https://{parts.netloc}":
+        raise ValueError("must be an https origin: a plain host and an optional port, with nothing after them")
     return origin
 
 

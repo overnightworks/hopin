@@ -97,7 +97,7 @@ def build_sign_in_configs(
         )
     except (WebAuthError, WebAuthSettingError) as refusal:
         # The issuer is the one setting of the client config that reaches webauth unchecked: the origin was held to
-        # webauth's form at the settings.
+        # hopin's own form at the settings, which is no looser than the form webauth checks.
         raise SignInConfigurationError(f"HOPIN_OIDC_ISSUER is refused: {refusal}") from None
     groups = AdmissionConfig(
         bound_issuer=oidc_client.issuer, login_group=realm.login_group, admin_group=realm.admin_group

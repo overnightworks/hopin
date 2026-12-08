@@ -17,7 +17,7 @@ Every setting is an environment variable with the `HOPIN_` prefix, except the te
 | `HOPIN_MAX_PARTICIPANTS_PER_ROOM` | `6` | Maximum places per call, from `2` to `6`; people and joined agents take them alike |
 | `HOPIN_OIDC_ISSUER` | required | The Keycloak realm URL, https, without a trailing slash. HopIn reads the issuer's OpenID Connect discovery document at start and takes its sign-in endpoints from it; the document's `issuer` must equal this value exactly, and HopIn does not start while the issuer cannot be reached |
 | `HOPIN_OIDC_CLIENT_SECRET_FILE` | required | Absolute path of the file holding the secret of the client `REALM_CLIENT_ID` names |
-| `HOPIN_PUBLIC_ORIGIN` | required | HopIn's own https origin: scheme, a host (a bracketed IP address included) and an optional port, without a path, trailing slash, query, fragment or credentials |
+| `HOPIN_PUBLIC_ORIGIN` | required | HopIn's own https origin: scheme, a host (letters, digits, dots and hyphens, or a bracketed IP address) and an optional port, without a path, trailing slash, query, fragment or credentials |
 | `HOPIN_SESSION_SECRET_FILE` | required | Absolute path of the file holding the session signing key, at least 32 characters; it also keys the agent control's row keys, so every process reads the same file, and changing it signs everyone out and renames every agent's row |
 | `HOPIN_TRUSTED_PROXIES` | empty | Comma-separated addresses and CIDR blocks of the proxies whose `X-Forwarded-For` names the person's address for the rate limits and the request log; empty trusts none, so every request counts against its direct peer |
 | `REALM_CLIENT_ID` | required | The Keycloak client HopIn signs in as |
