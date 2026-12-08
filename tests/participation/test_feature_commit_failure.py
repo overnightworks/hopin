@@ -11,7 +11,6 @@ from redis.exceptions import RedisError
 
 from hopin.config.constants import LINE_LIMITS
 from hopin.participation.invitations import invitation_key
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.participants import DialedAgent
 from hopin.participation.places import PlaceState
 from hopin.participation.vocabulary import (
@@ -49,25 +48,19 @@ from tests.participation.support.speaking import (
 from tests.participation.support.windows import chat, dial, window_of
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.call_state import agent_ids, carrying, fail_next_commit
-from tests.support.signaling_fakes import RecordingDeadlines, RecordingFeature
+from tests.support.signaling_fakes import RecordingFeature
 
-pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.asyncio,
+    pytest.mark.hears,
+    pytest.mark.usefixtures("owner_and_guest_add_agents"),
+]
 
 GUEST = person_named("guest")
 HEARD_SEATS = ParticipationSignal.HEARD_SEATS
 BUSY_WAIT_SECONDS = 30
 PLAYED_BEFORE_THE_HOLD_SECONDS = 0.5
-
-
-@pytest.fixture
-def deadlines(scheduler):
-    """Deadlines that say which are still pending."""
-    return RecordingDeadlines(scheduler)
-
-
-@pytest.fixture(autouse=True)
-def members(groups_of_seat):
-    groups_of_seat[OWNER] = groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
 
 
 def acting_for(browser):

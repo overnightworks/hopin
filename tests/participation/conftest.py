@@ -19,13 +19,14 @@ from hopin.agent.hearing import MemberHearingRecord
 from hopin.agent.speech_settings import SpeechService
 from hopin.participation.feature import Participation
 from hopin.participation.hearing import Hearing
+from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.settings import ParticipationSettings
 from hopin.participation.vocabulary import ParticipationSignal
 from hopin.signaling.handler import SignalingHandler
 from tests.participation.support.figure_scene import FILE, JOINED, joined_with
 from tests.participation.support.figures import FigureOrigin, figure_url, ok
 from tests.participation.support.hearing_scene import AUDIENCE_SCOPE
-from tests.participation.support.own_accounts import GroupReadLog, HeldRead, WallClock
+from tests.participation.support.own_accounts import OWNER, GroupReadLog, HeldRead, WallClock
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import RecordedVoices
 from tests.participation.support.speaking_scene import SOUND
@@ -41,6 +42,7 @@ from tests.support.own_account_scene import Scene
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signaling_fakes import (
     HeldHearingFake,
+    RecordingDeadlines,
     RecordingFeature,
     SocketAccountResolver,
     WitnessFeatureBuilder,
@@ -112,6 +114,18 @@ def groups_of_seat():
     """The groups the issuer holds for the seat of each name; `None` is a read that fails and a `HeldRead` a read that
     waits for it to be set and then finds its groups. A seat never named holds none."""
     return {}
+
+
+@pytest.fixture
+def owner_and_guest_add_agents(groups_of_seat):
+    """The owner and the seat of `guest` belong to the adders group."""
+    groups_of_seat[OWNER] = groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
+
+
+@pytest.fixture
+def deadlines(scheduler):
+    """Deadlines that say which are still pending."""
+    return RecordingDeadlines(scheduler)
 
 
 @pytest.fixture

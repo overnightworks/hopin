@@ -17,7 +17,6 @@ from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.chat_window import LINES_PER_WINDOW, LineKind, WindowLine
 from hopin.participation.feature import OFFERS_FAILED_EVENT
 from hopin.participation.hearing import Hearing, HearingHandle
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.offers import Offers
 from hopin.participation.vocabulary import HearingFailure, HearingRefusal, ParticipationSignal, ServiceBusy
 from tests.participation.support.ends import (
@@ -42,15 +41,15 @@ from tests.signaling.support.browsers import host_and_guest
 from tests.support.call_state import redis_client
 from tests.support.log_lines import captured_lines
 
-pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.asyncio,
+    pytest.mark.hears,
+    pytest.mark.usefixtures("owner_and_guest_add_agents"),
+]
 
 GUEST = person_named("guest")
 HOST = person_named("host")
-
-
-@pytest.fixture(autouse=True)
-def members(groups_of_seat):
-    groups_of_seat[OWNER] = groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
 
 
 def switch(agent_id, *, on):
