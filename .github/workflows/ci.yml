@@ -221,7 +221,7 @@ jobs:
           # pytest-random: browser flows share one server per shard and run in file order.
           coverage run -m pytest -p no:randomly -n 2 -m "e2e and not live" \
             --splits "${JOB_TOTAL}" --group "$((JOB_INDEX + 1))" \
-            --store-durations --clean-durations --durations-path "${LEG_DURATIONS}" \
+            --store-durations --clean-durations --durations-path="${LEG_DURATIONS}" \
             --durations=20 --tracing retain-on-failure --screenshot only-on-failure --output test-results
 
       - name: Upload the leg's test durations
