@@ -1,8 +1,0 @@
-claim_id = "056e1504d3bf4fecb84512c4461af9d0"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "75f20fa0cefc5309197793d59a3e6ce6d0d3c37e"
-branch = "claude/issue-1482-the-agent-endpoint-answers-a-caller-that"
-scope = ["docs/agent-endpoint.md", "src/hopin/agent/mcp.py", "tests/participation/test_feature_own_account.py", "tests/support/dialed_call.py"]
-opened_commit = "31abe4cb38065259e2cc23643d1ff122d6a4a6a4"
-whole_reason = "The resolver, the harness that sends a call's _meta, the endpoint's test and the endpoint's document state one boundary and land together."
