@@ -31,10 +31,8 @@ from tests.participation.support.hearing_scene import heard
 from tests.participation.support.own_accounts import (
     AGENT,
     OWNER,
-    acceptance_of,
-    agent_calls_and_listens,
-    let_reads_finish,
-    offers_sent_to,
+    add_the_offered_agent,
+    owner_and_member_offered_the_agent,
 )
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import announced_since
@@ -105,22 +103,12 @@ async def dialed(link, participation):
 async def invitation_of(link, participation, listeners):
     """An agent with an account of its own, offered to the call of its owner (the host seat) and a member, who adds
     it; the result accepts the invitation."""
-    owner = await link.join(OWNER)
-    member = await link.join("guest", owner.room_id)
-    await agent_calls_and_listens(participation, listeners)
-    await let_reads_finish()
+    owner, member = await owner_and_member_offered_the_agent(link, participation, listeners)
 
     async def add_by(adder_name):
         adder = {OWNER: owner, "guest": member}[adder_name]
-        [offer] = offers_sent_to(adder)
-        await adder.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
-        await let_reads_finish()
-        [standing] = await participation.standings_of(AGENT)
-        invitation = standing.invitation
-        agent = await participation.accept(
-            AGENT, acceptance_of(owner.room_id, invitation.invitation_id, invitation.epoch), None
-        )
-        return owner, member, agent
+        acceptance = await add_the_offered_agent(participation, adder)
+        return owner, member, await participation.accept(AGENT, acceptance, None)
 
     return add_by
 

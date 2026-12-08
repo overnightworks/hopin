@@ -9,7 +9,7 @@ from hopin.stage.vocabulary import StageRefusal, StageSignal
 from tests.signaling.support.browsers import HeldWrite, clear_sent
 from tests.stage.support.attaching import attach, detach, host_opener_and_guest, tables
 from tests.stage.support.tables import OTHER_TABLE_ID, OTHER_TABLE_LINK, SKAT, TABLE_ID, TABLE_LINK
-from tests.support.call_state import fail_next_commit
+from tests.support.call_state import carrying, fail_next_commit
 from tests.support.signaling_fakes import account_named, text_frame
 
 pytestmark = pytest.mark.integration
@@ -393,11 +393,6 @@ class TestTheOpenCallShowingATable:
         assert stage.room_showing(SKAT.name, TABLE_ID) == winner.room_id
 
 
-def sends_the_table(commit):
-    """Whether a commit logs a frame that shows the room's table."""
-    return any(outbound.frame["type"] == StageSignal.STAGE_TABLE.value for outbound in commit.frames)
-
-
 def stage_logs(logs, event):
     return [entry for entry in logs if entry["event"] == event]
 
@@ -408,7 +403,7 @@ class TestAFailedCommit:
         self, link, stage, call_store, monkeypatch
     ):
         _host, opener, _guest = await host_opener_and_guest(link)
-        fail_next_commit(call_store, monkeypatch, when=sends_the_table)
+        fail_next_commit(call_store, monkeypatch, when=carrying(StageSignal.STAGE_TABLE.value))
 
         with structlog.testing.capture_logs() as failed_logs:
             await attach(opener)
@@ -431,7 +426,7 @@ class TestAFailedCommit:
         _host, opener, _guest = await host_opener_and_guest(link)
         await attach(opener)
         attachment = tables(opener)[-1]["attachment"]
-        fail_next_commit(call_store, monkeypatch, when=sends_the_table)
+        fail_next_commit(call_store, monkeypatch, when=carrying(StageSignal.STAGE_TABLE.value))
 
         with structlog.testing.capture_logs() as failed_logs:
             await detach(opener, attachment)

@@ -27,25 +27,27 @@ from hopin.signaling.scheduler import DeadlineKind
 from tests.participation.support.own_accounts import (
     AGENT,
     OWNER,
-    acceptance_of,
+    add_the_offered_agent,
     agent_calls,
-    agent_calls_and_listens,
     let_reads_finish,
     offers_sent_to,
+    owner_and_member_offered_the_agent,
 )
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     LONG,
+    a_record_that_outlives_the_talk_over,
     announced_since,
     continues_after_the_talk_over,
     hold_lines,
+    plays_zwei_when_the_guests_turn_ends,
     seat_reports,
     speak,
     talks_over,
 )
 from tests.participation.support.windows import chat, dial, window_of
 from tests.signaling.support.browsers import host_and_guest
-from tests.support.call_state import agent_ids, fail_next_commit
+from tests.support.call_state import agent_ids, carrying, fail_next_commit
 from tests.support.signaling_fakes import RecordingDeadlines, RecordingFeature
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
@@ -80,14 +82,6 @@ def releases_a_place(commit):
     return bool(commit.places_released)
 
 
-def tells_an_offer(commit):
-    return any(outbound.frame["type"] == ParticipationSignal.AGENT_OFFERS.value for outbound in commit.frames)
-
-
-def tells_a_line(commit):
-    return any(outbound.frame["type"] == ParticipationSignal.AGENT_LINE.value for outbound in commit.frames)
-
-
 def commit_of_no_change_in(room_id):
     """Whether a commit holds the room's id and no edits, frames or places: a feature's seat change that adds none."""
     return lambda commit: (
@@ -115,16 +109,8 @@ def not_hearing_told_to(browser):
 async def invited(link, participation, listeners):
     """The owner hosts a call and has added the owner's agent, which holds the invitation: the owner, a member of the
     adders group and the arguments of the agent's accept."""
-    owner = await link.join(OWNER)
-    member = await link.join("guest", owner.room_id)
-    await agent_calls_and_listens(participation, listeners)
-    await let_reads_finish()
-    [offer] = offers_sent_to(owner)
-    await owner.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
-    await let_reads_finish()
-    [standing] = await participation.standings_of(AGENT)
-    invitation = standing.invitation
-    return owner, member, acceptance_of(owner.room_id, invitation.invitation_id, invitation.epoch)
+    owner, member = await owner_and_member_offered_the_agent(link, participation, listeners)
+    return owner, member, await add_the_offered_agent(participation, owner)
 
 
 @pytest_asyncio.fixture
@@ -343,13 +329,33 @@ class TestAnOffersTelling:
         member = await link.join("guest", owner.room_id)
         await let_reads_finish()
         listeners.add(AGENT)
-        fail_next_commit(call_store, monkeypatch, when=tells_an_offer)
+        fail_next_commit(call_store, monkeypatch, when=carrying(ParticipationSignal.AGENT_OFFERS.value))
 
         with pytest.raises(RedisError):
             await agent_calls(participation)
         await participation.listening_changed()
 
         assert len(offers_sent_to(member)) == 1
+
+
+class TestASentencesAnnouncement:
+    async def test_a_sentence_announcement_whose_commit_fails_tells_no_window_change(
+        self, participation, call, member_hearing, window_changes, call_store, monkeypatch
+    ):
+        room_id = await a_record_that_outlives_the_talk_over(participation, call, member_hearing)
+        told_before_the_announcement = []
+
+        def announces_a_line(commit):
+            announces = carrying(ParticipationSignal.AGENT_LINE.value)(commit)
+            if announces:
+                told_before_the_announcement.append(len(window_changes))
+            return announces
+
+        fail_next_commit(call_store, monkeypatch, when=announces_a_line)
+
+        await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
+
+        assert len(window_changes) == told_before_the_announcement[0]
 
 
 class TestAFrameWhoseCommitFails:

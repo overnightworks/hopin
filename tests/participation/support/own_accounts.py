@@ -169,3 +169,23 @@ def busy_decline_of(room_id, invitation_id, epoch):
         epoch=epoch,
         reason=DeclineInvitationReason.BUSY,
     )
+
+
+async def owner_and_member_offered_the_agent(link, participation, listeners):
+    """The owner hosts a call with a member, and the owner's agent, which listens, is offered to both: the owner and the
+    member."""
+    owner = await link.join(OWNER)
+    member = await link.join("guest", owner.room_id)
+    await agent_calls_and_listens(participation, listeners)
+    await let_reads_finish()
+    return owner, member
+
+
+async def add_the_offered_agent(participation, adder):
+    """The adder adds the agent it was offered, which holds the invitation then: the arguments of its accept."""
+    [offer] = offers_sent_to(adder)
+    await adder.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
+    await let_reads_finish()
+    [standing] = await participation.standings_of(AGENT)
+    invitation = standing.invitation
+    return acceptance_of(adder.room_id, invitation.invitation_id, invitation.epoch)

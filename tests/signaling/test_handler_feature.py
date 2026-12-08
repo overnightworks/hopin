@@ -29,7 +29,7 @@ from tests.signaling.support.browsers import (
     resume_holding_the_first_replayed_frame,
 )
 from tests.signaling.support.flow import without_seq
-from tests.support.call_state import call_store_over, fail_next_commit
+from tests.support.call_state import call_store_over, carrying, fail_next_commit
 from tests.support.signaling_fakes import (
     RecordingFeature,
     SocketAccountResolver,
@@ -437,11 +437,6 @@ def logged(logs):
 
 def staged_lines(browser):
     return [frame["line"] for frame in browser.socket.sent if frame["type"] == "staged"]
-
-
-def carrying(frame_type):
-    """Whether a commit logs a frame of that type."""
-    return lambda commit: any(outbound.frame["type"] == frame_type for outbound in commit.frames)
 
 
 @pytest.mark.asyncio
