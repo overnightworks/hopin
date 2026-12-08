@@ -53,7 +53,7 @@ if TYPE_CHECKING:
     from logline import StepTimer
 
     from hopin.participation.chat_window import ChatWindow
-    from hopin.participation.hearing import Hearing
+    from hopin.participation.hearing import Hearing, HearingHandle
     from hopin.participation.memberships import SeatViews
     from hopin.participation.participants import Person
     from hopin.participation.places import Places
@@ -113,7 +113,7 @@ class SpeechInWindows:
         self._deadlines = deadlines
         deadlines.register(DeadlineKind.WINDOW_RECOVERY, self._ask_whether_voices_are_back)
         self._recovery_offers: dict[str, VoicesOffered] = {}
-        self._speaking_seats: dict[str, set[PeerId]] = {}
+        self._speaking_seats: dict[str, dict[PeerId, HearingHandle]] = {}
         self._turn: TurnHeard
 
     def hear_turns_through(self, turn: TurnHeard) -> None:
@@ -316,11 +316,13 @@ class SpeechInWindows:
         agent = self._places.get(person, room_id)
         return agent.agent_id if isinstance(agent, DialedAgent) else None
 
-    def person_started(self, room_id: str, seat: PeerId, opens: Callable[[DialedAgent], bool]) -> None:
-        """A person starts speaking: each agent that hears the seat is told the turn began, and whether it began over
-        the agent, `opens` saying that a sentence of the agent plays or waits or it is held. Only the voice's lasting
-        holds and opens a record (`voice_lasted`). The turn stands, for every agent in the room, until `turn_ended`."""
-        self._speaking_seats.setdefault(room_id, set()).add(seat)
+    def person_started(self, hop: HearingHandle, opens: Callable[[DialedAgent], bool]) -> None:
+        """A person starts speaking on the hop: each agent that hears the seat is told the turn began, and whether it
+        began over the agent, `opens` saying that a sentence of the agent plays or waits or it is held. Only the voice's
+        lasting holds and opens a record (`voice_lasted`). The turn stands, for every agent in the room, until
+        `turn_ended` of this hop, the one that began it."""
+        room_id, seat = hop.room_id, hop.seat
+        self._speaking_seats.setdefault(room_id, {})[seat] = hop
         for person in self._hearing.hearers(room_id, seat):
             joined = self._places.joined_at(person, room_id)
             joined.window.turn_began(seat, over=opens(joined.agent))
@@ -365,10 +367,14 @@ class SpeechInWindows:
         if window is not None and window.turn_ended(agent.sponsor):
             self._on_window_changed(agent.person, agent.room_id)
 
-    def turn_ended(self, room_id: str, seat: PeerId) -> None:
-        """The seat's turn ended, or it can be heard no more: its words leave every window in the room."""
-        seats = self._speaking_seats.get(room_id, set())
-        seats.discard(seat)
+    def turn_ended(self, hop: HearingHandle) -> None:
+        """The hop's turn ended, or the hop can be heard no more: the seat's words leave every window in the room. A
+        turn a newer hop of the seat began stands."""
+        room_id, seat = hop.room_id, hop.seat
+        seats = self._speaking_seats.get(room_id, {})
+        if seats.get(seat, hop) is not hop:
+            return
+        seats.pop(seat, None)
         if not seats:
             self._speaking_seats.pop(room_id, None)
         for person, joined in self._places.joined_places_in(room_id).items():

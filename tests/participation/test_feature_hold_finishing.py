@@ -23,6 +23,7 @@ from tests.participation.support.speaking import (
     continues_after_the_talk_over,
     hold_lines,
     holds,
+    hop_of,
     seats_stop,
     sounds,
     speak,
@@ -201,7 +202,7 @@ class TestASentenceWithLittleLeftPlaysToItsEnd:
         streamed = StreamedSentence()
         await participation.speak(GUEST, room_id, "Guten Tag", streamed.render)
         await scheduler.advance(PLAYED_BEFORE_THE_HOLD_SECONDS)
-        participation.person_started(room_id, guest.peer_id)
+        participation.person_started(await hop_of(participation, room_id, guest.peer_id))
         hold = []
 
         await streamed.ends_after(
@@ -265,7 +266,7 @@ class TestReportsAndSeatsOfAHoldThatPlaysOut:
         host, guest, *_ = call
         room_id = await talked_over_in_the_last_second(participation, call, scheduler)
         await participation.stop_speaking(GUEST, room_id)
-        participation.speech.turn_ended(room_id, guest.peer_id)
+        participation.speech.turn_ended(await hop_of(participation, room_id, guest.peer_id))
         await speak(participation, "Zwei", room_id=room_id)
         await scheduler.advance(PLAYED_BEFORE_THE_HOLD_SECONDS)
         await talks_over(participation, room_id, guest.peer_id)

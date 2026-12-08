@@ -22,7 +22,8 @@ from speech_client.realtime_wire import (
 )
 from speech_client.wire import REALTIME_PATH, RefusalCode, refusal
 from websockets.exceptions import ConnectionClosed
-from websockets.sync.server import serve
+from websockets.protocol import State
+from websockets.sync.server import ServerConnection, serve
 
 from tests.support.arrivals import Arrivals
 
@@ -32,7 +33,7 @@ if TYPE_CHECKING:
 
     from speech_client.realtime_wire import ServerEvent
     from websockets.http11 import Request, Response
-    from websockets.sync.server import Server, ServerConnection
+    from websockets.sync.server import Server
 
 LOCALHOST = "127.0.0.1"
 WAIT_SECONDS = 10
@@ -56,6 +57,28 @@ class Refusal:
     headers: tuple[tuple[str, str], ...] = ()
 
 
+def _set_event() -> threading.Event:
+    event = threading.Event()
+    event.set()
+    return event
+
+
+class _HoldingConnection(ServerConnection):
+    """A connection whose answer to a close of the app's waits while its session holds the close reply."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        # The receive thread starts inside the base constructor, so a close may arrive before the handler runs.
+        self.close_reply_open = _set_event()
+        self.close_reply_waits = threading.Event()
+        super().__init__(*args, **kwargs)
+
+    def send_data(self) -> None:
+        if self.protocol.state is State.CLOSING:
+            self.close_reply_waits.set()
+            assert self.close_reply_open.wait(WAIT_SECONDS), "a close reply was held for good"
+        super().send_data()
+
+
 @dataclass
 class Session:
     """One Realtime connection as the service saw it: what the app sent and when it ended."""
@@ -64,6 +87,8 @@ class Session:
     client_messages: list[str] = field(default_factory=list)
     closed: threading.Event = field(default_factory=threading.Event)
     _outgoing: queue.Queue[str | int | None] = field(default_factory=queue.Queue)
+    close_reply_open: threading.Event = field(default_factory=_set_event)
+    close_reply_waits: threading.Event = field(default_factory=threading.Event)
     _arrived: threading.Condition = field(default_factory=threading.Condition)
 
     def say(self, event: ServerEvent) -> None:
@@ -77,6 +102,17 @@ class Session:
     def drop(self) -> None:
         """End the connection from the service's side with no close handshake, as a reset does."""
         self._outgoing.put(DROPPED)
+
+    def hold_close_reply(self) -> None:
+        """Answer no close of the app's until `release_close_reply`, so the app's session stays open from its side."""
+        self.close_reply_open.clear()
+
+    def wait_for_held_close_reply(self) -> None:
+        """Block until the app has closed its session and the held reply waits."""
+        assert self.close_reply_waits.wait(WAIT_SECONDS), "the app closed no session"
+
+    def release_close_reply(self) -> None:
+        self.close_reply_open.set()
 
     def next_outgoing(self) -> str | int | None:
         """The next thing to send the app, `None` for the hang-up; `queue.Empty` when nothing waits."""
@@ -216,7 +252,14 @@ class FakeSpeech:
         return f"http://{LOCALHOST}:{port}"
 
     def start(self) -> None:
-        self._server = serve(self._converse, LOCALHOST, 0, process_request=self._maybe_refuse, logger=_QUIET)
+        self._server = serve(
+            self._converse,
+            LOCALHOST,
+            0,
+            process_request=self._maybe_refuse,
+            logger=_QUIET,
+            create_connection=_HoldingConnection,
+        )
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         if self._speaking_port is not None:
             self._front = _Front(self._server.socket.getsockname()[1], self._speaking_port)
@@ -242,6 +285,9 @@ class FakeSpeech:
 
     def _converse(self, connection: ServerConnection) -> None:
         session = Session(dict(connection.request.headers.items()))
+        assert isinstance(connection, _HoldingConnection)
+        connection.close_reply_waits = session.close_reply_waits
+        connection.close_reply_open = session.close_reply_open
         self.sessions.arrive(session)
         try:
             connection.send(SessionCreated(session=TranscriptionSession(type="transcription")).model_dump_json())
