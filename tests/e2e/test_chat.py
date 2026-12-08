@@ -388,6 +388,7 @@ def test_a_song_or_video_the_browser_cannot_decode_is_offered_as_a_download_like
     _post(guest, name, broken, mime_type)
 
     host.click(f"{HEARD_FILE} {LOAD_BUTTON}")
+    expect(host.locator(HEARD_FILE)).to_have_attribute("data-file-state", "done")
     expect(host.locator(f"{HEARD_FILE} {DOWNLOAD_BUTTON}")).to_be_visible()
     expect(host.locator(player)).to_have_count(0)
     with host.expect_download() as download:

@@ -3,10 +3,12 @@
 import asyncio
 import json
 from dataclasses import dataclass
+from weakref import WeakKeyDictionary
 
 from agents.member import Sense
 
 from hopin.agent.hearing import MemberHearingRecord
+from hopin.participation.hearing import HearingHandle, HearingRefusal
 from hopin.participation.sentence_sound import RenderedSentence, SoundLength, WordEnd, WordMarks
 from hopin.participation.vocabulary import HoldOutcome, NamedHold, ParticipationSignal, VoiceFailure
 from hopin.participation.voice import VoiceStore
@@ -241,7 +243,7 @@ async def speak(
     else:
         pending = asyncio.create_task(call)
         await settled()
-        ends_a_turn_with_a_word(participation, room_id, after)
+        await ends_a_turn_with_a_word(participation, room_id, after)
         answer = await pending
     await watch.until_settled()
     # A stream still being read is no announcement.
@@ -347,6 +349,27 @@ async def seats_stop(*seats, played_seconds=0.0):
             await seat.say(report)
 
 
+_OPENED_HOPS: WeakKeyDictionary = WeakKeyDictionary()
+
+
+async def hop_of(participation, room_id, seat):
+    """The seat's sound session, opened as the route opens it the first time a test asks and the same one after, so the
+    turn a hop began is the turn that hop ends. Where no agent hears the seat no session opens: the hop is one whose
+    hearing already ended."""
+    hops = _OPENED_HOPS.setdefault(participation, {})
+    if seat not in hops:
+        for account in (HOST, GUEST):
+            opened = await participation.open_hearing(account, seat, lambda agent: True)
+            if opened is not HearingRefusal.NO_SEAT:
+                break
+        if opened is HearingRefusal.NOBODY_HEARS:
+            opened = HearingHandle(account, account, seat, room_id)
+            opened.ended.set()
+        assert isinstance(opened, HearingHandle), opened
+        hops[seat] = opened
+    return hops[seat]
+
+
 def hears_the_host(member_hearing, call):
     """The guest's agent hears the host's seat too, so the host can talk over it."""
     host, *_ = call
@@ -356,7 +379,7 @@ def hears_the_host(member_hearing, call):
 async def talks_over(participation, room_id, seat, *, seats=()):
     """A person starts speaking and their voice lasts the bound: the call's agents that speak are stopping and the seats
     are told, and the `seats` then report that their sound stopped, which places the hold."""
-    participation.person_started(room_id, seat)
+    participation.person_started(await hop_of(participation, room_id, seat))
     await participation.voice_lasted(room_id, seat)
     await seats_stop(*seats)
 
@@ -380,14 +403,14 @@ async def settled():
 
 async def turn_ends(participation, room_id, seat):
     """The person's turn ends with no word heard in it, and the steps it started have run."""
-    participation.speech.turn_ended(room_id, seat)
+    participation.speech.turn_ended(await hop_of(participation, room_id, seat))
     await settled()
 
 
-def ends_a_turn_with_a_word(participation, room_id, seat):
+async def ends_a_turn_with_a_word(participation, room_id, seat):
     """The person says a word, then their turn ends: a hold their talk-over stands in goes on only by a decision."""
     participation.speech.words_heard(room_id, seat, "Moment")
-    participation.speech.turn_ended(room_id, seat)
+    participation.speech.turn_ended(await hop_of(participation, room_id, seat))
 
 
 async def continues_after_the_talk_over(participation, room_id, seat, hold="1", *, finish=False):
@@ -395,7 +418,7 @@ async def continues_after_the_talk_over(participation, room_id, seat, hold="1", 
     waits, then the person says a word and their turn ends, which plays the choice, answers it and tells the seats."""
     answer = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold(hold), finish=finish))
     await settled()
-    ends_a_turn_with_a_word(participation, room_id, seat)
+    await ends_a_turn_with_a_word(participation, room_id, seat)
     answered = await answer
     await settled()
     return answered
@@ -524,7 +547,7 @@ async def a_record_that_outlives_the_talk_over(participation, call, member_heari
     host, guest, *_ = call
     hears_the_host(member_hearing, call)
     room_id = room_of(host)
-    participation.person_started(room_id, host.peer_id)
+    participation.person_started(await hop_of(participation, room_id, host.peer_id))
     await speak(participation, "Eins", room_id=room_id, render=LONG)
     await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
     await participation.voice_lasted(room_id, host.peer_id)

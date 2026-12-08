@@ -296,10 +296,10 @@ class Participation(TransitionFeature):
             return agent
         return await self._agent_speech.continue_speaking(agent, interrupted, finish=finish)
 
-    def person_started(self, room_id: str, seat: PeerId) -> None:
-        """A person starts speaking: each agent that hears the seat notes whether it speaks or is held; none is held
-        before the voice lasts."""
-        self._agent_speech.person_started(room_id, seat)
+    def person_started(self, hop: HearingHandle) -> None:
+        """A person starts speaking on the hop: each agent that hears the seat notes whether it speaks or is held; none
+        is held before the voice lasts."""
+        self._agent_speech.person_started(hop)
 
     async def voice_lasted(self, room_id: str, seat: PeerId) -> None:
         """A person's voice has lasted the bound: the windows say so, then each agent that hears and speaks is held."""

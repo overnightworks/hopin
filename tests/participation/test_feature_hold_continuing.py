@@ -27,6 +27,7 @@ from tests.participation.support.speaking import (
     hold_of_a_playing_sentence,
     hold_with_a_sentence_waiting,
     holds,
+    hop_of,
     rendering,
     seats_stop,
     settled,
@@ -61,7 +62,7 @@ class TestContinuingSpeaking:
         participation.speech.words_heard(room_id, guest.peer_id, "Moment")
         window_changes.clear()
 
-        participation.speech.turn_ended(room_id, guest.peer_id)
+        participation.speech.turn_ended(await hop_of(participation, room_id, guest.peer_id))
 
         assert (standing(participation, room_id), window_changes) == ((None, None), [(GUEST, room_id)] * 2)
         assert await continuing is None
@@ -256,7 +257,7 @@ class TestContinuingSpeaking:
 
         participation.speech.words_heard(room_id, guest.peer_id, "weiter")
         waiting = (continuing.done(), standing(participation, room_id), holds(host), continues(host))
-        participation.speech.turn_ended(room_id, guest.peer_id)
+        participation.speech.turn_ended(await hop_of(participation, room_id, guest.peer_id))
         answered = await continuing
         await settled()
 
@@ -290,7 +291,7 @@ class TestContinuingSpeaking:
         host, guest, mozart, _ = call
         hears_the_host(member_hearing, call)
         room_id = await hold_of_a_playing_sentence(participation, call)
-        participation.person_started(room_id, host.peer_id)
+        participation.person_started(await hop_of(participation, room_id, host.peer_id))
 
         await continues_after_the_talk_over(participation, room_id, guest.peer_id)
         playing = standing(participation, room_id)
