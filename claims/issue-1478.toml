@@ -1,0 +1,7 @@
+claim_id = "830f68ef090f48dea5f2f7b7676baf2a"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
+role = "builder"
+base = "ab8ffe2f925138d216dcfa199b4ba6064220aff2"
+branch = "claude/issue-1478-agents-0-107"
+scope = ["pyproject.toml", "tests/participation/test_feature_tool_call_line.py", "uv.lock"]
+opened_commit = "6b71d5cf8e9ed36c0c568cfd10dd1fda5936fc12"
