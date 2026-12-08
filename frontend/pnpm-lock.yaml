@@ -203,8 +203,8 @@ importers:
         specifier: ^3.3.1
         version: 3.3.1
       overnightworks-design:
-        specifier: https://github.com/overnightworks/design/releases/download/v0.48.0/overnightworks-design-0.48.0.tgz
-        version: https://github.com/overnightworks/design/releases/download/v0.48.0/overnightworks-design-0.48.0.tgz(svelte@5.59.2(@typescript-eslint/types@8.74.0))
+        specifier: https://github.com/overnightworks/design/releases/download/v0.49.0/overnightworks-design-0.49.0.tgz
+        version: https://github.com/overnightworks/design/releases/download/v0.49.0/overnightworks-design-0.49.0.tgz(svelte@5.59.2(@typescript-eslint/types@8.74.0))
       overnightworks-figure:
         specifier: https://github.com/overnightworks/figure/releases/download/v0.11.1/overnightworks-figure-0.11.1.tgz
         version: https://github.com/overnightworks/figure/releases/download/v0.11.1/overnightworks-figure-0.11.1.tgz
@@ -1251,11 +1251,14 @@ packages:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
     engines: {node: '>= 0.8.0'}
 
-  overnightworks-design@https://github.com/overnightworks/design/releases/download/v0.48.0/overnightworks-design-0.48.0.tgz:
-    resolution: {integrity: sha512-7+gwb2af4FxfAWfbmsYa7NNd6/dTFZPsZ2xln7s176m0tpORm6aRlLvFJRc0aFp+tEF7SG8rvGoujd9HNWt20Q==, tarball: https://github.com/overnightworks/design/releases/download/v0.48.0/overnightworks-design-0.48.0.tgz}
-    version: 0.48.0
+  overnightworks-design@https://github.com/overnightworks/design/releases/download/v0.49.0/overnightworks-design-0.49.0.tgz:
+    resolution: {integrity: sha512-LSVtt62KKrgg3nhWdRcIwP9Gyn+Uo2Lfhaj3ukrSLmw0j72qZy84M/u4u/kI9+hb+VOPDniXT3trrgal7AsiCw==, tarball: https://github.com/overnightworks/design/releases/download/v0.49.0/overnightworks-design-0.49.0.tgz}
+    version: 0.49.0
     peerDependencies:
       svelte: ^5.20.0
+    peerDependenciesMeta:
+      svelte:
+        optional: true
 
   overnightworks-figure@https://github.com/overnightworks/figure/releases/download/v0.11.1/overnightworks-figure-0.11.1.tgz:
     resolution: {integrity: sha512-llICgtnsN7Gzwn4UerHJwN24XEnZ0SrP3skZz4Ml3vRrL0ZspIPcyojvFYmpU/U1eVymI99Q7H2n22qA96TA4A==, tarball: https://github.com/overnightworks/figure/releases/download/v0.11.1/overnightworks-figure-0.11.1.tgz}
@@ -2635,8 +2638,8 @@ snapshots:
       type-check: 0.4.0
       word-wrap: 1.2.5
 
-  overnightworks-design@https://github.com/overnightworks/design/releases/download/v0.48.0/overnightworks-design-0.48.0.tgz(svelte@5.59.2(@typescript-eslint/types@8.74.0)):
-    dependencies:
+  overnightworks-design@https://github.com/overnightworks/design/releases/download/v0.49.0/overnightworks-design-0.49.0.tgz(svelte@5.59.2(@typescript-eslint/types@8.74.0)):
+    optionalDependencies:
       svelte: 5.59.2(@typescript-eslint/types@8.74.0)
 
   overnightworks-figure@https://github.com/overnightworks/figure/releases/download/v0.11.1/overnightworks-figure-0.11.1.tgz:
