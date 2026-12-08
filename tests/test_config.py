@@ -136,6 +136,7 @@ class TestServerSettings:
             ("public_origin", "https://hopin.test.invalid:not-a-port"),
             ("public_origin", "https://hop_in.test.invalid"),
             ("public_origin", "https://höpin.test.invalid"),
+            ("public_origin", "https://\u212a.test.invalid"),
             ("public_origin", "https://hopin.test.invalid\\x"),
             ("public_origin", "https://[fe80::1%25eth0]"),
             ("oidc_client_secret_file", "relative/client-secret"),

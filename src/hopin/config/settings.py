@@ -41,6 +41,9 @@ def _require_https_origin(origin: str) -> str:
     # keeps it from reaching the issuer first, and from being blamed on the issuer.
     if not is_https_url(origin):
         raise ValueError("must be an https origin")
+    # Case folding maps some non-ASCII characters (the Kelvin sign) to ASCII ones, so the origin is judged before it.
+    if not origin.isascii():
+        raise ValueError("must be an https origin: a plain host and an optional port, with nothing after them")
     parts = urlsplit(origin)
     hostname = parts.hostname or ""
     host = f"[{hostname}]" if ":" in hostname else hostname
