@@ -635,7 +635,11 @@ class Participation(TransitionFeature):
         else:
             now = self._now()
             lapsed = self._invitations.close_lapsed(view, adding.agent.person, now, transition)
-            entry = lapsed.entry if lapsed else self._places.entry(adding.agent.person, cast("str", view.room_id))
+            entry = (
+                lapsed.entry
+                if lapsed is not None
+                else self._places.entry(adding.agent.person, cast("str", view.room_id))
+            )
             refusal = self._invite(
                 view, seat, adding.agent, now, entry, transition, inviter_is_member=membership is Membership.MEMBER
             )
