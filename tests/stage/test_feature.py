@@ -1,6 +1,7 @@
 import asyncio
 
 import pytest
+import structlog.testing
 
 from hopin.config.constants import SignalType
 from hopin.signaling.frames import ForeignFrame
@@ -8,6 +9,7 @@ from hopin.stage.vocabulary import StageRefusal, StageSignal
 from tests.signaling.support.browsers import HeldWrite, clear_sent
 from tests.stage.support.attaching import attach, detach, host_opener_and_guest, tables
 from tests.stage.support.tables import OTHER_TABLE_ID, OTHER_TABLE_LINK, SKAT, TABLE_ID, TABLE_LINK
+from tests.support.call_state import fail_next_commit
 from tests.support.signaling_fakes import account_named, text_frame
 
 pytestmark = pytest.mark.integration
@@ -389,3 +391,59 @@ class TestTheOpenCallShowingATable:
         await other.say({"type": SignalType.END_ROOM.value})
 
         assert stage.room_showing(SKAT.name, TABLE_ID) == winner.room_id
+
+
+def sends_the_table(commit):
+    """Whether a commit logs a frame that shows the room's table."""
+    return any(outbound.frame["type"] == StageSignal.STAGE_TABLE.value for outbound in commit.frames)
+
+
+def stage_logs(logs, event):
+    return [entry for entry in logs if entry["event"] == event]
+
+
+@pytest.mark.asyncio
+class TestAFailedCommit:
+    async def test_an_attach_whose_commit_fails_shows_no_open_call_logs_nothing_and_the_retry_attaches(
+        self, link, stage, call_store, monkeypatch
+    ):
+        _host, opener, _guest = await host_opener_and_guest(link)
+        fail_next_commit(call_store, monkeypatch, when=sends_the_table)
+
+        with structlog.testing.capture_logs() as failed_logs:
+            await attach(opener)
+        showing_after_the_failure = stage.room_showing(SKAT.name, TABLE_ID)
+        await opener.resume()
+        await opener.accept_resumption()
+        with structlog.testing.capture_logs() as retried_logs:
+            await attach(opener)
+
+        assert (
+            showing_after_the_failure,
+            stage_logs(failed_logs, "stage.attached"),
+            stage.room_showing(SKAT.name, TABLE_ID),
+            len(stage_logs(retried_logs, "stage.attached")),
+        ) == (None, [], opener.room_id, 1)
+
+    async def test_a_detach_whose_commit_fails_keeps_the_open_call_shown_logs_nothing_and_the_retry_detaches(
+        self, link, stage, call_store, monkeypatch
+    ):
+        _host, opener, _guest = await host_opener_and_guest(link)
+        await attach(opener)
+        attachment = tables(opener)[-1]["attachment"]
+        fail_next_commit(call_store, monkeypatch, when=sends_the_table)
+
+        with structlog.testing.capture_logs() as failed_logs:
+            await detach(opener, attachment)
+        showing_after_the_failure = stage.room_showing(SKAT.name, TABLE_ID)
+        await opener.resume()
+        await opener.accept_resumption()
+        with structlog.testing.capture_logs() as retried_logs:
+            await detach(opener, attachment)
+
+        assert (
+            showing_after_the_failure,
+            stage_logs(failed_logs, "stage.detached"),
+            stage.room_showing(SKAT.name, TABLE_ID),
+            len(stage_logs(retried_logs, "stage.detached")),
+        ) == (opener.room_id, [], None, 1)

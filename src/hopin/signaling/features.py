@@ -85,9 +85,11 @@ class PersonPart:
 
 class TransitionFeature(ABC):
     """An optional feature of the call, offered each frame whose type it declares. Its hooks, but `forget`, are
-    transitions: each reads the room's view and changes the feature's sections and sends frames only through its
-    transition, which commits them together. A hook does store work only, never a call to another service or a socket:
-    such a call is work, which the transition dispatches."""
+    transitions: each reads the room's view and changes the feature's sections, sends frames and changes what the
+    feature keeps in this process only through its transition, which commits the sections and frames together; its
+    effects (`after_commit`) run once the store holds the change, and a hook that must show what they left does so in a
+    follower. A hook does store work only, never a call to another service or a socket: such a call is work, which the
+    transition dispatches."""
 
     @property
     @abstractmethod
@@ -117,18 +119,22 @@ class TransitionFeature(ABC):
 
     @abstractmethod
     def seat_joined(self, view: RoomView, peer_id: PeerId, transition: Transition) -> None:
-        """A seat has just joined a room; a resumed seat has not."""
+        """A seat has just joined a room; a resumed seat has not. The call core calls it once its own commit holds the
+        join, so the hook mirrors the join at once; what it sends or keeps of its own goes through its transition."""
 
     @abstractmethod
     def seat_left(self, view: RoomView, peer_id: PeerId, transition: Transition) -> None:
         """A seat has left its room for good: its leave, its ended session, its grace run out or its unresumable seat
         released; the view is of the room the seat left, and the transition commits with the departure that tells the
-        room. A parked or resumed seat has not left, and a room's end drops the feature's sections in it instead."""
+        room. A parked or resumed seat has not left, and a room's end drops the feature's sections in it instead. The
+        call core calls it once its own commit holds the told departure, so the hook mirrors the departure at once; what
+        it sends or keeps of its own goes through its transition."""
 
     def seat_changed(self, view: RoomView, peer_id: PeerId, change: Change) -> None:
         """A seat parked, a resume took it over, or it left its room; the view is of the seat's room now, none for a
         seat that left, and the change commits at once, before the call core awaits anything. It sends nothing: a
-        leave is told to the room by `seat_left`."""
+        leave is told to the room by `seat_left`. The call core calls it once its own commit holds the park, the resume
+        or the departure, so the hook mirrors that fact at once; what it keeps of its own goes through the change."""
 
     def agent_places_changed(self, view: RoomView, transition: Transition) -> None:
         """An agent took a place in a room or freed one, by any path: a feature transition, the sponsor's leave, a

@@ -7,8 +7,6 @@ import structlog.testing
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.vocabulary import FigureEnd, ParticipationSignal
 from hopin.rooms.reference import room_reference
-from hopin.signaling.frames import ForeignFrame
-from hopin.signaling.transition import RoomView, Transition
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import host_and_guest
 
@@ -144,17 +142,14 @@ class TestAFigureEndReport:
 
 
 class TestAFigureEndReportAfterItsSeatLeft:
-    async def test_call_56_a_seat_that_left_is_logged_again_when_it_reports_anew(self, participation, dialed):
+    async def test_call_56_a_seat_that_left_is_logged_again_when_it_reports_anew(self, handler, dialed):
         """CALL-56."""
         host, guest, agent = dialed
-        view = RoomView(room_id=room_of(host), members=(host.peer_id, guest.peer_id))
-        frame = ForeignFrame(
-            ParticipationSignal.AGENT_FIGURE_ENDED.value, {"agent_id": agent.agent_id, "code": FigureEnd.LOST.value}
-        )
-        participation.on_frame(view, guest.peer_id, frame, Transition())
+        await guest.say(report(agent.agent_id, FigureEnd.LOST.value))
+        [feature] = handler.features
 
-        participation.seat_left(view, guest.peer_id, Transition())
+        await feature.commit_seat_left(guest.peer_id, room_id=room_of(host), name=guest.name, committed=[])
         with structlog.testing.capture_logs() as logs:
-            participation.on_frame(view, guest.peer_id, frame, Transition())
+            await guest.say(report(agent.agent_id, FigureEnd.LOST.value))
 
         assert len(endings_in(logs)) == 1

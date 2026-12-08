@@ -3,6 +3,7 @@ import contextlib
 import json
 import threading
 from dataclasses import dataclass, field
+from functools import partial
 from types import MappingProxyType, SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
@@ -360,11 +361,17 @@ class StagingFeature(TransitionFeature):
     """A call feature on transitions: `stage` keeps its line as the room's state and tells every seat the line; a line
     `refused` is kept and told, then refused. `show` tells its sender the line the room keeps. A seat's leave keeps
     `<name> left` as the line and follows with a hook that tells every seat still in the room the line it keeps. `chain`
-    stages its line as `stage` does and follows with a hook that tells every seat a `chained` frame."""
+    stages its line as `stage` does and follows with a hook that tells every seat a `chained` frame. Each staged line
+    registers two effects that note it in `effects`; a line `explosive` has a second effect that raises, and the
+    `chain` follower notes in `seen_by_follower` what the effects had noted when it ran."""
 
     name = "staging"
     browser_modules = ()
     signal_types = MappingProxyType({"STAGE": "stage", "SHOW": "show", "CHAIN": "chain"})
+
+    def __init__(self):
+        self.effects: list[str] = []
+        self.seen_by_follower: list[str] | None = None
 
     def on_frame(self, view, peer_id, frame, transition):
         if frame.signal_type == "show":
@@ -372,6 +379,7 @@ class StagingFeature(TransitionFeature):
             return True
         line = frame.data["line"]
         transition.put(STAGED_LINE, line)
+        transition.after_commit(partial(self.effects.append, f"{line} first"), partial(self._second_effect, line))
         for member in view.members:
             transition.send(member, {"type": "staged", "line": line})
         if line == "refused":
@@ -391,7 +399,13 @@ class StagingFeature(TransitionFeature):
         for member in view.members:
             transition.send(member, {"type": "staged", "line": view.section(STAGED_LINE)})
 
+    def _second_effect(self, line):
+        if line == "explosive":
+            raise RuntimeError("the effect broke")
+        self.effects.append(f"{line} second")
+
     def _tell_the_chain(self, view, transition):
+        self.seen_by_follower = list(self.effects)
         for member in view.members:
             transition.send(member, {"type": "chained"})
 

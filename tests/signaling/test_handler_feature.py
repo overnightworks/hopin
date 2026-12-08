@@ -535,6 +535,29 @@ class TestTransitions:
             [],
         )
 
+    async def test_after_commit_effects_run_in_order_only_once_the_store_holds_the_change(
+        self, staging_link, call_store, monkeypatch
+    ):
+        host, guest = await host_and_guest(staging_link)
+        feature = staging_link.handler.features[0].feature
+        fail_next_commit(call_store, monkeypatch, when=carrying("staged"))
+        await host.say({"type": "stage", "line": "lost"})
+
+        await guest.say({"type": "stage", "line": "refused"})
+        await guest.say({"type": "chain", "line": "kept"})
+
+        assert (feature.effects, feature.seen_by_follower) == (["kept first", "kept second"],) * 2
+
+    async def test_an_after_commit_effect_that_raises_propagates_after_the_store_holds_the_change_and_wakes_its_seats(
+        self, staging_link
+    ):
+        host, guest = await host_and_guest(staging_link)
+
+        with pytest.raises(RuntimeError):
+            await host.say({"type": "stage", "line": "explosive"})
+
+        assert staged_lines(guest)[:1] == ["explosive"]
+
     async def test_a_departure_whose_feature_follower_fails_is_still_told_to_the_room_at_once(
         self, staging_link, call_store, monkeypatch
     ):

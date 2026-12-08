@@ -24,6 +24,7 @@ nothing is asked.
 import itertools
 from contextlib import contextmanager
 from enum import StrEnum
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import structlog
@@ -54,6 +55,7 @@ if TYPE_CHECKING:
 
     from hopin.participation.chat_window import ChatWindow
     from hopin.participation.hearing import Hearing
+    from hopin.participation.line_budget import LineBudget
     from hopin.participation.memberships import SeatViews
     from hopin.participation.participants import Person
     from hopin.participation.places import Places
@@ -61,7 +63,7 @@ if TYPE_CHECKING:
     from hopin.participation.speaking import Renderer, VoicesOffered
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.scheduler import Deadlines
-    from hopin.signaling.transition import RoomView
+    from hopin.signaling.transition import RoomView, Transition
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
@@ -121,22 +123,33 @@ class SpeechInWindows:
         the agent's hold."""
         self._turn = turn
 
-    def person_line(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
-        """Add a person's line to the window of every agent joined in the sender's room, under the name the call shows;
-        a line beyond the limits, or one nobody reads, is dropped."""
+    def person_line(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
+        """Add a person's line to the window of every agent joined in the sender's room, under the name the call shows,
+        once the transition has committed; a line beyond the limits, or one nobody reads, is dropped."""
         text = frame.data.get("text")
         if not isinstance(text, str):
             raise InvalidMessageError("A line for agents needs its text")
         line = clean_line(text)
         if line is None or view.room_id is None:
             return
-        seat = self._seat_views.of(peer_id, view.room_id)
         now = self._deadlines.now()
-        budget = spent_on_a_line(seat.line_budget or full_budget(now), now)
+        budget = spent_on_a_line(self._seat_views.read(peer_id, view.room_id).line_budget or full_budget(now), now)
         if budget is None:
             return
-        seat.line_budget = budget
-        self.line_said(view.room_id, LineKind.PERSON, view.name_of(peer_id), line, account=view.accounts[peer_id])
+        transition.after_commit(
+            partial(self._keep_budget, peer_id, view.room_id, budget),
+            partial(
+                self.line_said,
+                view.room_id,
+                LineKind.PERSON,
+                view.name_of(peer_id),
+                line,
+                account=view.accounts[peer_id],
+            ),
+        )
+
+    def _keep_budget(self, peer_id: PeerId, room_id: str, budget: LineBudget) -> None:
+        self._seat_views.of(peer_id, room_id).line_budget = budget
 
     def line_said(self, room_id: str, kind: LineKind, name: str, text: str, *, account: str) -> None:
         """Add a written line said under the account to each joined agent's window in the room and tell the agent; an

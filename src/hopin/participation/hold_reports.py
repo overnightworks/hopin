@@ -7,6 +7,7 @@ shorter, never longer. A seat that reports nothing is waited for only as long as
 
 import math
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING
 
 from hopin.errors import InvalidMessageError
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
     from hopin.participation.places import Places
     from hopin.participation.speaking import AgentHold
     from hopin.signaling.frames import ForeignFrame, PeerId
-    from hopin.signaling.transition import RoomView
+    from hopin.signaling.transition import RoomView, Transition
 
 
 def _finite_non_negative_seconds(value: object) -> float | None:
@@ -100,8 +101,9 @@ class HoldReports:
         """The agent's hold was told to these seats, which each report once for it."""
         self._reports.setdefault((agent_id, hold_id), _Reports()).told = frozenset(seats)
 
-    def reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
-        """Keep what the seat reports of the hold on its player; a report that breaks the grammar is an invalid message.
+    def reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
+        """Keep, once the transition has committed, what the seat reports of the hold on its player; a report that
+        breaks the grammar is an invalid message.
         A report is dropped without an answer when the agent is not joined in the seat's room, no hold of it stops or
         stands under that id, or the seat already reported for the hold. Any report counts as that the seat stopped,
         whatever its voice; the played time of a sound that was held or ended before the hold counts only for the voice
@@ -115,9 +117,15 @@ class HoldReports:
         hold = self._current_hold(agent)
         if hold is None or hold.hold_id != report.hold_id:
             return
-        reports = self._reports.setdefault((agent.agent_id, hold.hold_id), _Reports())
-        if peer_id in reports.seats:
+        reports = self._reports.get((agent.agent_id, hold.hold_id))
+        if reports is not None and peer_id in reports.seats:
             return
+        transition.after_commit(partial(self._keep, peer_id, view.members, agent, hold, report))
+
+    def _keep(
+        self, peer_id: PeerId, members: tuple[PeerId, ...], agent: DialedAgent, hold: AgentHold, report: _Report
+    ) -> None:
+        reports = self._reports.setdefault((agent.agent_id, hold.hold_id), _Reports())
         reports.seats.add(peer_id)
         if report.held_at is not None and report.held_at[0] == hold.voice_id:
             played = report.held_at[1]
@@ -125,7 +133,7 @@ class HoldReports:
             reports.cut += played > hold.played_seconds
         elif report.held_at is not None:
             reports.other_voice = True
-        if all(seat in reports.seats for seat in reports.told if seat in view.members):
+        if all(seat in reports.seats for seat in reports.told if seat in members):
             self._stopped(agent, hold.hold_id, reports.heard())
 
     def counts(self, agent_id: str, hold_id: str) -> dict[str, int]:

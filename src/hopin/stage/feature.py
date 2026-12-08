@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 import structlog
@@ -125,9 +126,11 @@ class StageTransitions(TransitionFeature):
         if attached is None:
             transition.send(peer_id, RefusedFrame(StageRefusal.BUSY).to_json())
             return
-        logger.info("stage.attached", room_ref=room_reference(room_id), attachment=attached.revision)
         transition.put(STAGE, attached)
-        self._open_calls.attached(requested.app.name, requested.context, room_id)
+        transition.after_commit(
+            partial(logger.info, "stage.attached", room_ref=room_reference(room_id), attachment=attached.revision),
+            partial(self._open_calls.attached, requested.app.name, requested.context, room_id),
+        )
         _tell_room(view, attached, transition)
         self._tell_keys(view, attached, transition)
 
@@ -175,10 +178,12 @@ class StageTransitions(TransitionFeature):
         if held.opener != peer_id and not view.is_host(peer_id):
             transition.send(peer_id, RefusedFrame(StageRefusal.NOT_OPENER_OR_HOST).to_json())
             return
-        logger.info("stage.detached", room_ref=room_reference(room_id), attachment=attachment)
         detached = state.detached()
         transition.put(STAGE, detached)
-        self._open_calls.detached(held.app, held.table, room_id)
+        transition.after_commit(
+            partial(logger.info, "stage.detached", room_ref=room_reference(room_id), attachment=attachment),
+            partial(self._open_calls.detached, held.app, held.table, room_id),
+        )
         _tell_room(view, detached, transition)
 
 

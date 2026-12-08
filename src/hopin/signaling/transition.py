@@ -7,13 +7,16 @@ dispatched runs beside the call, and its results re-enter the room as transition
 
 Each hook reads the room's view (`RoomView`: its seats and their accounts and names, its hosts, its parked seats,
 whether an agent place is free and the feature's own `Section` of state in that room), puts state, takes or frees agent
-places and sends frames only through its `Transition`, and does no other work. The store commits both in one script, and
-a hook that raises commits neither. A room's transitions run one at a time within a process, and a hook runs once: a
-commit that meets another process's change to what the hook read fails loud. Only then are the seats it sent to woken,
-each writing its logged frames in the order of their seq.
+places, sends frames and registers the effects on its process only through its `Transition`, and does no other work. The
+store commits state, places and frames in one script, and a hook that raises commits none of them and runs no effect.
+The effects (`after_commit`) run in the order they were registered once the store holds the change, before any work,
+in-room change or follower. A room's transitions run one at a time within a process, and a hook runs once: a commit
+that meets another process's change to what the hook read fails loud. Only then are the seats it sent to woken, each
+writing its logged frames in the order of their seq.
 
-- A transition may follow itself with another hook, which reads the room as the first one left it; the seats of both
-  are woken together, also when a later hook or commit fails.
+- A transition may follow itself with another hook, which reads the room as the first one left it and its effects
+  made it; a hook that must show the room what its own writes left does so in a follower. The seats of both are woken
+  together, also when a later hook or commit fails.
 - A seat's departure is told in one commit with each feature's `seat_left`, before any seat is woken, so the room
   never hears an outdated frame after the leave; the seats of the commits that landed are woken also when a feature's
   `seat_left` fails.
@@ -189,12 +192,20 @@ class SendingChange(StoreChange):
 
 @dataclass
 class Change(StoreChange):
-    """What a hook that sends nothing changes: what the store commits, and the work it dispatches or stops and the
-    changes of other rooms it commits right after, which only a feature's commit runs."""
+    """What a hook that sends nothing changes: what the store commits, and the effects it registers on its process, the
+    work it dispatches or stops and the changes of other rooms it commits right after, which only a feature's commit
+    runs."""
 
+    after_commits: list[Callable[[], None]] = field(default_factory=list)
     dispatched: list[Work] = field(default_factory=list)
     stopped: list[str] = field(default_factory=list)
     in_rooms: list[tuple[str, Callable[[RoomView, Change], None]]] = field(default_factory=list)
+
+    def after_commit(self, *effects: Callable[[], None]) -> None:
+        """Run the effects, in this order, once the store holds the change: what the hook changes of its own in this
+        process, such as the feature's memory, a signal, a log line, a deadline or a turn. A hook that raises, or a
+        commit that fails, runs none of them. An effect must not raise or validate."""
+        self.after_commits.extend(effects)
 
     def dispatch(self, work: Work) -> None:
         """Run the work once the change has committed."""
@@ -576,12 +587,15 @@ class FeatureTransitions:
             await self.commit(view, change, [])
 
     async def commit(self, view: RoomView, change: Change, committed: list[Committed]) -> None:
-        """Commit the change into `committed` the moment the store holds it, then start and stop its work, commit its
-        changes of other rooms and each hook a transition follows with into `committed` too, so a later step's failure
-        leaves the seats of every commit already made to be woken. Only a feature's commit runs the work, in-room
-        changes and followers; the call core's own commits (`Calls.commit`) have none."""
+        """Commit the change into `committed` the moment the store holds it, then run its effects, start and stop its
+        work, commit its changes of other rooms and each hook a transition follows with into `committed` too, so a
+        later step's failure, an effect's included, leaves the seats of every commit already made to be woken. Only a
+        feature's commit runs the effects, work, in-room changes and followers; the call core's own commits
+        (`Calls.commit`) have none."""
         log = change.log_broken_write if isinstance(change, Transition) else None
         committed.append(Committed(await self._store.commit(view, change), log))
+        for effect in change.after_commits:
+            effect()
         self._start_and_stop_work(view, change)
         for room_id, hook in change.in_rooms:
             await self.change_now(room_id, hook)
