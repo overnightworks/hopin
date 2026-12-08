@@ -801,7 +801,7 @@ class TestTheEnds:
         [
             pytest.param(leave_by_the_agent, ["member_ended"], id="leave"),
             pytest.param(remove_by_the_host, ["member_ended"], id="removal"),
-            pytest.param(leave_by_the_sponsor, ["member_ended", "speaker_ended"], id="the_sponsors_seat_leaving"),
+            pytest.param(leave_by_the_sponsor, ["speaker_ended", "member_ended"], id="the_sponsors_seat_leaving"),
             pytest.param(end_by_the_host, ["place_ended"], id="the_rooms_end"),
             pytest.param(shut_down, ["place_ended"], id="shutdown"),
         ],
