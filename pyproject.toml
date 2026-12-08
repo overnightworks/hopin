@@ -156,6 +156,7 @@ addopts = [
 faulthandler_timeout = 120
 markers = [
     "integration: integration tests",
+    "imports_adapter: a core test that still imports an adapter, counted in quality/baseline.toml",
     "e2e: browser end-to-end tests",
     "hears: participation lets an agent hear in the marked tests (tests/participation/conftest.py)",
     "hears_through_fake_speech: agents hear through the fake speech service in the marked tests (tests/participation/conftest.py)",
@@ -340,6 +341,63 @@ source_modules = [
 forbidden_modules = ["sqlalchemy", "alembic", "psycopg"]
 # main imports hopin.stores.postgres, which imports them; only a direct import is the violation.
 allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+id = "core-imports-no-adapter"
+name = "the core imports no adapter"
+type = "forbidden"
+source_modules = [
+    "hopin.config.constants",
+    "hopin.config.rate",
+    "hopin.errors",
+    "hopin.game.quiz",
+    "hopin.narrowing",
+    "hopin.participation.chat_window",
+    "hopin.participation.held_hearing",
+    "hopin.participation.jpeg",
+    "hopin.participation.line_budget",
+    "hopin.rooms",
+    "hopin.signaling.call_format",
+    "hopin.signaling.every_step",
+    "hopin.signaling.frames",
+    "hopin.signaling.own_turns",
+    "hopin.signaling.replay",
+    "hopin.signaling.scheduler",
+    "hopin.stage.person_key",
+    "hopin.stage.stage",
+    "hopin.words",
+]
+forbidden_modules = [
+    "hopin.stores",
+    "hopin.signaling.call_store",
+    "hopin.signaling.call_owner",
+    "hopin.people",
+    "hopin.participation.figure_transport",
+    "hopin.web.turn_relay",
+    "hopin.agent",
+    "hopin.auth",
+    "hopin.config.secret_files",
+    "sqlalchemy",
+    "psycopg",
+    "alembic",
+    "redis",
+    "tandem",
+    "httpx2",
+    "urllib3",
+    "websockets",
+    "uvicorn",
+    "fastapi",
+    "starlette",
+    "webauth",
+    "speech_client",
+    "video_client",
+    "agents",
+    "agent_runtime_client",
+]
+ignore_imports = [
+    "hopin.participation.** -> agents.calling",
+    "hopin.participation.** -> agents.member",
+]
 
 [dependency-groups]
 dev = [

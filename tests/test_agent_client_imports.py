@@ -4,7 +4,7 @@ import pytest
 
 from tests.support.imported_modules import imported_modules, names
 
-SOURCE = Path(__file__).resolve().parents[2] / "src" / "hopin"
+SOURCE = Path(__file__).resolve().parents[1] / "src" / "hopin"
 CLIENT = "agents"
 HTTP_LIBRARY = "httpx2"
 BACKEND_MODULE = SOURCE / "agent" / "backend.py"

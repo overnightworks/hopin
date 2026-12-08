@@ -18,7 +18,7 @@ from tests.game.support.table_world import (
     thinking,
 )
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 FINAL_LINE = "Ihr wart alle großartig."
 RUN_COUNT = 2 * QUIZ_ROUNDS + 1

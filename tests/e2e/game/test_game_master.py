@@ -59,7 +59,7 @@ from tests.e2e.support.media import ICE_SERVERS_URL_PATTERN, poll_until
 from tests.e2e.support.page_assertions import LEGAL_LINKS, VISIBLE_MORE_ENTRIES, X_ICON_PATH, expect_toast
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.game.support.fake_agent_backend import Holds, Rejects, Succeeds
-from tests.game.support.table_world import answers_in_reveal
+from tests.game.support.quiz_texts import answers_in_reveal
 
 if TYPE_CHECKING:
     from collections.abc import Callable

@@ -13,6 +13,8 @@ from tests.signaling.support.flow import POLICY_VIOLATION_CODE, events_named, ex
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 from tests.support.signed_in import handshake_headers
 
+pytestmark = pytest.mark.integration
+
 
 def refused_with_code(client, headers, path=WEBSOCKET_PATH):
     with pytest.raises(WebSocketDisconnect) as refused, client.websocket_connect(path, headers=headers):

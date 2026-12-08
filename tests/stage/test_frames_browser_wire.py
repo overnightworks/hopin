@@ -1,8 +1,12 @@
 from typing import TYPE_CHECKING
 
+import pytest
+
 from hopin.stage.frames import BROWSER_FRAMES, EmptyTableFrame
 from hopin.stage.vocabulary import StageSignal
 from tests.support.rendered_frames import mapped_signal_names
+
+pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -15,7 +15,7 @@ from hopin.rooms.reference import room_reference
 from tests.participation.support.figures import WAIT_SECONDS, figure_url
 from tests.support.log_lines import captured_lines
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 ROOM = "room-of-the-agent"
 

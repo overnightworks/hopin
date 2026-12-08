@@ -18,7 +18,7 @@ from tests.support.dialed_call import RESOURCE_UPDATED, accept_arguments, servin
 from tests.support.issuer import build_issuer
 from tests.support.log_lines import captured_lines
 
-pytestmark = pytest.mark.shared_stores
+pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
 SIGNAL_WAIT_SECONDS = 10
 NOT_READY_OBSERVED_SECONDS = 3

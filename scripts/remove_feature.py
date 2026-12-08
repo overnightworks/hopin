@@ -43,6 +43,13 @@ GAME = Removal(
         "src/hopin/agent/settings.py",
         "src/hopin/agent/speech.py",
         "src/hopin/agent/verdict_check.py",
+        "tests/agent/test_backend.py",
+        "tests/agent/test_backend_flow.py",
+        "tests/agent/test_backend_gateway.py",
+        "tests/agent/test_backend_runs.py",
+        "tests/agent/test_feature.py",
+        "tests/agent/test_settings.py",
+        "tests/agent/test_settings_refusal.py",
     ),
     marker="# game",
     marked_files=(

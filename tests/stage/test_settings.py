@@ -6,6 +6,8 @@ from hopin.config.secret_files import StartRefusedError
 from hopin.stage.feature import configured_stage_feature
 from tests.stage.support.tables import entry
 
+pytestmark = pytest.mark.integration
+
 PUBLIC_ORIGIN = "https://hopin.example"
 
 

@@ -25,6 +25,8 @@ from tests.support.page_build import fixture_page_build
 from tests.support.signed_in import SignedInMember, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 
@@ -145,7 +147,6 @@ async def _refused_handshake(output: Output, target: str) -> None:
         await _handshake(output, target, signed_in=False)
 
 
-@pytest.mark.integration
 class TestServerLogging:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(

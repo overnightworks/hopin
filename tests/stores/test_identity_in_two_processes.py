@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from tests.stores.support.postgres_identity import PostgresStores
     from tests.support.signed_in import SignedInMember
 
-pytestmark = pytest.mark.shared_stores
+pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
 SAME_ORIGIN_POST = {"sec-fetch-site": "same-origin", "origin": TEST_PUBLIC_ORIGIN}
 

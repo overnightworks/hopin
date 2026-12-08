@@ -35,7 +35,7 @@ from tests.game.support.table_world import (
 from tests.support.log_lines import captured_lines
 from tests.support.stores import sound_of
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 REVEAL_LINE = "Lissabon."
 FINAL_LINE = "Ihr wart alle großartig."
