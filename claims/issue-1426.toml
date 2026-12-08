@@ -1,8 +1,0 @@
-claim_id = "48546bdeb6f848639b88fa955b5b60b3"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "ab8ffe2f925138d216dcfa199b4ba6064220aff2"
-branch = "claude/issue-1426-core-imports-no-adapter"
-scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "quality/baseline.toml", "scripts/remove_feature.py", "tests"]
-opened_commit = "4eee4deb58af681d29ef9738e8ad0669119c0d85"
-whole_reason = "Declaring the core contract and moving or marking every core test that imports an adapter land together, because a contract without its marks is red and a mark without its contract is an unused finding; the test edits span about 62 files under tests/."
