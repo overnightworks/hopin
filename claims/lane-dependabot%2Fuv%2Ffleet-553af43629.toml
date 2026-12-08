@@ -1,8 +1,0 @@
-claim_id = "0dcd5662a9e44222b3911bf6acf46e4d"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
-role = "builder"
-base = "93b285a9b2a436e0f88c53024138849a1373cd08"
-branch = "dependabot/uv/fleet-553af43629"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/words/index.ts", "pyproject.toml", "src/hopin/words.py", "uv.lock"]
-opened_commit = "6dbcddc05ed13cac5ad4ab41e172517667cdf318"
-whole_reason = "The design bump moves its wheel and tarball pins together with the two words modules design-catalogs generates from it."
