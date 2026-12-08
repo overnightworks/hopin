@@ -2,6 +2,7 @@
 features after it are still told of a seat's change."""
 
 import asyncio
+from collections import Counter
 
 import pytest
 import pytest_asyncio
@@ -57,6 +58,7 @@ pytestmark = [
     pytest.mark.usefixtures("owner_and_guest_add_agents"),
 ]
 
+HOST = person_named("host")
 GUEST = person_named("guest")
 HEARD_SEATS = ParticipationSignal.HEARD_SEATS
 BUSY_WAIT_SECONDS = 30
@@ -343,7 +345,7 @@ class TestASentencesAnnouncement:
 
         await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
 
-        assert window_changes == [(GUEST, room_id)] * 3
+        assert Counter(window_changes) == {(GUEST, room_id): 4, (HOST, room_id): 1}
 
 
 class TestAFrameWhoseCommitFails:
