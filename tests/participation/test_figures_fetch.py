@@ -16,6 +16,8 @@ from tests.participation.support.figures import (
     redirect,
 )
 
+pytestmark = pytest.mark.integration
+
 FILE = glb()
 MIRROR = "https://mirror.example.test/figures/mozart.glb"
 RELEASE_ASSETS = "https://release-assets.example.test/personas/mozart.glb"

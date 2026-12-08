@@ -17,7 +17,7 @@ from tests.support.dialed_call import DialedCall, Seat, serving_dialed_call
 from tests.support.issuer import build_issuer
 from tests.support.log_lines import captured_lines
 
-pytestmark = pytest.mark.shared_stores
+pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
 OWNER_SUBJECT = "owner-subject"
 AGENT_NAME = "Mozart"

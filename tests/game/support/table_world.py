@@ -5,10 +5,11 @@ import inspect
 import json
 
 from hopin.config.constants import SignalType
-from hopin.game.quiz import QUIZ_ROUNDS, QUIZ_TOPICS, REVEAL_REQUEST, Speaker, Turn, question_request
+from hopin.game.quiz import QUIZ_ROUNDS, Speaker, Turn, question_request
 from hopin.game.table import Line
 from hopin.game.vocabulary import GamePhase, GameSignal
 from tests.game.support.fake_game_master import DEFAULT_QUESTION
+from tests.game.support.quiz_texts import TOPICS, answers_in_reveal
 from tests.signaling.support.flow import without_seq
 from tests.support.signaling_fakes import ARRIVAL_CAP_SECONDS, text_frame
 
@@ -28,7 +29,6 @@ GAME_TYPES = frozenset(
     }
 )
 IDLE = {"type": GameSignal.GAME_PHASE.value, "phase": GamePhase.IDLE.value}
-TOPICS = QUIZ_TOPICS[:QUIZ_ROUNDS]
 OPENING = (Turn(Speaker.HOPIN, question_request(TOPICS[0])),)
 
 
@@ -45,13 +45,6 @@ YIELD_CAP = 100
 def ended_by(name):
     """The frame every other seat is sent when the starter, called `name`, leaves."""
     return {**ENDED, "leaver": name}
-
-
-def answers_in_reveal(text):
-    """The answers a reveal request lists: its first line is the fixed request, its second the JSON list."""
-    request, answers = text.split("\n")
-    assert request == REVEAL_REQUEST
-    return [{key: value for key, value in answer.items() if key != "nr"} for answer in json.loads(answers)]
 
 
 def script_two_questions(game_master):

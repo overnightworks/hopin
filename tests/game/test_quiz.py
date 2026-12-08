@@ -4,6 +4,7 @@ import pytest
 
 from hopin.game.quiz import (
     QUIZ_ROUNDS,
+    QUIZ_TOPICS,
     Judgement,
     PlayerAnswer,
     Quiz,
@@ -15,7 +16,7 @@ from hopin.game.quiz import (
     question_request,
 )
 from hopin.signaling.frames import PeerId
-from tests.game.support.table_world import TOPICS, answers_in_reveal
+from tests.game.support.quiz_texts import TOPICS, answers_in_reveal
 
 STARTER = PeerId("starter")
 OTHER = PeerId("other")
@@ -29,6 +30,10 @@ def account_of(peer_id):
 
 def opening_quiz():
     return Quiz.opening(STARTER, TOPICS)
+
+
+def test_the_topic_list_offers_at_least_two_quizzes_of_topics():
+    assert len(set(QUIZ_TOPICS)) >= 2 * QUIZ_ROUNDS
 
 
 def test_a_new_quiz_asks_for_question_one():

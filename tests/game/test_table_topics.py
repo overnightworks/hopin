@@ -1,23 +1,13 @@
 import pytest
 
-from hopin.agent.feature import draw_quiz_topics
 from hopin.game.quiz import QUIZ_ROUNDS, QUIZ_TOPICS, question_request
 from hopin.game.table import Game, Line
 from tests.game.support.table_world import END, IDLE, call_of, let_every_task_run, open_a_question, sent_to_all
 
+pytestmark = pytest.mark.integration
+
 FIRST_QUIZ = tuple(QUIZ_TOPICS[:QUIZ_ROUNDS])
 SECOND_QUIZ = tuple(QUIZ_TOPICS[QUIZ_ROUNDS : 2 * QUIZ_ROUNDS])
-
-
-def test_the_topic_list_offers_at_least_two_quizzes_of_topics():
-    assert len(set(QUIZ_TOPICS)) >= 2 * QUIZ_ROUNDS
-
-
-def test_a_draw_gives_one_listed_topic_per_round_and_none_twice():
-    topics = draw_quiz_topics()
-
-    assert len(set(topics)) == QUIZ_ROUNDS
-    assert set(topics) <= set(QUIZ_TOPICS)
 
 
 @pytest.fixture

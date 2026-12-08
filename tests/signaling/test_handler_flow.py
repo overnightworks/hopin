@@ -30,6 +30,8 @@ from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signed_in import browser_handshake_headers
 from tests.support.stores import single_process_stores
 
+pytestmark = pytest.mark.integration
+
 
 def open_room(connect, account):
     ws = connect(account)
