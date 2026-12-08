@@ -1,7 +1,7 @@
 """Every member-tool call HopIn serves through `/mcp` writes one `tool_call.ended` line with its outcome."""
 
 import pytest
-from agents.mcp_server.asgi import LOGGER_NAME
+from agents.mcp_server.logger_name import LOGGER_NAME
 from agents.member import ACCEPT_INVITATION_TOOL
 from logline import Outcome
 
