@@ -101,7 +101,7 @@ def dial_in_by_the_third_person(
     wait_for_peer_count(sponsor, 2)
     if muted:
         sponsor.click("#muteBtn")
-    agent_of(sponsor).dial_in("Claude")
+    agent_of(sponsor).dial_in(AGENT_NAME)
     return host, guest, sponsor
 
 
@@ -172,6 +172,9 @@ def test_the_hearing_chip_is_compact_on_a_phone_and_toggles_under_its_full_name_
     )
     switch.click()
     expect(switch).to_have_attribute("aria-checked", "false")
+    sponsor.wait_for_function(
+        CHIP_WIDTH_SETTLED_SCRIPT, arg=[switch.element_handle(), COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS, chip_is_compact]
+    )
     caption = sponsor.locator(AGENT_TILE).locator(".name-text")
     expect(caption).to_have_text(AGENT_NAME)
     assert caption.evaluate("(element) => element.scrollWidth <= element.clientWidth")
