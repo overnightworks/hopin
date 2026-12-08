@@ -105,6 +105,12 @@ def dial_in_by_the_third_person(
     return host, guest, sponsor
 
 
+def wait_for_the_chip_to_settle(sponsor: Page, switch: Locator, *, chip_is_compact: bool) -> None:
+    sponsor.wait_for_function(
+        CHIP_WIDTH_SETTLED_SCRIPT, arg=[switch.element_handle(), COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS, chip_is_compact]
+    )
+
+
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_the_sponsor_of_a_dialed_in_agent_sees_the_switch_on_where_the_picture_puts_it_and_no_one_else_does(
     open_person: Callable[..., Page],
@@ -167,14 +173,10 @@ def test_the_hearing_chip_is_compact_on_a_phone_and_toggles_under_its_full_name_
     switch = sponsor.get_by_role("switch", name=kit_text("de", "hearing.hearSwitchName", agent=AGENT_NAME), exact=True)
 
     expect(switch).to_have_attribute("aria-checked", "true")
-    sponsor.wait_for_function(
-        CHIP_WIDTH_SETTLED_SCRIPT, arg=[switch.element_handle(), COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS, chip_is_compact]
-    )
+    wait_for_the_chip_to_settle(sponsor, switch, chip_is_compact=chip_is_compact)
     switch.click()
     expect(switch).to_have_attribute("aria-checked", "false")
-    sponsor.wait_for_function(
-        CHIP_WIDTH_SETTLED_SCRIPT, arg=[switch.element_handle(), COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS, chip_is_compact]
-    )
+    wait_for_the_chip_to_settle(sponsor, switch, chip_is_compact=chip_is_compact)
     caption = sponsor.locator(AGENT_TILE).locator(".name-text")
     expect(caption).to_have_text(AGENT_NAME)
     assert caption.evaluate("(element) => element.scrollWidth <= element.clientWidth")
