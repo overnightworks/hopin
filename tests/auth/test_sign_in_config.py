@@ -1,7 +1,6 @@
 import json
 import secrets
 import traceback
-from typing import Any
 
 import pytest
 from webauth.config import installed_web_auth_config
@@ -153,7 +152,7 @@ class TestSecretFiles:
             assert hidden not in representations
 
 
-def document_with_other_paths(document: dict[str, Any]) -> dict[str, Any]:
+def document_with_other_paths(document: dict[str, object]) -> dict[str, object]:
     """The document with every endpoint at a path no hand-built client config would use."""
     return {
         name: f"{document['issuer']}/discovered/{name}" if name.endswith(("endpoint", "uri")) else value
