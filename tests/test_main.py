@@ -31,6 +31,9 @@ if TYPE_CHECKING:
     from hopin.auth.sign_in import HopinIssuerCalls
 
 
+INSECURE_ISSUER_URL = "http://issuer.test.invalid/realms/test"
+
+
 def all_subclasses(base: type) -> set[type]:
     direct = set(base.__subclasses__())
     return direct | {nested for subclass in direct for nested in all_subclasses(subclass)}
@@ -271,11 +274,31 @@ class TestMain:
         assert "HOPIN_OIDC_ISSUER" in line
         assert TEST_ISSUER not in line
 
-    def test_ends_a_start_with_an_issuer_it_refuses_in_one_line_before_asking_it_anything(
-        self, sign_in_settings, monkeypatch, capsys
+    @pytest.mark.parametrize(
+        ("overrides_in", "setting", "absent_strings"),
+        [
+            pytest.param(
+                lambda _directory: {"oidc_issuer": INSECURE_ISSUER_URL},
+                "HOPIN_OIDC_ISSUER",
+                ("HOPIN_PUBLIC_ORIGIN", INSECURE_ISSUER_URL),
+                id="http_issuer",
+            ),
+            pytest.param(
+                lambda directory: {
+                    "turn_provider": "cloudflare",
+                    "turn_key_id_file": directory / "missing-key-id",
+                    "turn_api_token_file": directory / "missing-api-token",
+                },
+                "HOPIN_TURN_KEY_ID_FILE",
+                (),
+                id="unreadable_turn_key_file",
+            ),
+        ],
+    )
+    def test_ends_a_start_refused_locally_in_one_line_naming_the_setting_before_asking_the_issuer_anything(
+        self, sign_in_settings, monkeypatch, tmp_path, capsys, overrides_in, setting, absent_strings
     ):
-        issuer_url = "http://issuer.test.invalid/realms/test"
-        sign_in = sign_in_settings(oidc_issuer=issuer_url)
+        sign_in = sign_in_settings(**overrides_in(tmp_path))
         for name, value in sign_in.environment.items():
             monkeypatch.setenv(name, value)
         issuer = build_issuer(sign_in)
@@ -285,29 +308,8 @@ class TestMain:
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
-        assert "HOPIN_OIDC_ISSUER" in line
-        assert "HOPIN_PUBLIC_ORIGIN" not in line
-        assert issuer_url not in line
-        assert issuer.provider_metadata_fetches == []
-
-    def test_ends_a_start_with_an_unreadable_turn_key_file_naming_it_before_asking_the_issuer_anything(
-        self, sign_in_settings, monkeypatch, tmp_path, capsys
-    ):
-        sign_in = sign_in_settings(
-            turn_provider="cloudflare",
-            turn_key_id_file=tmp_path / "missing-key-id",
-            turn_api_token_file=tmp_path / "missing-api-token",
-        )
-        for name, value in sign_in.environment.items():
-            monkeypatch.setenv(name, value)
-        issuer = build_issuer(sign_in)
-
-        with pytest.raises(SystemExit) as refusal:
-            main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=issuer_calls(issuer))
-
-        assert refusal.value.code == 1
-        (line,) = capsys.readouterr().err.splitlines()
-        assert "HOPIN_TURN_KEY_ID_FILE" in line
+        assert setting in line
+        assert all(absent not in line for absent in absent_strings)
         assert issuer.provider_metadata_fetches == []
 
     def test_keeps_the_traceback_of_an_error_it_does_not_know(self, sign_in_settings, monkeypatch):
