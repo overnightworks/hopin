@@ -220,7 +220,7 @@ class HearingRoute:
             await self._hear(websocket, handle)
         finally:
             recheck.close()
-            self._participation().speech.turn_ended(handle.room_id, handle.seat)
+            self._participation().speech.turn_ended(handle)
 
     async def _tokens_for_opening(self, handle: HearingHandle) -> CallerTokens | None:
         """The tokens of one opening of the service's session, the first and each reopening: the agent's held token as
@@ -271,7 +271,7 @@ class HearingRoute:
 
         def on_speech_started(_: SpeechStart) -> Awaitable[None]:
             items.announced()
-            self._participation().person_started(handle.room_id, handle.seat)
+            self._participation().person_started(handle)
             return asyncio.sleep(0)
 
         async def on_speech_sustained(_: SustainedVoice) -> None:
@@ -283,7 +283,7 @@ class HearingRoute:
 
         def on_turn_ended(_: TurnEnd) -> Awaitable[None]:
             if items.finished():
-                self._participation().speech.turn_ended(handle.room_id, handle.seat)
+                self._participation().speech.turn_ended(handle)
             return asyncio.sleep(0)
 
         def on_reconnected(_: Reconnected) -> Awaitable[None]:

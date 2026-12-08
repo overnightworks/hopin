@@ -37,6 +37,7 @@ from tests.participation.support.speaking import (
     hold_of_a_playing_sentence,
     hold_report,
     holds,
+    hop_of,
     seats_stop,
     settled,
     sounds,
@@ -240,7 +241,7 @@ class TestWhileTheAgentIsStopping:
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
-        participation.person_started(room_id, guest.peer_id)
+        participation.person_started(await hop_of(participation, room_id, guest.peer_id))
         gate = RoomReadGate(call_store, monkeypatch, room_id, parks=1)
         stop = asyncio.create_task(participation.stop_speaking(GUEST, room_id))
         await gate.until_held(1)
@@ -279,7 +280,7 @@ class TestWhileTheAgentIsStopping:
         """CALL-69."""
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
-        ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
 
         await talks_over(participation, room_id, guest.peer_id)
         await seats_stop(host, guest)
@@ -483,7 +484,7 @@ class TestTheReportsOfTheSeats:
         room_id = await hold_of_a_playing_sentence(participation, call, seats=())
         first = host.frames(HELD)[0]
         await participation.stop_speaking(GUEST, room_id)
-        participation.speech.turn_ended(room_id, guest.peer_id)
+        participation.speech.turn_ended(await hop_of(participation, room_id, guest.peer_id))
         await speak(participation, "Zwei", room_id=room_id, render=LONG)
         await talks_over(participation, room_id, guest.peer_id)
 

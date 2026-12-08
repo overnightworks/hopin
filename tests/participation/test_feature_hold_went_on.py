@@ -24,6 +24,7 @@ from tests.participation.support.speaking import (
     hold_id,
     hold_lines,
     hold_of_a_playing_sentence,
+    hop_of,
     marked,
     rendering,
     seat_reports,
@@ -224,7 +225,7 @@ class TestAWordlessHoldGoesOn:
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
         hears_the_host(member_hearing, call)
-        participation.person_started(room_id, host.peer_id)
+        participation.person_started(await hop_of(participation, room_id, host.peer_id))
 
         await turn_ends(participation, room_id, guest.peer_id)
         while_the_other_speaks = (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id))
@@ -239,7 +240,7 @@ class TestAWordlessHoldGoesOn:
         host, guest, *_ = call
         room_id = room_of(host)
         hears_the_host(member_hearing, call)
-        participation.person_started(room_id, host.peer_id)
+        participation.person_started(await hop_of(participation, room_id, host.peer_id))
         await speak(participation, room_id=room_id, render=rendering(duration_ms=60 * 60 * 1000))
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
@@ -255,7 +256,7 @@ class TestAWordlessHoldGoesOn:
         """CALL-247."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
-        participation.person_started(room_id, host.peer_id)
+        participation.person_started(await hop_of(participation, room_id, host.peer_id))
 
         await turn_ends(participation, room_id, guest.peer_id)
 
@@ -267,10 +268,10 @@ class TestAWordlessHoldGoesOn:
         """CALL-247."""
         host, guest, *_ = call
         room_id = room_of(host)
-        participation.person_started(room_id, host.peer_id)
+        participation.person_started(await hop_of(participation, room_id, host.peer_id))
         await participation.leave(GUEST, room_id)
         await participation.leave(HOST, room_id)
-        participation.speech.turn_ended(room_id, host.peer_id)
+        participation.speech.turn_ended(await hop_of(participation, room_id, host.peer_id))
         await participation.dial_in(GUEST, room_id, "Mozart")
         hears_the_host(member_hearing, call)
         await speak(participation, room_id=room_id, render=rendering(duration_ms=60 * 60 * 1000))
@@ -328,9 +329,10 @@ class TestAWordlessHoldGoesOn:
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, call)
         hears_the_host(member_hearing, call)
-        participation.speech.turn_ended(room_id, guest.peer_id)
+        hosts_hop = await hop_of(participation, room_id, host.peer_id)
+        participation.speech.turn_ended(await hop_of(participation, room_id, guest.peer_id))
 
-        participation.person_started(room_id, host.peer_id)
+        participation.person_started(hosts_hop)
         await participation.voice_lasted(room_id, host.peer_id)
         await settled()
 

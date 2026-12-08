@@ -13,6 +13,7 @@ from tests.participation.support.speaking import (
     continues_after_the_talk_over,
     hears_the_host,
     holds,
+    hop_of,
     renders_failing,
     seats_stop,
     speak,
@@ -124,7 +125,7 @@ class TestAPersonTalksOverASentence:
         await speak(participation, room_id=room_id, render=LONG)
         await talks_over(participation, room_id, guest.peer_id)
 
-        participation.speech.turn_ended(room_id, guest.peer_id)
+        participation.speech.turn_ended(await hop_of(participation, room_id, guest.peer_id))
         gone = record_of(participation, GUEST, room_id)
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
@@ -136,7 +137,7 @@ class TestAPersonTalksOverASentence:
         """CALL-54, CALL-94, CALL-106."""
         host, guest, *_ = call
         room_id = room_of(host)
-        participation.person_started(room_id, guest.peer_id)
+        participation.person_started(await hop_of(participation, room_id, guest.peer_id))
 
         await speak(participation, room_id=room_id, render=LONG)
         await participation.voice_lasted(room_id, guest.peer_id)
@@ -151,7 +152,7 @@ class TestAPersonTalksOverASentence:
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
-        participation.person_started(room_id, guest.peer_id)
+        participation.person_started(await hop_of(participation, room_id, guest.peer_id))
 
         participation.speech.words_heard(room_id, guest.peer_id, "Moment")
         before = (record_of(participation, GUEST, room_id), standing(participation, room_id), holds(host))
@@ -174,7 +175,7 @@ class TestAPersonTalksOverASentence:
         await speak(participation, room_id=room_id, render=LONG)
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
         participation.speech.words_heard(room_id, guest.peer_id, "Moment bitte")
-        participation.person_started(room_id, guest.peer_id)
+        participation.person_started(await hop_of(participation, room_id, guest.peer_id))
 
         await heard(participation, guest.peer_id, "Moment bitte warte", ends_turn=False)
 
@@ -192,7 +193,7 @@ class TestAPersonTalksOverASentence:
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-        participation.person_started(room_id, guest.peer_id)
+        participation.person_started(await hop_of(participation, room_id, guest.peer_id))
 
         participation.speech.words_heard(room_id, guest.peer_id, "Neu")
 
@@ -205,7 +206,7 @@ class TestAPersonTalksOverASentence:
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
-        participation.person_started(room_id, guest.peer_id)
+        participation.person_started(await hop_of(participation, room_id, guest.peer_id))
 
         await heard(participation, guest.peer_id, "Ja", began_at=0.0)
 
@@ -224,7 +225,7 @@ class TestAPersonTalksOverASentence:
         host, guest, *_ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id)
-        participation.person_started(room_id, guest.peer_id)
+        participation.person_started(await hop_of(participation, room_id, guest.peer_id))
         await scheduler.advance(SENTENCE_MS / 1000)
 
         await participation.voice_lasted(room_id, guest.peer_id)
@@ -251,7 +252,7 @@ class TestAPersonTalksOverASentence:
 
         participation.speech.hear_turns_through(hear)
 
-        participation.person_started(room_id, guest.peer_id)
+        participation.person_started(await hop_of(participation, room_id, guest.peer_id))
 
         assert (record_of(participation, GUEST, room_id), (guest.peer_id, Turn.BEGAN) in told) == (None, True)
 
@@ -284,7 +285,7 @@ class TestAPersonTalksOverASentence:
         window_changes.clear()
 
         await talks_over(participation, room_id, guest.peer_id)
-        participation.speech.turn_ended(room_id, guest.peer_id)
+        participation.speech.turn_ended(await hop_of(participation, room_id, guest.peer_id))
 
         assert window_changes == [(GUEST, room_id), (GUEST, room_id)]
 
@@ -295,7 +296,7 @@ async def a_record_that_outlives_the_talk_over(participation, call, member_heari
     host, guest, *_ = call
     hears_the_host(member_hearing, call)
     room_id = room_of(host)
-    participation.person_started(room_id, host.peer_id)
+    participation.person_started(await hop_of(participation, room_id, host.peer_id))
     await speak(participation, "Eins", room_id=room_id, render=LONG)
     await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
     await participation.voice_lasted(room_id, host.peer_id)

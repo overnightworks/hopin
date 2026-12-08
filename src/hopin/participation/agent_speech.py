@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
 
     from hopin.participation.frames import ParticipationFrame
+    from hopin.participation.hearing import HearingHandle
     from hopin.participation.participants import DialedAgent
     from hopin.participation.places import Places
     from hopin.participation.shown_figures import ShownFigures
@@ -139,10 +140,10 @@ class AgentSpeech:
         refusal, or nothing when it goes on."""
         return await self._speaking.continue_speaking(agent, interrupted, finish=finish)
 
-    def person_started(self, room_id: str, seat: PeerId) -> None:
-        """A person starts speaking: each agent that hears the seat notes whether the turn began while it speaks or is
-        held. Nothing holds an agent before the voice lasts (`voice_lasted`)."""
-        self._speech.person_started(room_id, seat, self._is_speaking_or_held)
+    def person_started(self, hop: HearingHandle) -> None:
+        """A person starts speaking on the hop: each agent that hears the seat notes whether the turn began while it
+        speaks or is held. Nothing holds an agent before the voice lasts (`voice_lasted`)."""
+        self._speech.person_started(hop, self._is_speaking_or_held)
 
     async def voice_lasted(self, room_id: str, seat: PeerId) -> None:
         """A person's voice has lasted the bound: the windows say so, and each agent that hears the seat and speaks is

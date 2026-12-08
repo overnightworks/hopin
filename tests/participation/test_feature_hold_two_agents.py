@@ -90,7 +90,7 @@ class TestTwoAgentsHearingOneSeat:
         held.release.set()
         await starting
         await settled()
-        ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
         answers = await asyncio.gather(*speaking)
         await announced_since(known)
 
@@ -115,7 +115,7 @@ class TestTwoAgentsHearingOneSeat:
         held.release.set()
         await starting
         await settled()
-        ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
         answers = await asyncio.gather(*continuing)
         await settled()
 

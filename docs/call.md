@@ -326,6 +326,7 @@ Ruled by the operator:
   - CALL-245: A hold's talk-over is every person of a record standing while the agent is Stopping or held in it; a word is a letter or digit in their partial or in a line they say meanwhile.
   - CALL-246: While no word was heard, `interrupted` carries `wordless: true`; it leaves in the change that hears the first word and never returns for that id. A word heard while the agent is Stopping leaves it never wordless.
   - CALL-253: A `continue_speaking` or a `speak` naming the standing hold waits while a person of its talk-over (CALL-245) speaks, and plays in the step in which the last of them ends their turn; the hold stands meanwhile.
+  - CALL-384: A hearing hop's end ends only the turn that hop began; a turn a newer hop of the seat began stands until that hop ends it, so a waiting continue or speak (CALL-253) keeps waiting.
   - CALL-254: From the change that hears the talk-over's first word, `interrupted` carries `worded_changes`, the agents library's count of its people's partials and lines whose words changed; it only rises, and a wordless hold carries none.
   - CALL-255: A `speak`, `stop_speaking` or `continue_speaking` told fewer `worded_changes` than counted is refused `stale` at once and changes nothing, a stop also without `interrupted`; so is a `speak` naming the hold when words changed while it rendered.
   - CALL-256: A person of the talk-over whose turn began after a waiting choice voids it once their voice lasts the bound: the call answers `not_interrupted`, and a new hold stands at the same place under a new id.
