@@ -155,6 +155,7 @@ Ruled by the operator:
   - CALL-297: Outside a chair, under 97 px of tile width, as a strip tile can be, it stands at the tile's lower right, 2 px from its right and bottom edges.
   - CALL-298: There it takes the compact form, shrunk to its track with the icon on the knob.
   - CALL-299: Outside a chair, under 97 px of tile width and a coarse pointer, the switch's touch margin is given back, so its drawn chip keeps its place and its target is clipped by the tile.
+  - CALL-385: Wherever its label would not fit whole (a tile under 292 px), the switch takes the compact form as well, with the same accessible name, and the tile's caption wraps so the agent's whole name stays readable.
 - CALL-359: Everyone in the call sees, on the tile of each person a joined agent hears (the heard person's own tile included), design's ear mark with the agent's name: „{agent} hört dich“ on one's own tile, „{agent} hört {name}“ on another's.
   - CALL-360: The mark stands while the server's record (CALL-286) has the joined agent hearing a seat that is not parked, a muted microphone included; another seat of the same account never carries it. With the setting off, none shows (CALL-294).
   - CALL-361: Every seat, a later one included, is told a `heard_seats` frame, holding no token, sound or text: each heard seat with the ids of its agents, at an agent's join, a switch change and a seat's join, park and resume.

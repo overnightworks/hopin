@@ -33,8 +33,9 @@
 .tile.agent .sponsor::before {
     content: "\00b7\00a0";
 }
-/* A stated turn state may take a second line, so its word is never cut. */
-.tile.agent .name.stated {
+/* The caption takes a second line for the badge, the sponsor and a stated turn state, so the agent's name is cut only
+   where it alone fills a line. */
+.tile.agent .name {
     height: auto;
     min-height: 28px;
     padding-block: 5px;

@@ -42,6 +42,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.speaking]
 SWITCH = AGENT_HEARING_SWITCH
 SWITCH_NAME = kit_text("de", "hearing.agentMayHearMe")
 TOLERANCE_PIXELS = 1
+COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS = 40
 MINIMUM_NON_TEXT_CONTRAST = 3
 CHANNELS = re.compile(r"[\d.]+")
 STYLE_COLORS = """
@@ -144,6 +145,32 @@ def test_a_press_is_answered_by_the_servers_record_which_the_switch_shows(
     expect(switch).to_have_attribute("aria-checked", "false")
     switch.click()
     expect(switch).to_have_attribute("aria-checked", "true")
+
+
+@pytest.mark.parametrize(
+    ("form_factor", "chip_is_compact"),
+    [pytest.param(DESKTOP, False, id="desktop"), pytest.param(PHONE, True, id="phone")],
+)
+def test_the_hearing_chip_is_compact_on_a_phone_and_toggles_under_its_full_name_beside_the_whole_agent_name(
+    open_person: Callable[..., Page],
+    e2e_server: RunningServer,
+    page_errors: list[str],
+    agent_of: Callable[[Page], Agent],
+    form_factor: dict[str, Any],
+    chip_is_compact: bool,
+) -> None:
+    """CALL-385: Where the chip's label would not fit the tile, the chip is its compact form under the same accessible
+    name, it still toggles, and the caption shows the agent's whole name."""
+    _host, _guest, sponsor = dial_in_by_the_third_person(open_person, e2e_server, page_errors, agent_of, form_factor)
+    switch = sponsor.get_by_role("switch", name=kit_text("de", "hearing.hearSwitchName", agent=AGENT_NAME), exact=True)
+
+    expect(switch).to_have_attribute("aria-checked", "true")
+    assert (box_of(switch)["width"] <= COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS) is chip_is_compact
+    switch.click()
+    expect(switch).to_have_attribute("aria-checked", "false")
+    caption = sponsor.locator(AGENT_TILE).locator(".name-text")
+    expect(caption).to_have_text(AGENT_NAME)
+    assert caption.evaluate("(element) => element.scrollWidth <= element.clientWidth")
 
 
 def test_the_owner_of_an_agent_another_member_added_sees_the_switch_off_and_the_member_sees_none(
