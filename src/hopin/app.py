@@ -430,6 +430,7 @@ def create_app(
     call_features: Sequence[CallFeatureBuilder] = (),
     wall_clock: Callable[[], float] = time.time,
 ) -> FastAPI:
+    turn_relay = build_turn_relay(settings, turn_transport)
     sign_in_configs = build_sign_in_configs(
         settings,
         realm,
@@ -438,7 +439,6 @@ def create_app(
         issuer_calls,
         wall_clock,
     )
-    turn_relay = build_turn_relay(settings, turn_transport)
 
     timers = scheduler if scheduler is not None else AsyncioScheduler()
     deadlines = InMemoryDeadlines(timers)

@@ -290,6 +290,26 @@ class TestMain:
         assert issuer_url not in line
         assert issuer.provider_metadata_fetches == []
 
+    def test_ends_a_start_with_an_unreadable_turn_key_file_naming_it_before_asking_the_issuer_anything(
+        self, sign_in_settings, monkeypatch, tmp_path, capsys
+    ):
+        sign_in = sign_in_settings(
+            turn_provider="cloudflare",
+            turn_key_id_file=tmp_path / "missing-key-id",
+            turn_api_token_file=tmp_path / "missing-api-token",
+        )
+        for name, value in sign_in.environment.items():
+            monkeypatch.setenv(name, value)
+        issuer = build_issuer(sign_in)
+
+        with pytest.raises(SystemExit) as refusal:
+            main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=issuer_calls(issuer))
+
+        assert refusal.value.code == 1
+        (line,) = capsys.readouterr().err.splitlines()
+        assert "HOPIN_TURN_KEY_ID_FILE" in line
+        assert issuer.provider_metadata_fetches == []
+
     def test_keeps_the_traceback_of_an_error_it_does_not_know(self, sign_in_settings, monkeypatch):
         for name, value in sign_in_settings().environment.items():
             monkeypatch.setenv(name, value)
