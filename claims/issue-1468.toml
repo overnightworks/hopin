@@ -1,0 +1,8 @@
+claim_id = "cc722a37879d4d61970bb1ecda5acd74"
+agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
+role = "builder"
+base = "d6147df81a6f362357e8721ed39b9c518325798a"
+branch = "claude/issue-1468-broken-video-ends-its-load"
+scope = ["frontend/src/lib/call/files.ts", "frontend/src/lib/ui/chat.svelte.ts", "frontend/src/routes/(call)/+layout.svelte", "tests/e2e/test_chat.py"]
+opened_commit = "4c515b643f70ad950d2fc6879939f32a09f7f572"
+whole_reason = "The chat file's load state, its owner in the call layer, the page that shows it and the test that waits on it change together."
