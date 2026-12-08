@@ -1,7 +1,6 @@
 import logging
 import os
 from contextlib import contextmanager
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -22,7 +21,6 @@ from tests.e2e.support.media import FAKE_MEDIA_BROWSER_ARGS, MEDIA_PERMISSIONS, 
 from tests.e2e.support.mesh_pair import ConnectedPair, pair_connector
 from tests.e2e.support.people import DESKTOP, PERSON_ADDRESS_BASE, person_address_offsets
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
-from tests.e2e.support.shards import select_shard
 from tests.support.issuer import refresh_token_for
 from tests.support.signed_in import SignedInMember, new_account, signed_in_member
 
@@ -32,10 +30,6 @@ if TYPE_CHECKING:
     from playwright.sync_api import Browser, BrowserContext, Page, Request
 
 PAGE_NAVIGATED_AWAY = "net::ERR_ABORTED"
-
-
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    select_shard(config, items, Path(__file__).parent)
 
 
 @pytest.fixture(scope="session")
