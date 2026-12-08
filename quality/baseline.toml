@@ -30,7 +30,14 @@
 [clones."tests/auth/test_sign_in_backchannel_erasure.py"]
 host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 
+[adapter_imports]
+"tests/config" = 1
+"tests/participation" = 1
+"tests/signaling" = 1
+
 [test_twins]
+"tests/agent/test_backend.py" = { helpers = 1 }
+"tests/agent/test_backend_runs.py" = { helpers = 1 }
 "tests/agent/test_speech_settings.py" = { twins = 1 }
 "tests/auth/test_gate.py" = { twins = 1 }
 "tests/auth/test_sign_in_backchannel_erasure.py" = { helpers = 1 }
@@ -44,8 +51,6 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/e2e/participation/test_agent_voice_mute.py" = { helpers = 1 }
 "tests/game/support/call_world.py" = { helpers = 2 }
 "tests/game/support/table_world.py" = { helpers = 1 }
-"tests/game/test_quiz_agent_backend.py" = { helpers = 1 }
-"tests/game/test_quiz_agent_backend_runs.py" = { helpers = 1 }
 "tests/game/test_voice_speech.py" = { helpers = 2 }
 "tests/participation/conftest.py" = { helpers = 1 }
 "tests/participation/support/figures.py" = { helpers = 1 }

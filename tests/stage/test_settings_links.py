@@ -4,6 +4,8 @@ from hopin.stage.settings import linked_context
 from tests.stage.support.tables import ORIGIN, SKAT
 from tests.stage.support.tables import TABLE_ID as KEY
 
+pytestmark = pytest.mark.integration
+
 CHESS = SKAT.model_copy(
     update={"name": "chess", "origin": "https://chess.example", "frame_path": "/play/{context}/live"}
 )

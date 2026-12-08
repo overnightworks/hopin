@@ -4,7 +4,7 @@ import pytest
 
 from tests.stage.support.tables import entry
 
-pytestmark = pytest.mark.usefixtures("game_environment", "logging_restored")
+pytestmark = [pytest.mark.usefixtures("game_environment", "logging_restored"), pytest.mark.integration]
 
 SENTINEL_ORIGIN = "https://sentinel.example"
 SENTINEL_PATH = "/sentinel/{context}"

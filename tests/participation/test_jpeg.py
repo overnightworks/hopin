@@ -1,7 +1,7 @@
 import pytest
 
 from hopin.participation.jpeg import size_of
-from tests.support.pictures import APPLICATION_SEGMENT, START_OF_IMAGE, START_OF_SCAN, jpeg_of
+from tests.support.jpeg_bytes import APPLICATION_SEGMENT, START_OF_IMAGE, START_OF_SCAN, jpeg_of
 
 TABLE = bytes.fromhex("ffc400040000")
 

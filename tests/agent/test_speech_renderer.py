@@ -18,7 +18,7 @@ from hopin.participation.vocabulary import VoiceFailure
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import SPOKEN_WAV, event_stream, offering, speech_requests, spoken_request
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 
 class StubRelyingParty:

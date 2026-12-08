@@ -3,7 +3,7 @@ import pytest
 from hopin.main import main
 from tests.support.game_environment import GAME_ENVIRONMENT
 
-pytestmark = pytest.mark.usefixtures("game_environment", "logging_restored")
+pytestmark = [pytest.mark.usefixtures("game_environment", "logging_restored"), pytest.mark.integration]
 
 
 class TestServeRefusesTheGameSettings:

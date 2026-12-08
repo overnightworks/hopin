@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from tests.stores.support.postgres_identity import PostgresStores
     from tests.stores.support.scratch_database import ScratchDatabase
 
-pytestmark = pytest.mark.shared_stores
+pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
 
 @dataclass(frozen=True)

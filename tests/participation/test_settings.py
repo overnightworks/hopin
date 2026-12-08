@@ -7,6 +7,8 @@ from pydantic_settings import SettingsError
 
 from hopin.participation.settings import ParticipationSettings
 
+pytestmark = pytest.mark.integration
+
 SOURCES_VARIABLE = "HOPIN_FIGURE_SOURCES"
 ALLOWED_PREFIX = "https://figures.example.test/personas/releases/download/"
 
