@@ -48,11 +48,6 @@ class Invited:
         self.agent = None
         self.standing = standing
 
-    @classmethod
-    async def of(cls, owner, member, participation):
-        [standing] = await participation.standings_of(AGENT)
-        return cls(owner, member, participation, standing)
-
     @property
     def invitation(self):
         return self.standing.invitation
@@ -78,8 +73,7 @@ class Invited:
 @pytest_asyncio.fixture
 async def invited(link, participation, listeners):
     owner, member = await owner_and_member_offered_the_agent(link, participation, listeners)
-    await add_the_offered_agent(participation, member)
-    return await Invited.of(owner, member, participation)
+    return Invited(owner, member, participation, await add_the_offered_agent(participation, member))
 
 
 def frames_of(browser, signal):
@@ -276,9 +270,8 @@ class TestAnInvitation:
         await let_reads_finish()
         stale = await invited.accept()
 
-        await add_the_offered_agent(invited.participation, invited.member)
+        standing = await add_the_offered_agent(invited.participation, invited.member)
 
-        [standing] = await invited.participation.standings_of(AGENT)
         assert (stale, standing.invitation.invitation_id != invited.invitation.invitation_id) == (
             AgentRefusal.STALE_INVITATION,
             True,
@@ -536,9 +529,9 @@ class TestAnAgentInTheCall:
     async def test_an_agent_accepted_again_after_it_left_is_a_tile_under_another_id(self, invited):
         await invited.accept()
         await invited.participation.leave(AGENT, invited.owner.room_id)
-        await add_the_offered_agent(invited.participation, invited.member)
+        standing = await add_the_offered_agent(invited.participation, invited.member)
 
-        await (await Invited.of(invited.owner, invited.member, invited.participation)).accept()
+        await Invited(invited.owner, invited.member, invited.participation, standing).accept()
 
         joined = frames_of(invited.member, ParticipationSignal.AGENT_JOINED)
         left = frames_of(invited.member, ParticipationSignal.AGENT_LEFT)

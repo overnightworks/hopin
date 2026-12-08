@@ -27,6 +27,7 @@ from hopin.signaling.scheduler import DeadlineKind
 from tests.participation.support.own_accounts import (
     AGENT,
     OWNER,
+    acceptance_of_standing,
     add_the_offered_agent,
     agent_calls,
     let_reads_finish,
@@ -110,7 +111,8 @@ async def invited(link, participation, listeners):
     """The owner hosts a call and has added the owner's agent, which holds the invitation: the owner, a member of the
     adders group and the arguments of the agent's accept."""
     owner, member = await owner_and_member_offered_the_agent(link, participation, listeners)
-    return owner, member, await add_the_offered_agent(participation, owner)
+    standing = await add_the_offered_agent(participation, owner)
+    return owner, member, acceptance_of_standing(owner.room_id, standing)
 
 
 @pytest_asyncio.fixture

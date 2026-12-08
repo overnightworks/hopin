@@ -182,10 +182,14 @@ async def owner_and_member_offered_the_agent(link, participation, listeners):
 
 
 async def add_the_offered_agent(participation, adder):
-    """The adder adds the agent it was offered, which holds the invitation then: the arguments of its accept."""
+    """The adder adds the agent it was offered: the agent's standing, which holds the invitation then."""
     [offer] = offers_sent_to(adder)
     await adder.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
     await let_reads_finish()
     [standing] = await participation.standings_of(AGENT)
-    invitation = standing.invitation
-    return acceptance_of(adder.room_id, invitation.invitation_id, invitation.epoch)
+    return standing
+
+
+def acceptance_of_standing(room_id, standing):
+    """The arguments of an accept of the invitation the standing holds."""
+    return acceptance_of(room_id, standing.invitation.invitation_id, standing.invitation.epoch)

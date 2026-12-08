@@ -31,6 +31,7 @@ from tests.participation.support.hearing_scene import heard
 from tests.participation.support.own_accounts import (
     AGENT,
     OWNER,
+    acceptance_of_standing,
     add_the_offered_agent,
     owner_and_member_offered_the_agent,
 )
@@ -107,8 +108,8 @@ async def invitation_of(link, participation, listeners):
 
     async def add_by(adder_name):
         adder = {OWNER: owner, "guest": member}[adder_name]
-        acceptance = await add_the_offered_agent(participation, adder)
-        return owner, member, await participation.accept(AGENT, acceptance, None)
+        standing = await add_the_offered_agent(participation, adder)
+        return owner, member, await participation.accept(AGENT, acceptance_of_standing(adder.room_id, standing), None)
 
     return add_by
 
