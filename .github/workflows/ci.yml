@@ -214,10 +214,11 @@ jobs:
           JOB_INDEX: ${{ strategy.job-index }}
           JOB_TOTAL: ${{ strategy.job-total }}
           HOPIN_BROWSER_COVERAGE_DIR: ${{ runner.temp }}/browser-coverage-raw
-        # pytest-random: browser flows share one server per shard and run in file order. The leg splits by the committed
-        # durations, which it copies to its own file; --clean-durations leaves that file with only this leg's tests.
+        # The leg splits by the committed durations, which it copies to its own file; --clean-durations leaves that file
+        # with only this leg's tests.
         run: |
           cp tests/e2e/durations/e2e.json "${LEG_DURATIONS}"
+          # pytest-random: browser flows share one server per shard and run in file order.
           coverage run -m pytest -p no:randomly -n 2 -m "e2e and not live" \
             --splits "${JOB_TOTAL}" --group "$((JOB_INDEX + 1))" \
             --store-durations --clean-durations --durations-path "${LEG_DURATIONS}" \
