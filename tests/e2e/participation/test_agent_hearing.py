@@ -43,6 +43,8 @@ SWITCH = AGENT_HEARING_SWITCH
 SWITCH_NAME = kit_text("de", "hearing.agentMayHearMe")
 TOLERANCE_PIXELS = 1
 COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS = 40
+# A tile's width is measured after its first paint, and until then its chip is the compact one.
+CHIP_WIDTH_SETTLED_SCRIPT = "([chip, maximum, compact]) => (chip.getBoundingClientRect().width <= maximum) === compact"
 MINIMUM_NON_TEXT_CONTRAST = 3
 CHANNELS = re.compile(r"[\d.]+")
 STYLE_COLORS = """
@@ -165,7 +167,9 @@ def test_the_hearing_chip_is_compact_on_a_phone_and_toggles_under_its_full_name_
     switch = sponsor.get_by_role("switch", name=kit_text("de", "hearing.hearSwitchName", agent=AGENT_NAME), exact=True)
 
     expect(switch).to_have_attribute("aria-checked", "true")
-    assert (box_of(switch)["width"] <= COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS) is chip_is_compact
+    sponsor.wait_for_function(
+        CHIP_WIDTH_SETTLED_SCRIPT, arg=[switch.element_handle(), COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS, chip_is_compact]
+    )
     switch.click()
     expect(switch).to_have_attribute("aria-checked", "false")
     caption = sponsor.locator(AGENT_TILE).locator(".name-text")
