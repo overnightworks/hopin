@@ -279,11 +279,12 @@ def _principal_of_person(person: Person) -> Principal:
     return Principal(iss=person.issuer, sub=person.subject)
 
 
-def _principal_of(issuer: str, scope: Scope) -> Principal:
+def _front_caller_of(issuer: str, scope: Scope) -> FrontCaller:
     person = resource_person(HTTPConnection(scope))
     # webauth binds the store to one issuer, and an account's id is that issuer's `sub`; the issuer goes out exactly
-    # as the relying party holds it.
-    return Principal(iss=issuer, sub=person.id)
+    # as the relying party holds it. It resolves `agent` exactly for a token of the realm's agent group, which is an
+    # agent account.
+    return FrontCaller(Principal(iss=issuer, sub=person.id), agent_account=person.agent is not None)
 
 
 def _own_account_of(scope: Scope) -> OwnAccount | None:
@@ -604,7 +605,7 @@ class ParticipationFeature:
         tools = [_as_person_tool(tool, opening) for tool in participation_tools(built.current, voice)]
         return McpPersonFront(
             tools,
-            resolve_person=partial(_principal_of, relying_party.issuer),
+            resolve_person=partial(_front_caller_of, relying_party.issuer),
             resources=MemberResources(built.current),
             changes=built.changes,
             offered_tools=partial(built.offered_tools, [tool.declaration.name for tool in tools]),
