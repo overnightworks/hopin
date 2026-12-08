@@ -16,7 +16,7 @@ from hopin.rooms.reference import room_reference
 from hopin.signaling.call_store import CallStore
 from hopin.signaling.handler import SignalingHandler
 from tests.game.support.fake_game_master import DEFAULT_QUESTION
-from tests.game.support.quiz_texts import TOPICS
+from tests.game.support.quiz_texts import TOPICS, answers_in_reveal
 from tests.game.support.table_world import (
     END,
     END_ROOM,
@@ -29,7 +29,6 @@ from tests.game.support.table_world import (
     START,
     answer,
     answering,
-    answers_in_reveal,
     asked,
     assert_no_driver_failed,
     assert_no_game_frame_after_room_closed,

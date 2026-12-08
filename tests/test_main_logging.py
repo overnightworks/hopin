@@ -144,7 +144,6 @@ async def _refused_handshake(output: Output, target: str) -> None:
         await _handshake(output, target, signed_in=False)
 
 
-@pytest.mark.integration
 class TestServerLogging:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
