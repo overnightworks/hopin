@@ -339,23 +339,16 @@ class TestAnOffersTelling:
 
 
 class TestASentencesAnnouncement:
-    async def test_a_sentence_announcement_whose_commit_fails_tells_no_window_change(
+    async def test_a_sentence_announcement_whose_commit_fails_tells_no_window_change_for_the_sentences_start(
         self, participation, call, member_hearing, window_changes, call_store, monkeypatch
     ):
         room_id = await a_record_that_outlives_the_talk_over(participation, call, member_hearing)
-        told_before_the_announcement = []
-
-        def announces_a_line(commit):
-            announces = carrying(ParticipationSignal.AGENT_LINE.value)(commit)
-            if announces:
-                told_before_the_announcement.append(len(window_changes))
-            return announces
-
-        fail_next_commit(call_store, monkeypatch, when=announces_a_line)
+        window_changes.clear()
+        fail_next_commit(call_store, monkeypatch, when=carrying(ParticipationSignal.AGENT_LINE.value))
 
         await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
 
-        assert len(window_changes) == told_before_the_announcement[0]
+        assert window_changes == [(GUEST, room_id)] * 3
 
 
 class TestAFrameWhoseCommitFails:
