@@ -15,7 +15,7 @@ async def groups_never_read(connection):
     raise AssertionError("nobody adds, so no groups are read")
 
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 LEASE = 30.0
 PERSON = Person("issuer", "agent-subject")

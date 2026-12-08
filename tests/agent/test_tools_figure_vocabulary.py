@@ -7,6 +7,8 @@ from agents.figure_vocabulary import FigureMood as AgentMood
 
 from hopin.participation.vocabulary import FigureFraming, FigureGesture, FigureMood
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize(
     ("named", "told"),

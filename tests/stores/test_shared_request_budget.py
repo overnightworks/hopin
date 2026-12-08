@@ -6,7 +6,7 @@ from webauth.policies import RateLimitPolicy
 from hopin.config.constants import HEALTH_PATH, LOGIN_PATH
 from hopin.config.web_policy import AUTH_START_PATH
 
-pytestmark = pytest.mark.shared_stores
+pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
 # HopIn takes webauth's default budgets, so this is the library's number for a sign-in start.
 SIGN_IN_BUDGET_REQUESTS = RateLimitPolicy().sign_in.max_requests

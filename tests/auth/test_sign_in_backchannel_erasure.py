@@ -32,6 +32,8 @@ from tests.support.signaling_fakes import ManualScheduler
 from tests.support.signed_in import an_older_session, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
+pytestmark = pytest.mark.integration
+
 ABNORMAL_CLOSE_CODE = 4999
 FOUND_ELSEWHERE = 302
 UNAUTHENTICATED = 401

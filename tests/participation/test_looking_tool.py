@@ -21,7 +21,8 @@ from hopin.participation.vocabulary import (
     ParticipationSignal,
 )
 from tests.participation.support.tool_calls import call_in
-from tests.support.pictures import jpeg_of, part, parts_of
+from tests.support.jpeg_bytes import jpeg_of
+from tests.support.pictures import part, parts_of
 
 pytestmark = pytest.mark.integration
 

@@ -4,6 +4,8 @@ import pytest
 
 from hopin.participation.sentence_sound import SoundMarks, WordEnd, WordMarks
 
+pytestmark = pytest.mark.integration
+
 TEXT = "Hallo liebe Welt."
 # "Hallo" ends at 5 code points and 400 ms, "liebe" at 11 and 800 ms, "Welt" at 16 and 1200 ms; a full stop follows.
 WORDS = ((5, 400), (11, 800), (16, 1200))

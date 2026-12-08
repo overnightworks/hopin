@@ -39,7 +39,7 @@ from tests.game.support.table_world import (
 from tests.support.log_lines import captured_lines, runs_logged
 from tests.support.signaling_fakes import disconnect_frame
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 
 def starter_ends_unsettled(starter):

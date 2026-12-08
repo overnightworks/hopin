@@ -30,7 +30,8 @@ from tests.participation.support.ends import (
 )
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import HeldWrite, host_and_guest
-from tests.support.pictures import jpeg_of, part, parts_of
+from tests.support.jpeg_bytes import jpeg_of
+from tests.support.pictures import part, parts_of
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 

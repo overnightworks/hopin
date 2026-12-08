@@ -10,6 +10,8 @@ from hopin.game.frames import (
 from hopin.game.vocabulary import BROWSER_ENUMS, FEATURE_NAME, GameRefusal
 from scripts import generate_wire
 
+pytestmark = pytest.mark.integration
+
 if TYPE_CHECKING:
     from pathlib import Path
 

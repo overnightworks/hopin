@@ -19,7 +19,7 @@ from hopin.game.vocabulary import GAME_RUN_DEADLINE_SECONDS, GamePhase, GameRefu
 from hopin.participation.voice import VoiceStore
 from tests.game.support.call_world import IDLE, asked, phase, question, refused, serving_call
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Holds, Rejects, Succeeds, correct
-from tests.game.support.table_world import answers_in_reveal
+from tests.game.support.quiz_texts import answers_in_reveal
 from tests.game.support.world import StoreSpy, wait_in_a_worker
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, hold_grants, issuer_calls, refresh_token_for

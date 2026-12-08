@@ -12,6 +12,8 @@ from hopin.signaling.frames import (
     WireFrame,
 )
 
+pytestmark = pytest.mark.imports_adapter
+
 
 @pytest.mark.parametrize(
     ("frame", "sent"),
