@@ -2,7 +2,7 @@
 # Dependabot's docker entry moves the digest through review.
 # The page is built here and only its output travels on, so the final image
 # carries no Node. The adapter writes to ../src/hopin/web/build.
-FROM node:26-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc AS page-build
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS page-build
 WORKDIR /build/frontend
 # Node 26 bundles no corepack; the corepack installed here then provisions the
 # pnpm version that package.json's packageManager pins.
