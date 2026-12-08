@@ -504,9 +504,9 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "fastapi", specifier = ">=0.123.7" },
     { name = "overnightworks-agents", extras = ["backend", "mcp-client", "mcp-server", "redis"], git = "https://github.com/overnightworks/agents?tag=v0.107.0" },
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.15.0" },
+    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.19.0" },
     { name = "overnightworks-speech-client", git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&tag=v0.30.0" },
-    { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.19.0" },
+    { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.20.0" },
     { name = "overnightworks-video-client", git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.4.0" },
     { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?tag=v0.58.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
@@ -526,7 +526,7 @@ dev = [
     { name = "fakeredis", extras = ["lua"], specifier = ">=2.35,<3" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "mypy", specifier = ">=1.19.1" },
-    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?tag=v0.48.0" },
+    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?tag=v0.49.0" },
     { name = "overnightworks-webauth-testing", git = "https://github.com/overnightworks/webauth?subdirectory=packages%2Ftesting&tag=v0.58.0" },
     { name = "pyjwt", specifier = ">=2.15.1" },
     { name = "pytest", specifier = ">=9.0.2" },
@@ -961,8 +961,8 @@ redis = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.48.0"
-source = { git = "https://github.com/overnightworks/design?tag=v0.48.0#bde0ce874fee2e1502d36e16ba14874bbe90a82e" }
+version = "0.49.0"
+source = { git = "https://github.com/overnightworks/design?tag=v0.49.0#72f43905a054c99b078951613596be7a449e5d4b" }
 
 [package.optional-dependencies]
 catalogs = [
@@ -971,8 +971,8 @@ catalogs = [
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.15.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.15.0#c817d504c4140c078cfc53e2dcf8c6d175544055" }
+version = "1.19.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.19.0#1f30e98a4598d2154dae340b78185cf81ebd057f" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
@@ -990,8 +990,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-tandem"
-version = "0.19.0"
-source = { git = "https://github.com/overnightworks/tandem?tag=v0.19.0#d3a49de9223b1c7ca4ce4a7c46a7ebf10d14dd9f" }
+version = "0.20.0"
+source = { git = "https://github.com/overnightworks/tandem?tag=v0.20.0#92102188c244e76321d921539b419e2ac1c81c24" }
 dependencies = [
     { name = "overnightworks-logline" },
     { name = "redis" },
