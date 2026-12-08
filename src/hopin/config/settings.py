@@ -36,7 +36,8 @@ def _require_https_origin(origin: str) -> str:
         raise ValueError("must be an https origin") from None
     host = f"[{parts.hostname}]" if ":" in (parts.hostname or "") else parts.hostname
     authority = host if port is None else f"{host}:{port}"
-    if not host or origin != f"https://{authority}":
+    # urlsplit lowercases the host, and the host's case is not part of its identity.
+    if not host or parts.netloc.lower() != authority or origin != f"https://{parts.netloc}":
         raise ValueError("must be an https origin: a host and an optional port, with nothing after them")
     return origin
 

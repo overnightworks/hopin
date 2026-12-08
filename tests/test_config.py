@@ -111,7 +111,13 @@ class TestServerSettings:
             sign_in_settings(**{setting: None})
 
     @pytest.mark.parametrize(
-        "origin", ["https://hopin.test.invalid", "https://hopin.test.invalid:8443", "https://[::1]:8443"]
+        "origin",
+        [
+            "https://hopin.test.invalid",
+            "https://hopin.test.invalid:8443",
+            "https://HopIn.test.invalid",
+            "https://[::1]:8443",
+        ],
     )
     def test_public_origin_of_a_host_and_an_optional_port_is_accepted(self, sign_in_settings, origin):
         assert sign_in_settings(public_origin=origin).settings.public_origin == origin
@@ -127,7 +133,6 @@ class TestServerSettings:
             ("public_origin", "https://hopin.test.invalid#fragment"),
             ("public_origin", "https://user@hopin.test.invalid"),
             ("public_origin", "https://hopin.test.invalid:"),
-            ("public_origin", "https://HOPIN.test.invalid"),
             ("public_origin", "https://hopin.test.invalid:not-a-port"),
             ("oidc_client_secret_file", "relative/client-secret"),
             ("session_secret_file", "relative/session-secret"),
