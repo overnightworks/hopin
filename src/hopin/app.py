@@ -362,7 +362,8 @@ def _routed_app(
 def _assemble_app(
     settings: ServerSettings,
     *,
-    page_build: Path,
+    shell: PageShell,
+    sign_in_pages: BuiltSignInPages,
     languages: AppLanguages,
     shared_stores: SharedStores,
     sign_in_configs: SignInConfigs,
@@ -376,7 +377,6 @@ def _assemble_app(
 ) -> FastAPI:
     session_transaction = identity.session_transaction
     request_language = dependencies.request_language
-    shell, sign_in_pages = load_pages(page_build, languages, request_language)
     auth = build_web_auth(
         sign_in_configs,
         WebAuthStores(sign_in=identity.sign_in_transaction, sessions=session_transaction),
@@ -431,6 +431,7 @@ def create_app(
     wall_clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     turn_relay = build_turn_relay(settings, turn_transport)
+    shell, sign_in_pages = load_pages(page_build, languages, dependencies.request_language)
     sign_in_configs = build_sign_in_configs(
         settings,
         realm,
@@ -444,7 +445,8 @@ def create_app(
     deadlines = InMemoryDeadlines(timers)
     return _assemble_app(
         settings,
-        page_build=page_build,
+        shell=shell,
+        sign_in_pages=sign_in_pages,
         languages=languages,
         shared_stores=shared_stores,
         sign_in_configs=sign_in_configs,

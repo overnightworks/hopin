@@ -219,18 +219,21 @@ class TestMain:
     def test_ends_a_build_the_page_shell_refuses_in_one_line_naming_the_file_the_cause_and_the_build_command(
         self, sign_in_settings, monkeypatch, tmp_path, capsys, break_the_build, refused_file, cause_fragment
     ):
-        for name, value in sign_in_settings().environment.items():
+        sign_in = sign_in_settings()
+        for name, value in sign_in.environment.items():
             monkeypatch.setenv(name, value)
         broken_build = break_the_build(tmp_path / "build")
+        issuer = build_issuer(sign_in)
 
         with pytest.raises(SystemExit) as refusal:
-            main(["serve"], build_directory=broken_build, issuer_calls=issuer_calls_at(ServerSettings()))
+            main(["serve"], build_directory=broken_build, issuer_calls=issuer_calls(issuer))
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
         assert refused_file in line
         assert cause_fragment in line
         assert "make frontend" in line
+        assert issuer.provider_metadata_fetches == []
 
     def test_ends_a_start_on_a_database_that_does_not_answer_in_one_line_naming_the_setting(
         self, sign_in_settings, monkeypatch, capsys
