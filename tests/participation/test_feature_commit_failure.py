@@ -2,7 +2,6 @@
 features after it are still told of a seat's change."""
 
 import asyncio
-from collections import Counter
 
 import pytest
 import pytest_asyncio
@@ -345,7 +344,13 @@ class TestASentencesAnnouncement:
 
         await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
 
-        assert Counter(window_changes) == {(GUEST, room_id): 4, (HOST, room_id): 1}
+        assert window_changes == [
+            (GUEST, room_id),  # the guest's words reach the record
+            (GUEST, room_id),  # the held sentence's heard part ends as a line in the guest agent's window
+            (HOST, room_id),  # and in the host agent's window
+            (GUEST, room_id),  # the hold over the guest's agent ends
+            (GUEST, room_id),  # the guest's turn ends
+        ]
 
 
 class TestAFrameWhoseCommitFails:
