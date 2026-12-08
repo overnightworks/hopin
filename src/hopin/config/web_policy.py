@@ -15,7 +15,7 @@ of them here: webauth derives from it the sign-in budget's paths (logout include
 """
 
 from webauth.people import PEOPLE_PATH_PREFIX
-from webauth.policies import PathRules
+from webauth.policies import PathRules, RateLimitPolicy
 from webauth.sign_in_routes import SignInPaths
 
 from hopin.config.constants import CALL_FEATURES_PATH, CALL_PATH, HEALTH_LIVE_PATH, HEALTH_PATH, HOME_PATH
@@ -27,6 +27,7 @@ LOGOUT_PATH = SIGN_IN_PATHS.logout_path
 RETURN_TO_QUERY_PARAMETER = SIGN_IN_PATHS.login_redirect.redirect_query_param
 # The health check is the edge's readiness probe and `/health/live` its liveness probe.
 RATE_LIMIT_EXEMPT_PATH_RULES = PathRules(exact=frozenset({HEALTH_PATH, HEALTH_LIVE_PATH}))
+RATE_LIMIT_POLICY = RateLimitPolicy(exempt=RATE_LIMIT_EXEMPT_PATH_RULES)
 
 PEOPLE_PATH_RULES = PathRules(prefixes=(PEOPLE_PATH_PREFIX,))
 

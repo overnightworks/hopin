@@ -11,7 +11,15 @@ from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId, Word
 
 from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import LEAVE_CALL
-from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS, OwnAccountAgent, call_place, room_of_link
+from tests.e2e.support.dialed_agent import (
+    AGENT_TILE,
+    REQUEST_SECONDS,
+    WINDOW_READ_MILLISECONDS,
+    OwnAccountAgent,
+    call_place,
+    room_of_link,
+)
+from tests.e2e.support.hearing_hops import until
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
@@ -178,6 +186,11 @@ class Speaker:
 
     def window(self) -> PlaceWindow:
         return self.scene.agent.window(self.room)
+
+    def until_window(self, holds: Callable[[PlaceWindow], bool], what: str) -> None:
+        """Let the owner's page run until `holds` of the agent's window; the wait reads the window no oftener than the
+        request budget of the agent's address leaves room for."""
+        until(self.scene.owner, lambda: holds(self.window()), what, WINDOW_READ_MILLISECONDS)
 
     def stop(self) -> dict[str, Any]:
         return self.scene.agent.call(STOP_SPEAKING_TOOL, {"place": call_place(self.room).model_dump()})

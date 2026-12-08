@@ -8,7 +8,7 @@ from fastapi import APIRouter
 from webauth.admission import AdmissionConfig
 from webauth.config import SessionLifetime, WebAuthConfig
 from webauth.oidc import OidcClientConfig
-from webauth.policies import CsrfPolicy, RateLimitPolicy
+from webauth.policies import CsrfPolicy
 from webauth.ports import AuditSink
 from webauth.proxies import TrustedProxies
 from webauth.sign_in_routes import LogoutPageText
@@ -23,7 +23,7 @@ from hopin.config.constants import (
     SESSION_LIFETIME_SECONDS,
 )
 from hopin.config.secret_files import StartRefusedError, read_secret_file
-from hopin.config.web_policy import AUTH_CALLBACK_PATH, RATE_LIMIT_EXEMPT_PATH_RULES, SIGN_IN_PATHS
+from hopin.config.web_policy import AUTH_CALLBACK_PATH, RATE_LIMIT_POLICY, SIGN_IN_PATHS
 from hopin.words import text
 
 if TYPE_CHECKING:
@@ -157,7 +157,7 @@ def build_web_auth(
             max_sessions=None,
             security_headers=security_headers,
             csrf_origin=CsrfPolicy(),
-            rate_limit=RateLimitPolicy(exempt=RATE_LIMIT_EXEMPT_PATH_RULES),
+            rate_limit=RATE_LIMIT_POLICY,
             languages=languages,
         ),
         oidc=OidcSignIn(

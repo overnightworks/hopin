@@ -142,26 +142,22 @@ class HeldAgent:
 
     def sponsor_voice_lasts(self, item_id: str = ITEM, hold: str = "1", heard_to: int | None = None) -> None:
         self._voice_lasts(item_id)
-        until(
-            self.speaker.scene.owner,
-            lambda: self.speaker.window().interrupted == held_in_the_sentence(hold, heard_to),
-            f"the agent's hold {hold}",
+        self.speaker.until_window(
+            lambda window: window.interrupted == held_in_the_sentence(hold, heard_to), f"the agent's hold {hold}"
         )
 
     def sponsor_says_a_short_sound(self, text: str) -> None:
         """A voice that ends before the bound: the service sends its start and transcript, never the lasting voice."""
         for event in a_sentence(text):
             self.session.say(event)
-        until(
-            self.speaker.scene.owner,
-            lambda: [line.text for line in self.speaker.window().entries] == [text],
-            "the short sound's line",
+        self.speaker.until_window(
+            lambda window: [line.text for line in window.entries] == [text], "the short sound's line"
         )
 
     def sponsor_finishes_speaking(self) -> None:
         """The sponsor's turn ends with a word."""
         self.session.say(completed("Ich bin fertig"))
-        until(self.speaker.scene.owner, lambda: self.speaker.window().talked_over is None, "the end of the turn")
+        self.speaker.until_window(lambda window: window.talked_over is None, "the end of the turn")
 
     def told_changes(self) -> int:
         """The `worded_changes` of the hold the window states, which an agent that decides on that hold tells its
@@ -291,11 +287,9 @@ def test_a_sentence_talked_over_in_its_last_second_is_not_cut_and_the_hold_stand
     the agent's first sentence left, no browser cuts its sound, the second sentence never sounds, the window shows no
     hold until the sentence has ended and then the hold between sentences, and the whole line enters uncut."""
     near_its_end.sponsor_voice_lasts_in_the_last_second()
-    until(
-        near_its_end.speaker.scene.owner,
-        lambda: (
-            near_its_end.speaker.window().interrupted
-            == Interrupted(id="1", place=HoldPlace(at=HoldPoint.BETWEEN_SENTENCES), wordless=True)
+    near_its_end.speaker.until_window(
+        lambda window: (
+            window.interrupted == Interrupted(id="1", place=HoldPlace(at=HoldPoint.BETWEEN_SENTENCES), wordless=True)
         ),
         "the hold between sentences",
     )
@@ -334,10 +328,8 @@ def test_a_hold_is_placed_only_once_the_seats_reported_or_the_report_bound_passe
         person.wait_for_function("() => window.contextsSuspended > 0", timeout=PLAYBACK_WAIT_MILLISECONDS)
     stopping = speaking.speaker.window()
 
-    until(
-        speaking.speaker.scene.owner,
-        lambda: speaking.speaker.window().interrupted == held_in_the_sentence("1"),
-        "the hold placed at the report bound",
+    speaking.speaker.until_window(
+        lambda window: window.interrupted == held_in_the_sentence("1"), "the hold placed at the report bound"
     )
     placed = speaking.speaker.window()
 
@@ -405,10 +397,8 @@ def check_the_same_sound_goes_on(
     for person in held.everyone:
         expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
         after_it(person)
-    until(
-        held.speaker.scene.owner,
-        lambda: [text for text, _ in agents_lines(held.speaker.window())] == [HELD_SENTENCE],
-        "the held sentence's line",
+    held.speaker.until_window(
+        lambda window: [text for text, _ in agents_lines(window)] == [HELD_SENTENCE], "the held sentence's line"
     )
     for person in held.everyone:
         person.wait_for_function("() => window.soundsStarted.length === 2", timeout=PLAYBACK_WAIT_MILLISECONDS)
@@ -564,11 +554,7 @@ def test_a_hold_through_whose_talk_over_no_word_was_heard_goes_on_with_the_same_
     wordless = held.speaker.window()
 
     held.sponsor_coughs()
-    until(
-        held.speaker.scene.owner,
-        lambda: held.speaker.window().went_on == WentOn(id="1"),
-        "the hold that went on by itself",
-    )
+    held.speaker.until_window(lambda window: window.went_on == WentOn(id="1"), "the hold that went on by itself")
 
     assert wordless.interrupted == held_in_the_sentence("1")
     check_the_same_sound_goes_on(held, held.speaker.window())
