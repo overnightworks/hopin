@@ -286,6 +286,7 @@ class TestMain:
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
         assert "HOPIN_OIDC_ISSUER" in line
+        assert "HOPIN_PUBLIC_ORIGIN" not in line
         assert issuer_url not in line
         assert issuer.provider_metadata_fetches == []
 

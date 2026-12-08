@@ -153,21 +153,6 @@ class TestSecretFiles:
             assert hidden not in representations
 
 
-class TestRefusedUrls:
-    def test_an_http_issuer_stops_the_start_naming_the_issuer_setting_and_not_the_value_without_asking_the_issuer(
-        self, sign_in_settings
-    ):
-        value = "http://issuer.test.invalid/realms/test"
-        sign_in = sign_in_settings(oidc_issuer=value)
-        issuer = build_issuer(sign_in)
-        rate_limits = in_thread_stores().rate_limits
-        with pytest.raises(SignInConfigurationError, match="HOPIN_OIDC_ISSUER is refused") as refusal:
-            build_sign_in_configs(sign_in.settings, TEST_REALM, (), rate_limits, issuer_calls(issuer))
-        assert "HOPIN_PUBLIC_ORIGIN" not in str(refusal.value)
-        assert value not in str(refusal.value)
-        assert issuer.provider_metadata_fetches == []
-
-
 def document_with_other_paths(document: dict[str, Any]) -> dict[str, Any]:
     """The document with every endpoint at a path no hand-built client config would use."""
     return {
