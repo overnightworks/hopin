@@ -1,0 +1,8 @@
+claim_id = "3a1deb0d63f54aaa9a2de29a3504b4a8"
+agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
+role = "builder"
+base = "954ef88b99c741c01fc558344b093873c919af11"
+branch = "claude/issue-1328-served-hopin-admits-people-token"
+scope = ["tests/e2e/support/server.py", "tests/support"]
+opened_commit = "2cb9bf33ab191c869a342207c8dc1bbd786e7537"
+whole_reason = "The served-process test harness and its fake issuer support."
