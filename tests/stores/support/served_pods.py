@@ -19,7 +19,7 @@ from tests.stores.support.service_gate import ServiceGate
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
-from tests.support.people_export import ask, erase, people_token, read_archive
+from tests.support.people_export import erase, exported, people_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 
 if TYPE_CHECKING:
@@ -46,9 +46,7 @@ class PeopleApp:
     issuer: FakeIssuer
 
     def export(self, subject: str) -> dict:
-        answer = ask(self.client, subject, people_token(self.issuer))
-        assert answer.status_code == 200
-        return read_archive(answer.content)[1]
+        return exported(self.client, subject, people_token(self.issuer))
 
     def erase(self, subject: str, *, dry_run: bool = False) -> dict:
         answer = erase(self.client, subject, people_token(self.issuer), dry_run=dry_run)
