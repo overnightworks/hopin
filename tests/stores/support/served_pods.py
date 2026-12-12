@@ -39,8 +39,8 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class PeopleApp:
     """The people routes in front of the stores the pods share: an app in this process over the same Redis and
-    Postgres, which admits the people token the test's issuer signs, because the pods trust an issuer at a `.invalid`
-    address and verify no token of it. Every call carries an admin's token of the people client."""
+    Postgres, which admits the people token the test's issuer signs, because the pods of `pods` trust an issuer at a
+    `.invalid` address and verify no token of it; `people_pod` is the one that does. Every call carries an admin's token of the people client."""
 
     client: TestClient
     issuer: FakeIssuer
