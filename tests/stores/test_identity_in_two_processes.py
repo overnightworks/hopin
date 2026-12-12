@@ -6,6 +6,7 @@ import pytest
 from hopin.config.constants import ACCOUNT_PATH, HEALTH_PATH
 from hopin.config.web_policy import LOGOUT_PATH
 from tests.stores.support.pod_pair import starting_pod
+from tests.support.people_export import bearer, export_path, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 from tests.support.signed_in import signed_in_member
 
@@ -99,3 +100,9 @@ class TestErasureInTwoProcesses:
         assert (exported["data"], exported["withheld"]) == ({}, [])
         assert [[kind["count"] for kind in answer["kinds"]] for answer in (counted, erased)] == [[0, 0, 0]] * 2
         assert postgres_stores.account_of("ghost") is None
+
+    def test_a_served_process_exports_a_person_to_the_people_client_it_admits(self, people_pod, people_app):
+        answer, content = people_pod.answer(export_path("ghost"), headers=bearer(people_token(people_app.issuer)))
+
+        assert answer == HTTPStatus.OK
+        assert read_archive(content)[1]["data"] == {}

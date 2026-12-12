@@ -39,8 +39,9 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class PeopleApp:
     """The people routes in front of the stores the pods share: an app in this process over the same Redis and
-    Postgres, which admits the people token the test's issuer signs, because the pods trust an issuer at a `.invalid`
-    address and verify no token of it. Every call carries an admin's token of the people client."""
+    Postgres, which admits the people token the test's issuer signs, because the pods of `pods` trust an issuer at a
+    `.invalid` address and verify no token of it; `people_pod` is the one that does.
+    Every call carries an admin's token of the people client."""
 
     client: TestClient
     issuer: FakeIssuer
@@ -75,6 +76,24 @@ def people_app(
     )
     with TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False) as client:
         yield PeopleApp(client, issuer)
+
+
+@pytest.fixture
+def people_pod(
+    people_app: PeopleApp, pod_environment: dict[str, str], redis_gate: ServiceGate, tmp_path: Path
+) -> Iterator[Pod]:
+    """One `hopin serve` of the realm with a people client, which verifies tokens against the key set of
+    `people_app`'s issuer, so `people_app.issuer` signs tokens it admits."""
+    key_set_file = tmp_path / "key-set.json"
+    key_set_file.write_bytes(people_app.issuer.fetch_key_set(""))
+    environment = {
+        **pod_environment,
+        "REALM_PEOPLE_CLIENT_ID": str(TEST_PEOPLE_REALM.people_client_id),
+        "HOPIN_TEST_KEY_SET_FILE": str(key_set_file),
+    }
+    with starting_pod(environment, redis_gate.url, tmp_path, name="people") as started:
+        started.wait_until_serving(HEALTH_PATH)
+        yield started
 
 
 @pytest.fixture
