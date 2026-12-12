@@ -9,10 +9,10 @@ subscription, in seconds, so a test of a start that never gets one ends in a mom
 import sys
 from pathlib import Path
 
+from webauth.web_auth import IssuerCalls
 from webauth_testing import FakeIssuer
 
 from hopin.agent.mcp import PLACE_SUBSCRIPTION_WAIT_SECONDS
-from hopin.auth.sign_in import HopinIssuerCalls
 from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.main import serve_on_migrated_database
 
@@ -23,7 +23,7 @@ serve_on_migrated_database(
     settings,
     realm,
     Path(page_build_directory),
-    issuer_calls=HopinIssuerCalls(
+    issuer_calls=IssuerCalls(
         fetch_provider_metadata=FakeIssuer(
             issuer=settings.oidc_issuer, client_id=realm.client_id
         ).fetch_provider_metadata

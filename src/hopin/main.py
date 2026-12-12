@@ -54,7 +54,7 @@ from hopin.agent.speech_settings import SpeechSettings
 from hopin.agent.verdict_check import BackendOf, add_command, configured_agreements  # game
 from hopin.agent.video_settings import VideoSettings
 from hopin.app import create_app
-from hopin.auth.sign_in import ISSUER_OVER_HTTPS, HopinIssuerCalls, LoggingAuditSink
+from hopin.auth.sign_in import ISSUER_OVER_HTTPS, LoggingAuditSink
 from hopin.config.constants import UVICORN_WEBSOCKET_IMPLEMENTATION
 from hopin.config.secret_files import StartRefusedError
 from hopin.config.settings import DatabaseSettings, RealmSettings, ServerSettings
@@ -77,6 +77,7 @@ if TYPE_CHECKING:
 
     from fastapi import FastAPI
     from pydantic_settings import BaseSettings
+    from webauth.web_auth import IssuerCalls
 
     from hopin.stores.identity import IdentityStores
     from hopin.stores.shared import SharedStores
@@ -137,7 +138,7 @@ def build_application(
     page_build: Path,
     shared_stores: SharedStores,
     identity: IdentityStores,
-    issuer_calls: HopinIssuerCalls,
+    issuer_calls: IssuerCalls,
     *,
     subscription_wait_seconds: float = PLACE_SUBSCRIPTION_WAIT_SECONDS,
 ) -> FastAPI:
@@ -202,7 +203,7 @@ def serve(
     page_build: Path,
     shared_stores: SharedStores,
     identity: IdentityStores,
-    issuer_calls: HopinIssuerCalls,
+    issuer_calls: IssuerCalls,
     *,
     subscription_wait_seconds: float = PLACE_SUBSCRIPTION_WAIT_SECONDS,
     run: Callable[[FastAPI, UvicornOptions], None] = run_uvicorn,
@@ -226,7 +227,7 @@ def serve_on_migrated_database(
     realm: RealmSettings,
     page_build: Path,
     *,
-    issuer_calls: HopinIssuerCalls,
+    issuer_calls: IssuerCalls,
     subscription_wait_seconds: float = PLACE_SUBSCRIPTION_WAIT_SECONDS,
     run: Callable[[FastAPI, UvicornOptions], None] = run_uvicorn,
 ) -> None:
@@ -315,7 +316,7 @@ def main(
     arguments: Sequence[str] | None = None,
     *,
     build_directory: Path = BUILD_DIRECTORY,
-    issuer_calls: HopinIssuerCalls = ISSUER_OVER_HTTPS,
+    issuer_calls: IssuerCalls = ISSUER_OVER_HTTPS,
     quiz_backend_of: BackendOf = gateway_backend,  # game
 ) -> None:
     parser = command_line_parser()
