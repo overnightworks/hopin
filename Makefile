@@ -1,4 +1,4 @@
-.PHONY: verdict-repeatability install lint wire wire-check catalogs format test shared-stores dead run e2e frontend frontend-check frontend-test
+.PHONY: verdict-repeatability install lint wire wire-check catalogs format test shared-stores dead run e2e refresh-e2e-durations frontend frontend-check frontend-test
 
 # Fails the target loud unless the variable $(1) names what to run; $(2) is an example.
 require = $(if $($(1)),,$(error name what to run with $(1)=..., for example make $(2)))
@@ -33,6 +33,11 @@ test:
 e2e: frontend
 	$(call require,T,e2e T=tests/e2e/<module>)
 	uv run pytest -m "e2e and not live" --output test-results $(T)
+
+# Replaces tests/e2e/durations/e2e.json with the durations that main's newest successful CI run joined from its shards.
+refresh-e2e-durations:
+	run=$$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId') && \
+	gh run download "$$run" --name e2e-durations --dir tests/e2e/durations
 
 # HOPIN_TEST_REDIS_URL and HOPIN_TEST_POSTGRES_URL name the stores; the Postgres user may create databases.
 shared-stores:
