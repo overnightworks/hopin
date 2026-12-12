@@ -11,6 +11,7 @@ from hopin.config.constants import SESSION_RECHECK_SECONDS, WEBSOCKET_PATH
 from tests.signaling.support.flow import number_frames_after_the_first
 from tests.signaling.support.served_sessions import ServedSessions
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import issuer_calls_at
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signed_in import SignedInMember, handshake_headers, signed_in_member
@@ -34,6 +35,7 @@ def app(sign_in_settings, stores, scheduler):
         page_build=fixture_page_build(),
         shared_stores=in_thread_stores(),
         identity=stores,
+        issuer_calls=issuer_calls_at(settings),
         scheduler=scheduler,
     )
 

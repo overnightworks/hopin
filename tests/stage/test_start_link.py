@@ -13,6 +13,7 @@ from hopin.stage.feature import StageFeature
 from hopin.stage.vocabulary import StageSignal
 from tests.stage.support.tables import OTHER_TABLE_ID, SKAT, TABLE_ID, TABLE_LINK
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import issuer_calls_at
 from tests.support.page_build import FIXTURE_DIRECTORY, fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import RecordingFeature
@@ -51,13 +52,15 @@ class World:
 
     def __init__(self, sign_in_settings, call_features):
         self.stores = single_process_stores()
+        settings = sign_in_settings().settings
         self.app = create_app(
-            sign_in_settings().settings,
+            settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
             identity=self.stores,
             call_features=call_features,
+            issuer_calls=issuer_calls_at(settings),
         )
         config = installed_web_auth_config(self.app)
         self.member = signed_in_member(self.stores, config)

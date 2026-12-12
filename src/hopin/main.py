@@ -54,7 +54,7 @@ from hopin.agent.speech_settings import SpeechSettings
 from hopin.agent.verdict_check import BackendOf, add_command, configured_agreements  # game
 from hopin.agent.video_settings import VideoSettings
 from hopin.app import create_app
-from hopin.auth.sign_in import LoggingAuditSink
+from hopin.auth.sign_in import ISSUER_OVER_HTTPS, HopinIssuerCalls, LoggingAuditSink
 from hopin.config.constants import UVICORN_WEBSOCKET_IMPLEMENTATION
 from hopin.config.secret_files import StartRefusedError
 from hopin.config.settings import DatabaseSettings, RealmSettings, ServerSettings
@@ -137,6 +137,7 @@ def build_application(
     page_build: Path,
     shared_stores: SharedStores,
     identity: IdentityStores,
+    issuer_calls: HopinIssuerCalls,
     *,
     subscription_wait_seconds: float = PLACE_SUBSCRIPTION_WAIT_SECONDS,
 ) -> FastAPI:
@@ -150,6 +151,7 @@ def build_application(
         page_build=page_build,
         shared_stores=shared_stores,
         identity=identity,
+        issuer_calls=issuer_calls,
         call_features=(
             configured_game_feature(voices),  # game
             ParticipationFeature(
@@ -200,6 +202,7 @@ def serve(
     page_build: Path,
     shared_stores: SharedStores,
     identity: IdentityStores,
+    issuer_calls: HopinIssuerCalls,
     *,
     subscription_wait_seconds: float = PLACE_SUBSCRIPTION_WAIT_SECONDS,
     run: Callable[[FastAPI, UvicornOptions], None] = run_uvicorn,
@@ -212,6 +215,7 @@ def serve(
         page_build,
         shared_stores,
         identity,
+        issuer_calls,
         subscription_wait_seconds=subscription_wait_seconds,
     )
     run(application, uvicorn_options(settings))
@@ -222,6 +226,7 @@ def serve_on_migrated_database(
     realm: RealmSettings,
     page_build: Path,
     *,
+    issuer_calls: HopinIssuerCalls,
     subscription_wait_seconds: float = PLACE_SUBSCRIPTION_WAIT_SECONDS,
     run: Callable[[FastAPI, UvicornOptions], None] = run_uvicorn,
 ) -> None:
@@ -241,6 +246,7 @@ def serve_on_migrated_database(
             page_build,
             shared_stores,
             PostgresIdentity(engine, LoggingAuditSink()),
+            issuer_calls,
             subscription_wait_seconds=subscription_wait_seconds,
             run=run_at_head,
         )
@@ -309,6 +315,7 @@ def main(
     arguments: Sequence[str] | None = None,
     *,
     build_directory: Path = BUILD_DIRECTORY,
+    issuer_calls: HopinIssuerCalls = ISSUER_OVER_HTTPS,
     quiz_backend_of: BackendOf = gateway_backend,  # game
 ) -> None:
     parser = command_line_parser()
@@ -327,7 +334,7 @@ def main(
         if parsed.command == "migrate":
             migrate_database(DatabaseSettings())
         else:
-            serve_on_migrated_database(ServerSettings(), RealmSettings(), build_directory)
+            serve_on_migrated_database(ServerSettings(), RealmSettings(), build_directory, issuer_calls=issuer_calls)
     except StartRefusedError as refused:
         parser.exit(1, f"{refused}\n")
     except PageBuildError as refused:

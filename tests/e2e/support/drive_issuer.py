@@ -7,6 +7,7 @@ close the sign-in window before it finishes; it offers three members of `/apps/s
 
 import argparse
 import html
+import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -31,10 +32,9 @@ ACCOUNTS = {
     "third-member": ("drive-third-member", [LOGIN_GROUP], "Cleo Member"),
     "outsider": ("drive-outsider", [], "Otto Outsider"),
 }
-APPROVE_PATH = "/auth/approve"
+APPROVE_SUFFIX = "/approve"
 ACCOUNT_FIELD = "account"
 REDIRECT_HOST_SUFFIX = ".drive.localhost"
-OPENID_CONNECT = "/protocol/openid-connect"
 
 APPROVAL_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Drive sign-in</title></head><body>
@@ -68,14 +68,25 @@ def _approval_form(approve_url: str, parameters: list[tuple[str, str]], account:
     )
 
 
+def _path_of(document: dict[str, str], member: str) -> str:
+    return urlsplit(document[member]).path
+
+
 def drive_issuer_app(issuer_url: str, client_secret: str) -> Starlette:
+    """The issuer's routes at the paths its own discovery document names, and the document at the standard place."""
     issuer = build_issuer_at(issuer_url, TEST_REALM.client_id, client_secret)
-    realm_path = urlsplit(issuer_url).path
+    discovery_url = f"{issuer_url}/.well-known/openid-configuration"
+    document = json.loads(issuer.fetch_provider_metadata(discovery_url))
+    authorization_path = _path_of(document, "authorization_endpoint")
+    approve_path = authorization_path + APPROVE_SUFFIX
+
+    async def discovery(_request: Request) -> Response:
+        return Response(issuer.fetch_provider_metadata(discovery_url), media_type="application/json")
 
     async def authorize(request: Request) -> Response:
         parameters = parse_qsl(request.url.query)
         forms = "".join(
-            _approval_form(f"{realm_path}{OPENID_CONNECT}{APPROVE_PATH}", parameters, account, f"Approve as {name}")
+            _approval_form(approve_path, parameters, account, f"Approve as {name}")
             for account, (_, _, name) in ACCOUNTS.items()
         )
         return HTMLResponse(APPROVAL_PAGE.replace("__FORMS__", forms))
@@ -109,14 +120,14 @@ def drive_issuer_app(issuer_url: str, client_secret: str) -> Starlette:
             return RedirectResponse(target, status_code=302)
         return HTMLResponse("<p>Signed out of the drive.</p>")
 
-    base = f"{realm_path}{OPENID_CONNECT}"
     return Starlette(
         routes=[
-            Route(f"{base}/auth", authorize),
-            Route(f"{base}{APPROVE_PATH}", approve),
-            Route(f"{base}/token", token, methods=["POST"]),
-            Route(f"{base}/certs", certificates),
-            Route(f"{base}/logout", logout),
+            Route(urlsplit(discovery_url).path, discovery),
+            Route(authorization_path, authorize),
+            Route(approve_path, approve),
+            Route(_path_of(document, "token_endpoint"), token, methods=["POST"]),
+            Route(_path_of(document, "jwks_uri"), certificates),
+            Route(_path_of(document, "end_session_endpoint"), logout),
         ]
     )
 
