@@ -1,5 +1,5 @@
 claim_id = "5b395bbe0eb94544a81f23831ad37825"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
+agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
 role = "builder"
 base = "fef1fdc6a01eb9d4752e8aeca3c86b0f8ed81a12"
 branch = "claude/issue-1437-e2e-shards-by-pytest-split"
