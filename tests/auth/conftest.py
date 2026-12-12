@@ -51,9 +51,9 @@ def make_harness(sign_in_settings) -> Callable[..., SignInHarness]:
         sign_in.settings.oidc_client_secret_file.write_text(
             sign_in.client_secret + ("\r\n" if windows_line_ending else "\n")
         )
-        configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits)
         issuer = build_issuer(sign_in)
         calls = issuer_calls(issuer)
+        configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits, calls)
         if key_set_of is not None:
             calls = replace(calls, fetch_key_set=key_set_of.fetch_key_set)
         stores = stores_of(audit)

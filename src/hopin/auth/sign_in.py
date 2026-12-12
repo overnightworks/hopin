@@ -5,9 +5,11 @@ from urllib.parse import urlsplit
 
 import structlog
 from fastapi import APIRouter
+from webauth import WebAuthError
 from webauth.admission import AdmissionConfig
-from webauth.config import SessionLifetime, WebAuthConfig
-from webauth.oidc import OidcClientConfig
+from webauth.config import SessionLifetime, WebAuthConfig, WebAuthSettingError
+from webauth.https_client import fetch_provider_metadata_over_https
+from webauth.oidc import OidcClientConfig, ProviderMetadataFetch, discover_oidc_client_config
 from webauth.policies import CsrfPolicy
 from webauth.ports import AuditSink
 from webauth.proxies import TrustedProxies
@@ -40,8 +42,6 @@ if TYPE_CHECKING:
     from hopin.config.settings import RealmSettings, ServerSettings
     from hopin.words import Language
 
-OPENID_CONNECT_PATH = "/protocol/openid-connect"
-
 logger = structlog.get_logger()
 
 
@@ -54,6 +54,16 @@ class LoggingAuditSink(AuditSink):
 
 class SignInConfigurationError(StartRefusedError):
     """The sign-in settings cannot start HopIn; the message names settings, never their values."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class HopinIssuerCalls(IssuerCalls):
+    """The calls to the issuer: webauth's three and the one that reads its metadata document at start."""
+
+    fetch_provider_metadata: ProviderMetadataFetch = fetch_provider_metadata_over_https
+
+
+ISSUER_OVER_HTTPS = HopinIssuerCalls()
 
 
 @dataclass(frozen=True)
@@ -69,19 +79,26 @@ def build_sign_in_configs(
     realm: RealmSettings,
     feature_scopes: tuple[str, ...],
     rate_limits: RateLimitBackend,
+    issuer_calls: HopinIssuerCalls,
     wall_clock: Callable[[], float] = time.time,
 ) -> SignInConfigs:
+    """The sign-in configuration; the issuer's metadata document is read last, so a refused local setting never
+    touches the network."""
     client_secret = read_secret_file(settings.oidc_client_secret_file, "HOPIN_OIDC_CLIENT_SECRET_FILE")
     session_secret = read_secret_file(settings.session_secret_file, "HOPIN_SESSION_SECRET_FILE")
-    try:
-        oidc_client = _build_oidc_client(settings, realm, client_secret, feature_scopes)
-    except ValueError as refusal:
-        raise SignInConfigurationError(f"HOPIN_OIDC_ISSUER and HOPIN_PUBLIC_ORIGIN are refused: {refusal}") from None
     trusted_proxies = _parse_trusted_proxies(settings.trusted_proxies)
     try:
         web_auth = _build_web_auth(settings, session_secret, rate_limits, wall_clock)
     except ValueError as refusal:
         raise SignInConfigurationError(f"HOPIN_SESSION_SECRET_FILE is refused: {refusal}") from None
+    try:
+        oidc_client = _discover_oidc_client(
+            settings, realm, client_secret, feature_scopes, issuer_calls.fetch_provider_metadata
+        )
+    except (WebAuthError, WebAuthSettingError) as refusal:
+        # The issuer is the one setting of the client config that reaches webauth unchecked: the origin was held to
+        # hopin's own form at the settings, which is no looser than the form webauth checks.
+        raise SignInConfigurationError(f"HOPIN_OIDC_ISSUER is refused: {refusal}") from None
     groups = AdmissionConfig(
         bound_issuer=oidc_client.issuer, login_group=realm.login_group, admin_group=realm.admin_group
     )
@@ -95,16 +112,16 @@ def _parse_trusted_proxies(raw: str) -> TrustedProxies:
         raise SignInConfigurationError("HOPIN_TRUSTED_PROXIES is refused: name addresses or CIDR blocks") from None
 
 
-def _build_oidc_client(
-    settings: ServerSettings, realm: RealmSettings, client_secret: SecretStr, feature_scopes: tuple[str, ...]
+def _discover_oidc_client(
+    settings: ServerSettings,
+    realm: RealmSettings,
+    client_secret: SecretStr,
+    feature_scopes: tuple[str, ...],
+    fetch_provider_metadata: ProviderMetadataFetch,
 ) -> OidcClientConfig:
-    openid_connect = settings.oidc_issuer + OPENID_CONNECT_PATH
-    return OidcClientConfig(
-        issuer=settings.oidc_issuer,
-        authorization_endpoint=f"{openid_connect}/auth",
-        token_endpoint=f"{openid_connect}/token",
-        jwks_url=f"{openid_connect}/certs",
-        end_session_endpoint=f"{openid_connect}/logout",
+    return discover_oidc_client_config(
+        settings.oidc_issuer,
+        fetch_provider_metadata=fetch_provider_metadata,
         client_id=realm.client_id,
         client_secret=client_secret,
         redirect_uri=settings.public_origin + AUTH_CALLBACK_PATH,
@@ -145,7 +162,7 @@ def build_web_auth(
     languages: AppLanguages,
     request_language: Callable[[HTTPConnection], str],
     security_headers: SecurityHeadersPolicy,
-    issuer_calls: IssuerCalls | None = None,
+    issuer_calls: IssuerCalls,
     gate: SessionGate | None = None,
     logout_button_label: Callable[[str], str] = words_logout_button_label,
 ) -> WebAuth:

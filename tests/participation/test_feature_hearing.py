@@ -17,7 +17,6 @@ from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.chat_window import LINES_PER_WINDOW, LineKind, WindowLine
 from hopin.participation.feature import OFFERS_FAILED_EVENT
 from hopin.participation.hearing import Hearing, HearingHandle
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.offers import Offers
 from hopin.participation.vocabulary import HearingFailure, HearingRefusal, ParticipationSignal, ServiceBusy
 from tests.participation.support.ends import (
@@ -31,10 +30,9 @@ from tests.participation.support.hearing_scene import heard
 from tests.participation.support.own_accounts import (
     AGENT,
     OWNER,
-    acceptance_of,
-    agent_calls_and_listens,
-    let_reads_finish,
-    offers_sent_to,
+    acceptance_of_standing,
+    add_the_offered_agent,
+    owner_and_member_offered_the_agent,
 )
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import announced_since
@@ -43,15 +41,15 @@ from tests.signaling.support.browsers import host_and_guest
 from tests.support.call_state import redis_client
 from tests.support.log_lines import captured_lines
 
-pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.asyncio,
+    pytest.mark.hears,
+    pytest.mark.usefixtures("owner_and_guest_add_agents"),
+]
 
 GUEST = person_named("guest")
 HOST = person_named("host")
-
-
-@pytest.fixture(autouse=True)
-def members(groups_of_seat):
-    groups_of_seat[OWNER] = groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
 
 
 def switch(agent_id, *, on):
@@ -105,22 +103,12 @@ async def dialed(link, participation):
 async def invitation_of(link, participation, listeners):
     """An agent with an account of its own, offered to the call of its owner (the host seat) and a member, who adds
     it; the result accepts the invitation."""
-    owner = await link.join(OWNER)
-    member = await link.join("guest", owner.room_id)
-    await agent_calls_and_listens(participation, listeners)
-    await let_reads_finish()
+    owner, member = await owner_and_member_offered_the_agent(link, participation, listeners)
 
     async def add_by(adder_name):
         adder = {OWNER: owner, "guest": member}[adder_name]
-        [offer] = offers_sent_to(adder)
-        await adder.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
-        await let_reads_finish()
-        [standing] = await participation.standings_of(AGENT)
-        invitation = standing.invitation
-        agent = await participation.accept(
-            AGENT, acceptance_of(owner.room_id, invitation.invitation_id, invitation.epoch), None
-        )
-        return owner, member, agent
+        standing = await add_the_offered_agent(participation, adder)
+        return owner, member, await participation.accept(AGENT, acceptance_of_standing(adder.room_id, standing), None)
 
     return add_by
 
@@ -801,7 +789,7 @@ class TestTheEnds:
         [
             pytest.param(leave_by_the_agent, ["member_ended"], id="leave"),
             pytest.param(remove_by_the_host, ["member_ended"], id="removal"),
-            pytest.param(leave_by_the_sponsor, ["member_ended", "speaker_ended"], id="the_sponsors_seat_leaving"),
+            pytest.param(leave_by_the_sponsor, ["speaker_ended", "member_ended"], id="the_sponsors_seat_leaving"),
             pytest.param(end_by_the_host, ["place_ended"], id="the_rooms_end"),
             pytest.param(shut_down, ["place_ended"], id="shutdown"),
         ],

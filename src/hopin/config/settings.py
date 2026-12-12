@@ -1,3 +1,5 @@
+import ipaddress
+import string
 from pathlib import Path
 from typing import Annotated, Self
 from urllib.parse import urlsplit
@@ -5,6 +7,7 @@ from urllib.parse import urlsplit
 from pydantic import AfterValidator, BeforeValidator, Field, RedisDsn, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from webauth.admission import GroupPath
+from webauth.https_client import is_https_url
 
 from hopin.config.constants import (
     DEFAULT_HOST,
@@ -22,9 +25,32 @@ def _require_no_trailing_slash(issuer: str) -> str:
     return issuer
 
 
-def _require_origin_without_path(origin: str) -> str:
-    if origin.removeprefix("https://").removeprefix("http://").partition("/")[1]:
-        raise ValueError("must be an origin without a path")
+_HOST_NAME_CHARACTERS = frozenset(string.ascii_lowercase + string.digits + ".-")
+
+
+def _is_plain_host(hostname: str) -> bool:
+    # A bracketed address has no zone id; a name is ASCII letters, digits, dots and hyphens.
+    if ":" in hostname:
+        return ipaddress.IPv6Address(hostname).scope_id is None
+    return bool(hostname) and set(hostname) <= _HOST_NAME_CHARACTERS
+
+
+def _require_https_origin(origin: str) -> str:
+    # HOPIN_PUBLIC_ORIGIN's form is decided here: https, a plain host and an optional port, nothing else. Sign-in
+    # registers URLs under it and webauth checks them only after it asked the issuer; refusing a bad origin here
+    # keeps it from reaching the issuer first, and from being blamed on the issuer.
+    if not is_https_url(origin):
+        raise ValueError("must be an https origin")
+    # Case folding maps some non-ASCII characters (the Kelvin sign) to ASCII ones, so the origin is judged before it.
+    if not origin.isascii():
+        raise ValueError("must be an https origin: a plain host and an optional port, with nothing after them")
+    parts = urlsplit(origin)
+    hostname = parts.hostname or ""
+    host = f"[{hostname}]" if ":" in hostname else hostname
+    authority = host if parts.port is None else f"{host}:{parts.port}"
+    # urlsplit lowercases the host, and the host's case is not part of its identity.
+    if not _is_plain_host(hostname) or parts.netloc.lower() != authority or origin != f"https://{parts.netloc}":
+        raise ValueError("must be an https origin: a plain host and an optional port, with nothing after them")
     return origin
 
 
@@ -57,7 +83,7 @@ def _require_postgres_url_without_password(url: str) -> str:
 
 
 IssuerUrl = Annotated[str, AfterValidator(_require_no_trailing_slash)]
-OriginUrl = Annotated[str, AfterValidator(_require_origin_without_path)]
+OriginUrl = Annotated[str, AfterValidator(_require_https_origin)]
 AbsolutePath = Annotated[Path, AfterValidator(_require_absolute_path)]
 PasswordlessPostgresUrl = Annotated[str, AfterValidator(_require_postgres_url_without_password)]
 

@@ -1,6 +1,7 @@
 """The switches of a joined agent's sponsor: whether the agent hears them and whether it sees them. Only the sponsor
 presses one, and is answered with the server's record of it."""
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 from hopin.errors import InvalidMessageError
@@ -32,7 +33,8 @@ class Switches:
 
     def on_frame(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
         """Apply a switch frame to the agent it names and answer the sponsor with the record; a seat other than the
-        agent's sponsor is refused, and so is an agent that is not joined in the seat's room."""
+        agent's sponsor is refused, and so is an agent that is not joined in the seat's room. The switch and what it
+        ends follow the transition's commit, and the sponsor is answered with the record the switch left."""
         agent_id = frame.data.get("agent_id")
         on = frame.data.get("on")
         if not isinstance(agent_id, str) or not isinstance(on, bool):
@@ -44,21 +46,26 @@ class Switches:
         elif agent.sponsor != peer_id:
             transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.NOT_SPONSOR)).to_json())
         elif frame.signal_type == ParticipationSignal.AGENT_HEARING:
-            self._hearing.switch(agent, on=on)
-            self._ear_marks.forget_unheard(agent.room_id)
-            self._speech.hearing_switched(agent, on=on)
-            self.tell_with_ear_marks(view, agent, transition)
+            transition.after_commit(
+                partial(self._hearing.switch, agent, on=on),
+                partial(self._ear_marks.forget_unheard, agent.room_id),
+                partial(self._speech.hearing_switched, agent, on=on),
+            )
+            transition.follow(partial(self.tell_with_ear_marks, agent))
         else:
-            self._hearing.switch_seeing(agent, on=on)
+            transition.after_commit(partial(self._hearing.switch_seeing, agent, on=on))
             if not on:
-                self._seeing.ended(agent, LookRefusal.NOT_ALLOWED)
-            self.tell(agent, transition)
+                transition.after_commit(partial(self._seeing.ended, agent, LookRefusal.NOT_ALLOWED))
+            transition.follow(partial(self._tell_after, agent))
 
-    def tell_with_ear_marks(self, view: RoomView, agent: DialedAgent, transition: Transition) -> None:
+    def tell_with_ear_marks(self, agent: DialedAgent, view: RoomView, transition: Transition) -> None:
         """Tell the agent's sponsor its switches and every seat of the room the ear marks they leave, for an agent that
         has just joined or whose hearing switch has just changed."""
         self.tell(agent, transition)
         self._ear_marks.tell(view, transition, view.members)
+
+    def _tell_after(self, agent: DialedAgent, _view: RoomView, transition: Transition) -> None:
+        self.tell(agent, transition)
 
     def tell(self, agent: DialedAgent, transition: Transition) -> None:
         """Tell the agent's sponsor, who sits in the room, the server's record of the agent's switches: the hearing

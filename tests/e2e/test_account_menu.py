@@ -18,7 +18,8 @@ from tests.e2e.support.calls import (
 )
 from tests.e2e.support.page_assertions import ACCOUNT_AVATAR, ACCOUNT_MENU, expect_both_legal_links
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE, end_the_session_and_answer_401, stored_id_token
-from tests.support.sign_in_settings import END_SESSION_URL, TEST_ISSUER, TEST_REALM
+from tests.support.issuer import end_session_url
+from tests.support.sign_in_settings import TEST_ISSUER, TEST_REALM
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -101,7 +102,9 @@ def log_out_from_the_open_menu(person: Page, e2e_server: RunningServer, id_token
     person.on("request", lambda request: request.is_navigation_request() and documents.append(request))
 
     # The test issuer does not resolve, so the loop ends at the browser's request for the end-session URL.
-    with person.expect_event("requestfailed", lambda request: request.url.startswith(END_SESSION_URL)):
+    with person.expect_event(
+        "requestfailed", lambda request: request.url.startswith(end_session_url(e2e_server.issuer))
+    ):
         person.locator(LOG_OUT).click()
 
     post, end_session = documents
@@ -245,7 +248,7 @@ def test_log_out_from_the_home_menu_ends_the_session_and_leaves_through_the_issu
     page_errors: list[str],
     form_factor: dict[str, Any],
 ) -> None:
-    expected_request_failures.append(END_SESSION_URL)
+    expected_request_failures.append(end_session_url(e2e_server.issuer))
     person = open_home(open_person, e2e_server.base_url, page_errors, **form_factor)
     person.locator(AVATAR).click()
 
@@ -261,7 +264,7 @@ def test_log_out_from_the_end_screen_menu_ends_the_session_the_same_way(
     e2e_server: RunningServer,
     page_errors: list[str],
 ) -> None:
-    expected_request_failures.append(END_SESSION_URL)
+    expected_request_failures.append(end_session_url(e2e_server.issuer))
     host = watch(open_person(**DESKTOP), page_errors)
     start_call(host, e2e_server.base_url)
     leave_the_call(host, as_host=True)

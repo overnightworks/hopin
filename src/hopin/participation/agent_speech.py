@@ -150,10 +150,10 @@ class AgentSpeech:
         held, which every seat is told (`_turn`)."""
         await self._speech.voice_lasted(room_id, seat, self._is_speaking_or_held)
 
-    def hold_reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
+    def hold_reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
         """Keep what a seat reports of the hold on its player, which places a stopping hold once every seat told
         reported (`HoldReports.reported`)."""
-        self._reports.reported(peer_id, frame, view)
+        self._reports.reported(peer_id, frame, view, transition)
 
     def hold_of(self, agent: DialedAgent) -> Interrupted | None:
         """The hold that stands over the agent and where it stopped it, none while it is not held."""
@@ -248,7 +248,7 @@ class AgentSpeech:
             return
         standing = self._speaking.stands(agent, sentence)
         if standing and not self._is_held(agent):
-            self._speech.sentence_started(agent, at_once=at_once)
+            transition.after_commit(partial(self._speech.sentence_started, agent, at_once=at_once))
         send_in_room(view, transition, view.members, AgentLineFrame(agent.agent_id, agent.name, sentence.text))
         if standing:
             _tell_voice(agent, sentence, view, transition)
@@ -280,7 +280,7 @@ class AgentSpeech:
     def _tell_hold(self, agent: DialedAgent, view: RoomView, transition: Transition, *, voiced: bool) -> None:
         if (hold := self._speaking.current_hold(agent)) is None:
             return
-        self._reports.told(agent.agent_id, hold.hold_id, view.members)
+        transition.after_commit(partial(self._reports.told, agent.agent_id, hold.hold_id, view.members))
         frame = _held_frame(agent, hold) if voiced else AgentHeldFrame(agent.agent_id, hold.hold_id, False, [], None)
         send_in_room(view, transition, view.members, frame)
 

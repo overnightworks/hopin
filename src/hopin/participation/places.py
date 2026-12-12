@@ -146,13 +146,12 @@ class Places:
         else:
             del self._places[(person, room_id)]
 
-    def end_for_departed_owner(self, person: Person, room_id: str, now: datetime) -> Ended:
-        """End the agent's invitation at the room, which is held, because its owner's seat left: owner away when it is
-        open, no answer when the wall clock lapsed it before its timer ran. The epoch stays."""
+    def ended_by_departed_owner(self, person: Person, room_id: str, now: datetime) -> Ended:
+        """How the agent's invitation at the room, which is held, ends because its owner's seat left: owner away when
+        it is open, no answer when the wall clock lapsed it before its timer ran. The epoch stays; the caller writes
+        the row."""
         entry = self.entry(person, room_id)
-        ended = cast("Ended", owner_left(entry, now=now) or expired(entry, now=now))
-        self.write(person, room_id, ended.entry)
-        return ended
+        return cast("Ended", owner_left(entry, now=now) or expired(entry, now=now))
 
     def bound_to(self, seat: PeerId) -> list[tuple[Person, str, Place]]:
         """The places bound to the seat: an invitation to the owner's seat it names, an agent to its sponsor."""

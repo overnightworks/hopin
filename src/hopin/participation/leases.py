@@ -115,15 +115,16 @@ class Leases:
         return forgotten.gone
 
     def end_in(self, person: Person, view: RoomView, transition: Transition) -> None:
-        """End the person's place in the view's room as a lease end does: nothing for a room that has ended or a place
-        already gone, the tile's end for a joined agent, the deadline's end for an invitation."""
+        """End the person's place in the view's room once the transition has committed, as a lease end does: nothing
+        for a room that has ended or a place already gone, the tile's end for a joined agent, the deadline's end for an
+        invitation."""
         room_id = view.room_id
         place = None if room_id is None else self._places.get(person, room_id)
         if room_id is None or place is None:
             return
-        self._places.take_out(person, room_id)
+        transition.after_commit(partial(self._places.take_out, person, room_id))
         if isinstance(place, DialedAgent):
             self._agent_ended(place, transition)
             tell_left(place, view.members, transition)
         else:
-            self._invitations.drop(person, room_id)
+            transition.after_commit(partial(self._invitations.drop, person, room_id))

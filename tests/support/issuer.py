@@ -1,15 +1,16 @@
 """The issuer a test signs in against: webauth's fake, built for the app under test, with what only hopin's scenarios
 add (a grant hold, the access token of a person's agent)."""
 
+import json
 import secrets
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from webauth.web_auth import IssuerCalls
 from webauth_testing import FakeIssuer
 
+from hopin.auth.sign_in import HopinIssuerCalls
 from tests.support.sign_in_settings import TEST_ISSUER, TEST_REALM
 
 if TYPE_CHECKING:
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 
     from webauth.oidc import TokenRequest
 
+    from hopin.config.settings import ServerSettings
     from tests.support.sign_in_settings import SignInSettings
 
 # The grant type of RFC 8693; webauth's relying party keeps its own copy private.
@@ -26,7 +28,7 @@ GRANT_HOLD_CAP_SECONDS = 10
 
 
 def build_issuer_at(
-    issuer_url: str, client_id: str, client_secret: str, *, clock: Callable[[], float] = time.time
+    issuer_url: str, client_id: str, client_secret: str | None = None, *, clock: Callable[[], float] = time.time
 ) -> FakeIssuer:
     """A fake issuer of the realm at `issuer_url`; `clock` is the wall clock the relying party runs on. The grants that
     carry a lifetime answer the scenario's own, never the fake's default."""
@@ -70,13 +72,40 @@ def grant_groups(issuer: FakeIssuer, subject: str, groups: tuple[str, ...]) -> N
     issuer.subject_claims[subject]["groups"] = list(groups)
 
 
-def issuer_calls(issuer: FakeIssuer, *, monotonic_clock: Callable[[], float] = time.monotonic) -> IssuerCalls:
-    """The relying party's two calls to the issuer, answered by `issuer`."""
-    return IssuerCalls(
+def issuer_calls(issuer: FakeIssuer, *, monotonic_clock: Callable[[], float] = time.monotonic) -> HopinIssuerCalls:
+    """The relying party's calls to the issuer, the one at start included, answered by `issuer`."""
+    return HopinIssuerCalls(
+        fetch_provider_metadata=issuer.fetch_provider_metadata,
         post_token_request=issuer.post_token_request,
         fetch_key_set=issuer.fetch_key_set,
         monotonic_clock=monotonic_clock,
     )
+
+
+def discovery_document(issuer: FakeIssuer) -> dict[str, str]:
+    """The metadata document the fake issuer answers; the fake answers the same for any URL it is asked."""
+    return json.loads(issuer.fetch_provider_metadata(""))
+
+
+def issuer_calls_serving(
+    issuer: FakeIssuer, rewrite: Callable[[dict[str, object]], dict[str, object]]
+) -> HopinIssuerCalls:
+    """The calls of `issuer`, whose metadata document the start reads as `rewrite` makes it."""
+
+    def fetch_rewritten_document(url: str) -> bytes:
+        return json.dumps(rewrite(json.loads(issuer.fetch_provider_metadata(url)))).encode()
+
+    return replace(issuer_calls(issuer), fetch_provider_metadata=fetch_rewritten_document)
+
+
+def end_session_url(issuer: FakeIssuer) -> str:
+    """Where the issuer's discovery document sends a person to end their single sign-on session."""
+    return discovery_document(issuer)["end_session_endpoint"]
+
+
+def issuer_calls_at(settings: ServerSettings) -> HopinIssuerCalls:
+    """The calls of a fake issuer of the realm `settings` names, for a test that starts the app and signs nobody in."""
+    return issuer_calls(build_issuer_at(settings.oidc_issuer, TEST_REALM.client_id))
 
 
 @dataclass(frozen=True)

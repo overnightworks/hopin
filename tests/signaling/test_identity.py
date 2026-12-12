@@ -7,6 +7,7 @@ from hopin.config.constants import WEBSOCKET_PATH
 from hopin.rooms.models import Account
 from hopin.signaling.identity import SessionIdentityResolver
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import issuer_calls_at
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signed_in import signed_in_member
@@ -30,12 +31,14 @@ class TestSessionIdentityResolver:
     @pytest.mark.asyncio
     async def test_resolve_answers_the_session_account_and_refuses_a_handshake_without_a_cookie(self, sign_in_settings):
         stores = single_process_stores()
+        settings = sign_in_settings().settings
         app = create_app(
-            sign_in_settings().settings,
+            settings,
             TEST_REALM,
             page_build=fixture_page_build(),
             shared_stores=in_thread_stores(),
             identity=stores,
+            issuer_calls=issuer_calls_at(settings),
         )
         member = signed_in_member(stores, installed_web_auth_config(app))
         resolver = SessionIdentityResolver()

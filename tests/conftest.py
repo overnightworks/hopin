@@ -17,7 +17,7 @@ from tests.support.call_state import call_store_over
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.game_environment import set_game_environment  # game
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.issuer import build_issuer
+from tests.support.issuer import build_issuer, issuer_calls_at
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import SignInSettings, build_sign_in_settings
 from tests.support.signaling_fakes import ManualScheduler, SocketAccountResolver
@@ -62,7 +62,8 @@ def serve_refusal(
     """Asserts `hopin serve` (or another command) refuses in one line naming the setting and never its value."""
 
     def assert_refused(setting: str, value: str | None, expected_line: str, command: str = "serve") -> None:
-        for name, environment_value in sign_in_settings().environment.items():
+        sign_in = sign_in_settings()
+        for name, environment_value in sign_in.environment.items():
             monkeypatch.setenv(name, environment_value)
         if value is None:
             monkeypatch.delenv(setting)
@@ -70,7 +71,7 @@ def serve_refusal(
             monkeypatch.setenv(setting, value)
 
         with pytest.raises(SystemExit) as refusal:
-            main([command])
+            main([command], issuer_calls=issuer_calls_at(sign_in.settings))
 
         assert refusal.value.code == 1
         lines = capsys.readouterr().err.splitlines()
@@ -100,7 +101,12 @@ def start_on_taken_port(sign_in_settings, monkeypatch: pytest.MonkeyPatch) -> Ca
             monkeypatch.setenv("HOPIN_PORT", str(taken.getsockname()[1]))
             settings = ServerSettings()
             application = build_application(
-                settings, RealmSettings(), fixture_page_build(), in_thread_stores(), single_process_stores()
+                settings,
+                RealmSettings(),
+                fixture_page_build(),
+                in_thread_stores(),
+                single_process_stores(),
+                issuer_calls_at(settings),
             )
             with pytest.raises(SystemExit) as refusal:
                 run_uvicorn(application, uvicorn_options(settings))

@@ -99,7 +99,8 @@ class World:
 
 def build_world(sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES) -> World:
     issuer = build_issuer(sign_in)
-    configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits)
+    calls = issuer_calls(issuer)
+    configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits, calls)
     stores = single_process_stores()
     sessions = StoreSpy(stores.sessions)
     _, sign_in_pages = load_pages(fixture_page_build(), languages, request_language)
@@ -110,7 +111,7 @@ def build_world(sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES
         languages,
         request_language,
         SecurityHeadersPolicy(content_security_policy=default_content_security_policy()),
-        issuer_calls(issuer),
+        calls,
     )
     app = FastAPI()
     auth.install(app, bearer=None, people=None)

@@ -20,6 +20,7 @@ from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.config.web_policy import AUTH_CALLBACK_PATH
 from hopin.main import serve, uvicorn_config
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import issuer_calls_at
 from tests.support.page_build import fixture_page_build
 from tests.support.signed_in import SignedInMember, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
@@ -87,12 +88,14 @@ async def started_server(
     # logline's handler keeps the stdout of its configure call, and capfd's differs between fixture setup and the test.
     started: list[tuple[FastAPI, UvicornOptions]] = []
     with redirect_stdout(written):
+        settings = ServerSettings()
         serve(
-            ServerSettings(),
+            settings,
             RealmSettings(),
             fixture_page_build(),
             in_thread_stores(),
             stores,
+            issuer_calls_at(settings),
             run=lambda application, options: started.append((application, options)),
         )
     ((app, options),) = started

@@ -113,11 +113,34 @@ class TestServerSettings:
             sign_in_settings(**{setting: None})
 
     @pytest.mark.parametrize(
+        "origin",
+        [
+            "https://hopin.test.invalid",
+            "https://hopin.test.invalid:8443",
+            "https://HopIn.test.invalid",
+            "https://[::1]:8443",
+        ],
+    )
+    def test_public_origin_of_a_host_and_an_optional_port_is_accepted(self, sign_in_settings, origin):
+        assert sign_in_settings(public_origin=origin).settings.public_origin == origin
+
+    @pytest.mark.parametrize(
         ("setting", "value"),
         [
             ("oidc_issuer", "https://issuer.test.invalid/realms/test/"),
+            ("public_origin", "http://hopin.test.invalid"),
             ("public_origin", "https://hopin.test.invalid/"),
             ("public_origin", "https://hopin.test.invalid/apps/hopin"),
+            ("public_origin", "https://hopin.test.invalid?query"),
+            ("public_origin", "https://hopin.test.invalid#fragment"),
+            ("public_origin", "https://user@hopin.test.invalid"),
+            ("public_origin", "https://hopin.test.invalid:"),
+            ("public_origin", "https://hopin.test.invalid:not-a-port"),
+            ("public_origin", "https://hop_in.test.invalid"),
+            ("public_origin", "https://höpin.test.invalid"),
+            ("public_origin", "https://\u212a.test.invalid"),
+            ("public_origin", "https://hopin.test.invalid\\x"),
+            ("public_origin", "https://[fe80::1%25eth0]"),
             ("oidc_client_secret_file", "relative/client-secret"),
             ("session_secret_file", "relative/session-secret"),
             ("redis_url", "http://redis.test.invalid:6379"),

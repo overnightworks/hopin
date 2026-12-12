@@ -41,7 +41,7 @@ from hopin.config.web_policy import (
 from hopin.web.languages import APP_LANGUAGES
 from hopin.words import SOURCE_LANGUAGE
 from tests.support.in_thread_stores import in_thread_stores
-from tests.support.issuer import build_issuer, issuer_calls, person_claims
+from tests.support.issuer import build_issuer, end_session_url, issuer_calls, issuer_calls_at, person_claims
 from tests.support.page_build import (
     FIXTURE_ANNOUNCER_HASH,
     FIXTURE_DIRECTORY,
@@ -55,7 +55,6 @@ from tests.support.page_build import (
     fixture_page_build,
 )
 from tests.support.sign_in_settings import (
-    END_SESSION_URL,
     TEST_ISSUER,
     TEST_PUBLIC_ORIGIN,
     TEST_REALM,
@@ -352,7 +351,7 @@ class TestLogout:
         response = application.request("POST", LOGOUT_PATH, member, **SAME_ORIGIN_FORM_POST)
 
         assert response.status_code == 200
-        assert f'<form method="post" action="{END_SESSION_URL}">' in response.text
+        assert f'<form method="post" action="{end_session_url(application.issuer)}">' in response.text
         assert response.headers["cache-control"] == "no-store"
         assert "form-action https://issuer.test.invalid" in response.headers["content-security-policy"]
         assert application.stores.sessions.load(member.session.session_id) is None
@@ -372,7 +371,7 @@ class TestLogout:
         response = application.request("POST", LOGOUT_PATH, member, **headers)
 
         assert response.status_code == 200
-        assert f'action="{END_SESSION_URL}"' in response.text
+        assert f'action="{end_session_url(application.issuer)}"' in response.text
         assert "id_token_hint" not in response.text
         assert self.cleared_cookie_paths(response) == self.expected_cleared_paths(application)
 
@@ -562,7 +561,9 @@ class TestSessionLifetime:
         sign_in = sign_in_settings()
         stores = single_process_stores()
         now = [1_800_000_000.0]
-        configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits)
+        configs = build_sign_in_configs(
+            sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits, issuer_calls_at(sign_in.settings)
+        )
         config: WebAuthConfig = replace(configs.web_auth, wall_clock=lambda: now[0])
         member = signed_in_member(stores, config)
         app = FastAPI()

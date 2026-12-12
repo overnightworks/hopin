@@ -18,11 +18,12 @@ from webauth.policies import (
 )
 from webauth.ports import StoreUnavailableError
 from webauth.postgres import SessionStoreError
-from webauth.web_auth import IssuerCalls, WebAuth, WebAuthStores
+from webauth.web_auth import WebAuth, WebAuthStores
 
 from hopin.auth.account import create_account_router
 from hopin.auth.gate import bearer_gate, session_gate
 from hopin.auth.sign_in import (
+    HopinIssuerCalls,
     SignInConfigs,
     build_sign_in_configs,
     build_web_auth,
@@ -361,12 +362,13 @@ def _routed_app(
 def _assemble_app(
     settings: ServerSettings,
     *,
-    page_build: Path,
+    shell: PageShell,
+    sign_in_pages: BuiltSignInPages,
     languages: AppLanguages,
     shared_stores: SharedStores,
     sign_in_configs: SignInConfigs,
     identity: IdentityStores,
-    issuer_calls: IssuerCalls | None,
+    issuer_calls: HopinIssuerCalls,
     timers: Scheduler,
     deadlines: Deadlines,
     turn_relay: TurnRelay | None,
@@ -375,7 +377,6 @@ def _assemble_app(
 ) -> FastAPI:
     session_transaction = identity.session_transaction
     request_language = dependencies.request_language
-    shell, sign_in_pages = load_pages(page_build, languages, request_language)
     auth = build_web_auth(
         sign_in_configs,
         WebAuthStores(sign_in=identity.sign_in_transaction, sessions=session_transaction),
@@ -423,26 +424,29 @@ def create_app(
     languages: AppLanguages = APP_LANGUAGES,
     shared_stores: SharedStores,
     identity: IdentityStores,
-    issuer_calls: IssuerCalls | None = None,
+    issuer_calls: HopinIssuerCalls,
     scheduler: Scheduler | None = None,
     turn_transport: TurnCredentialsPost = TURN_OVER_HTTPS,
     call_features: Sequence[CallFeatureBuilder] = (),
     wall_clock: Callable[[], float] = time.time,
 ) -> FastAPI:
+    turn_relay = build_turn_relay(settings, turn_transport)
+    shell, sign_in_pages = load_pages(page_build, languages, dependencies.request_language)
     sign_in_configs = build_sign_in_configs(
         settings,
         realm,
         tuple(scope for builder in call_features for scope in builder.sign_in_scopes),
         shared_stores.rate_limits,
+        issuer_calls,
         wall_clock,
     )
-    turn_relay = build_turn_relay(settings, turn_transport)
 
     timers = scheduler if scheduler is not None else AsyncioScheduler()
     deadlines = InMemoryDeadlines(timers)
     return _assemble_app(
         settings,
-        page_build=page_build,
+        shell=shell,
+        sign_in_pages=sign_in_pages,
         languages=languages,
         shared_stores=shared_stores,
         sign_in_configs=sign_in_configs,

@@ -2,6 +2,7 @@
 agents it may send away, and the facts the calling standard decides an add and a send-away on, as the seats' membership
 in the realm group of agent adders a read of their groups found it and the call's seats give them."""
 
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from agents.calling import (
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import datetime
 
+    from agents.calling import BookEntry
     from agents.calling import Offer as CallingOffer
 
     from hopin.participation.group_reads import GroupsRead
@@ -38,6 +40,10 @@ if TYPE_CHECKING:
     from hopin.participation.places import Places
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.transition import RoomView, Transition
+
+
+type _Told = tuple[tuple[Offer, ...], bool, bool, tuple[HereRow, ...]]
+"""The offers, whether the control shows, whether no place is free and the here rows a seat was sent."""
 
 
 class Offers:
@@ -59,25 +65,28 @@ class Offers:
         self._row_key = row_key
         self.group_reads = GroupReads()
 
-    def keep(self, read: GroupsRead, groups: frozenset[str] | None, room_id: str) -> Membership:
-        """Keep the membership a read found, which the act the read was for decides on."""
+    def keep(self, read: GroupsRead, groups: frozenset[str] | None, room_id: str, transition: Transition) -> Membership:
+        """Keep the membership a read found once the transition has committed; the read's act decides on it."""
         membership = membership_in(groups, AGENT_ADDERS_GROUP)
-        self._seat_views.of(read.seat, room_id).memberships[AGENT_ADDERS_GROUP] = membership
+        transition.after_commit(partial(self._keep_membership, read.seat, room_id, membership))
         return membership
+
+    def _keep_membership(self, peer_id: PeerId, room_id: str, membership: Membership) -> None:
+        self._seat_views.of(peer_id, room_id).memberships[AGENT_ADDERS_GROUP] = membership
 
     def send(
         self, view: RoomView, transition: Transition, agents: LiveAgents, *, now: datetime, read: bool = True
     ) -> None:
         """Send each seat the agents it may add, whether its control shows, whether no place is free for an agent and
-        the joined agents it may send away, when they differ from what it was last sent. `read` starts the reads of
-        memberships still unknown or failed; the read that just ended asks for none, so a failure retries at the next
-        trigger."""
+        the joined agents it may send away, when they differ from what it was last sent; what it sent is kept once the
+        transition has committed. `read` starts the reads of memberships still unknown or failed; the read that just
+        ended asks for none, so a failure retries at the next trigger."""
         if view.room_id is None:  # the room has ended
             return
         if read:
             self._read_groups(view, transition)
         for peer_id in view.members:
-            seat = self._seat_views.of(peer_id, view.room_id)
+            seat = self._seat_views.read(peer_id, view.room_id)
             membership = seat.memberships.get(AGENT_ADDERS_GROUP)
             called = [
                 (live, self._offer_of_call(view, peer_id, live, membership, now)) for live in agents.by_person.values()
@@ -108,14 +117,20 @@ class Offers:
                     key=lambda row: row.agent_id,
                 )
             )
-            if (offers, control.shown, control.full, here) != (seat.offered, seat.shown, seat.full, seat.here):
-                seat.offered, seat.shown, seat.full, seat.here = offers, control.shown, control.full, here
+            told = (offers, control.shown, control.full, here)
+            if told != (seat.offered, seat.shown, seat.full, seat.here):
+                transition.after_commit(partial(self._sent, peer_id, view.room_id, told))
                 transition.send(
                     peer_id,
                     AgentOffersFrame(
                         shown=control.shown, full=control.full, offers=list(offers), here=list(here)
                     ).to_json(),
                 )
+
+    def _sent(self, peer_id: PeerId, room_id: str, told: _Told) -> None:
+        """Keep what the seat was last sent."""
+        seat = self._seat_views.of(peer_id, room_id)
+        seat.offered, seat.shown, seat.full, seat.here = told
 
     def on_add(
         self, agents: LiveAgents, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition
@@ -175,18 +190,18 @@ class Offers:
         live: LiveAgent,
         agents: LiveAgents,
         *,
+        entry: BookEntry,
         inviter_is_member: bool,
         invitation_id: str,
         now: datetime,
     ) -> Invited | InviteRefusal | AgentRefusal:
         """The call as it stands after the fresh read: gone when the registration it was read for was replaced
-        meanwhile, else what the calling standard decides on the facts of the call now."""
+        meanwhile, else what the calling standard decides on the facts of the call now and the agent's row `entry`."""
         current = agents.by_person.get(live.person)
         if current is None or current.generation != live.generation:
             return AgentRefusal.GONE
         facts = self._call_facts(view, inviter, live, inviter_is_member=inviter_is_member)
-        room_id = cast("str", view.room_id)  # the inviter sits in it
-        return invite(self._places.entry(live.person, room_id), facts, invitation_id=invitation_id, now=now)
+        return invite(entry, facts, invitation_id=invitation_id, now=now)
 
     def accept_facts(self, view: RoomView, live: LiveAgent, invitation: OpenInvitation) -> AcceptFacts:
         """What an accept of the invitation reads of the call now: the owner's presence is judged against the seat the
@@ -205,7 +220,7 @@ class Offers:
         """Read the groups of each seat whose membership in the agent adders group is unknown or failed to read, unless
         a read of them runs."""
         for peer_id in view.members:
-            memberships = self._seat_views.of(peer_id, cast("str", view.room_id)).memberships
+            memberships = self._seat_views.read(peer_id, cast("str", view.room_id)).memberships
             read = self.group_reads.for_offers(peer_id)
             if (
                 memberships.get(AGENT_ADDERS_GROUP, Membership.FAILED) is Membership.FAILED

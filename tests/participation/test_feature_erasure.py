@@ -33,7 +33,7 @@ from tests.support.dialed_call import serving_dialed_call
 from tests.support.issuer import build_issuer
 from tests.support.people_export import ask, counted, erase, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
-from tests.support.signaling_fakes import RecordingDeadlines, RoomGate, StagingFeature, WitnessFeatureBuilder
+from tests.support.signaling_fakes import RoomGate, StagingFeature, WitnessFeatureBuilder
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears]
 
@@ -61,11 +61,6 @@ def the_persons_lines(count, windows=0, *, places=0, registrations=0, tokens=0, 
         {"chat_line": count, "agent_place": places, "agent_registration": registrations, "hearing_token": tokens},
         {("chat_window", "redact"): windows, ("agent_owner", "redact"): owned},
     )
-
-
-@pytest.fixture
-def deadlines(scheduler):
-    return RecordingDeadlines(scheduler)
 
 
 def deadlines_naming_the_agent(deadlines):

@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from pydantic_settings import BaseSettings
 from starlette.websockets import WebSocketDisconnect
 from uvicorn.config import STARTUP_FAILURE
+from webauth_testing import FakeIssuer
 
 import hopin
 from hopin.config.constants import POLICY_VIOLATION_CLOSE_CODE, UVICORN_WEBSOCKET_IMPLEMENTATION
@@ -19,12 +20,18 @@ from hopin.participation.vocabulary import HEARING_PATH
 from hopin.words import SOURCE_LANGUAGE
 from tests.support.dialed_call import METADATA_PATH
 from tests.support.in_thread_stores import in_thread_stores
+from tests.support.issuer import build_issuer, issuer_calls, issuer_calls_at, issuer_calls_serving
 from tests.support.page_build import FIXTURE_DIRECTORY, fixture_page_build
-from tests.support.sign_in_settings import TEST_DATABASE_URL, TEST_PUBLIC_ORIGIN, TEST_REALM
+from tests.support.sign_in_settings import TEST_DATABASE_URL, TEST_ISSUER, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from hopin.auth.sign_in import HopinIssuerCalls
+
+
+INSECURE_ISSUER_URL = "http://issuer.test.invalid/realms/test"
 
 
 def all_subclasses(base: type) -> set[type]:
@@ -55,6 +62,19 @@ def sign_in_page_with_a_script(directory: Path) -> Path:
     return directory
 
 
+def calls_of_an_issuer_that_is_down(issuer: FakeIssuer) -> HopinIssuerCalls:
+    issuer.provider_metadata_down = True
+    return issuer_calls(issuer)
+
+
+def calls_of_an_issuer_of_another_realm(_issuer: FakeIssuer) -> HopinIssuerCalls:
+    return issuer_calls(FakeIssuer(issuer=f"{TEST_ISSUER}-elsewhere", client_id=TEST_REALM.client_id))
+
+
+def calls_of_an_issuer_without_s256(issuer: FakeIssuer) -> HopinIssuerCalls:
+    return issuer_calls_serving(issuer, lambda document: {**document, "code_challenge_methods_supported": ["plain"]})
+
+
 @pytest.fixture
 def serve_over_test_stores(sign_in_settings, monkeypatch):
     """Serves the fixture build over in-thread stores and returns the options uvicorn would run with."""
@@ -63,12 +83,14 @@ def serve_over_test_stores(sign_in_settings, monkeypatch):
 
     def serve_and_record() -> UvicornOptions:
         started: list[UvicornOptions] = []
+        settings = ServerSettings()
         serve(
-            ServerSettings(),
+            settings,
             RealmSettings(),
             fixture_page_build(),
             in_thread_stores(),
             single_process_stores(),
+            issuer_calls_at(settings),
             run=lambda _application, options: started.append(options),
         )
         (options,) = started
@@ -100,9 +122,15 @@ class TestMain:
     def test_serves_participation_at_the_mcp_endpoint_for_agents_to_dial_in(self, sign_in_settings, monkeypatch):
         for name, value in sign_in_settings().environment.items():
             monkeypatch.setenv(name, value)
+        settings = ServerSettings()
         served = TestClient(
             build_application(
-                ServerSettings(), RealmSettings(), fixture_page_build(), in_thread_stores(), single_process_stores()
+                settings,
+                RealmSettings(),
+                fixture_page_build(),
+                in_thread_stores(),
+                single_process_stores(),
+                issuer_calls_at(settings),
             ),
             base_url=TEST_PUBLIC_ORIGIN,
         )
@@ -121,9 +149,15 @@ class TestMain:
         monkeypatch.setenv("HOPIN_SPEECH__ORIGIN", "http://speech.test:8090")
         monkeypatch.setenv("REALM_SPEECH_SCOPE", "scenario-audience")
         monkeypatch.setenv("HOPIN_SPEECH__HEARING", hearing)
+        settings = ServerSettings()
         served = TestClient(
             build_application(
-                ServerSettings(), RealmSettings(), fixture_page_build(), in_thread_stores(), single_process_stores()
+                settings,
+                RealmSettings(),
+                fixture_page_build(),
+                in_thread_stores(),
+                single_process_stores(),
+                issuer_calls_at(settings),
             ),
             base_url=TEST_PUBLIC_ORIGIN,
         )
@@ -145,7 +179,9 @@ class TestMain:
         settings = ServerSettings()
 
         with pytest.raises(ValidationError):
-            build_application(settings, TEST_REALM, page_build, shared_stores, single_process_stores())
+            build_application(
+                settings, TEST_REALM, page_build, shared_stores, single_process_stores(), issuer_calls_at(settings)
+            )
 
     @pytest.mark.parametrize(
         ("setting", "value", "expected_line"),
@@ -163,7 +199,7 @@ class TestMain:
         monkeypatch.setenv(setting, value)
 
         with pytest.raises(SystemExit) as refusal:
-            main(["serve"], build_directory=FIXTURE_DIRECTORY)
+            main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=issuer_calls_at(ServerSettings()))
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
@@ -183,18 +219,21 @@ class TestMain:
     def test_ends_a_build_the_page_shell_refuses_in_one_line_naming_the_file_the_cause_and_the_build_command(
         self, sign_in_settings, monkeypatch, tmp_path, capsys, break_the_build, refused_file, cause_fragment
     ):
-        for name, value in sign_in_settings().environment.items():
+        sign_in = sign_in_settings()
+        for name, value in sign_in.environment.items():
             monkeypatch.setenv(name, value)
         broken_build = break_the_build(tmp_path / "build")
+        issuer = build_issuer(sign_in)
 
         with pytest.raises(SystemExit) as refusal:
-            main(["serve"], build_directory=broken_build)
+            main(["serve"], build_directory=broken_build, issuer_calls=issuer_calls(issuer))
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
         assert refused_file in line
         assert cause_fragment in line
         assert "make frontend" in line
+        assert issuer.provider_metadata_fetches == []
 
     def test_ends_a_start_on_a_database_that_does_not_answer_in_one_line_naming_the_setting(
         self, sign_in_settings, monkeypatch, capsys
@@ -206,18 +245,81 @@ class TestMain:
             monkeypatch.setenv(name, value)
 
         with pytest.raises(SystemExit) as refusal:
-            main(["serve"], build_directory=FIXTURE_DIRECTORY)
+            main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=issuer_calls_at(ServerSettings()))
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
         assert "HOPIN_DATABASE_URL" in line
         assert url not in line
 
+    @pytest.mark.parametrize(
+        "calls_of",
+        [
+            pytest.param(calls_of_an_issuer_that_is_down, id="unreachable"),
+            pytest.param(calls_of_an_issuer_of_another_realm, id="document_names_another_issuer"),
+            pytest.param(calls_of_an_issuer_without_s256, id="method_list_without_s256"),
+        ],
+    )
+    def test_ends_a_start_whose_issuer_discovery_fails_in_one_line_naming_the_setting(
+        self, sign_in_settings, monkeypatch, capsys, calls_of
+    ):
+        sign_in = sign_in_settings()
+        for name, value in sign_in.environment.items():
+            monkeypatch.setenv(name, value)
+
+        issuer_calls_to_refuse = calls_of(build_issuer(sign_in))
+
+        with pytest.raises(SystemExit) as refusal:
+            main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=issuer_calls_to_refuse)
+
+        assert refusal.value.code == 1
+        (line,) = capsys.readouterr().err.splitlines()
+        assert "HOPIN_OIDC_ISSUER" in line
+        assert TEST_ISSUER not in line
+
+    @pytest.mark.parametrize(
+        ("overrides_in", "setting", "absent_strings"),
+        [
+            pytest.param(
+                lambda _directory: {"oidc_issuer": INSECURE_ISSUER_URL},
+                "HOPIN_OIDC_ISSUER",
+                ("HOPIN_PUBLIC_ORIGIN", INSECURE_ISSUER_URL),
+                id="http_issuer",
+            ),
+            pytest.param(
+                lambda directory: {
+                    "turn_provider": "cloudflare",
+                    "turn_key_id_file": directory / "missing-key-id",
+                    "turn_api_token_file": directory / "missing-api-token",
+                },
+                "HOPIN_TURN_KEY_ID_FILE",
+                (),
+                id="unreadable_turn_key_file",
+            ),
+        ],
+    )
+    def test_ends_a_start_refused_locally_in_one_line_naming_the_setting_before_asking_the_issuer_anything(
+        self, sign_in_settings, monkeypatch, tmp_path, capsys, overrides_in, setting, absent_strings
+    ):
+        sign_in = sign_in_settings(**overrides_in(tmp_path))
+        for name, value in sign_in.environment.items():
+            monkeypatch.setenv(name, value)
+        issuer = build_issuer(sign_in)
+
+        with pytest.raises(SystemExit) as refusal:
+            main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=issuer_calls(issuer))
+
+        assert refusal.value.code == 1
+        (line,) = capsys.readouterr().err.splitlines()
+        assert setting in line
+        assert all(absent not in line for absent in absent_strings)
+        assert issuer.provider_metadata_fetches == []
+
     def test_keeps_the_traceback_of_an_error_it_does_not_know(self, sign_in_settings, monkeypatch):
         for name, value in sign_in_settings().environment.items():
             monkeypatch.setenv(name, value)
 
-        def fail(*_arguments):
+        def fail(*_arguments, **_keywords):
             raise RuntimeError
 
         monkeypatch.setattr("hopin.main.serve_on_migrated_database", fail)
@@ -274,7 +376,7 @@ class TestMain:
             pytest.param("HOPIN_OIDC_ISSUER", None, "HOPIN_OIDC_ISSUER is missing", id="missing_issuer"),
             pytest.param(
                 "HOPIN_PUBLIC_ORIGIN",
-                "http://sentinel-origin.test/path",
+                "https://sentinel-origin.test/path",
                 "HOPIN_PUBLIC_ORIGIN is malformed",
                 id="malformed_origin",
             ),
@@ -327,13 +429,14 @@ class TestMain:
         serve_refusal("REALM_ADMIN_GROUP", "/sentinel-elsewhere", "REALM_ADMIN_GROUP must lie below REALM_LOGIN_GROUP")
 
     def test_names_the_faulty_settings_of_every_class_in_one_refusal(self, sign_in_settings, monkeypatch, capsys):
-        for name, value in sign_in_settings().environment.items():
+        sign_in = sign_in_settings()
+        for name, value in sign_in.environment.items():
             monkeypatch.setenv(name, value)
         monkeypatch.delenv("REALM_CLIENT_ID")
         monkeypatch.delenv("HOPIN_PUBLIC_ORIGIN")
 
         with pytest.raises(SystemExit) as refusal:
-            main(["serve"])
+            main(["serve"], issuer_calls=issuer_calls_at(sign_in.settings))
 
         assert refusal.value.code == 1
         assert capsys.readouterr().err.splitlines() == ["REALM_CLIENT_ID is missing", "HOPIN_PUBLIC_ORIGIN is missing"]

@@ -539,3 +539,20 @@ def standing(participation, room_id, person=GUEST):
     window = participation.read_window(person, room_id)
     record = window.talked_over
     return hold_id(window), None if record is None else record.playing
+
+
+async def a_record_that_outlives_the_talk_over(participation, call, member_hearing):
+    """The room where Eins plays an hour, the host began speaking before it and the guest has held the agent: the host's
+    voice lasting joins the record, but only the guest's turn holds, so the record stands when a choice plays."""
+    host, guest, *_ = call
+    hears_the_host(member_hearing, call)
+    room_id = room_of(host)
+    participation.person_started(await hop_of(participation, room_id, host.peer_id))
+    await speak(participation, "Eins", room_id=room_id, render=LONG)
+    await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
+    await participation.voice_lasted(room_id, host.peer_id)
+    return room_id
+
+
+async def plays_zwei_when_the_guests_turn_ends(participation, call, room_id):
+    return await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=call[1].peer_id)

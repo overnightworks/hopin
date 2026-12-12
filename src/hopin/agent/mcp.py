@@ -20,8 +20,10 @@ from typing import TYPE_CHECKING, Final
 
 import structlog
 from agents.mcp_server import Caller as FrontCaller
-from agents.mcp_server import McpPersonFront, PersonRequest, PersonTool, PlaceStore, PlaceStoreError, ResourceChanges
+from agents.mcp_server import PersonRequest, PersonTool, PlaceStore, PlaceStoreError
 from agents.mcp_server.hearing import MemberHearing
+from agents.mcp_server.listen import ResourceChanges
+from agents.mcp_server.person import McpPersonFront
 from agents.mcp_server.redis_place_store import RedisPlaceStore
 from agents.mcp_wire import MCP_ENDPOINT_PATH
 from agents.member import (
@@ -279,11 +281,12 @@ def _principal_of_person(person: Person) -> Principal:
     return Principal(iss=person.issuer, sub=person.subject)
 
 
-def _principal_of(issuer: str, scope: Scope) -> Principal:
+def _front_caller_of(issuer: str, scope: Scope) -> FrontCaller:
     person = resource_person(HTTPConnection(scope))
     # webauth binds the store to one issuer, and an account's id is that issuer's `sub`; the issuer goes out exactly
-    # as the relying party holds it.
-    return Principal(iss=issuer, sub=person.id)
+    # as the relying party holds it. webauth resolves `agent` exactly for a token of the realm's agent group, which is
+    # an agent account.
+    return FrontCaller(Principal(iss=issuer, sub=person.id), agent_account=_own_account_of(scope) is not None)
 
 
 def _own_account_of(scope: Scope) -> OwnAccount | None:
@@ -604,7 +607,7 @@ class ParticipationFeature:
         tools = [_as_person_tool(tool, opening) for tool in participation_tools(built.current, voice)]
         return McpPersonFront(
             tools,
-            resolve_person=partial(_principal_of, relying_party.issuer),
+            resolve_person=partial(_front_caller_of, relying_party.issuer),
             resources=MemberResources(built.current),
             changes=built.changes,
             offered_tools=partial(built.offered_tools, [tool.declaration.name for tool in tools]),
