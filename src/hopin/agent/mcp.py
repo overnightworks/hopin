@@ -20,8 +20,10 @@ from typing import TYPE_CHECKING, Final
 
 import structlog
 from agents.mcp_server import Caller as FrontCaller
-from agents.mcp_server import McpPersonFront, PersonRequest, PersonTool, PlaceStore, PlaceStoreError, ResourceChanges
+from agents.mcp_server import PersonRequest, PersonTool, PlaceStore, PlaceStoreError
 from agents.mcp_server.hearing import MemberHearing
+from agents.mcp_server.listen import ResourceChanges
+from agents.mcp_server.person import McpPersonFront
 from agents.mcp_server.redis_place_store import RedisPlaceStore
 from agents.mcp_wire import MCP_ENDPOINT_PATH
 from agents.member import (
