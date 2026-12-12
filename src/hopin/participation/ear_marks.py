@@ -32,9 +32,8 @@ class _SeatState:
 
 
 class EarMarks:
-    """Decides, from the server's record of hearing, the seats a joined agent hears now: a parked seat is heard by
-    nobody until it resumes. It also owns why a heard seat is not heard: the state its hop's end left, which `busy`
-    clears at the service's Retry-After, and the state its hearers' accounts imply."""
+    """Tells each seat the seats `Hearing` says are heard now. It owns why a heard seat is not heard: the state its
+    hop's end left, which `busy` clears at the service's Retry-After, and the state its hearers' accounts imply."""
 
     def __init__(self, places: Places, hearing: Hearing, deadlines: Deadlines) -> None:
         self._places = places
@@ -61,9 +60,9 @@ class EarMarks:
         agents = self._places.joined_in(room_id)
         seats = []
         for seat in view.members:
-            hearers = self._hearing.hearers(room_id, seat)
-            heard_by = [agent for agent in agents if agent.person in hearers]
-            if heard_by and not view.is_parked(seat):
+            if self._hearing.heard_now(view, room_id, seat):
+                hearers = self._hearing.hearers(room_id, seat)
+                heard_by = [agent for agent in agents if agent.person in hearers]
                 seats.append(HeardSeat(seat, [agent.agent_id for agent in heard_by], self._not_hearing(seat, heard_by)))
         send_in_room(view, transition, recipients, HeardSeatsFrame(seats), NEWEST_SNAPSHOT)
 

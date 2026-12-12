@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from hopin.participation.chat_window import LineKind
     from hopin.participation.participants import DialedAgent, Person
     from hopin.signaling.frames import PeerId
+    from hopin.signaling.transition import RoomView
 
 
 @dataclass(frozen=True)
@@ -104,15 +105,28 @@ class Hearing:
         """Set the sponsor's seeing switch for the agent, which must be joined."""
         self._record.allow(agent.room_id, agent.sponsor, agent.person, Sense.SEEING, allowed=on)
 
-    def open(
-        self, account: Person, room_id: str, seat: PeerId, holds_token: Callable[[Person], bool]
-    ) -> HearingHandle | HearingRefusal:
-        """The sound session of the seat, which ends an older one; refused when no joined agent hears the seat. It is
-        served by an agent that holds a token, else by the first of the agents that hear."""
-        hearers = self._record.sensing(room_id, seat, Sense.HEARING)
-        if not hearers:
+    def refusal_to_hear(self, view: RoomView, room_id: str, seat: PeerId) -> HearingRefusal | None:
+        """Why the seat is not heard now: it is parked, which nobody hears until it resumes, or no joined agent hears
+        it; nothing when it is heard."""
+        if view.is_parked(seat):
+            return HearingRefusal.SEAT_AWAY
+        if not self._record.sensing(room_id, seat, Sense.HEARING):
             return HearingRefusal.NOBODY_HEARS
+        return None
+
+    def heard_now(self, view: RoomView, room_id: str, seat: PeerId) -> bool:
+        """Whether a joined agent hears the seat now."""
+        return self.refusal_to_hear(view, room_id, seat) is None
+
+    def open(
+        self, account: Person, view: RoomView, room_id: str, seat: PeerId, holds_token: Callable[[Person], bool]
+    ) -> HearingHandle | HearingRefusal:
+        """The sound session of the seat, which ends an older one; refused when the seat is not heard now. It is served
+        by an agent that holds a token, else by the first of the agents that hear."""
+        if (refusal := self.refusal_to_hear(view, room_id, seat)) is not None:
+            return refusal
         self.end_sound(seat)
+        hearers = self._record.sensing(room_id, seat, Sense.HEARING)
         agent = min(hearers, key=lambda hearer: (not holds_token(hearer), hearer.issuer, hearer.subject))
         handle = HearingHandle(account, agent, seat, room_id)
         self._handles[seat] = handle
