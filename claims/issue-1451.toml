@@ -1,0 +1,8 @@
+claim_id = "bd9d6d9d10fa4ac784c27952de174644"
+agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
+role = "builder"
+base = "954ef88b99c741c01fc558344b093873c919af11"
+branch = "claude/issue-1451-webauth-issuer-calls-field"
+scope = ["pyproject.toml", "src/hopin/app.py", "src/hopin/auth/sign_in.py", "src/hopin/main.py", "tests/e2e/support/drive_issuer.py", "tests/stores/support/serve_hopin.py", "tests/support/issuer.py", "uv.lock"]
+opened_commit = "265889f64ab38d99a807d49b12ffd1727a0f4d45"
+whole_reason = "One webauth pin moves the sign-in seam onto webauth's own field, and every caller and test fake of hopin's subclass moves with it."
