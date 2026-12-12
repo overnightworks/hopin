@@ -1,0 +1,7 @@
+claim_id = "43b577f13cfe4a8990944e641ae1c800"
+agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
+role = "builder"
+base = "fef1fdc6a01eb9d4752e8aeca3c86b0f8ed81a12"
+branch = "claude/issue-1502-agents-0-108"
+scope = ["pyproject.toml", "src/hopin/agent/mcp.py", "uv.lock"]
+opened_commit = "16867f8ef6bfff5e644126c3516508b3004aeacb"
