@@ -342,9 +342,7 @@ class Participation(TransitionFeature):
         view = await self._transitions.seat_view(seat)
         if view.room_id is None or seat not in view.seats_in(account.subject):
             return HearingRefusal.NO_SEAT
-        if view.is_parked(seat):
-            return HearingRefusal.SEAT_AWAY
-        return self._hearing.open(account, view.room_id, seat, holds_token)
+        return self._hearing.open(account, view, view.room_id, seat, holds_token)
 
     def hop_failed(self, handle: HearingHandle, failure: HopFailure) -> None:
         """The seat's hop ended not heard, or was refused at the token check: every seat is told why."""
