@@ -7,7 +7,7 @@ from hopin.game.verdict_repeatability import recorded_cases
 from hopin.main import main
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Succeeds
 
-pytestmark = pytest.mark.usefixtures("game_environment")
+pytestmark = [pytest.mark.usefixtures("game_environment"), pytest.mark.integration]
 
 
 def verdicts_for_every_recorded_answer(judgement):

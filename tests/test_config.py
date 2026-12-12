@@ -16,6 +16,8 @@ from hopin.config.constants import (
 )
 from hopin.config.settings import ServerSettings
 
+pytestmark = pytest.mark.integration
+
 REQUIRED_SETTINGS = [
     "oidc_issuer",
     "oidc_client_secret_file",

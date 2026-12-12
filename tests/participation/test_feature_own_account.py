@@ -8,13 +8,23 @@ import pytest
 import structlog.testing
 from agents.calling import ControlOutcome, ControlRefusal
 from agents.mcp_server.listen import ResourceChanges
-from agents.member import ACCEPT_INVITATION_TOOL, DECLINE_INVITATION_TOOL, STANDING_URI, PlaceRef, place_window_uri
+from agents.mcp_wire import CALL_META_KEY
+from agents.member import (
+    ACCEPT_INVITATION_TOOL,
+    DECLINE_INVITATION_TOOL,
+    STANDING_URI,
+    CallMeta,
+    PlaceRef,
+    RelayedCallRefusal,
+    place_window_uri,
+)
 
 from hopin.agent.mcp import OFFERS_RECOMPUTE_TASK_NAME, PLACE_SIGNAL_FAILED_EVENT, PLACE_SIGNAL_TASK_NAME
 from hopin.config.constants import MAX_PARTICIPANTS_PER_ROOM
 from hopin.participation.feature import Participation
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
+from tests.support.agent_speak import speak
 from tests.support.dialed_call import accept_arguments, decline_arguments
 from tests.support.issuer import grant_groups
 from tests.support.log_lines import captured_lines
@@ -308,6 +318,25 @@ class TestTheStandingResource:
 
         error = answer.json()["error"]
         assert (error["message"], uri in answer.text) == ("Unknown resource", False)
+
+
+RELAYED_CALL = {CALL_META_KEY: CallMeta(told_present=()).model_dump(mode="json")}
+"""What a runner sends in a relayed call's `_meta`: a call that concerns no one."""
+
+
+@pytest.mark.speaks_through_speech_origin
+class TestARelayedCall:
+    def test_a_speak_carrying_call_meta_from_an_agent_account_passes_the_guard(self, joined_agent):
+        dialed = speak(joined_agent, meta=RELAYED_CALL)
+
+        assert (dialed.is_error, dialed.outcome) == (False, {"spoken": True})
+
+    def test_the_same_call_from_a_persons_own_agent_is_refused_as_no_agent_account(self, joined_agent):
+        own_agent = joined_agent.call.token(joined_agent.owner_account)
+
+        dialed = speak(joined_agent, token=own_agent, meta=RELAYED_CALL)
+
+        assert (dialed.is_error, dialed.outcome) == (True, {"refused": RelayedCallRefusal.NOT_AN_AGENT_ACCOUNT.value})
 
 
 def _running(task_name):

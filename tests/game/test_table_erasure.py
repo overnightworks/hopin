@@ -25,7 +25,7 @@ from tests.game.support.table_world import (
 from tests.support.call_state import fail_next_commit
 from tests.support.people_export import counted
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 
 def withheld_of(holdings):

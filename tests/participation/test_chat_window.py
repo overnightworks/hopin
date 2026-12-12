@@ -3,6 +3,8 @@ from agents.member import HoldPlace, HoldPoint, Interrupted
 
 from hopin.participation.chat_window import TEXT_BYTES_PER_WINDOW, ChatWindow, LineKind, Saying
 
+pytestmark = pytest.mark.imports_adapter
+
 SURROGATE = "\ud800"
 
 

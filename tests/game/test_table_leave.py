@@ -41,7 +41,7 @@ from tests.game.support.table_world import (
 )
 from tests.signaling.support.browsers import HeldClose
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 
 async def leaves(browser, _scheduler):

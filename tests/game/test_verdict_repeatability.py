@@ -16,7 +16,7 @@ from hopin.game.verdict_repeatability import (
 )
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Succeeds
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 CASE = RecordedCase("Frage?", (RecordedAnswer("Anna", "Tejo"), RecordedAnswer("Ben", "Rhein")))
 STARTER = HTTPConnection({"type": "http", "headers": []})

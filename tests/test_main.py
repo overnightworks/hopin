@@ -32,7 +32,7 @@ def all_subclasses(base: type) -> set[type]:
     return direct | {nested for subclass in direct for nested in all_subclasses(subclass)}
 
 
-pytestmark = pytest.mark.usefixtures("game_environment", "logging_restored")
+pytestmark = [pytest.mark.usefixtures("game_environment", "logging_restored"), pytest.mark.integration]
 
 
 def missing_build(directory: Path) -> Path:

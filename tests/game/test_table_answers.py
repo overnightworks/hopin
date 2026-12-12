@@ -39,7 +39,7 @@ from tests.game.support.table_world import (
 from tests.signaling.support.browsers import Browser
 from tests.support.signaling_fakes import account_named, text_frame
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 PRIVATE_ANSWER = "Mondego-Geheimnis"
 

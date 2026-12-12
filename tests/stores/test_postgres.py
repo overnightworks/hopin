@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
     from hopin.main import UvicornOptions
 
-pytestmark = pytest.mark.shared_stores
+pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
 LIST_TABLES = "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name"
 LIST_VERSIONS = "SELECT version_num FROM alembic_version"

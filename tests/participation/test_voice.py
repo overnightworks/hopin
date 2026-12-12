@@ -6,7 +6,7 @@ import pytest
 
 from hopin.participation.voice import VoiceBrokenError, VoiceStore
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 ROOM = "room"
 SPEAKER = "agent"

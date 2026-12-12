@@ -7,6 +7,8 @@ from pydantic import BaseModel, TypeAdapter
 from hopin.config.constants import LINE_LIMITS
 from hopin.participation.text import clean_line
 
+pytestmark = pytest.mark.imports_adapter
+
 BYTE_ORDER_MARK = "﻿"
 
 

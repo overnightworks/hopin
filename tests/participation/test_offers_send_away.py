@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+import pytest
+
 from hopin.participation.memberships import Membership, SeatViews
 from hopin.participation.offers import Offers
 from hopin.participation.participants import DialedAgent
@@ -7,6 +9,8 @@ from hopin.participation.places import Places
 from hopin.signaling.frames import PeerId
 from hopin.signaling.transition import RoomView
 from tests.participation.support.own_accounts import AGENT, OWNER
+
+pytestmark = pytest.mark.integration
 
 ROOM = "room"
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
