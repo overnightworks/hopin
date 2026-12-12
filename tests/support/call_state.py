@@ -167,6 +167,11 @@ async def strip_agent_accounts(server: FakeServer | str, room_id: str) -> None:
     await redis.hset(room_key(room_id), "d", json.dumps(stored))
 
 
+def carrying(frame_type: str) -> Callable[[Commit], bool]:
+    """Whether a commit logs a frame of that type."""
+    return lambda commit: any(outbound.frame["type"] == frame_type for outbound in commit.frames)
+
+
 def fail_next_commit(
     store: CallStore,
     monkeypatch: pytest.MonkeyPatch,

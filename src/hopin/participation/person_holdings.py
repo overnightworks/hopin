@@ -18,6 +18,7 @@ held hearing token as a secret and, in each registration or place held under the
 owner. Its random handles and guard state are not listed.
 """
 
+from functools import partial
 from typing import TYPE_CHECKING, Final, cast
 
 from agents.calling import OpenInvitation
@@ -155,12 +156,17 @@ class PersonHoldings:
         room_id = cast("str", view.room_id)
         for person, _ in self._places.places_under(account, room_id):
             self._leases.end_in(person, view, transition)
-            self._on_changed(person)
+            transition.after_commit(partial(self._on_changed, person))
+        transition.after_commit(partial(self._forget_agents_of, account, room_id))
+        return part
+
+    def _forget_agents_of(self, account: str, room_id: str) -> None:
+        """Drop the epochs of the agents held under the account in the room, then take the account's lines out of the
+        room's windows and tell the agent of each window that lost one."""
         self._places.drop_epochs_of(account, room_id)
         for person, window in self._places.windows_in(room_id).items():
             if window.remove_lines_of(account):
                 self._on_window_changed(person, room_id)
-        return part
 
 
 def _kept_by_others(

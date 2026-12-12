@@ -7,6 +7,7 @@ import asyncio
 import base64
 import secrets
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Final
 
 from hopin.errors import InvalidMessageError
@@ -27,6 +28,7 @@ if TYPE_CHECKING:
     from hopin.participation.participants import DialedAgent
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.scheduler import Deadlines
+    from hopin.signaling.transition import Transition
 
 REQUEST_ID_BYTES: Final = 16
 
@@ -97,10 +99,10 @@ class Looking:
             await show()
         return picture
 
-    def answered(self, sender: PeerId, frame: ForeignFrame, *, part: bool) -> None:
-        """Take a sponsor's answer, a part of the picture or the word that there is none; an answer to no waiting
-        request, or from a seat that is not the agent's sponsor, is dropped. A part that breaks the bounds ends the
-        request as unavailable."""
+    def answered(self, sender: PeerId, frame: ForeignFrame, transition: Transition, *, part: bool) -> None:
+        """Take a sponsor's answer, a part of the picture or the word that there is none, once the transition has
+        committed; an answer to no waiting request, or from a seat that is not the agent's sponsor, is dropped. A part
+        that breaks the bounds ends the request as unavailable."""
         request_id = frame.data.get("request_id")
         if not isinstance(request_id, str):
             raise InvalidMessageError("A look answer needs the request's id")
@@ -108,6 +110,9 @@ class Looking:
         request = self._requests.get(request_id)
         if request is None or request.agent.sponsor != sender:
             return
+        transition.after_commit(partial(self._take, request, taken))
+
+    def _take(self, request: _Request, taken: _Part | None) -> None:
         if taken is None:
             _answer(request, LookRefusal.NO_CAMERA)
         else:

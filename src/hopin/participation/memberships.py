@@ -48,12 +48,17 @@ class SeatViews:
         seat = self._seats.get(peer_id)
         return None if seat is None else seat.room_id
 
-    def left(self, peer_id: PeerId) -> str:
-        """Forget the seat; the room it sat in."""
-        return self._seats.pop(peer_id).room_id
+    def left(self, peer_id: PeerId) -> None:
+        """Forget the seat."""
+        del self._seats[peer_id]
+
+    def read(self, peer_id: PeerId, room_id: str) -> SeatView:
+        """The seat's view in the room, an empty one that is not kept when it had none, for a read that decides and
+        writes nothing."""
+        return self._seats.get(peer_id) or SeatView(room_id)
 
     def of(self, peer_id: PeerId, room_id: str) -> SeatView:
-        """The seat's view in the room, kept from now on when it had none."""
+        """The seat's view in the room, kept from now on when it had none, for a write."""
         return self._seats.setdefault(peer_id, SeatView(room_id))
 
     def room_ended(self, room_id: str) -> None:

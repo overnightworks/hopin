@@ -1,6 +1,7 @@
 """What the game does when the person a quiz names is erased: the quiz ends for everyone, and the counts say so."""
 
 import pytest
+from redis.exceptions import RedisError
 
 from hopin.game.table import TABLE, Line
 from hopin.game.voice import GAME_SPEAKER
@@ -21,6 +22,7 @@ from tests.game.support.table_world import (
     start_and_hold,
     thinking,
 )
+from tests.support.call_state import fail_next_commit
 from tests.support.people_export import counted
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -137,6 +139,23 @@ class TestWhatTheRoomKeepsAfterTheTakeOut:
         held.cleanup_release.set()
         await let_every_task_run()
         assert game_frames(host) == [thinking(guest), ENDED, IDLE]
+
+
+class TestAnErasureWhoseCommitFails:
+    async def test_an_erasure_take_out_whose_commit_fails_keeps_the_game_voice(
+        self, link, handler, voices, call_store, monkeypatch
+    ):
+        host, guest = await call_of(link, "host", "guest")
+        await open_a_question([host, guest], guest)
+        kept_voice = voices.put(host.room_id, GAME_SPEAKER, b"sound")
+        fail_next_commit(call_store, monkeypatch, when=lambda commit: bool(commit.frames))
+
+        with pytest.raises(RedisError):
+            await handler.erase("guest")
+        kept_after_the_failure = voices.get(kept_voice.id) is not None
+        await handler.erase("guest")
+
+        assert (kept_after_the_failure, voices.get(kept_voice.id)) == (True, None)
 
 
 class TestWhatTheCensusAndTheExportHoldOfAQuiz:

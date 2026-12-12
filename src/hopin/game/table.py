@@ -341,7 +341,7 @@ class Game(TransitionFeature):
         part = self.person_part(view, account, call_ends=call_ends)
         if view.room_id is not None and _named_quiz(view, account) is not None:
             _end_for_everyone(view, _table_of(view), EndedFrame(), transition)
-            self._voices.forget_speaker(view.room_id, GAME_SPEAKER)
+            transition.after_commit(partial(self._voices.forget_speaker, view.room_id, GAME_SPEAKER))
         return part
 
     def room_ended(self, room_id: str) -> None:

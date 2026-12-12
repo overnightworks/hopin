@@ -1,6 +1,7 @@
 """The figures the joined agents show on their tiles: which a digest names, whether an agent shows one, the
 gestures it makes with it, the framing it takes, whether it thinks and why its turns do not answer."""
 
+from functools import partial
 from typing import TYPE_CHECKING
 
 import structlog
@@ -174,19 +175,26 @@ class ShownFigures:
         if (outcome := self._stopped.get(agent.agent_id)) is not None:
             transition.send(peer_id, AgentTurnStateFrame(agent.agent_id, outcome).to_json())
 
-    def ended(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView) -> None:
-        """Write down the closed code a seat reports for why an agent's figure ended, with ids and the code only; a
-        code outside the set is an invalid message, and a report for an agent not joined in the seat's room, or a
-        repeat of a seat for an agent, is dropped without an answer."""
+    def ended(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
+        """Write down, once the transition has committed, the closed code a seat reports for why an agent's figure
+        ended, with ids and the code only; a code outside the set is an invalid message, and a report for an agent not
+        joined in the seat's room, or a repeat of a seat for an agent, is dropped without an answer."""
         agent_id = frame.data.get("agent_id")
         code = frame.data.get("code")
         if not isinstance(agent_id, str) or not isinstance(code, str) or code not in FigureEnd:
             raise InvalidMessageError("A figure end needs the agent's id and one of the closed codes")
         room_id = view.room_of(peer_id)
         joined = {agent.agent_id: agent.room_id for agent in self._places.joined()}
-        self._ended = {agent: peers for agent, peers in self._ended.items() if agent in joined}
+        transition.after_commit(self._forget_ends_of_gone_agents)
         if room_id is None or joined.get(agent_id) != room_id or peer_id in self._ended.get(agent_id, ()):
             return
+        transition.after_commit(partial(self._keep_end, agent_id, peer_id, room_id, code))
+
+    def _forget_ends_of_gone_agents(self) -> None:
+        joined = {agent.agent_id for agent in self._places.joined()}
+        self._ended = {agent: peers for agent, peers in self._ended.items() if agent in joined}
+
+    def _keep_end(self, agent_id: str, peer_id: PeerId, room_id: str, code: str) -> None:
         self._ended.setdefault(agent_id, set()).add(peer_id)
         logger.info("agent_figure.failed", room_ref=room_reference(room_id), agent_id=agent_id, code=code)
 

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from hopin.participation.participants import Person
     from hopin.participation.places import Places
     from hopin.signaling.scheduler import Deadlines
-    from hopin.signaling.transition import FeatureTransitions, RoomView, Transition
+    from hopin.signaling.transition import Change, FeatureTransitions, RoomView, Transition
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
@@ -59,18 +59,25 @@ class Invitations:
             DeadlineKind.INVITATION, invitation_key(person, room_id), (expires_at - now).total_seconds()
         )
 
-    def close_lapsed(self, view: RoomView, person: Person, now: datetime) -> Ended | None:
+    def close_lapsed(self, view: RoomView, person: Person, now: datetime, transition: Transition) -> Ended | None:
         """End the person's invitation in the room when the wall clock lapsed it, so the call replaces it with a new
-        one; the end its inviter has yet to hear of, or nothing."""
+        one, once the transition has committed; the end its inviter has yet to hear of, or nothing."""
         room_id = cast("str", view.room_id)  # the inviter sits in it
         lapsed = expired(self._places.entry(person, room_id), now=now)
         if lapsed is not None:
-            self._close(person, room_id, lapsed)
-            logger.info(INVITATION_CLOSED_EVENT, room_ref=room_reference(room_id), reason="expired")
+            transition.after_commit(
+                partial(self._close, person, room_id, lapsed),
+                partial(logger.info, INVITATION_CLOSED_EVENT, room_ref=room_reference(room_id), reason="expired"),
+            )
         return lapsed
 
     def end(self, view: RoomView, person: Person, ended: Ended, transition: Transition) -> None:
-        self._close(person, cast("str", view.room_id), ended)  # the invitation is open in it
+        """End the person's invitation, which is open in the view's room, once the transition has committed, and tell
+        the seats the final offers and then its inviter the outcome."""
+        transition.after_commit(partial(self._close, person, cast("str", view.room_id), ended))
+        transition.follow(partial(self._offer_then_tell_outcome, person, ended))
+
+    def _offer_then_tell_outcome(self, person: Person, ended: Ended, view: RoomView, transition: Transition) -> None:
         self._offer(view, transition)
         self.tell_outcome(view, person, ended, transition)
 
@@ -82,11 +89,11 @@ class Invitations:
             return
         self._tell(view, transition, PeerId(ended.inviter), agent.key, agent.name, ended.outcome)
 
-    def abandon(self, person: Person, room_id: str, now: datetime) -> AbandonedInvitation | None:
-        """End the person's invitation because the owner's seat left: what its inviter is told once the seat's departure
-        is announced, or nothing when the agent's registration has ended meanwhile."""
-        ended = self._places.end_for_departed_owner(person, room_id, now)
-        self.drop(person, room_id)
+    def abandon(self, person: Person, room_id: str, now: datetime, change: Change) -> AbandonedInvitation | None:
+        """End the person's invitation because the owner's seat left, once the change has committed: what its inviter is
+        told once the seat's departure is announced, or nothing when the agent's registration has ended meanwhile."""
+        ended = self._places.ended_by_departed_owner(person, room_id, now)
+        change.after_commit(partial(self.close_with, person, room_id, ended.entry))
         called = self._leases.agents.by_person.get(person)
         if called is None:
             return None
@@ -96,8 +103,8 @@ class Invitations:
         """Tell the inviter how an invitation ended that the owner's seat abandoned."""
         self._tell(view, transition, abandoned.inviter, abandoned.agent_key, abandoned.name, abandoned.outcome)
 
-    def accepted(self, person: Person, room_id: str, entry: BookEntry) -> None:
-        """Close the invitation the agent accepted: the room keeps `entry` and the timer stops."""
+    def close_with(self, person: Person, room_id: str, entry: BookEntry) -> None:
+        """Close the invitation, ended or accepted: the room keeps `entry` and the timer stops."""
         self._places.write(person, room_id, entry)
         self.drop(person, room_id)
 
@@ -128,9 +135,9 @@ class Invitations:
             self.end(view, person, ended, transition)
             return True
         if entry.invitation is not None:  # an end that took the room first found this timer already started
-            self.arm(person, view.room_id, entry.invitation.expires_at, now)
+            transition.after_commit(partial(self.arm, person, view.room_id, entry.invitation.expires_at, now))
         return False
 
     def _close(self, person: Person, room_id: str, ended: Ended) -> None:
-        self.accepted(person, room_id, ended.entry)
+        self.close_with(person, room_id, ended.entry)
         self._on_changed(person)

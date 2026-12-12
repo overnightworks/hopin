@@ -10,10 +10,11 @@ from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     LONG,
     SENTENCE_MS,
+    a_record_that_outlives_the_talk_over,
     continues_after_the_talk_over,
-    hears_the_host,
     holds,
     hop_of,
+    plays_zwei_when_the_guests_turn_ends,
     renders_failing,
     seats_stop,
     speak,
@@ -288,23 +289,6 @@ class TestAPersonTalksOverASentence:
         participation.speech.turn_ended(await hop_of(participation, room_id, guest.peer_id))
 
         assert window_changes == [(GUEST, room_id), (GUEST, room_id)]
-
-
-async def a_record_that_outlives_the_talk_over(participation, call, member_hearing):
-    """The room where Eins plays an hour, the host began speaking before it and the guest has held the agent: the host's
-    voice lasting joins the record, but only the guest's turn holds, so the record stands when a choice plays."""
-    host, guest, *_ = call
-    hears_the_host(member_hearing, call)
-    room_id = room_of(host)
-    participation.person_started(await hop_of(participation, room_id, host.peer_id))
-    await speak(participation, "Eins", room_id=room_id, render=LONG)
-    await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
-    await participation.voice_lasted(room_id, host.peer_id)
-    return room_id
-
-
-async def plays_zwei_when_the_guests_turn_ends(participation, call, room_id):
-    return await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=call[1].peer_id)
 
 
 async def goes_on_when_the_guests_turn_ends(participation, call, room_id):
