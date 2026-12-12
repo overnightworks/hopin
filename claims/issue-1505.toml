@@ -1,0 +1,8 @@
+claim_id = "1b11f3b381e74b47988a0e5db8aac941"
+agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
+role = "builder"
+base = "cef9f1b6ea0072289da0294cc884a87f23613118"
+branch = "claude/issue-1505-people-export-one-test-helper"
+scope = ["tests/auth/test_sign_in_backchannel_erasure.py", "tests/e2e/participation/test_agent_hearing.py", "tests/participation/test_feature_export.py", "tests/stores/support/served_pods.py", "tests/support/people_export.py"]
+opened_commit = "89d85d72b2f72f834e0316187b949af07c88f437"
+whole_reason = "One test helper replaces one sequence copied into three test files, and one constant copy goes; splitting leaves copies standing."
