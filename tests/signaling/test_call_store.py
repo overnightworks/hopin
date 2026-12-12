@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 from fakeredis import FakeAsyncRedis
-from tandem import Script
+from tandem import Script, StoreError
 
 from hopin.config.constants import (
     COMMIT_ATTEMPTS,
@@ -33,6 +33,7 @@ from hopin.signaling.call_store import (
     RoomCreated,
     RoomEnded,
     RoomLockSet,
+    RoomPlaces,
     SeatForgotten,
     SeatOpened,
     SeatTakenOver,
@@ -287,7 +288,7 @@ class TestAgentPlaces:
         room = await host_room(call_store, "host")
         await take_agent_place(call_store, room.room_id, "agent-new")
 
-        await call_store.commit(Commit(room_id=room.room_id, places_released=("agent-old",)))
+        await call_store.commit(Commit(places=RoomPlaces(room.room_id, released=("agent-old",))))
 
         assert agent_ids(await call_store.get_room(room.room_id)) == frozenset({"agent-new"})
 
@@ -437,6 +438,15 @@ class TestConcurrentDecisions:
         assert await call_store.log_length(target) == 50
 
 
+class TestACommitScriptReply:
+    async def test_a_reply_that_is_no_json_text_fails_the_commit_loud(self, call_store):
+        async def replying_a_number(script, keys, arguments):
+            return 7
+
+        with patch.object(Script, "run", replying_a_number), pytest.raises(StoreError):
+            await call_store.commit(Commit(frames=()))
+
+
 class TestAReplayedCommit:
     @pytest.fixture
     def sent_twice(self):
@@ -566,7 +576,7 @@ class TestEditsMeetingWhatIsGone:
         [
             pytest.param(lambda room_id: Commit(edits=(HostGraceCleared(room_id),)), id="a_clear_of_a_grace"),
             pytest.param(
-                lambda room_id: Commit(room_id=room_id, places_released=("agent",)), id="a_release_of_a_place"
+                lambda room_id: Commit(places=RoomPlaces(room_id, released=("agent",))), id="a_release_of_a_place"
             ),
         ],
     )
@@ -592,14 +602,17 @@ class TestOneCommitOfSeveralEdits:
         assert (await call_store.get_room(room_id)).locked
 
     async def test_a_decision_nested_in_another_room_ends_with_its_block_and_the_next_one_there_reads_afresh(
-        self, call_store
+        self, redis_server, call_store
     ):
+        room = await host_room(call_store, "host")
         async with call_store.action("one-room"):
-            async with call_store.action("another-room") as inner:
-                inner["read"] = True
+            async with call_store.action("another-room"):
+                assert await call_store.find_room(room.room_id) == room
+                await end_room(call_store_over(redis_server), room.room_id)
+                assert await call_store.find_room(room.room_id) == room
 
-            async with call_store.action("another-room") as again:
-                assert again == {}
+            async with call_store.action("another-room"):
+                assert await call_store.find_room(room.room_id) is None
 
 
 class TestARoomId:
