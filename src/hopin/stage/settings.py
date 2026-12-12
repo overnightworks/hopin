@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, WrapValidator, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from hopin.config.origin import require_https_origin
 from hopin.config.secret_files import StartRefusedError
 from hopin.stage.vocabulary import (
     APP_NAME_PATTERN,
@@ -43,15 +44,16 @@ def canonical_origin(url: str) -> BrowserOrigin | None:
 
 def _require_browser_origin_form(value: str) -> str:
     """The value when it is a browser's serialisation of an https origin, which the page compares byte for byte with
-    the origin of a message."""
-    parts = urlsplit(value)
-    host = parts.hostname or ""
-    netloc = host if parts.port is None else f"{host}:{parts.port}"
-    written_as_an_origin = value == f"https://{netloc}" and parts.netloc == netloc
-    is_a_host = (
-        HOST_PATTERN.fullmatch(host) is not None and not host.endswith(".") and canonical_origin(value) is not None
-    )
-    if not (written_as_an_origin and is_a_host and parts.port != HTTPS_PORT):
+    the origin of a message: the shared https origin form, without a trailing dot or the default port."""
+    require_https_origin(value)
+    host = urlsplit(value).hostname or ""
+    if (
+        value != value.lower()
+        or HOST_PATTERN.fullmatch(host) is None
+        or host.endswith(".")
+        or canonical_origin(value) is None
+        or urlsplit(value).port == HTTPS_PORT
+    ):
         raise ValueError("an https origin has a lowercase ASCII host and an optional port other than 443, no path")
     return value
 
