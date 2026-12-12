@@ -12,7 +12,7 @@ from hopin.agent.tools import JOIN_CALL, LEAVE_CALL
 from tests.participation.support.figure_scene import FILE, JOINED, ROOM, figure_look, room_of
 from tests.participation.support.figures import SOURCE_PREFIX, figure_url, glb, ok
 from tests.support.dialed_call import decline_arguments, join_arguments
-from tests.support.people_export import ask, erase, people_token, read_archive
+from tests.support.people_export import ask, erase, exported, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.speech_origin import AUDIENCE_SCOPE
 
@@ -41,9 +41,7 @@ def asked(call, subject):
 
 
 def export_of(call, subject):
-    answer = asked(call, subject)
-    assert answer.status_code == 200
-    return read_archive(answer.content)[1]
+    return exported(call.client, subject, people_token(call.issuer))
 
 
 def seconds_after_export(export, time):

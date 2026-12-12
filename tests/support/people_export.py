@@ -69,6 +69,13 @@ def ask(client, subject, token=None, *, method="GET", headers=None):
     )
 
 
+def exported(client, subject, token):
+    """The export part of the archive HopIn answers for `subject`, which the answer must be a success for."""
+    answer = ask(client, subject, token)
+    assert answer.status_code == 200
+    return read_archive(answer.content)[1]
+
+
 def erase(client, subject, token=None, *, dry_run=False, headers=None):
     return client.delete(
         person_path(subject),

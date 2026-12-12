@@ -26,7 +26,7 @@ from hopin.config.web_policy import SIGN_IN_PATHS
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
-from tests.support.people_export import ask, people_token, read_archive
+from tests.support.people_export import exported, people_token, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
 from tests.support.signaling_fakes import ManualScheduler
 from tests.support.signed_in import an_older_session, handshake_headers, signed_in_member
@@ -286,10 +286,8 @@ class TestRequestsOfAnErasedPerson:
 
 
 def export_of(client, token, subject):
-    answer = ask(client, subject, token)
-    assert answer.status_code == 200
-    export = read_archive(answer.content)[1]
-    return export["data"], {entry["kind"]: entry["count"] for entry in export["withheld"]}
+    export = exported(client, subject, token)
+    return export["data"], withheld_counts(export)
 
 
 class TestExportAfterTheErasure:
