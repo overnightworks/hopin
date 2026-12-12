@@ -53,8 +53,8 @@ overnightworks-logline = { git = "https://github.com/overnightworks/logline", ta
 overnightworks-speech-client = { git = "https://github.com/overnightworks/speech", tag = "v0.30.0", subdirectory = "packages/client" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.20.0" }
 overnightworks-video-client = { git = "https://github.com/overnightworks/video", tag = "v0.4.0", subdirectory = "packages/client" }
-overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.58.0" }
-overnightworks-webauth-testing = { git = "https://github.com/overnightworks/webauth", tag = "v0.58.0", subdirectory = "packages/testing" }
+overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.59.0" }
+overnightworks-webauth-testing = { git = "https://github.com/overnightworks/webauth", tag = "v0.59.0", subdirectory = "packages/testing" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/hopin"]

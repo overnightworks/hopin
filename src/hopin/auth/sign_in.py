@@ -8,7 +8,6 @@ from fastapi import APIRouter
 from webauth import WebAuthError
 from webauth.admission import AdmissionConfig
 from webauth.config import SessionLifetime, WebAuthConfig, WebAuthSettingError
-from webauth.https_client import fetch_provider_metadata_over_https
 from webauth.oidc import OidcClientConfig, ProviderMetadataFetch, discover_oidc_client_config
 from webauth.policies import CsrfPolicy
 from webauth.ports import AuditSink
@@ -56,14 +55,7 @@ class SignInConfigurationError(StartRefusedError):
     """The sign-in settings cannot start HopIn; the message names settings, never their values."""
 
 
-@dataclass(frozen=True, kw_only=True)
-class HopinIssuerCalls(IssuerCalls):
-    """The calls to the issuer: webauth's three and the one that reads its metadata document at start."""
-
-    fetch_provider_metadata: ProviderMetadataFetch = fetch_provider_metadata_over_https
-
-
-ISSUER_OVER_HTTPS = HopinIssuerCalls()
+ISSUER_OVER_HTTPS = IssuerCalls()
 
 
 @dataclass(frozen=True)
@@ -79,7 +71,7 @@ def build_sign_in_configs(
     realm: RealmSettings,
     feature_scopes: tuple[str, ...],
     rate_limits: RateLimitBackend,
-    issuer_calls: HopinIssuerCalls,
+    issuer_calls: IssuerCalls,
     wall_clock: Callable[[], float] = time.time,
 ) -> SignInConfigs:
     """The sign-in configuration; the issuer's metadata document is read last, so a refused local setting never
