@@ -1,8 +1,0 @@
-claim_id = "5b395bbe0eb94544a81f23831ad37825"
-agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
-role = "builder"
-base = "fef1fdc6a01eb9d4752e8aeca3c86b0f8ed81a12"
-branch = "claude/issue-1437-e2e-shards-by-pytest-split"
-scope = [".github/workflows/ci.yml", "Makefile", "pyproject.toml", "tests/e2e/conftest.py", "tests/e2e/durations", "tests/e2e/support/shards.py", "uv.lock"]
-opened_commit = "61a908759adae1f769c4bb9bb9d726d71fd5cdb0"
-whole_reason = "The selector, the CI legs that call it, the new dev dependency and the committed durations with their refresh target replace one another in one change, or a leg runs no test or every test."
