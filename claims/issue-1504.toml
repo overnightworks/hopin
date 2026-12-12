@@ -1,0 +1,7 @@
+claim_id = "5acfc8f6dd054e4f8ebf7b5644c12cb4"
+agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
+role = "builder"
+base = "cef9f1b6ea0072289da0294cc884a87f23613118"
+branch = "claude/issue-1504-seat-heard-now-one-owner"
+scope = ["src/hopin/participation/ear_marks.py", "src/hopin/participation/feature.py", "src/hopin/participation/hearing.py"]
+opened_commit = "5f0fd6d54d0463df52f354e497daca2985ff9452"
