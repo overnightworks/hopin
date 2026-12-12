@@ -1,0 +1,8 @@
+claim_id = "faf910ebf1244a1f9ed54a7054ac1379"
+agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
+role = "builder"
+base = "954ef88b99c741c01fc558344b093873c919af11"
+branch = "claude/issue-1453-https-origin-one-owner"
+scope = ["docs/configuration.md", "src/hopin/config/settings.py", "src/hopin/stage/settings.py", "tests/test_config.py"]
+opened_commit = "7b55f2675ca4c33ceb2875ea454fdf61db99c681"
+whole_reason = "One validator moves to its one owner and both settings use it; the four paths change together."
