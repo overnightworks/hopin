@@ -27,6 +27,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Final
 
 import structlog
+from pydantic import BaseModel, ConfigDict, field_validator
 from redis.exceptions import RedisError
 from tandem import Hold, Leases, Script, StoreError, milliseconds
 
@@ -263,15 +264,22 @@ class Outbound:
 
 
 @dataclass(frozen=True)
+class RoomPlaces:
+    """The agent places a transition takes and frees in one room."""
+
+    room_id: str
+    taken: tuple[TakenPlace, ...] = ()
+    released: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Commit:
-    """What one transition writes: its edits to rooms and seats, the agent places it takes and frees in `room_id`, the
-    frames it logs, the seq of the browser frame it answers and the seat that acts, whose generation is fenced."""
+    """What one transition writes: its edits to rooms and seats, the agent places it takes and frees, the frames it
+    logs, the seq of the browser frame it answers and the seat that acts, whose generation is fenced."""
 
     edits: tuple[Edit, ...] = ()
     frames: tuple[Outbound, ...] = ()
-    room_id: str | None = None
-    places_taken: tuple[TakenPlace, ...] = ()
-    places_released: tuple[str, ...] = ()
+    places: RoomPlaces | None = None
     acting: PeerId | None = None
     received: Mapping[PeerId, int] = field(default_factory=dict)
 
@@ -293,11 +301,52 @@ _FAILED_STATUSES: Final = {
 
 
 @dataclass
+class _Scope:
+    """The records one decision has read, by kind and id; an account is read as its version."""
+
+    rooms: dict[str, Room | None] = field(default_factory=dict)
+    seats: dict[str, SeatRecord | None] = field(default_factory=dict)
+    account_versions: dict[str, int] = field(default_factory=dict)
+
+    def clear(self) -> None:
+        self.rooms.clear()
+        self.seats.clear()
+        self.account_versions.clear()
+
+
+@dataclass
 class _Action:
     """What a task's decision holds: the rooms it has locked and the records it has read."""
 
     held: frozenset[str]
-    scope: dict[str, object]
+    scope: _Scope
+
+
+def _rooms_read(scope: _Scope) -> dict[str, Room | None]:
+    return scope.rooms
+
+
+def _seats_read(scope: _Scope) -> dict[str, SeatRecord | None]:
+    return scope.seats
+
+
+def _account_versions_read(scope: _Scope) -> dict[str, int]:
+    return scope.account_versions
+
+
+class _CommitReply(BaseModel):
+    """What the commit script replies, as JSON text."""
+
+    model_config = ConfigDict(frozen=True)
+
+    status: str
+    woken: tuple[PeerId, ...] = ()
+
+    @field_validator("woken", mode="before")
+    @classmethod
+    def _no_woken_as_a_list(cls, woken: object) -> object:
+        # The script's JSON encoder writes an empty list as an empty object.
+        return woken or ()
 
 
 @dataclass
@@ -380,16 +429,15 @@ class _Draft:
     async def apply(self) -> None:
         for edit in self._request.edits:
             await self._apply(edit)
-        room_id = self._request.room_id
-        if room_id is None:
-            if self._request.places_taken:  # pragma: no cover - a hook keeps places in its room
-                raise ValueError("A transition of no room keeps no state")
+        places = self._request.places
+        if places is None:
             return
-        for taken in self._request.places_taken:
+        room_id = places.room_id
+        for taken in places.taken:
             room = await self.required_room(room_id)
             place = AgentPlace(taken.agent_id, self._generation, taken.account)
             self.rooms[room_id] = room.with_agent(place, self._store.place_limit)
-        for agent_id in self._request.places_released:
+        for agent_id in places.released:
             holding = await self.room(room_id)
             if holding is not None:
                 self.rooms[room_id] = holding.without_agent(agent_id)
@@ -574,14 +622,14 @@ class CallStore:
     # --- the scope of a decision: one lock per room within a process, and the records the decision read ---
 
     @contextlib.asynccontextmanager
-    async def action(self, room_id: str | None) -> AsyncIterator[dict[str, object]]:
+    async def action(self, room_id: str | None) -> AsyncIterator[None]:
         """Run a decision in a room: no other action of this process runs in the room meanwhile, the records it reads
         are read once, and its commit writes against the versions it read. A nested action in a room its task holds
         runs inside the held one, so a callback of a commit passes through the lock; a task it starts holds nothing."""
         task = asyncio.current_task()
         current = self._actions.get(task)
         if current is not None and (room_id is None or room_id in current.held):
-            yield current.scope
+            yield
             return
         entry = None if room_id is None else self._room_locks.setdefault(room_id, _RoomLock())
         held = frozenset() if current is None else current.held
@@ -589,9 +637,9 @@ class CallStore:
             entry.users += 1
         try:
             async with entry.lock if entry is not None else contextlib.nullcontext():
-                self._actions[task] = _Action(held if room_id is None else held | {room_id}, {})
+                self._actions[task] = _Action(held if room_id is None else held | {room_id}, _Scope())
                 try:
-                    yield self._actions[task].scope
+                    yield
                 finally:
                     if current is None:
                         del self._actions[task]
@@ -606,33 +654,32 @@ class CallStore:
     async def deciding[Outcome](self, room_id: str | None, decide: Callable[[], Awaitable[Outcome]]) -> Outcome:
         """Decide and commit in a room, reading the records afresh and deciding again while another commit changes what
         the decision read; the third conflict fails loud."""
-        async with self.action(room_id) as scope:
-            for attempt in range(COMMIT_ATTEMPTS):
+        async with self.action(room_id):
+            scope = self._actions[asyncio.current_task()].scope
+            for _ in range(COMMIT_ATTEMPTS - 1):
                 scope.clear()
                 try:
                     return await decide()
                 except VersionConflictError:
-                    if attempt == COMMIT_ATTEMPTS - 1:
-                        raise
-        raise AssertionError  # pragma: no cover - the loop returns or raises
+                    continue
+            scope.clear()
+            return await decide()
 
-    async def _read[Record](self, key: str, load: Callable[[], Awaitable[Record]]) -> Record:
-        scope = self._scope()
-        if scope is not None and key in scope:
-            return scope[key]  # type: ignore[return-value]  # the key names one kind of record
-        record = await load()
-        if scope is not None:
-            scope[key] = record
-        return record
-
-    def _scope(self) -> dict[str, object] | None:
+    async def _read[Record](
+        self, reads: Callable[[_Scope], dict[str, Record]], key: str, load: Callable[[], Awaitable[Record]]
+    ) -> Record:
         action = self._actions.get(asyncio.current_task())
-        return None if action is None else action.scope
+        if action is None:
+            return await load()
+        read = reads(action.scope)
+        if key not in read:
+            read[key] = await load()
+        return read[key]
 
     # --- reads ---
 
     async def find_room(self, room_id: str) -> Room | None:
-        return await self._read(room_key(room_id), partial(self._load_room, room_id))
+        return await self._read(_rooms_read, room_id, partial(self._load_room, room_id))
 
     async def get_room(self, room_id: str) -> Room:
         room = await self.find_room(room_id)
@@ -641,7 +688,7 @@ class CallStore:
         return room
 
     async def find_record(self, peer_id: PeerId) -> SeatRecord | None:
-        return await self._read(seat_key(peer_id), partial(self._load_seat, peer_id))
+        return await self._read(_seats_read, peer_id, partial(self._load_seat, peer_id))
 
     async def record_of(self, peer_id: PeerId) -> SeatRecord:
         record = await self.find_record(peer_id)
@@ -654,7 +701,7 @@ class CallStore:
         return None if record is None else record.room_id
 
     async def account_version(self, account_id: str) -> int:
-        return await self._read(account_key(account_id), partial(self._load_account_version, account_id))
+        return await self._read(_account_versions_read, account_id, partial(self._load_account_version, account_id))
 
     async def held_by(self, account_id: str) -> tuple[tuple[PeerId, SeatRecord], ...]:
         """The seats an account holds, parked ones included."""
@@ -762,17 +809,17 @@ class CallStore:
             "limit": REPLAY_LOG_LIMIT,
             "max_bytes": STORED_FRAME_MAX_BYTES,
         }
-        reply = json.loads(await self._run(commit_id, command))
-        status = reply["status"]
+        reply = await self._run(commit_id, command)
+        status = reply.status
         if status == "conflict":
             raise VersionConflictError
         if status != "ok":
             await logger.awarning("call_commit.refused", reason=status, frame_types=[frame["type"] for frame in frames])
             raise CommitRefusedError(_FAILED_STATUSES[status])
         self._remember(draft)
-        return tuple(dict.fromkeys(PeerId(peer_id) for peer_id in reply.get("woken") or ()))
+        return tuple(dict.fromkeys(reply.woken))
 
-    async def _run(self, commit_id: str, command: dict[str, object]) -> bytes:
+    async def _run(self, commit_id: str, command: dict[str, object]) -> _CommitReply:
         keys = self._lease.leases.keys
         lasts_ms = milliseconds(self._lease.leases.lasts)
         arguments: list[str | int | bytes] = [
@@ -783,16 +830,20 @@ class CallStore:
             COMMIT_ID_SECONDS,
         ]
         names = [keys.epoch, keys.expiry, keys.generation, commit_key(commit_id)]
-        return await self._commit.run(names, arguments)  # type: ignore[return-value]  # the script replies JSON text
+        reply = await self._commit.run(names, arguments)
+        if not isinstance(reply, bytes | str):
+            raise StoreError("The commit script replied something other than JSON text")
+        return _CommitReply.model_validate_json(reply)
 
     def _remember(self, draft: _Draft) -> None:
         """The scope reads what the commit wrote, so a later decision of the same action builds on it."""
-        scope = self._scope()
-        if scope is None:
+        action = self._actions.get(asyncio.current_task())
+        if action is None:
             return
+        scope = action.scope
         for room_id, room_before, room in _changed(draft.rooms, draft.room_reads):
-            scope[room_key(room_id)] = _one_version_on(room, room_before)
+            scope.rooms[room_id] = _one_version_on(room, room_before)
         for peer_id, seat_before, seat in _changed(draft.seats, draft.seat_reads):
-            scope[seat_key(peer_id)] = _one_version_on(seat, seat_before)
+            scope.seats[peer_id] = _one_version_on(seat, seat_before)
         for account_id in draft.account_bumps:
-            scope[account_key(account_id)] = draft.account_reads[account_id] + 1
+            scope.account_versions[account_id] = draft.account_reads[account_id] + 1
