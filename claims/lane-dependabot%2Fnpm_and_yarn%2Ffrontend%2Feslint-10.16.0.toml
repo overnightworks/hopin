@@ -1,5 +1,5 @@
 claim_id = "cc1e31d224554affa0b6ca5c97554c06"
-agent = "Claude 3b5d7576-208d-42af-8419-e24b8d405b52"
+agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
 role = "builder"
 base = "497e9585aeda51d03e23fadd891aa8dec78a6960"
 branch = "dependabot/npm_and_yarn/frontend/eslint-10.16.0"
