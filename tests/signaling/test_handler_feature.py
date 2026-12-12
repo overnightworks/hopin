@@ -541,7 +541,8 @@ class TestTransitions:
         await guest.say({"type": "stage", "line": "refused"})
         await guest.say({"type": "chain", "line": "kept"})
 
-        assert (feature.effects, feature.seen_by_follower) == (["kept first", "kept second"],) * 2
+        assert feature.effects == ["kept first", "kept second"]
+        assert feature.seen_by_follower == ["kept first", "kept second"]
 
     async def test_an_after_commit_effect_that_raises_propagates_after_the_store_holds_the_change_and_wakes_its_seats(
         self, staging_link
