@@ -1,0 +1,8 @@
+claim_id = "9005edec64214493b41cdf63647bdeab"
+agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
+role = "builder"
+base = "e74a8247876057da69e02080312bae0ee3b80135"
+branch = "claude/issue-1513-group-read-one-owner"
+scope = ["src/hopin/agent/backend.py", "src/hopin/agent/issuer_error.py", "src/hopin/agent/mcp.py", "tests/game/test_quiz_agent_backend.py"]
+opened_commit = "4ce0e1a98e02ef39c78172df26734eece6aa126a"
+whole_reason = "One event name moves to its one owner; both callers and the one test that restates it change together."
