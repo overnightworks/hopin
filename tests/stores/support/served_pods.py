@@ -78,6 +78,24 @@ def people_app(
 
 
 @pytest.fixture
+def people_pod(
+    people_app: PeopleApp, pod_environment: dict[str, str], redis_gate: ServiceGate, tmp_path: Path
+) -> Iterator[Pod]:
+    """One `hopin serve` of the realm with a people client, which verifies tokens against the key set of
+    `people_app`'s issuer, so `people_app.issuer` signs tokens it admits."""
+    key_set_file = tmp_path / "key-set.json"
+    key_set_file.write_bytes(people_app.issuer.fetch_key_set(""))
+    environment = {
+        **pod_environment,
+        "REALM_PEOPLE_CLIENT_ID": str(TEST_PEOPLE_REALM.people_client_id),
+        "HOPIN_TEST_KEY_SET_FILE": str(key_set_file),
+    }
+    with starting_pod(environment, redis_gate.url, tmp_path, name="people") as started:
+        started.wait_until_serving(HEALTH_PATH)
+        yield started
+
+
+@pytest.fixture
 def redis_gate(redis_url: str) -> Iterator[ServiceGate]:
     gate = ServiceGate(redis_url)
     yield gate
