@@ -25,7 +25,7 @@
         [AGENT_ACTIVITY.PRESENT]: words["tile.agentPresentLabel"],
     };
 
-    // From this width the listen chip's whole label fits (the chip may take the tile's width less its two 8px insets);
+    // From this width the hearing chip's and the listen chip's whole label fit (the chip may take the tile's width less its two 8px insets);
     // a tile not yet measured is not spacious, so its chip starts compact.
     const SPACIOUS_TILE_WIDTH = 292;
 

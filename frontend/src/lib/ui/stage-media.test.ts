@@ -445,14 +445,16 @@ describe("an agent tile's chips in a component", () => {
     );
 
     it.each([
-        { width: 184, expected: true },
-        { width: 400, expected: false },
+        { switch: "hearing" as const, width: 184, expected: true },
+        { switch: "hearing" as const, width: 400, expected: false },
+        { switch: "listening" as const, width: 184, expected: true },
+        { switch: "listening" as const, width: 400, expected: false },
     ])(
-        "CALL-316: makes the listen chip compact as $expected on a tile $width px wide, where its label would not fit whole",
-        async ({ width, expected }) => {
+        "CALL-316, CALL-385: makes the $switch chip compact as $expected on a tile $width px wide, where its label would not fit whole",
+        async ({ width, expected, switch: chip }) => {
             vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
 
-            expect(await chipOf({ switch: "listening" }, undefined)).toBe(expected);
+            expect(await chipOf({ switch: chip }, undefined)).toBe(expected);
         },
     );
 

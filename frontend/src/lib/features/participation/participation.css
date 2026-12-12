@@ -33,8 +33,9 @@
 .tile.agent .sponsor::before {
     content: "\00b7\00a0";
 }
-/* A stated turn state may take a second line, so its word is never cut. */
-.tile.agent .name.stated {
+/* The caption takes a second line for the badge, the sponsor and a stated turn state, so the agent's name is cut only
+   where it alone fills a line. */
+.tile.agent .name {
     height: auto;
     min-height: 28px;
     padding-block: 5px;
@@ -128,10 +129,14 @@
    small for two whole targets, so they overlap a little and are clipped by the tile, each centre in its own part. On a
    sponsor's tile the see chip is above the hearing chip, which is above the listen chip (with hearing off, the see chip
    above the listen chip), and the hearing chip's target is cut at its track's left edge, so the three each keep a part
-   of at least 24 by 24 px. */
+   of at least 24 by 24 px. On a tile that is not narrow the hearing chip's side margin is given back as well, so a
+   compact hearing chip stands 8px from the tile's edge like the whole one; its target keeps the 9px beside it. */
 @media (any-pointer: coarse) {
     .hear-set:not(.narrow) {
         top: 0;
+    }
+    .hear-set:not(.narrow) > .compact {
+        margin-inline: 0;
     }
     .tile .hear-set.narrow .compact {
         top: -6px;
