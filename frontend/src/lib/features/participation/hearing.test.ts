@@ -140,18 +140,21 @@ describe("a hop that ended", () => {
             { how, end, change: "the switch going off and on", counts: [0, 1] },
             { how, end, change: "one of two agents stopping to hear the person", counts: [2, 1] },
         ]),
-    )("CALL-59, CALL-425: gets a new reopening after $change when the hop ended $how twice", async ({ end, counts }) => {
-        const capture = freshCapture();
-        capture.setStream(stream("microphone"));
-        capture.setHearers(1);
-        await captures.started[0]?.end(end);
-        await captures.started[1]?.end(end);
+    )(
+        "CALL-59, CALL-425: gets a new reopening after $change when the hop ended $how twice",
+        async ({ end, counts }) => {
+            const capture = freshCapture();
+            capture.setStream(stream("microphone"));
+            capture.setHearers(1);
+            await captures.started[0]?.end(end);
+            await captures.started[1]?.end(end);
 
-        for (const count of counts) capture.setHearers(count);
-        await captures.started[2]?.end(end);
+            for (const count of counts) capture.setHearers(count);
+            await captures.started[2]?.end(end);
 
-        expect([live().length, captures.started.length]).toEqual([1, 4]);
-    });
+            expect([live().length, captures.started.length]).toEqual([1, 4]);
+        },
+    );
 
     it("CALL-59, CALL-426: gets no new reopening from a notice that changes neither the switch nor the microphone", async () => {
         const capture = freshCapture();
