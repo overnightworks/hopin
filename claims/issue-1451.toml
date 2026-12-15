@@ -1,5 +1,5 @@
 claim_id = "bd9d6d9d10fa4ac784c27952de174644"
-agent = "Claude b94cc1bb-0041-40a5-811b-c7987bbb9e61"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
 role = "builder"
 base = "954ef88b99c741c01fc558344b093873c919af11"
 branch = "claude/issue-1451-webauth-issuer-calls-field"
