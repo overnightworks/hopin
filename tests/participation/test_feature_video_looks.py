@@ -43,8 +43,8 @@ from tests.support.fake_turn import (
 from tests.support.fake_video import PICTURE, WAIT_SECONDS, FakeVideo, Refusal, refused_with
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.log_fields import is_logged
+from tests.support.manual_scheduler import ManualScheduler
 from tests.support.sign_in_settings import TEST_REALM
-from tests.support.signaling_fakes import ManualScheduler
 from tests.support.speech_origin import header_of, speech_requests
 
 pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_speech_origin]

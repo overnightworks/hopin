@@ -11,7 +11,8 @@ from hopin.game.vocabulary import GamePhase, GameSignal
 from tests.game.support.fake_game_master import DEFAULT_QUESTION
 from tests.game.support.quiz_texts import TOPICS, answers_in_reveal
 from tests.signaling.support.flow import without_seq
-from tests.support.signaling_fakes import ARRIVAL_CAP_SECONDS, text_frame
+from tests.support.manual_scheduler import ARRIVAL_CAP_SECONDS
+from tests.support.signaling_fakes import text_frame
 
 START = {"type": GameSignal.GAME_START.value}
 REVEAL = {"type": GameSignal.GAME_REVEAL.value}
