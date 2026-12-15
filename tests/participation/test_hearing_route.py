@@ -537,7 +537,7 @@ class TestEveryEndStopsTheHopAtOnce:
         assert (closed, fake_speech.sessions) == (HearingClose.NORMAL, [])
 
     def test_call_58_a_sentence_that_finishes_after_the_end_is_not_appended(self, sponsored, fake_speech):
-        """CALL-58, CALL-405, CALL-407."""
+        """CALL-58, CALL-405, CALL-407, CALL-428."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)

@@ -54,7 +54,7 @@ class TestAReopenedSession:
     def test_call_58_a_session_the_service_cut_is_reopened_and_each_sentence_enters_the_window_once(
         self, sponsored, fake_speech
     ):
-        """CALL-58, CALL-395."""
+        """CALL-58, CALL-395, CALL-427."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             first = fake_speech.sessions.wait_for(1)

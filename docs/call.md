@@ -183,6 +183,7 @@ Ruled by the operator:
   - CALL-393: It gets a hop only while HopIn holds the token exchanged for that agent, else it is closed with `no_token` and neither Keycloak nor the speech service is called.
   - CALL-394: HopIn forwards the browser's sound frames unread to the speech service, with the agent's exchanged token and its own workload token and with no loudness gate.
   - CALL-395: Both tokens are read afresh at every opening of the service's session, so a session the service drained or cut is reopened with the tokens HopIn holds then, and each sentence enters a window once.
+  - CALL-427: No sentence is dropped by the reopening.
   - CALL-396: The hop ends in order when the hop has ended, the agent's token is gone or the issuer refuses the workload token (logged by its closed code), and with its service code when the client's reconnect bound runs out.
   - CALL-397: The speech service alone decides what is speech, in German or English.
   - CALL-398: Each finished sentence enters, as a spoken line of kind person under the speaker's shown name, the window of each agent whose switch for that seat is on (CALL-54), and of no other.
@@ -194,7 +195,8 @@ Ruled by the operator:
   - CALL-404: Every end of CALL-57 ends the hop at once, the speech session with it, also while HopIn still awaits its own workload token.
   - CALL-405: A hop lives only while its agent's lease does, and a sentence that finishes after its end is not appended.
   - CALL-406: The socket's own session is checked again every `SESSION_RECHECK_SECONDS`, and a hop whose session has ended or cannot be checked ends like any other end.
-  - CALL-407: Frames the relay held at an end, at most `HELD_LIMIT_BYTES`, may still reach the speech service (speech#311); no text of that sound reaches the agent, so a sentence that ends after a switch-off enters no window.
+  - CALL-407: Frames the relay held at an end, at most `HELD_LIMIT_BYTES`, may still reach the speech service (speech#311); that sound was spoken while the switch was on.
+  - CALL-428: No text of that sound reaches the agent, so a sentence that ends after a switch-off enters no window.
   - CALL-408: The hold is the client's `NEEDED_HOLD_BYTES`, which covers its opening bound and a whole reconnect.
   - CALL-409: A speech session that opens late within the hold, or a stall of the service shorter than it, keeps the person heard and does not end the hop with `over_cap`.
   - CALL-410: HopIn logs one closed outcome code per hop, and never sound, text or a token.
