@@ -109,7 +109,7 @@ def relock(copy: Path) -> None:
     if uv is None:
         raise SystemExit("remove_feature: uv is not on PATH")
     # The lock must follow the dropped extra; installing is left to the caller.
-    subprocess.run([uv, "lock"], cwd=copy, check=True)  # noqa: S603 - argv is the uv binary plus a constant of this file
+    subprocess.run([uv, "lock"], cwd=copy, check=True)
 
 
 def main(arguments: list[str]) -> None:
