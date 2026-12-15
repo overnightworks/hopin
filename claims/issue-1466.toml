@@ -1,0 +1,7 @@
+claim_id = "7fce593a08a84ccc9349b0fd788a51bf"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "796e4697e329fe28499452e325908609efd67af8"
+branch = "claude/issue-1466-call-58-log-reads-wait"
+scope = ["tests/participation/test_hearing_reopening.py"]
+opened_commit = "e48804a05e87b25ac95cf7e414dd732e2cff77c5"
