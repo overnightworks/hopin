@@ -176,7 +176,4 @@ def speak_failures(lines) -> list[str]:
 
 def failures_in(logs, event: str) -> list[dict]:
     """What each log line of the event carries besides its name and level: the closed codes of a failure."""
-    return [
-        {key: value for key, value in fields.items() if key not in {"event", "level"}}
-        for fields in fields_of(logs.events(event))
-    ]
+    return fields_of(logs.events(event), "event", "level")

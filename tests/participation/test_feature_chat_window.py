@@ -134,14 +134,14 @@ class TestTheWrittenLineIsLogged:
         with captured("hopin") as lines:
             await host.say(chat("ein geheimer Satz"))
 
-        def fields_of(event, *names):
+        def agent_rows(event, *names):
             written = (line for line in lines.all() if line["event"] == event)
             return sorted((line["agent_id"], *(line[name] for name in names)) for line in written)
 
         woken = sorted([claude.agent_id, mozart.agent_id])
         assert (
-            fields_of("line.entered", "seq", "kind", "room_ref"),
-            fields_of("pulse.sent", "seq"),
+            agent_rows("line.entered", "seq", "kind", "room_ref"),
+            agent_rows("pulse.sent", "seq"),
             "ein geheimer Satz" in lines.text(),
         ) == (
             [(agent, 1, "written", room_reference(room_of(host))) for agent in woken],
