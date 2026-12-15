@@ -17,6 +17,6 @@ with no agent listed. `offers.py` keeps the seats' memberships and decides the o
 reads the adder's groups fresh and opens the invitation.
 
 What a joined agent says aloud is ordered per agent by the agents library's floor (`speaking.py`) and kept as a sound
-(`voice.py`) until it has played; who may hear a seat is its sponsor's switch (`hearing.py`), told to a port that the
-connector fills. `figures.py` holds an agent's figure.
+(`voice.py`) until it has played; who may hear a seat is that seat's own switch for each agent (`hearing.py`), told to a
+port that the connector fills. `figures.py` holds an agent's figure.
 """

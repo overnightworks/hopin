@@ -244,7 +244,10 @@ SETTLING_STEPS = 100
 
 
 def arm_top(person: Page) -> float | None:
-    picture = person.locator(f"{AGENT_TILE} canvas").screenshot()
+    canvas = person.locator(f"{AGENT_TILE} canvas")
+    canvas.scroll_into_view_if_needed()
+    # A clip of the page skips the element screenshot's wait for a stable box, which costs most of a picture's time.
+    picture = person.screenshot(clip=canvas.bounding_box())
     return person.evaluate(ARM_TOP_SHARE, base64.b64encode(picture).decode())
 
 

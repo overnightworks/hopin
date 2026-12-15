@@ -504,7 +504,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "fastapi", specifier = ">=0.123.7" },
     { name = "overnightworks-agents", extras = ["backend", "mcp-client", "mcp-server", "redis"], git = "https://github.com/overnightworks/agents?tag=v0.108.0" },
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.19.0" },
+    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
     { name = "overnightworks-speech-client", git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&tag=v0.30.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.20.0" },
     { name = "overnightworks-video-client", git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.4.0" },
@@ -526,7 +526,7 @@ dev = [
     { name = "fakeredis", extras = ["lua"], specifier = ">=2.35,<3" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "mypy", specifier = ">=1.19.1" },
-    { name = "overnightworks-design", extras = ["catalogs"], git = "https://github.com/overnightworks/design?tag=v0.50.1" },
+    { name = "overnightworks-design", extras = ["catalogs"], url = "https://github.com/overnightworks/design/releases/download/v0.51.0/overnightworks_design-0.51.0-py3-none-any.whl" },
     { name = "pyjwt", specifier = ">=2.15.1" },
     { name = "pytest", specifier = ">=9.0.2" },
     { name = "pytest-asyncio", specifier = ">=1.3.0" },
@@ -961,18 +961,28 @@ redis = [
 
 [[package]]
 name = "overnightworks-design"
-version = "0.50.1"
-source = { git = "https://github.com/overnightworks/design?tag=v0.50.1#3d88d9e83bc9ba7c90dd670e34fd697c04521e72" }
+version = "0.51.0"
+source = { url = "https://github.com/overnightworks/design/releases/download/v0.51.0/overnightworks_design-0.51.0-py3-none-any.whl" }
+wheels = [
+    { url = "https://github.com/overnightworks/design/releases/download/v0.51.0/overnightworks_design-0.51.0-py3-none-any.whl", hash = "sha256:cf85a33ff0013793552a67d3554916e9f0529d56463b1880d3f6ad2228b01cdf" },
+]
 
 [package.optional-dependencies]
 catalogs = [
     { name = "babel" },
 ]
 
+[package.metadata]
+requires-dist = [
+    { name = "babel", marker = "extra == 'po'", specifier = ">=2.18,<3" },
+    { name = "overnightworks-design", extras = ["po"], marker = "extra == 'catalogs'" },
+]
+provides-extras = ["catalogs", "po"]
+
 [[package]]
 name = "overnightworks-logline"
-version = "1.19.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.19.0#1f30e98a4598d2154dae340b78185cf81ebd057f" }
+version = "1.21.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.21.0#7049f1c69cd3b6ecb131ca4d4b9da66925eec378" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },

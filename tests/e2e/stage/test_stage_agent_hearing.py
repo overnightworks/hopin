@@ -328,7 +328,8 @@ def test_each_switch_stands_in_its_corner_of_a_narrow_strip_tile(
 ) -> None:
     """CALL-297, CALL-298, CALL-305, CALL-314, CALL-315 and CALL-318: On a narrow strip tile a sponsor's chips are
     compact and stand lower left (listen), upper left (see) and, where the call lets agents hear, lower right
-    (hearing), none overlapping; any other viewer's listen chip stands alone, compact, upper left."""
+    (hearing), none overlapping; any other viewer's listen chip stands compact, upper left, and its hearing switch
+    compact, lower right."""
     host, guest, _ = call_with_an_agent
     show_a_table(host, guest, stub_skat)
     page = host if viewer == "sponsor" else guest
@@ -340,8 +341,12 @@ def test_each_switch_stands_in_its_corner_of_a_narrow_strip_tile(
     see_chips = page.locator(AGENT_SEE_SWITCH)
     hearing_chips = page.locator(AGENT_HEARING_SWITCH)
     if viewer == "guest":
-        expect(page.locator(f"{AGENT_TILE} >> role=switch")).to_have_count(1)
+        expect(page.locator(f"{AGENT_TILE} >> role=switch")).to_have_count(2)
         assert_stands_in_the_corner(listen_box, tile, "left", "top")
+        assert hearing_chips.evaluate(IS_COMPACT)
+        hearing_box = box_of(hearing_chips)
+        assert_stands_in_the_corner(hearing_box, tile, "right", "bottom")
+        assert share_area(hearing_box, listen_box) == 0
         return
     expect(see_chips).to_have_count(1)
     assert see_chips.evaluate(IS_COMPACT)

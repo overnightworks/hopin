@@ -42,6 +42,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.speaking]
 
 SWITCH = AGENT_HEARING_SWITCH
 SWITCH_NAME = kit_text("de", "hearing.agentMayHearMe")
+DIALING_PERSON = 2
 COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS = 40
 # A tile's width is measured after its first paint, and until then its chip is the compact one.
 CHIP_WIDTH_SETTLED_SCRIPT = "([chip, maximum, compact]) => (chip.getBoundingClientRect().width <= maximum) === compact"
@@ -112,20 +113,25 @@ def wait_for_the_chip_to_settle(sponsor: Page, switch: Locator, *, chip_is_compa
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
-def test_the_sponsor_of_a_dialed_in_agent_sees_the_switch_on_where_the_picture_puts_it_and_no_one_else_does(
+@pytest.mark.parametrize(
+    "viewer",
+    [pytest.param(0, id="the_host"), pytest.param(1, id="the_guest"), pytest.param(2, id="the_dialing_person")],
+)
+def test_every_person_sees_the_switch_where_the_picture_puts_it_and_only_the_dialing_person_sees_it_on(
     open_person: Callable[..., Page],
     e2e_server: RunningServer,
     page_errors: list[str],
     agent_of: Callable[[Page], Agent],
     form_factor: dict[str, Any],
+    viewer: int,
 ) -> None:
-    """CALL-295, CALL-296: The sponsor sees the switch, on, at the picture's place on the agent's tile; no other seat
-    does."""
-    host, guest, sponsor = dial_in_by_the_third_person(open_person, e2e_server, page_errors, agent_of, form_factor)
+    """CALL-284, CALL-295, CALL-296: Every person sees the switch at the picture's place on the agent's tile, on only
+    for the person whose agent it is."""
+    page = dial_in_by_the_third_person(open_person, e2e_server, page_errors, agent_of, form_factor)[viewer]
 
-    switch = sponsor.get_by_role("switch", name=SWITCH_NAME)
-    expect(switch).to_have_attribute("aria-checked", "true")
-    tile_box = box_of(sponsor.locator(AGENT_TILE))
+    switch = page.get_by_role("switch", name=SWITCH_NAME)
+    expect(switch).to_have_attribute("aria-checked", "true" if viewer == DIALING_PERSON else "false")
+    tile_box = box_of(page.locator(AGENT_TILE))
     switch_box = box_of(switch)
     assert switch_box["x"] - tile_box["x"] == pytest.approx(CHIP_INSET_PIXELS, abs=TOLERANCE_PIXELS)
     assert switch_box["y"] - tile_box["y"] == pytest.approx(CHIP_INSET_PIXELS, abs=TOLERANCE_PIXELS)
@@ -133,10 +139,7 @@ def test_the_sponsor_of_a_dialed_in_agent_sees_the_switch_on_where_the_picture_p
         switch_box["x"] + switch_box["width"]
         <= tile_box["x"] + tile_box["width"] - CHIP_INSET_PIXELS + TOLERANCE_PIXELS
     )
-    assert_the_pill_is_whole_and_clear_of_the_chips(sponsor, (SWITCH,), word_shown=False)
-    for other in (host, guest):
-        expect(other.locator(AGENT_TILE)).to_have_count(1)
-        expect(other.locator(SWITCH)).to_have_count(0)
+    assert_the_pill_is_whole_and_clear_of_the_chips(page, (SWITCH,), word_shown=False)
 
 
 def test_a_press_is_answered_by_the_servers_record_which_the_switch_shows(
@@ -182,19 +185,18 @@ def test_the_hearing_chip_is_compact_on_a_phone_and_toggles_under_its_full_name_
     assert caption.evaluate("(element) => element.scrollWidth <= element.clientWidth")
 
 
-def test_the_owner_of_an_agent_another_member_added_sees_the_switch_off_and_the_member_sees_none(
+def test_every_person_sees_the_switch_and_only_the_member_who_added_the_agent_sees_it_on(
     scene_of: Callable[[dict[str, Any]], Scene],
 ) -> None:
-    """CALL-284, CALL-295: The switch starts off for the sponsor when another member added the agent; only the sponsor
-    has it."""
+    """CALL-284, CALL-295: The switch starts on for the member who added the agent and off for its owner and the
+    host."""
     scene = scene_of(DESKTOP)
 
     scene.member_adds_and_the_agent_accepts()
 
-    expect(scene.owner.locator(SWITCH)).to_have_attribute("aria-checked", "false")
-    for other in (scene.host, scene.member):
-        expect(other.locator(AGENT_TILE)).to_have_count(1)
-        expect(other.locator(SWITCH)).to_have_count(0)
+    for person, checked in ((scene.owner, "false"), (scene.host, "false"), (scene.member, "true")):
+        expect(person.locator(AGENT_TILE)).to_have_count(1)
+        expect(person.locator(SWITCH)).to_have_attribute("aria-checked", checked)
 
 
 def test_the_switch_stands_out_from_the_glass_over_a_dark_video(

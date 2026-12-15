@@ -48,8 +48,11 @@ def endings_of(lines):
     return [line.get("reason", line["outcome"]) for line in lines.events("hearing.ended")]
 
 
-def switch_agent(scene, *, on):
-    scene.owner.send({"type": ParticipationSignal.AGENT_HEARING.value, "agent_id": scene.agent_id, "on": on})
+def switch_agent(scene, *, on, seat=None):
+    """The seat's hearing frame for the scene's agent; the owner's seat unless another is named."""
+    (scene.owner if seat is None else seat).send(
+        {"type": ParticipationSignal.AGENT_HEARING.value, "agent_id": scene.agent_id, "on": on}
+    )
 
 
 def switch_off(scene):
