@@ -483,13 +483,13 @@ async def _open_speak(participation, room_id, *, rendering_it):
     return OpenSpeak(answer, release)
 
 
-async def queued_behind_a_playing_sentence(participation, host, guest):
+async def queued_behind_a_playing_sentence(participation, hops, host, guest):
     await speak(participation, room_id=room_of(host), render=LONG)
     return await _open_speak(participation, room_of(host), rendering_it=False)
 
 
 async def waiting_behind_a_hold(participation, hops, host, guest):
-    waiting = await queued_behind_a_playing_sentence(participation, host, guest)
+    waiting = await queued_behind_a_playing_sentence(participation, hops, host, guest)
     await talks_over(participation, hops, room_of(host), guest.peer_id, seats=(host, guest))
     return waiting
 
@@ -502,13 +502,13 @@ async def waiting_continue_over_a_hold(participation, hops, host, guest):
     return OpenSpeak(answer, asyncio.Event())
 
 
-async def rendering_behind_a_playing_sentence(participation, host, guest):
+async def rendering_behind_a_playing_sentence(participation, hops, host, guest):
     await speak(participation, room_id=room_of(host), render=LONG)
     return await _open_speak(participation, room_of(host), rendering_it=True)
 
 
 async def rendering_while_held(participation, hops, host, guest):
-    rendering_one = await rendering_behind_a_playing_sentence(participation, host, guest)
+    rendering_one = await rendering_behind_a_playing_sentence(participation, hops, host, guest)
     await talks_over(participation, hops, room_of(host), guest.peer_id, seats=(host, guest))
     return rendering_one
 
