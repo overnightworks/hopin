@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
-import structlog.testing
+from logline.testing import captured
 from tandem import Hold, StoreError
 
 from hopin.config.constants import HOST_GRACE_SECONDS, SERVER_ERROR_CLOSE_CODE, SignalType
@@ -477,11 +477,11 @@ class TestAServingProcess:
 
         monkeypatch.setattr(pod.owner, "sweep", sweep_failing_once)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             async with pod.owner.serving():
                 await happened(second_sweep)
 
-        assert [log["event"] for log in logs if log["log_level"] == "error"] == ["call_owner.step_failed"]
+        assert [line["event"] for line in logs.all() if line["level"] == "error"] == ["call_owner.step_failed"]
 
     async def test_it_starts_while_redis_does_not_answer_and_serves_the_lapses_once_it_holds_its_lease(
         self, pods, monkeypatch

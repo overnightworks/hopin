@@ -2,8 +2,7 @@ import json
 
 import pytest
 import pytest_asyncio
-import structlog
-import structlog.testing
+from logline.testing import captured
 from starlette.websockets import WebSocketDisconnect
 
 from hopin.config.constants import (
@@ -84,12 +83,12 @@ class TestEndedRoomSeats:
     async def test_ending_the_room_logs_no_websocket_error_when_the_closed_sockets_report_back(self, link):
         host, guest = await host_and_guest(link)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await host.say({"type": SignalType.END_ROOM.value})
             for browser in (host, guest):
                 await browser.drop(SEAT_CLOSED_BY_SERVER_CODE)
 
-        assert [log for log in logs if log["event"] == "websocket.failed"] == []
+        assert logs.events("websocket.failed") == []
 
 
 def next_pending_timer(scheduler):
@@ -681,16 +680,16 @@ class TestTokenStaysSecret:
         host, guest = await host_and_guest(link)
         first_token = guest.token
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await guest.drop()
             await guest.resume()
             await guest.accept_resumption()
             await guest.drop()
             await guest.resume(token=first_token)
 
-        assert {"seat.parked", "seat.resumed", "resume.refused"} <= {log["event"] for log in logs}
+        assert {"seat.parked", "seat.resumed", "resume.refused"} <= {line["event"] for line in logs.all()}
         for secret in (first_token, guest.token, host.token):
-            assert secret not in json.dumps(logs, default=str)
+            logs.assert_no_secret(secret)
 
     async def test_no_frame_to_another_member_carries_a_token_or_another_members_peer_credentials(self, link):
         host, guest = await host_and_guest(link)

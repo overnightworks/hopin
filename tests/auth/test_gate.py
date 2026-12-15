@@ -1,4 +1,3 @@
-import json
 import re
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
@@ -7,9 +6,9 @@ from typing import TYPE_CHECKING
 from urllib.parse import quote, urlencode
 
 import pytest
-import structlog.testing
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from logline.testing import captured
 from webauth.config import WebAuthConfig, installed_web_auth_config
 from webauth.middleware.security_headers import STRICT_TRANSPORT_SECURITY
 from webauth.policies import SecurityHeadersPolicy, default_content_security_policy
@@ -433,16 +432,16 @@ class TestBackchannelLogout:
         other_device = signed_in_member(application.stores, application.config, account=member.account)
         other_member = application.seed()
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             response = application.post_logout_token(member.account.id, host="hopin:8080")
 
         assert response.status_code == 200
         assert application.stores.sessions.load(member.session.session_id) is None
         assert application.stores.sessions.load(other_device.session.session_id) is None
         assert application.stores.sessions.load(other_member.session.session_id) is not None
-        ended = [log for log in logs if log.get("kind") == AccountEventKind.BACKCHANNEL_LOGOUT.value]
+        ended = [log for log in logs.all() if log.get("kind") == AccountEventKind.BACKCHANNEL_LOGOUT.value]
         assert [log["sub"] for log in ended] == [member.account.id]
-        assert member.account.username not in json.dumps(logs)
+        logs.assert_no_secret(member.account.username)
 
     @pytest.mark.parametrize(
         "path",

@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from logline import REQUEST_EVENT
-from logline.testing import configured
+from logline.testing import captured
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import AppRole
 
@@ -13,7 +13,6 @@ from tests.support.forwarded_clients import (
     FORWARDED_CLIENT_CASES,
     TRUSTED_PROXY,
     forwarding_headers,
-    lines_of_event,
 )
 from tests.support.issuer import agent_access_token, build_issuer
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
@@ -34,14 +33,14 @@ def proxied_call(sign_in_settings):
 class TestWhoseAddressARefusedCallNames:
     @pytest.mark.parametrize(("peer", "forwarded_for", "client_address"), FORWARDED_CLIENT_CASES)
     def test_a_refused_bearer_call_names_the_client_the_proxies_resolve(
-        self, proxied_call, capsys, peer, forwarded_for, client_address
+        self, proxied_call, peer, forwarded_for, client_address
     ):
         client = TestClient(proxied_call.client.app, base_url=TEST_PUBLIC_ORIGIN, client=(peer, 50000))
 
-        with configured("hopin"):
+        with captured("hopin") as logs:
             refused = client.post("/mcp", headers=forwarding_headers(forwarded_for))
 
-        (request,) = lines_of_event(capsys.readouterr().out, REQUEST_EVENT)
+        (request,) = logs.events(REQUEST_EVENT)
         assert refused.status_code == 401
         assert request["ip"] == client_address
 

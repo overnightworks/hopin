@@ -1,8 +1,8 @@
 import asyncio
 
 import pytest
-import structlog.testing
 from logline import current_traceparent, unit_trace
+from logline.testing import captured
 
 from hopin.signaling.scheduler import AsyncioScheduler
 
@@ -102,14 +102,14 @@ class TestAsyncioScheduler:
             raised.set()
             raise TimerError
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             scheduler.call_later(0, callback)
             await wait_for(raised)
             await asyncio.sleep(0)
 
-        [failure] = [log for log in logs if log["event"] == "timer.failed"]
-        assert failure["log_level"] == "error"
-        assert isinstance(failure["exc_info"], TimerError)
+        [failure] = logs.events("timer.failed")
+        assert failure["level"] == "error"
+        assert "TimerError" in failure["exception"]
 
     @pytest.mark.asyncio
     async def test_a_failing_timer_logs_its_failure_in_its_own_trace_not_the_one_that_scheduled_it(self, scheduler):
@@ -121,11 +121,7 @@ class TestAsyncioScheduler:
             raised.set()
             raise TimerError
 
-        def stamp_trace(_logger, _method, event_dict):
-            event_dict["trace_id"] = trace_id_now()
-            return event_dict
-
-        with structlog.testing.capture_logs(processors=[stamp_trace]) as logs:
+        with captured("hopin") as logs:
             with unit_trace(None):
                 traces["scheduling"] = trace_id_now()
                 scheduler.call_later(0, callback)
@@ -133,7 +129,7 @@ class TestAsyncioScheduler:
             await asyncio.sleep(0)
             await asyncio.sleep(0)
 
-        [failure] = [log for log in logs if log["event"] == "timer.failed"]
+        [failure] = logs.events("timer.failed")
         assert failure["trace_id"] == traces["timer"]
         assert failure["trace_id"] != traces["scheduling"]
 
@@ -145,7 +141,7 @@ class TestAsyncioScheduler:
             started.set()
             await asyncio.Event().wait()
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             scheduler.call_later(0, callback)
             await wait_for(started)
             [timer_task] = [task for task in asyncio.all_tasks() if task is not asyncio.current_task()]
@@ -153,4 +149,4 @@ class TestAsyncioScheduler:
             await asyncio.sleep(0)
             await asyncio.sleep(0)
 
-        assert [log for log in logs if log["event"] == "timer.failed"] == []
+        assert logs.events("timer.failed") == []

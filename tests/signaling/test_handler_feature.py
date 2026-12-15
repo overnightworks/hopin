@@ -3,7 +3,7 @@ from types import MappingProxyType
 
 import pytest
 import pytest_asyncio
-import structlog
+from logline.testing import captured
 from tandem import StoreError
 
 from hopin.config.constants import (
@@ -430,7 +430,7 @@ class TestSeveralFeatures:
 
 
 def logged(logs):
-    return [(entry["log_level"], entry["event"], entry["error_type"]) for entry in logs if "error_type" in entry]
+    return [(entry["level"], entry["event"], entry["error_type"]) for entry in logs.all() if "error_type" in entry]
 
 
 def staged_lines(browser):
@@ -486,13 +486,13 @@ class TestAgentPlacesChanged:
         link = link_with({"name": "failing", "fails_on_places": True}, {"name": "telling"})
         host, _guest = await host_and_guest(link)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await commit_places(link, host.room_id, take=[("agent", "agent-account")])
             # The turn after the failing one tells the seats, so its frame arrives after the failure was logged.
             await host.socket.wait_until(lambda: len(places_told(host)) == 1)
 
         assert logged(logs) == [("error", "agent_places_changed.failed", "RuntimeError")]
-        assert "agent-account" not in str(logs)
+        logs.assert_no_secret("agent-account")
         assert places_told(host) == [["agent-account"]]
 
 
@@ -558,7 +558,7 @@ class TestTransitions:
         host, guest = await host_and_guest(staging_link)
         fail_next_commit(call_store, monkeypatch, when=carrying("staged"))
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await guest.drop(1000)
 
         assert (
@@ -575,7 +575,7 @@ class TestTransitions:
         fail_next_commit(call_store, monkeypatch, when=carrying("staged"))
         fail_next_commit(call_store, monkeypatch, when=carrying("staged"), error=StoreError("refused"))
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await guest.drop(1000)
 
         assert logged(logs) == [
@@ -588,7 +588,7 @@ class TestTransitions:
     ):
         host, _guest = await host_and_guest(working_link)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await host.say({"type": "work", "key": "failing"})
         await host.say({"type": "stop", "key": "failing"})
 
@@ -602,7 +602,7 @@ class TestTransitions:
         host, guest = await host_and_guest(working_link)
         heard_before = (len(host.socket.sent), len(guest.socket.sent))
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await host.say({"type": "work", "key": "oversized"})
             await host.say({"type": "stop", "key": "oversized"})
 

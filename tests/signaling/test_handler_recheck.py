@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 import pytest_asyncio
-import structlog.testing
+from logline.testing import captured
 
 from hopin.config.constants import (
     HOST_GRACE_SECONDS,
@@ -182,11 +182,11 @@ class TestSuspendedCheck:
         if answer == "raises":
             resolver.failing[guest.socket] = RuntimeError("store unavailable")
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await release_check(resolver, ticking)
 
         assert guest.socket.closed_with is None
-        assert [entry for entry in logs if entry["event"] in ("session.expired", "session.check_failed")] == []
+        assert [*logs.events("session.expired"), *logs.events("session.check_failed")] == []
         assert host.frames(SignalType.PARTICIPANT_LEFT) == []
         assert guest.peer_id in (await call_store.get_room(host.socket.sent[0]["room_id"])).participant_ids
         assert len(ticks_due_at(scheduler, 2 * SESSION_RECHECK_SECONDS)) == 1
@@ -210,12 +210,12 @@ class TestSuspendedCheck:
             resolver.failing[old_socket] = RuntimeError("store unavailable")
         before = len(host.frames(SignalType.PARTICIPANT_LEFT))
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await release_check(resolver, ticking)
 
         assert guest.socket.closed_with is None
         assert old_socket.closed_with != SERVER_ERROR_CLOSE_CODE
-        assert [entry for entry in logs if entry["event"] in ("session.expired", "session.check_failed")] == []
+        assert [*logs.events("session.expired"), *logs.events("session.check_failed")] == []
         assert len(host.frames(SignalType.PARTICIPANT_LEFT)) == before
         assert guest.peer_id in (await call_store.get_room(host.socket.sent[0]["room_id"])).participant_ids
         assert len(ticks_due_at(scheduler, 2 * SESSION_RECHECK_SECONDS)) == 2
@@ -276,11 +276,11 @@ class TestOtherEnds:
         guest.socket.account = None
         assert len(pending_ticks(scheduler)) == 1
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await scheduler.advance(SESSION_RECHECK_SECONDS)
 
         assert guest.socket.closed_with is None
-        assert [entry for entry in logs if entry["event"] == "session.expired"] == []
+        assert logs.events("session.expired") == []
 
     async def test_tick_that_fired_before_the_socket_closed_but_ran_after_does_nothing(self, link, scheduler, resolver):
         _, guest = await host_and_guest(link)
@@ -313,9 +313,9 @@ class TestOtherEnds:
         guest.socket.account = None
         closed_with = guest.socket.closed_with
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await scheduler.advance(SESSION_RECHECK_SECONDS)
 
         assert guest.socket.closed_with == closed_with
-        assert [entry for entry in logs if entry["event"] == "session.expired"] == []
+        assert logs.events("session.expired") == []
         assert host.frames(SignalType.PARTICIPANT_LEFT) == []
