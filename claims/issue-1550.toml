@@ -1,0 +1,8 @@
+claim_id = "1853f152a6fe4c3cac88e5ad69eb9cd1"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "077177b3eebccaad18cad9eaab6cf06661df8344"
+branch = "claude/issue-1550-design-0-50-1"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/words/de.ts", "pyproject.toml", "src/hopin/words.py", "uv.lock"]
+opened_commit = "526e720dff39a9a0f9eee13d0e0b6d3bea561f59"
+whole_reason = "One kit pin move: both pins, their two lockfiles and the two generated words modules design-catalogs may regenerate change together."
