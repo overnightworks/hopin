@@ -27,6 +27,7 @@ from speech_client.wire import (
     refusal,
 )
 
+from tests.support.log_fields import fields_of
 from tests.support.loopback_origin import Origin, http_response
 
 NOT_A_WAV = b"RIFF\x00\x00\x00\x00WAVE-spoken-by-the-fake-service"
@@ -170,13 +171,9 @@ SPEAK_EVENT = "speak.ended"
 
 def speak_failures(lines) -> list[str]:
     """The closed reason of each speak step that ended refused, in order."""
-    return [line["reason"] for line in lines if line["event"] == SPEAK_EVENT and line["outcome"] == Outcome.REFUSED]
+    return [line["reason"] for line in lines.events(SPEAK_EVENT) if line["outcome"] == Outcome.REFUSED]
 
 
 def failures_in(logs, event: str) -> list[dict]:
     """What each log line of the event carries besides its name and level: the closed codes of a failure."""
-    return [
-        {key: value for key, value in log.items() if key not in {"event", "log_level"}}
-        for log in logs
-        if log["event"] == event
-    ]
+    return fields_of(logs.events(event), "event", "level")

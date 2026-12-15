@@ -3,6 +3,7 @@
 import asyncio
 
 import pytest
+from logline.testing import captured
 
 from hopin.config.constants import SignalType
 from hopin.participation.chat_window import LineKind, WindowLine
@@ -11,7 +12,7 @@ from hopin.rooms.reference import room_reference
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.windows import chat, dial, window_of
 from tests.signaling.support.browsers import HeldWrite, host_and_guest
-from tests.support.log_lines import captured_lines
+from tests.support.log_fields import is_logged
 
 pytestmark = pytest.mark.integration
 
@@ -131,18 +132,18 @@ class TestTheWrittenLineIsLogged:
         claude = await dial(participation, guest)
         mozart = await dial(participation, host, OTHER_AGENT_NAME)
 
-        with captured_lines() as lines:
+        with captured("hopin") as lines:
             await host.say(chat("ein geheimer Satz"))
 
-        def fields_of(event, *names):
-            written = (line for line in lines if line["event"] == event)
+        def agent_rows(event, *names):
+            written = (line for line in lines.all() if line["event"] == event)
             return sorted((line["agent_id"], *(line[name] for name in names)) for line in written)
 
         woken = sorted([claude.agent_id, mozart.agent_id])
         assert (
-            fields_of("line.entered", "seq", "kind", "room_ref"),
-            fields_of("pulse.sent", "seq"),
-            "ein geheimer Satz" in repr(lines),
+            agent_rows("line.entered", "seq", "kind", "room_ref"),
+            agent_rows("pulse.sent", "seq"),
+            is_logged(lines, "ein geheimer Satz"),
         ) == (
             [(agent, 1, "written", room_reference(room_of(host))) for agent in woken],
             [(agent, 1) for agent in woken],

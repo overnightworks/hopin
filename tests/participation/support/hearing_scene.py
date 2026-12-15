@@ -45,7 +45,7 @@ def lose_the_held_token(scene):
 
 def endings_of(lines):
     """How each hop ended, as the line of its ending says: the reason of a hop that served nobody, else the outcome."""
-    return [line.get("reason", line["outcome"]) for line in lines if line["event"] == "hearing.ended"]
+    return [line.get("reason", line["outcome"]) for line in lines.events("hearing.ended")]
 
 
 def switch_agent(scene, *, on):

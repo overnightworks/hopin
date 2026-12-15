@@ -8,6 +8,7 @@ import pytest
 import pytest_asyncio
 from agents.member import LEASE_SECONDS, DroppedSpeaking, SpeakRefusal, StopSpeakingRefusal
 from logline import Outcome
+from logline.testing import captured
 
 from hopin.participation.chat_window import LineKind, WindowLine
 from hopin.participation.vocabulary import (
@@ -50,7 +51,6 @@ from tests.participation.support.speaking import (
     window_texts,
 )
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS, HeldWrite
-from tests.support.log_lines import captured_lines
 from tests.support.speech_origin import speak_failures
 from tests.support.stores import sound_of
 
@@ -165,12 +165,12 @@ class TestASentenceStarts:
         host, *_ = call
         room_id = room_of(host)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await speak(participation, room_id=room_id)
             await scheduler.advance(SENTENCE_MS / 1000)
             await speak(participation, room_id=room_id)
 
-        assert [line["seq"] for line in logs if line["event"] == "speak.ended"] == [0, 1]
+        assert [line["seq"] for line in logs.events("speak.ended")] == [0, 1]
 
     async def test_call_60_whitespace_around_the_sentence_is_dropped_and_a_line_break_is_a_space(
         self, participation, call
@@ -227,13 +227,13 @@ class TestTheAnswerComesWhenTheSentenceStarts:
         host, *_ = call
         room_id = room_of(host)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await speak(participation, room_id=room_id)
             second = await waiting_to_speak(participation, room_id=room_id)
-            waits_while_waiting = [log for log in logs if log["event"] == "sentence_wait.ended"]
+            waits_while_waiting = logs.events("sentence_wait.ended")
             await answers_so_far(scheduler, SENTENCE_MS / 1000, second)
 
-        [wait] = [log for log in logs if log["event"] == "sentence_wait.ended"]
+        [wait] = logs.events("sentence_wait.ended")
         assert (waits_while_waiting, wait["outcome"], wait["room_ref"]) == (
             [],
             Outcome.OK,
@@ -606,7 +606,7 @@ class TestASentenceThatIsNotSpoken:
         host, *_ = call
         rendered = []
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             refused = await speak(participation, text, render=renders_noted(rendered), room_id=room_of(host))
 
         assert (refused, rendered, host.frames(VOICE), speak_failures(logs)) == (
@@ -630,7 +630,7 @@ class TestASentenceThatIsNotSpoken:
         """CALL-60, CALL-134."""
         host, *_ = call
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             unavailable = await participation.speak(GUEST, room_of(host), "Hallo", None)
             gone = await participation.speak(person_named("stranger"), room_of(host), "Hallo", None)
 
@@ -667,7 +667,7 @@ class TestTheBounds:
         async def render(sentence, voice):
             rendered.append(sentence)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             refused = await speak(participation, render=render, room_id=room_id)
 
         assert (refused, rendered, speak_failures(logs)) == (
@@ -688,7 +688,7 @@ class TestTheBounds:
             entered.set()
             await asyncio.Event().wait()
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             held = asyncio.create_task(participation.speak(GUEST, room_id, "Guten Tag", render_held))
             await entered.wait()
             second = await speak(participation, render=LONG, room_id=room_id)

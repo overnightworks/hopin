@@ -8,12 +8,12 @@ from dataclasses import dataclass, field
 import pytest
 import pytest_asyncio
 from logline import Outcome
+from logline.testing import captured
 
 from hopin.participation.figures import FIGURE_FILES, FigureStore, NamedFigure
 from hopin.participation.vocabulary import FIGURE_FETCH_WORKERS, FigureRefusal
 from hopin.rooms.reference import room_reference
 from tests.participation.support.figures import WAIT_SECONDS, figure_url
-from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -105,12 +105,12 @@ class TestOneFetchPerDigest:
         url = figure_url()
         fetches.outcomes[url] = FigureRefusal.UNREACHABLE
 
-        with captured_lines() as lines:
+        with captured("hopin") as lines:
             first = await store.bytes_of(digest(1), named(url))
         second = await store.bytes_of(digest(1), named(url))
 
         assert (first, second, fetches.fetched) == (None, None, [url, url])
-        [fetch] = [line for line in lines if line["event"] == "figure_fetch.ended"]
+        [fetch] = lines.events("figure_fetch.ended")
         assert (fetch["outcome"], fetch["reason"], fetch["room_ref"]) == (
             Outcome.REFUSED,
             FigureRefusal.UNREACHABLE.value,

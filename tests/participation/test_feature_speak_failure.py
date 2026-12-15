@@ -6,6 +6,7 @@ import contextlib
 
 import pytest
 from agents.member import SpeakRefusal
+from logline.testing import captured
 
 from hopin.participation.chat_window import WindowVoice
 from hopin.participation.vocabulary import (
@@ -30,7 +31,6 @@ from tests.participation.support.speaking import (
     speak,
     waiting_to_speak,
 )
-from tests.support.log_lines import captured_lines
 from tests.support.speech_origin import failures_in
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -258,7 +258,7 @@ class TestTheVoiceState:
         host, *_ = call
         room_id = room_of(host)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await speak(participation, "Geheim", render=renders_failing, room_id=room_id)
             await speak(participation, "Geheim", render=renders_failing, room_id=room_id)
             first = voices_lost(logs)
@@ -278,7 +278,7 @@ class TestTheVoiceState:
         host, _, mozart, _ = call
         room_id = room_of(host)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await speak(participation, render=renders_failing, room_id=room_id)
             await speak(participation, room_id=room_id)
             await scheduler.advance(SENTENCE_MS / 1000)
@@ -332,7 +332,7 @@ class TestTheVoiceComesBackWithoutASentence:
         offered = self.offering(False, True)
         await speak(participation, render=renders_failing, room_id=room_id, offered=offered)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await scheduler.advance(VOICE_RECOVERY_SECONDS)
             before = failures_in(logs, RETURN)
             await scheduler.advance(10 * VOICE_RECOVERY_SECONDS)

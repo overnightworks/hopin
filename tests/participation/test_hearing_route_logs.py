@@ -4,8 +4,8 @@ import base64
 import logging
 
 import pytest
-import structlog.testing
 from logline import Outcome
+from logline.testing import captured
 from speech_client.outcomes import Cut, Refused, Unreachable
 from speech_client.relay import HopClose, RuleBroken
 from speech_client.wire import RefusalCode, refusal
@@ -15,7 +15,7 @@ from hopin.rooms.reference import room_reference
 from tests.participation.support.hearing_scene import hear_one_sentence, switch_off
 from tests.support.fake_speech import WAIT_SECONDS, a_sentence, refused_with
 from tests.support.hearing_socket import SOUND, closed_with, hop
-from tests.support.log_lines import captured_lines
+from tests.support.log_fields import is_logged
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 
@@ -44,14 +44,14 @@ class TestHowAHopEndsInTheLog:
         self, sponsored, fake_speech, end
     ):
         """CALL-58."""
-        with captured_lines() as lines, hop(sponsored) as socket:
+        with captured("hopin") as lines, hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
             session.wait_for_audio(1)
             end(sponsored, session, socket)
-            assert lines.wait_for_event("hearing.ended", WAIT_SECONDS), "the hop's ending was never logged"
+            assert lines.wait_for("hearing.ended", timeout=WAIT_SECONDS), "the hop's ending was never logged"
 
-        [ending] = [line for line in lines if line["event"] == "hearing.ended"]
+        [ending] = lines.events("hearing.ended")
         assert (
             ending["outcome"],
             "reason" in ending,
@@ -85,10 +85,10 @@ class TestTheTranscriptRelay:
     ):
         """CALL-58."""
         text = "ein geheimer Satz"
-        with captured_lines() as lines:
+        with captured("hopin") as lines:
             hear_one_sentence(sponsored, fake_speech, text)
 
-        by_event = {line["event"]: line for line in lines}
+        by_event = {line["event"]: line for line in lines.all()}
         relay, entered, pulse = (by_event[name] for name in ("transcript_relay.ended", "line.entered", "pulse.sent"))
         room_ref = room_reference(sponsored.owner.room_id)
         assert (relay["outcome"], relay["room_ref"], entered["room_ref"], entered["seq"], pulse["seq"]) == (
@@ -103,7 +103,7 @@ class TestTheTranscriptRelay:
             "heard",
             True,
         )
-        assert (text in repr(lines), sponsored.owner.room_id in repr(lines)) == (False, False)
+        assert (is_logged(lines, text), is_logged(lines, sponsored.owner.room_id)) == (False, False)
 
 
 class TestNothingIsLogged:
@@ -116,7 +116,7 @@ class TestNothingIsLogged:
             fake_speech.refusal = refused_with(RefusalCode.FORBIDDEN)
         text = "ein geheimer Satz"
 
-        with caplog.at_level(logging.DEBUG), structlog.testing.capture_logs() as logs, hop(sponsored) as socket:
+        with caplog.at_level(logging.DEBUG), captured("hopin", level="debug") as logs, hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1) if ending == "a_sentence" else None
             if session is not None:
@@ -127,5 +127,5 @@ class TestNothingIsLogged:
 
         tokens = sponsored.call.issuer.issued_access_tokens
         sound = (SOUND.hex(), base64.b64encode(SOUND).decode())
-        leaked = [needle for needle in (text, *sound, *tokens) if needle in caplog.text or needle in repr(logs)]
+        leaked = [needle for needle in (text, *sound, *tokens) if needle in caplog.text or is_logged(logs, needle)]
         assert leaked == []

@@ -12,7 +12,7 @@ from agents.member import (
     SpeakRefusal,
     StopSpeakingRefusal,
 )
-from logline.testing import configured
+from logline.testing import captured, configured
 
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.vocabulary import (
@@ -50,7 +50,6 @@ from tests.participation.support.speaking import (
     waiting_to_speak,
     window_texts,
 )
-from tests.support.log_lines import captured_lines
 from tests.support.signaling_fakes import RoomReadGate
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
@@ -246,7 +245,7 @@ class TestWhileTheAgentIsStopping:
         stop = asyncio.create_task(participation.stop_speaking(GUEST, room_id))
         await gate.until_held(1)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             asyncio.get_running_loop().call_soon(gate.open)
             await participation.voice_lasted(room_id, guest.peer_id)
             await stop
@@ -254,7 +253,7 @@ class TestWhileTheAgentIsStopping:
 
         assert (
             [seat.frames(HELD) for seat in (host, guest)],
-            "agent_announcement.failed" in {log["event"] for log in logs},
+            bool(logs.events("agent_announcement.failed")),
         ) == (
             [[], []],
             False,

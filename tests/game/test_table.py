@@ -2,6 +2,7 @@ import asyncio
 
 import pytest
 from logline import Outcome
+from logline.testing import captured
 
 from hopin.config.constants import (
     HOST_GRACE_SECONDS,
@@ -52,7 +53,7 @@ from tests.game.support.table_world import (
 from tests.signaling.support.browsers import Browser, Link
 from tests.signaling.support.flow import without_seq
 from tests.support.call_state import call_store_over
-from tests.support.log_lines import captured_lines
+from tests.support.log_fields import fields_of, is_logged
 from tests.support.signaling_fakes import SocketAccountResolver, account_named, broken_write, text_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -114,31 +115,34 @@ class TestOneRun:
         [host] = await call_of(link, "host")
         game_master.answer_next(RuntimeError("the secret text of a failure"))
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await host.say(START)
             await sent(host, IDLE)
 
         assert game_frames(host) == [thinking(host), refused(GameRefusal.UNAVAILABLE), IDLE]
-        assert "the secret text of a failure" not in repr(logs)
-        assert {"event": "game_master.failed", "log_level": "error", "error_type": "RuntimeError"} in logs
+        assert not is_logged(logs, "the secret text of a failure")
+        assert fields_of(logs.events("game_master.failed")) == [
+            {"event": "game_master.failed", "level": "error", "error_type": "RuntimeError"}
+        ]
 
     async def test_the_run_is_logged_with_its_room_reference_outcome_and_duration(self, link, game_master, scheduler):
         [host] = await call_of(link, "host")
         held = await start_and_hold(game_master, host)
         await scheduler.advance(3)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             held.release.set()
             await sent(host, answering(host))
 
-        [run] = [log for log in logs if log["event"] == "game_master_run.ended"]
-        measured = {"duration_ms", "span_id", "parent_span_id"}
-        assert {key: value for key, value in run.items() if key not in measured} == {
-            "event": "game_master_run.ended",
-            "log_level": "info",
-            "room_ref": room_reference(host.socket.sent[0]["room_id"]),
-            "outcome": Outcome.OK,
-        }
+        [run] = logs.events("game_master_run.ended")
+        assert fields_of([run], "duration_ms", "span_id", "parent_span_id") == [
+            {
+                "event": "game_master_run.ended",
+                "level": "info",
+                "room_ref": room_reference(host.socket.sent[0]["room_id"]),
+                "outcome": Outcome.OK,
+            }
+        ]
         assert run["duration_ms"] >= 0
 
     @pytest.mark.parametrize(
@@ -408,7 +412,7 @@ class TestRoomEnd:
         await start_and_hold(game_master, guest)
         [call] = game_master.calls
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await host.say(END_ROOM)
             await yield_until(lambda: call.finished)
             assert call.cancelled
@@ -428,7 +432,7 @@ class TestRoomEnd:
         held.release.set()
         await sent(host, question())
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             push_unsettled(host, END_ROOM)
             await host.socket.wait_until(lambda: host.frames(SignalType.ROOM_CLOSED))
             gate.set()
@@ -456,7 +460,7 @@ class TestRoomEnd:
         await start_and_hold(game_master, guest)
         [call] = game_master.calls
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await host.drop(code=1000)
             await scheduler.advance(HOST_GRACE_SECONDS)
             await yield_until(lambda: call.finished)
@@ -538,7 +542,9 @@ class TestShutdown:
 
 
 def driver_failed(logs):
-    return {"event": "game_driver.failed", "log_level": "error", "error_type": "RuntimeError"} in logs
+    return {"event": "game_driver.failed", "level": "error", "error_type": "RuntimeError"} in fields_of(
+        logs.events("game_driver.failed")
+    )
 
 
 class TestBrokenWrite:
@@ -551,7 +557,7 @@ class TestBrokenWrite:
         await sent(third, thinking(host))
         guest.socket.send_text = broken_write
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             held.release.set()
             await sent_to_all([host, third], answering(host))
             await yield_until(lambda: driver_failed(logs))
@@ -570,7 +576,7 @@ class TestBrokenWrite:
                 answering(host, 2),
             ]
         )
-        assert "a write that broke" not in repr(logs)
+        assert not is_logged(logs, "a write that broke")
 
     async def test_a_write_that_fails_while_announcing_thinking_leaves_the_run_the_rooms_until_it_ends(
         self, link, game_master
@@ -578,7 +584,7 @@ class TestBrokenWrite:
         host, guest, third = await call_of(link, "host", "guest", "third")
         guest.socket.send_text = broken_write
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             held = await start_and_hold(game_master, host)
             await sent(third, thinking(host))
             await third.say(START)
