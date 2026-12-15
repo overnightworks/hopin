@@ -1,6 +1,7 @@
 import asyncio
 
 import pytest
+from logline.testing import captured
 
 from hopin.config.constants import SignalType
 from hopin.game.table import Line, Refused
@@ -36,7 +37,7 @@ from tests.game.support.table_world import (
     wait_within_cap,
     yield_until,
 )
-from tests.support.log_lines import captured_lines, runs_logged
+from tests.game.support.world import runs_ended
 from tests.support.signaling_fakes import disconnect_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -161,7 +162,7 @@ class TestEndAgainstAnEndInDelivery:
         await open_a_question([host, guest], guest)
         entered = asyncio.Event()
         gate = hold_writes_from(guest, refused(GameRefusal.NO_ACCESS), entered)
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             push_unsettled(guest, REVEAL)
             await sent(host, thinking(guest))
             await wait_within_cap(entered)
@@ -254,12 +255,12 @@ class TestAfterEnd:
         host, guest = await call_of(link, "host", "guest")
         await start_and_hold(game_master, guest)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await ending(guest)
             await sent(host, IDLE)
             await shut_down_within_cap(link.handler)
 
-        assert runs_logged(logs) == ["ended"]
+        assert runs_ended(logs) == ["ended"]
 
 
 class TestEndAgainstTheRoomsEnd:
@@ -277,7 +278,7 @@ class TestEndAgainstTheRoomsEnd:
         await open_a_question([host, guest, starter], starter)
         entered = asyncio.Event()
         gate = hold_writes_from(guest, ending, entered)
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             start_ending(starter)
             await sent(host, ending)
             await wait_within_cap(entered)
@@ -302,11 +303,11 @@ class TestEndWithABrokenWrite:
         await open_a_question([host, guest, third], host)
         guest.socket.send_text = broken_write
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await host.say(END)
             await sent_to_all([host, third], IDLE)
 
         for browser in (host, third):
             assert game_frames(browser) == [*asked(host), ENDED, IDLE]
-        assert [log["error_type"] for log in logs if log["event"] == "game_end.failed"] == ["RuntimeError"] * 2
-        assert "a write that broke" not in repr(logs)
+        assert [log["error_type"] for log in logs.events("game_end.failed")] == ["RuntimeError"] * 2
+        assert "a write that broke" not in logs.text()

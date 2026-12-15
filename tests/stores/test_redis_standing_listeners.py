@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 from agents.member import STANDING_URI
+from logline.testing import captured
 
 from hopin.agent.mcp import LISTENERS_READ_FAILED_EVENT
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
@@ -15,7 +16,6 @@ from hopin.stores.redis import connect_shared_stores
 from tests.stores.support.service_gate import ServiceGate
 from tests.support.dialed_call import DialedCall, Seat, serving_dialed_call
 from tests.support.issuer import build_issuer
-from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
@@ -116,9 +116,9 @@ class TestStandingListenersAcrossProcesses:
         with first.call.open_listen(first.agent_token, [STANDING_URI]):
             offers_once(second.owner, listing_any)
             second.gate.refuse_requests()
-            with captured_lines() as lines:
+            with captured("hopin") as lines:
                 first.call.listen(another_agent, [STANDING_URI])
-                logged = lines.wait_for_event(LISTENERS_READ_FAILED_EVENT, LOGGED_WITHIN_SECONDS)
+                logged = lines.wait_for(LISTENERS_READ_FAILED_EVENT, timeout=LOGGED_WITHIN_SECONDS)
                 offers = offers_once(second.owner, lambda names: AGENT_NAME not in names)
 
         assert (logged, offers) == (True, [])

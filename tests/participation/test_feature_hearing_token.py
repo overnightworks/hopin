@@ -7,13 +7,13 @@ import threading
 import pytest
 from agents.member import LEASE_SECONDS
 from logline import Outcome
+from logline.testing import captured
 from speech_client.wire import AUTHORIZATION_HEADER, VoiceId
 
 from hopin.agent.speech_settings import SpeechService
 from tests.participation.support.own_accounts import FRONT_REFUSALS, OWNER
 from tests.support.agent_speak import SENTENCE_SECONDS, speak_until_it_ends
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, hold_grants, next_token
-from tests.support.log_lines import captured_lines
 from tests.support.people_export import erase, people_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.speech_origin import header_of, speech_requests
@@ -259,10 +259,10 @@ class TestAShortLivedToken:
         assert len(exchanges(adding_call)) == 2
 
     def test_the_exchange_logs_the_lifetime_the_issuer_granted(self, adding_call, agent, lifetime_seconds):
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             agent.calls(agent.token())
 
-        [ended] = [entry for entry in logs if entry["event"] == "token_exchange.ended"]
+        [ended] = logs.events("token_exchange.ended")
         # The issuer's whole second may turn between the holder's read of the wall clock and the exchange's own.
         assert ended["expires_in"] in {lifetime_seconds, lifetime_seconds + 1}
 
@@ -345,7 +345,11 @@ class TestNoHearing:
 
 
 def refusals(logs):
-    return [entry for entry in logs if entry["event"] == "token_exchange.ended" and entry["outcome"] == Outcome.REFUSED]
+    return [
+        entry
+        for entry in logs.all()
+        if entry["event"] == "token_exchange.ended" and entry["outcome"] == Outcome.REFUSED
+    ]
 
 
 class TestRefusedExchange:
@@ -362,7 +366,7 @@ class TestRefusedExchange:
         adding_call.issuer.standard_token_exchange_enabled = exchange_enabled
         adding_call.issuer.token_endpoint_down = endpoint_down
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             response = agent.calls(agent.token())
 
         [refusal] = refusals(logs)
@@ -415,9 +419,9 @@ class TestNoTokenInALog:
         adding_call.issuer.standard_token_exchange_enabled = not refused
         presented = agent.token()
 
-        with caplog.at_level(logging.DEBUG), captured_lines() as logs:
+        with caplog.at_level(logging.DEBUG), captured("hopin") as logs:
             agent.calls(presented)
 
         tokens = [presented, *adding_call.issuer.issued_access_tokens]
-        assert [token for token in tokens if token in caplog.text or token in repr(logs)] == []
+        assert [token for token in tokens if token in caplog.text or token in logs.text()] == []
         assert len(exchanges(adding_call)) == 1

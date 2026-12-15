@@ -8,6 +8,7 @@ import pytest
 from agents.agent_file import load_agent
 from agents.turn import FailureCode, Principal, RejectionCode, RunFile
 from logline import Outcome
+from logline.testing import captured
 from webauth.admission import AppRole
 from webauth_testing import ABSENT
 
@@ -33,7 +34,6 @@ from tests.game.support.world import (
     wait_in_a_worker,
 )
 from tests.support.issuer import grant_groups, grant_types, hold_grants
-from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -112,12 +112,12 @@ class TestThePerson:
         starter, member = world.starter()
         world.stores.sessions.delete(member.session.session_id)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Refused(GameRefusal.SIGN_IN_AGAIN)
         assert (world.issuer.requests, world.backend.runs) == ([], [])
-        assert [log["reason"] for log in logs if log["event"] == TURN_ENDED] == ["sign_in_again"]
+        assert [log["reason"] for log in logs.events(TURN_ENDED)] == ["sign_in_again"]
 
     async def test_ask_is_for_the_starters_verified_identity_never_for_the_apps_own_run(self, world):
         """GM-08: Ask is for the starters verified identity never for the apps own run."""
@@ -159,12 +159,12 @@ class TestThePerson:
         world = build_world(replace(sign_in_settings(), client_secret=secrets.token_urlsafe()))
         starter, _ = world.starter()
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Refused(GameRefusal.UNAVAILABLE)
         assert world.backend.runs == []
-        assert [log["reason"] for log in logs if log["event"] == GROUP_READ_STEP] == ["unauthorized_client"]
+        assert [log["reason"] for log in logs.events(GROUP_READ_STEP)] == ["unauthorized_client"]
 
 
 class TestHeldGrants:
@@ -253,11 +253,11 @@ class TestEndings:
         starter, _ = world.starter()
         world.backend.answer_next(Rejects(RejectionCode.BUDGET_SPENT))
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Refused(GameRefusal.BUDGET_SPENT)
-        assert [log["reason"] for log in logs if log["event"] == TURN_ENDED] == [RejectionCode.BUDGET_SPENT.value]
+        assert [log["reason"] for log in logs.events(TURN_ENDED)] == [RejectionCode.BUDGET_SPENT.value]
 
     @pytest.mark.parametrize(("retry_after_s", "expected_wait"), [(17, 17), (None, 30), (0, 1), (600, 600)], ids=str)
     async def test_a_busy_turn_waits_as_told_with_a_fallback_and_a_floor(self, world, retry_after_s, expected_wait):
@@ -273,11 +273,11 @@ class TestEndings:
         starter, _ = world.starter()
         world.backend.answer_next(Fails(code))
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Refused(GameRefusal.UNAVAILABLE)
-        assert [log["reason"] for log in logs if log["event"] == TURN_ENDED] == [code.value]
+        assert [log["reason"] for log in logs.events(TURN_ENDED)] == [code.value]
 
     @pytest.mark.parametrize(
         "answer",
@@ -303,11 +303,11 @@ class TestEndings:
         partial = f"Halbe Frage {secrets.token_hex(8)}"
         world.backend.answer_next(SaysThenStops(partial, stop))
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == expected
-        assert partial not in repr(outcome) + repr(logs)
+        assert partial not in repr(outcome) + logs.text()
 
 
 class TestTheVerdicts:
@@ -335,11 +335,11 @@ class TestTheVerdicts:
         starter, _ = world.starter()
         world.backend.answer_next(Succeeds("Sam hat recht.", verdicts=verdicts))
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Refused(GameRefusal.UNAVAILABLE)
-        assert [log["reason"] for log in logs if log["event"] == TURN_ENDED] == ["malformed_verdicts"]
+        assert [log["reason"] for log in logs.events(TURN_ENDED)] == ["malformed_verdicts"]
 
     async def test_the_verdict_tool_acknowledges_the_hand_in_without_an_error(self):
         outcome = await VERDICT_TOOL.handler(Principal(iss="https://issuer.example", sub="sub"), {})
@@ -417,24 +417,24 @@ class TestNothingLeaksIntoLogs:
         grant_groups(world.issuer, member.account.id, (group,))
         world.backend.answer_next(_with_sentinel(answer, sentinel))
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             outcome = await world.game_master.ask(starter, (*OPENING, Turn(Speaker.GAME_MASTER, sentinel)))
 
         refresh_token = world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value()
-        shown = repr(logs) + "".join(stdlib_records) + repr(outcome)
+        shown = logs.text() + "".join(stdlib_records) + repr(outcome)
         assert outcome == Refused(GameRefusal.UNAVAILABLE)
         for secret in (refresh_token, group, sentinel):
             assert secret[:SHOWN_PREFIX_LENGTH] not in shown
-        assert [log["event"] for log in logs if log["event"] == TURN_ENDED] == [TURN_ENDED]
+        assert [log["event"] for log in logs.events(TURN_ENDED)] == [TURN_ENDED]
 
     async def test_a_refusal_is_logged_by_its_closed_values_only(self, world):
         starter, _ = world.starter()
         world.backend.answer_next(Rejects(RejectionCode.FORBIDDEN, detail="transport_lost"))
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await world.game_master.ask(starter, OPENING)
 
-        [ended] = [log for log in logs if log["event"] == TURN_ENDED]
+        [ended] = logs.events(TURN_ENDED)
         assert (ended["outcome"], ended["reason"]) == (Outcome.REFUSED, "transport_lost")
 
     async def test_a_successful_answer_carries_the_question_and_logs_nothing_of_it(self, world, stdlib_records):
@@ -442,11 +442,11 @@ class TestNothingLeaksIntoLogs:
         question = f"Sentinel-Frage {secrets.token_hex(8)}?"
         world.backend.answer_next(Succeeds(question, said=(question,)))
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Line(question)
-        assert question not in repr(logs) + "".join(stdlib_records)
+        assert question not in logs.text() + "".join(stdlib_records)
 
 
 def _with_sentinel(answer, sentinel):

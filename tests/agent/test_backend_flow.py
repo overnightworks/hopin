@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from agents.turn import RejectionCode
+from logline.testing import captured
 from webauth.admission import AppRole
 from webauth.config import installed_web_auth_config
 from webauth.ports import AccountKind
@@ -20,10 +21,10 @@ from hopin.participation.voice import VoiceStore
 from tests.game.support.call_world import IDLE, asked, phase, question, refused, serving_call
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Holds, Rejects, Succeeds, correct
 from tests.game.support.quiz_texts import answers_in_reveal
-from tests.game.support.world import StoreSpy, wait_in_a_worker
+from tests.game.support.world import StoreSpy, runs_ended, wait_in_a_worker
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, hold_grants, issuer_calls, refresh_token_for
-from tests.support.log_lines import captured_lines, runs_logged
+from tests.support.log_fields import fields_of
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
@@ -129,14 +130,16 @@ def test_a_store_failure_while_reading_the_groups_is_logged_by_its_type_alone_an
 
     monkeypatch.setattr(call.stores.sessions, "replace_refresh_token", fail_to_store)
 
-    with captured_lines() as logs:
+    with captured("hopin") as logs:
         host.start()
         frames = host.frames(3)
     host.mute()
 
     assert frames == [phase(GamePhase.THINKING, host), refused(GameRefusal.UNAVAILABLE), IDLE]
-    assert {"event": "game_master.failed", "log_level": "error", "error_type": "ConnectionError"} in logs
-    assert detail not in repr(logs)
+    assert fields_of(logs.events("game_master.failed")) == [
+        {"event": "game_master.failed", "level": "error", "error_type": "ConnectionError"}
+    ]
+    assert detail not in logs.text()
     assert is_a_mute(guest.frames(3)[-1])
     assert call.backend.runs == []
 
@@ -333,11 +336,11 @@ async def test_shutting_down_mid_run_cancels_the_run_and_waits_for_it(sign_in_se
     held = Holds()
     server.backend.answer_next(held)
 
-    with captured_lines() as logs:
+    with captured("hopin") as logs:
         async with server.app.router.lifespan_context(server.app):
             await server.start_a_quiz()
             await held.started.wait_async()
-        runs = runs_logged(logs)
+        runs = runs_ended(logs)
     [run] = server.backend.runs
     run_closed_at_shutdown = run.closed.is_set()
     await server.leave()
@@ -351,7 +354,7 @@ async def test_the_run_deadline_during_a_held_refresh_grant_ends_the_run_unavail
     server = OneLoopServer(sign_in_settings)
     hold = hold_grants(server.issuer, "refresh_token")
 
-    with captured_lines() as logs:
+    with captured("hopin") as logs:
         async with server.app.router.lifespan_context(server.app):
             await server.start_a_quiz()
             await wait_in_a_worker(hold.parked)
@@ -359,7 +362,7 @@ async def test_the_run_deadline_during_a_held_refresh_grant_ends_the_run_unavail
             hold.release.set()
             await wait_in_a_worker(server.sessions.stored_refresh_token)
             await server.leave()
-        runs = runs_logged(logs)
+        runs = runs_ended(logs)
 
     assert runs == [GameRefusal.UNAVAILABLE.value]
     assert server.backend.runs == []

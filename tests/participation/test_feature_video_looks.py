@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 from logline import unit_trace
-from logline.testing import configured
+from logline.testing import captured, configured
 from speech_client.wire import TRACEPARENT_HEADER
 from video_client.session_wire import SessionCreated, SessionInfo, SessionUpdate, SessionUpdated, error_event
 from video_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, RefusalCode, caller_headers
@@ -42,7 +42,6 @@ from tests.support.fake_turn import (
 )
 from tests.support.fake_video import PICTURE, WAIT_SECONDS, FakeVideo, Refusal, refused_with
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
-from tests.support.log_lines import captured_lines
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
 from tests.support.speech_origin import header_of, speech_requests
@@ -102,8 +101,8 @@ def turn_provider(turn_gate):
 
 @pytest.fixture
 def lines():
-    with captured_lines("websockets", video_session.SOCKET_LOGGER_NAME) as captured:
-        yield captured
+    with captured("hopin") as stream:
+        yield stream
 
 
 @pytest.fixture
@@ -125,10 +124,6 @@ def accepted(scene, looks):
     video_token = next_token(scene.call.issuer.exchange_answer_members)
     scene.call.pass_time(0)
     return video_token
-
-
-def ended_lines(lines):
-    return [line for line in lines if line["event"] == ENDED_EVENT]
 
 
 def exchanges_for(call, scope):
@@ -235,7 +230,7 @@ class TestAVideoSessionOpens:
 
         session = fake_video.sessions.wait_for(1)
 
-        assert (session.look, ended_lines(lines)) == (OTHER, [])
+        assert (session.look, lines.events(ENDED_EVENT)) == (OTHER, [])
 
     @pytest.mark.parametrize(
         ("fail", "reason"),
@@ -260,9 +255,9 @@ class TestAVideoSessionOpens:
 
         fail(session)
 
-        assert lines.wait_for_event(ENDED_EVENT, 10)
+        assert lines.wait_for(ENDED_EVENT, timeout=10)
         scene.call.pass_time(1)
-        [line] = ended_lines(lines)
+        [line] = lines.events(ENDED_EVENT)
         assert (line["outcome"], line["reason"], len(fake_video.sessions), figure_is_still_shown(scene)) == (
             "refused",
             reason.value,
@@ -286,7 +281,7 @@ class TestNoSessionOpens:
         fake_video.looks[ESTABLISHED] = video_look_is_ready
         accepted(scene, looks)
 
-        assert (fake_video.upgrades, ended_lines(lines), exchanges_for(scene.call, VIDEO_SCOPE)) == (0, [], [])
+        assert (fake_video.upgrades, lines.events(ENDED_EVENT), exchanges_for(scene.call, VIDEO_SCOPE)) == (0, [], [])
 
     def test_call_81_a_look_after_a_not_ready_one_and_a_figure_is_not_shown(
         self, scene, fake_video, figure_served, lines
@@ -295,7 +290,7 @@ class TestNoSessionOpens:
         fake_video.looks[ESTABLISHED] = False
         accepted(scene, [FIRST, figure_look(figure_url()), SECOND])
 
-        assert (fake_video.upgrades, ended_lines(lines)) == (0, [])
+        assert (fake_video.upgrades, lines.events(ENDED_EVENT)) == (0, [])
 
 
 class TestTurnOff:
@@ -309,7 +304,7 @@ class TestTurnOff:
         """CALL-81."""
         accepted(scene, with_a_figure_after)
 
-        assert (fake_video.upgrades, ended_lines(lines), exchanges_for(scene.call, VIDEO_SCOPE)) == (0, [], [])
+        assert (fake_video.upgrades, lines.events(ENDED_EVENT), exchanges_for(scene.call, VIDEO_SCOPE)) == (0, [], [])
 
 
 class TestSpeakingOff:
@@ -323,7 +318,7 @@ class TestSpeakingOff:
         """CALL-81."""
         accepted(scene, with_a_figure_after)
 
-        assert (fake_video.upgrades, ended_lines(lines), exchanges_for(scene.call, VIDEO_SCOPE)) == (0, [], [])
+        assert (fake_video.upgrades, lines.events(ENDED_EVENT), exchanges_for(scene.call, VIDEO_SCOPE)) == (0, [], [])
 
 
 class TestVideoOff:
@@ -340,7 +335,7 @@ class TestVideoOff:
         assert (
             fake_video.health_requests,
             fake_video.upgrades,
-            ended_lines(lines),
+            lines.events(ENDED_EVENT),
             exchanges_for(scene.call, VIDEO_SCOPE),
             grants(scene, CLIENT_CREDENTIALS_GRANT),
         ) == (0, 0, [], [], [])
@@ -401,7 +396,7 @@ class TestASessionThatDoesNotOpen:
         accepted(scene, with_a_figure_after)
         scene.call.pass_time(1)
 
-        [line] = ended_lines(lines)
+        [line] = lines.events(ENDED_EVENT)
         assert (
             line["outcome"],
             line["reason"],
@@ -432,7 +427,7 @@ class TestASessionThatDoesNotOpen:
         accepted(scene, with_a_figure_after)
         scene.call.pass_time(1)
 
-        [line] = ended_lines(lines)
+        [line] = lines.events(ENDED_EVENT)
         assert (line["outcome"], line["reason"], figure_is_still_shown(scene)) == ("refused", reason.value, True)
         fake_video.sessions.wait_for(1).wait_until_closed()
 
@@ -453,7 +448,7 @@ class TestASessionThatDoesNotOpen:
         fake_video.updates = False
         accepted(scene, with_a_figure_after)
 
-        [line] = ended_lines(lines)
+        [line] = lines.events(ENDED_EVENT)
         assert (line["outcome"], line["reason"], figure_is_still_shown(scene)) == (
             "refused",
             VideoFailure.PAST_DEADLINE.value,
@@ -468,7 +463,7 @@ class TestASessionThatDoesNotOpen:
         fake_video.health_status = HTTPStatus.SERVICE_UNAVAILABLE
         accepted(scene, with_a_figure_after)
 
-        [line] = ended_lines(lines)
+        [line] = lines.events(ENDED_EVENT)
         assert (line["agent_id"], line["room_ref"]) == (scene.joined["agent_id"], room_reference(scene.owner.room_id))
 
     @pytest.mark.parametrize(
@@ -489,7 +484,7 @@ class TestASessionThatDoesNotOpen:
         assert (
             fake_video.upgrades,
             fake_video.health_requests,
-            len(ended_lines(lines)),
+            len(lines.events(ENDED_EVENT)),
             figure_is_still_shown(scene),
         ) == (
             1,
@@ -529,9 +524,9 @@ class TestThePlaceEnds:
         ends(scene)
 
         session.wait_until_closed()
-        assert lines.wait_for_event(ENDED_EVENT, 10)
+        assert lines.wait_for(ENDED_EVENT, timeout=10)
         scene.call.pass_time(1)
-        [line] = ended_lines(lines)
+        [line] = lines.events(ENDED_EVENT)
         assert (line["outcome"], len(fake_video.sessions)) == ("ok", 1)
 
     def test_call_81_a_parked_sponsor_keeps_the_session(self, scene, fake_video, with_a_figure_after, lines):
@@ -543,7 +538,7 @@ class TestThePlaceEnds:
         scene.owner.drop()
         scene.call.pass_time(1)
 
-        assert (session.is_closed(), ended_lines(lines)) == (False, [])
+        assert (session.is_closed(), lines.events(ENDED_EVENT)) == (False, [])
 
     @pytest.mark.parametrize("agent_joins_again", [False, True], ids=["the-agent-stays-away", "the-agent-joins-again"])
     def test_call_81_a_place_that_ends_while_its_session_opens_closes_the_session_once_it_is_handed_over(
@@ -565,8 +560,8 @@ class TestThePlaceEnds:
 
         session = fake_video.sessions.wait_for(1)
         session.wait_until_closed()
-        assert lines.wait_for_event(ENDED_EVENT, 10)
-        [line] = ended_lines(lines)
+        assert lines.wait_for(ENDED_EVENT, timeout=10)
+        [line] = lines.events(ENDED_EVENT)
         assert line["outcome"] == "ok"
 
 
@@ -585,7 +580,7 @@ class TestTheAppsShutdown:
         opening.join(10)
 
         session.wait_until_closed()
-        [line] = ended_lines(lines)
+        [line] = lines.events(ENDED_EVENT)
         assert (line["outcome"], session.close_code) == ("ok", CloseCode.NORMAL_CLOSURE)
 
     def test_call_81_an_upgrade_still_waiting_for_the_service_ends_and_writes_its_line_when_the_app_shuts_down(
@@ -601,7 +596,7 @@ class TestTheAppsShutdown:
         opening.join(10)
         fake_video.opening.set()
 
-        [line] = ended_lines(lines)
+        [line] = lines.events(ENDED_EVENT)
         assert line["outcome"] == "ok"
 
 
@@ -695,9 +690,9 @@ class TestNoCredentialLeaksToALog:
         session.wait_for_update()
         leaves(scene)
         session.wait_until_closed()
-        assert lines.wait_for_event(ENDED_EVENT, 10)
+        assert lines.wait_for(ENDED_EVENT, timeout=10)
 
-        logged = json.dumps(list(lines), default=str)
+        logged = lines.text()
         assert [
             secret
             for secret in (scene.token, video_token, workload, PROVIDER_CREDENTIAL, PROVIDER_USERNAME)

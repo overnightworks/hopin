@@ -41,6 +41,7 @@ from tests.support.waiting import wait_for
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from logline.testing import LogLine
     from redis import Redis
 
     from tests.stores.support.call_client import SeatSocket
@@ -157,8 +158,8 @@ def is_refused_as_too_many(seat: SeatSocket) -> bool:
     return not seat.stays_quiet()
 
 
-def refusals_of_resume(pod: Pod) -> list[str]:
-    return pod.log_lines("resume.refused")
+def refusals_of_resume(pod: Pod) -> list[LogLine]:
+    return pod.lines_of("resume.refused")
 
 
 def account_of(member: SignedInMember) -> Account:
@@ -291,7 +292,7 @@ class TestAStoppedProcess:
         assert seats_held(redis, other_member.account.id) == 0
         host.reconnect()
         assert received(host, SignalType.PARTICIPANT_LEFT, "participant_id") == [guest.peer_id]
-        assert (len(first.log_lines("participant.left")), second.log_lines("participant.left")) == (1, [])
+        assert (len(first.lines_of("participant.left")), second.lines_of("participant.left")) == (1, [])
 
 
 class TestAProcessThatStalled:
@@ -322,7 +323,7 @@ class TestASeatOfAnotherProcess:
         refused = host.resume()
 
         assert refused.frame_of_type(SignalType.ERROR.value)["reason"] == ErrorReason.RESUME_REFUSED.value
-        assert [ResumeRefusalCause.UNKNOWN_SEAT.value in line for line in refusals_of_resume(second)] == [True]
+        assert [line["reason"] for line in refusals_of_resume(second)] == [ResumeRefusalCause.UNKNOWN_SEAT.value]
         assert seat_record(redis, host.peer_id) is not None
 
     def test_a_relay_from_a_seat_on_one_process_is_written_to_the_seat_on_the_other_and_a_seat_gone_gets_none(
@@ -376,7 +377,7 @@ class TestAJoinAcrossProcesses:
         assert (room := room_record(redis, host.room_id)) is not None
         assert room.grace is None
         assert SignalType.ROOM_CLOSED.value not in [frame["type"] for frame in guest.frames]
-        assert [pod.log_lines("room.closed") for pod in pods] == [[], []]
+        assert [pod.lines_of("room.closed") for pod in pods] == [[], []]
 
 
 class TestWhatALostProcessLeaves:
@@ -418,7 +419,7 @@ class TestWhatALostProcessLeaves:
         ghost = page_on(first, third_member)
         ghost.peer_id, ghost.resume_token = leaver, "a-token"
         assert ghost.resume().frame_of_type(SignalType.ERROR.value)["reason"] == ErrorReason.RESUME_REFUSED.value
-        assert [ResumeRefusalCause.UNKNOWN_SEAT.value in line for line in refusals_of_resume(first)] == [True]
+        assert [line["reason"] for line in refusals_of_resume(first)] == [ResumeRefusalCause.UNKNOWN_SEAT.value]
         ghost.socket.close()
         wait_for(lambda: seats_held(redis, third_member.account.id) == 0)  # the refused socket held a seat meanwhile
         assert all(seat_on(second, third_member).stays_quiet() for _ in range(MAX_LIVE_SEATS_PER_ACCOUNT))

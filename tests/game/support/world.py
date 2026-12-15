@@ -131,3 +131,8 @@ async def cancelled(task):
 def agent_settings(key_file: Path) -> AgentSettings:
     gateway = ChatGateway(origin="http://gateway.test:4000", key_file=key_file)
     return AgentSettings(agent=AgentConfig(gateway=gateway, api_group=API_GROUP))
+
+
+def runs_ended(logs) -> list[str]:
+    """How each game master run ended, as its line says: the reason of a run that showed no line, else its outcome."""
+    return [line.get("reason", line["outcome"]) for line in logs.events("game_master_run.ended")]

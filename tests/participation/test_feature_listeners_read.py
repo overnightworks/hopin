@@ -7,12 +7,12 @@ import threading
 
 import pytest
 from agents.member import STANDING_URI
+from logline.testing import captured
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from hopin.agent.mcp import LISTENERS_READ_FAILED_EVENT
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import ParticipationSignal
-from tests.support.log_lines import captured_lines
 
 pytestmark = pytest.mark.integration
 
@@ -95,12 +95,12 @@ class TestAFailedListenersRead:
         scene.offered()
         refusal.begin()
 
-        with captured_lines() as lines:
+        with captured("hopin") as lines:
             scene.call.listen(scene.token, [STANDING_URI])
-            assert lines.wait_for_event(LISTENERS_READ_FAILED_EVENT, SEEN_WITHIN_SECONDS)
+            assert lines.wait_for(LISTENERS_READ_FAILED_EVENT, timeout=SEEN_WITHIN_SECONDS)
             offers = offers_to_a_new_seat(scene)
 
-        assert (offers, [line["event"] for line in lines].count(LISTENERS_READ_FAILED_EVENT)) == ([], 1)
+        assert (offers, [line["event"] for line in lines.all()].count(LISTENERS_READ_FAILED_EVENT)) == ([], 1)
 
 
 class TestAnOlderListenersReadThatEndsLast:
