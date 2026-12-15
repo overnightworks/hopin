@@ -127,5 +127,5 @@ class TestNothingIsLogged:
 
         tokens = sponsored.call.issuer.issued_access_tokens
         sound = (SOUND.hex(), base64.b64encode(SOUND).decode())
-        leaked = [needle for needle in (text, *sound, *tokens) if needle in caplog.text or needle in repr(logs.all())]
+        leaked = [needle for needle in (text, *sound, *tokens) if needle in caplog.text or is_logged(logs, needle)]
         assert leaked == []

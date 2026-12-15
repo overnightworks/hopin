@@ -38,6 +38,7 @@ from tests.game.support.table_world import (
     yield_until,
 )
 from tests.game.support.world import runs_ended
+from tests.support.log_fields import is_logged
 from tests.support.signaling_fakes import disconnect_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -310,4 +311,4 @@ class TestEndWithABrokenWrite:
         for browser in (host, third):
             assert game_frames(browser) == [*asked(host), ENDED, IDLE]
         assert [log["error_type"] for log in logs.events("game_end.failed")] == ["RuntimeError"] * 2
-        assert "a write that broke" not in repr(logs.all())
+        assert not is_logged(logs, "a write that broke")

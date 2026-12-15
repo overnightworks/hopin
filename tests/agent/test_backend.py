@@ -34,6 +34,7 @@ from tests.game.support.world import (
     wait_in_a_worker,
 )
 from tests.support.issuer import grant_groups, grant_types, hold_grants
+from tests.support.log_fields import is_logged
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -307,7 +308,8 @@ class TestEndings:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == expected
-        assert partial not in repr(outcome) + repr(logs.all())
+        assert partial not in repr(outcome)
+        assert not is_logged(logs, partial)
 
 
 class TestTheVerdicts:
@@ -421,10 +423,13 @@ class TestNothingLeaksIntoLogs:
             outcome = await world.game_master.ask(starter, (*OPENING, Turn(Speaker.GAME_MASTER, sentinel)))
 
         refresh_token = world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value()
-        shown = repr(logs.all()) + "".join(stdlib_records) + repr(outcome)
+        shown = "".join(stdlib_records) + repr(outcome)
         assert outcome == Refused(GameRefusal.UNAVAILABLE)
         for secret in (refresh_token, group, sentinel):
-            assert secret[:SHOWN_PREFIX_LENGTH] not in shown
+            assert (secret[:SHOWN_PREFIX_LENGTH] in shown, is_logged(logs, secret[:SHOWN_PREFIX_LENGTH])) == (
+                False,
+                False,
+            )
         assert [log["event"] for log in logs.events(TURN_ENDED)] == [TURN_ENDED]
 
     async def test_a_refusal_is_logged_by_its_closed_values_only(self, world):
@@ -446,7 +451,7 @@ class TestNothingLeaksIntoLogs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Line(question)
-        assert question not in repr(logs.all()) + "".join(stdlib_records)
+        assert (is_logged(logs, question), question in "".join(stdlib_records)) == (False, False)
 
 
 def _with_sentinel(answer, sentinel):

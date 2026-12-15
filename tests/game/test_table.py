@@ -54,7 +54,7 @@ from tests.game.support.table_world import (
 from tests.signaling.support.browsers import Browser, Link
 from tests.signaling.support.flow import without_seq
 from tests.support.call_state import call_store_over
-from tests.support.log_fields import fields_of
+from tests.support.log_fields import fields_of, is_logged
 from tests.support.signaling_fakes import SocketAccountResolver, account_named, text_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -121,7 +121,7 @@ class TestOneRun:
             await sent(host, IDLE)
 
         assert game_frames(host) == [thinking(host), refused(GameRefusal.UNAVAILABLE), IDLE]
-        assert "the secret text of a failure" not in repr(logs.all())
+        assert not is_logged(logs, "the secret text of a failure")
         assert fields_of(logs.events("game_master.failed")) == [
             {"event": "game_master.failed", "level": "error", "error_type": "RuntimeError"}
         ]
@@ -577,7 +577,7 @@ class TestBrokenWrite:
                 answering(host, 2),
             ]
         )
-        assert "a write that broke" not in repr(logs.all())
+        assert not is_logged(logs, "a write that broke")
 
     async def test_a_write_that_fails_while_announcing_thinking_leaves_the_run_the_rooms_until_it_ends(
         self, link, game_master

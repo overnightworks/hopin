@@ -20,6 +20,7 @@ from hopin.game.vocabulary import GamePhase, GameRefusal
 from tests.game.support.call_world import IDLE, asked, phase, refused, serving_call
 from tests.game.support.world import API_GROUP, agent_settings
 from tests.support.issuer import build_issuer
+from tests.support.log_fields import is_logged
 
 pytestmark = pytest.mark.integration
 
@@ -167,7 +168,8 @@ def test_the_key_files_line_is_the_bearer_and_stays_out_of_every_log_frame_and_r
 
     post, _ = first_post_of(gateway)
     assert post.headers["authorization"] == f"Bearer {canary}"
-    assert canary not in json.dumps(frames) + repr(logs.all()) + caplog.text
+    assert canary not in json.dumps(frames) + caplog.text
+    assert not is_logged(logs, canary)
 
 
 def test_the_question_is_posted_to_the_chat_completions_path(quiz_on_gateway):

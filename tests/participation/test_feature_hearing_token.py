@@ -14,6 +14,7 @@ from hopin.agent.speech_settings import SpeechService
 from tests.participation.support.own_accounts import FRONT_REFUSALS, OWNER
 from tests.support.agent_speak import SENTENCE_SECONDS, speak_until_it_ends
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, hold_grants, next_token
+from tests.support.log_fields import is_logged
 from tests.support.people_export import erase, people_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.speech_origin import header_of, speech_requests
@@ -423,5 +424,5 @@ class TestNoTokenInALog:
             agent.calls(presented)
 
         tokens = [presented, *adding_call.issuer.issued_access_tokens]
-        assert [token for token in tokens if token in caplog.text or token in repr(logs.all())] == []
+        assert [token for token in tokens if token in caplog.text or is_logged(logs, token)] == []
         assert len(exchanges(adding_call)) == 1

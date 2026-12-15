@@ -24,7 +24,7 @@ from tests.game.support.quiz_texts import answers_in_reveal
 from tests.game.support.world import StoreSpy, runs_ended, wait_in_a_worker
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, hold_grants, issuer_calls, refresh_token_for
-from tests.support.log_fields import fields_of
+from tests.support.log_fields import fields_of, is_logged
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
@@ -139,7 +139,7 @@ def test_a_store_failure_while_reading_the_groups_is_logged_by_its_type_alone_an
     assert fields_of(logs.events("game_master.failed")) == [
         {"event": "game_master.failed", "level": "error", "error_type": "ConnectionError"}
     ]
-    assert detail not in repr(logs.all())
+    assert not is_logged(logs, detail)
     assert is_a_mute(guest.frames(3)[-1])
     assert call.backend.runs == []
 
