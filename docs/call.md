@@ -151,11 +151,11 @@ Ruled by the operator:
   - CALL-293: Pausing an agent does not end hearing and a parked seat is not an end; a rejoined agent hears only what began after its new join.
   - CALL-294: While the setting that lets agents hear is off, the frame is refused as unknown, no seat is told a record, no switch is ever on and nobody is heard.
   - CALL-295: Every seat's browser gets its `agent_hearing` record for each joined agent and shows it as design's switch „Agent darf mich hören“ on that agent's tile (CALL-390); a browser with no record, setting off included, shows no switch.
-  - CALL-296: Outside a chair (ST-24) the switch is never hidden while the agent's tile shows, a strip tile included, and from 97 px of tile width it stands at the top left, 8 px from the tile's edges (CALL-429 names the one exception).
+  - CALL-296: Outside a chair (ST-24) the switch is never hidden while the agent's tile shows, a strip tile included, and from 97 px of tile width it stands at the top left, 8 px from the tile's edges (CALL-429 excepts).
   - CALL-297: Outside a chair, under 97 px of tile width, as a strip tile can be, it stands at the tile's lower right, 2 px from its right and bottom edges.
   - CALL-298: There it takes the compact form, shrunk to its track with the icon on the knob.
   - CALL-299: Outside a chair, under 97 px of tile width and a coarse pointer, the switch's touch margin is given back, so its drawn chip keeps its place and its target is clipped by the tile.
-  - CALL-429: On a phone, where the agent's tile alone fills the stage and no surface is shown, the switch stands below the call status strip instead (36 px from the tile's top edge), so the status badge and the switch never overlap and the switch stays reachable.
+  - CALL-429: On a phone, where the agent's tile alone fills the stage, no surface shown, the switch stands below the call status strip, 36 px from the tile's top edge, so it never overlaps the status badge and stays reachable.
   - CALL-385: Wherever its label would not fit whole (the width CALL-316 names), the switch takes the compact form as well, with the same accessible name, and the tile's caption wraps so the agent's whole name stays readable.
   - CALL-386: No frame sets another seat's switch and no agent sets one; a frame for an agent not joined in the seat's room is refused as `gone`, and `not_sponsor` refuses only a see switch (CALL-302).
   - CALL-387: Each seat is told its own record for each joined agent when the agent joins, when the seat itself joins (off) and after each of its presses.
