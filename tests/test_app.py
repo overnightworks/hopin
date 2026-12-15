@@ -7,13 +7,11 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
-import structlog
-import structlog.testing
 import tandem
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from logline import REQUEST_EVENT, WEBSOCKET_EVENT
-from logline.testing import configured
+from logline.testing import captured, configured
 from starlette.requests import Request
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import GroupPath
@@ -320,12 +318,12 @@ class TestCreateApp:
             issuer_calls=issuer_calls_at(settings),
         )
 
-        with structlog.testing.capture_logs() as logs, TestClient(app) as client:
+        with captured("hopin") as logs, TestClient(app) as client:
             wait_for(lambda: client.get(HEALTH_LIVE_PATH).status_code == 503)
 
             assert client.get("/health").status_code == 200
-        [stopped] = [entry for entry in logs if entry["event"] == "call_lapse_service.stopped"]
-        assert stopped["log_level"] == "error"
+        [stopped] = logs.events("call_lapse_service.stopped")
+        assert stopped["level"] == "error"
 
     def test_serves_the_configured_stun_server_as_ice_servers(self, sign_in_settings):
         settings = sign_in_settings(stun_server="stun:stun.example.test:3478").settings
@@ -536,7 +534,7 @@ class TestExpiredSessionSweep:
             return delete_expired(now)
 
         monkeypatch.setattr(stores.sessions, "delete_expired", refused_once)
-        with structlog.testing.capture_logs() as logs, TestClient(app):
+        with captured("hopin") as logs, TestClient(app):
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
             kept_while_refused = stores.sessions.load(expired.session.session_id) is not None
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
@@ -549,17 +547,15 @@ class TestExpiredSessionSweep:
     def test_a_sweep_that_removed_nothing_logs_nothing(self, swept, scheduler):
         app, stores, expired, _ = swept
         stores.sessions.delete(expired.session.session_id)
-        with structlog.testing.capture_logs() as logs, TestClient(app):
+        with captured("hopin") as logs, TestClient(app):
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
         assert [entry["event"] for entry in logs if entry["event"] == "sessions.swept"] == []
 
     def test_a_sweep_that_removed_sessions_logs_only_the_count(self, swept, scheduler):
         app, *_ = swept
-        with structlog.testing.capture_logs() as logs, TestClient(app):
+        with captured("hopin") as logs, TestClient(app):
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
-        assert [entry for entry in logs if entry["event"] == "sessions.swept"] == [
-            {"event": "sessions.swept", "log_level": "info", "removed_count": 1}
-        ]
+        assert logs.events("sessions.swept") == [{"event": "sessions.swept", "level": "info", "removed_count": 1}]
 
 
 class ProxiedStack(NamedTuple):

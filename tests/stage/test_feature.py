@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-import structlog.testing
+from logline.testing import captured
 
 from hopin.config.constants import SignalType
 from hopin.signaling.frames import ForeignFrame
@@ -402,12 +402,12 @@ class TestAFailedCommit:
         _host, opener, _guest = await host_opener_and_guest(link)
         fail_next_commit(call_store, monkeypatch, when=carrying(StageSignal.STAGE_TABLE.value))
 
-        with structlog.testing.capture_logs() as failed_logs:
+        with captured("hopin") as failed_logs:
             await attach(opener)
         showing_after_the_failure = stage.room_showing(SKAT.name, TABLE_ID)
         await opener.resume()
         await opener.accept_resumption()
-        with structlog.testing.capture_logs() as retried_logs:
+        with captured("hopin") as retried_logs:
             await attach(opener)
 
         assert (
@@ -425,12 +425,12 @@ class TestAFailedCommit:
         attachment = tables(opener)[-1]["attachment"]
         fail_next_commit(call_store, monkeypatch, when=carrying(StageSignal.STAGE_TABLE.value))
 
-        with structlog.testing.capture_logs() as failed_logs:
+        with captured("hopin") as failed_logs:
             await detach(opener, attachment)
         showing_after_the_failure = stage.room_showing(SKAT.name, TABLE_ID)
         await opener.resume()
         await opener.accept_resumption()
-        with structlog.testing.capture_logs() as retried_logs:
+        with captured("hopin") as retried_logs:
             await detach(opener, attachment)
 
         assert (

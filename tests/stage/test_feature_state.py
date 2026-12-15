@@ -1,5 +1,5 @@
 import pytest
-import structlog.testing
+from logline.testing import captured
 
 from hopin.stage.vocabulary import AGE_MAX_MS, STATE_MAX_BYTES, StageSignal
 from tests.signaling.support.browsers import assert_refused_as_invalid_message, clear_sent
@@ -143,10 +143,10 @@ class TestRelay:
         host, opener, guest, attachment = await opened_table(link)
         guest.socket.send_text = broken_write
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await post_state(opener, attachment, "secret state")
 
-        failures = [log for log in logs if log["event"] == "stage_state.failed"]
+        failures = logs.events("stage_state.failed")
         assert (len(states(host)), opener.socket.closed_with, [log["error_type"] for log in failures]) == (
             1,
             None,

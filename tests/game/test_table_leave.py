@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-import structlog.testing
+from logline.testing import captured
 
 from hopin.config.constants import RESUME_WINDOW_SECONDS, SESSION_RECHECK_SECONDS, SignalType
 from hopin.game.table import Line, Refused
@@ -54,7 +54,7 @@ async def session_ends(browser, scheduler):
 
 
 def errors_in(logs):
-    return [log for log in logs if log["log_level"] == "error"]
+    return [log for log in logs if log["level"] == "error"]
 
 
 class TestTheStartersLeave:
@@ -165,7 +165,7 @@ class TestTheStartersLeave:
         session_check = asyncio.create_task(scheduler.advance(SESSION_RECHECK_SECONDS))
         await closing.reached()
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             held.release.set()
             await sent(host, line(DEFAULT_QUESTION))
             closing.release.set()
@@ -174,7 +174,7 @@ class TestTheStartersLeave:
 
         assert game_frames(host)[-3:] == [line(DEFAULT_QUESTION), ended_by("guest"), IDLE]
         assert len(game_master.calls) == 2
-        assert [log for log in logs if log["event"] == "game_driver.failed"] == []
+        assert logs.events("game_driver.failed") == []
 
     async def test_an_ending_established_before_the_notice_wins_and_the_notice_sends_nothing(
         self, link, game_master, scheduler
@@ -191,7 +191,7 @@ class TestTheStartersLeave:
         session_check = asyncio.create_task(scheduler.advance(SESSION_RECHECK_SECONDS))
         await closing.reached()
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             held.release.set()
             await sent(host, IDLE)
             closing.release.set()
@@ -215,7 +215,7 @@ class TestTheStartersLeave:
         entered = asyncio.Event()
         gate = hold_writes_from(fourth, ENDED, entered)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             push_unsettled(host, END)
             await wait_within_cap(entered)
             closing.release.set()
@@ -242,7 +242,7 @@ class TestTheStartersLeave:
         session_check = asyncio.create_task(scheduler.advance(SESSION_RECHECK_SECONDS))
         await closing.reached()
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await guest.say(answer("Porto"))
             await third.say(answer("Lissabon"))
             assert len(game_master.calls) == 1
