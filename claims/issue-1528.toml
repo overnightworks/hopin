@@ -1,0 +1,7 @@
+claim_id = "b30e56ff3e0648e6bbb90df2ec4bafb0"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "a2f33764034239023a975835b0a112f38178e74b"
+branch = "claude/issue-1528-kit-languages-by-loadkitwords"
+scope = ["frontend/src/lib/words.ts"]
+opened_commit = "4bb2ec57cf31c82e7443bce7885bdf4cc1408bed"
