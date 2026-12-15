@@ -1,0 +1,8 @@
+claim_id = "2d55365a1da14510b47563c931908b87"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "b30108d63ed889a759f7702ec9a0ee2d8b14e2d8"
+branch = "claude/issue-1407-browser-hearing-failure-look"
+scope = ["docs/ARCHITECTURE.md", "docs/call.md", "frontend/src/lib/features/participation", "quality/baseline.toml", "src/hopin/participation", "tests/e2e/participation/test_agent_hears_a_person.py", "tests/participation"]
+opened_commit = "e79f5e0828d8d3034962121f13193d0142505de0"
+whole_reason = "One fact (a hearing failure the browser alone sees) travels from the page's capture through a new frame into the room Section the ear marks own and back to every seat's look; the ear marks' own state moves into that Section in the same change, so no half leaves two owners."
