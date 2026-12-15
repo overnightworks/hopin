@@ -1,0 +1,8 @@
+claim_id = "19bc979778444baf8b6503b7e849c698"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "b3993a005cc857929b720dd09751c704323cd2dc"
+branch = "claude/issue-1394-pip-badge-covers-hearing-chip"
+scope = ["frontend/src/lib/assets/hopin.css", "tests/e2e/participation/test_agent_hearing.py", "tests/e2e/support/page_assertions.py", "tests/e2e/test_names.py"]
+opened_commit = "c0a99e324540e53a84803911e132d277e3d8f27f"
+whole_reason = "One layout fix and the browser test that proves it, with the overlap check moved to its shared home."
