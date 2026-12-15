@@ -613,7 +613,7 @@ class TestRequestLine:
         assert request["route"] == HEALTH_PATH
         assert request["status"] == HTTPStatus.OK
         assert isinstance(request["duration_ms"], int | float)
-        assert probe not in json.dumps(request)
+        logs.assert_no_secret(probe)
 
     def test_a_trusted_proxy_makes_the_forwarded_client_the_address_and_the_admitted_person_the_sub(
         self, proxied_stack, proxied_client

@@ -1,4 +1,3 @@
-import json
 import re
 import secrets
 import time
@@ -593,8 +592,8 @@ class TestLogs:
             harness.sign_in_through(harness.browser(), groups=groups)
         refusals = logs.events("sign_in.refused")
         assert [refusal["reason"] for refusal in refusals] == [reason]
-        assert SUBJECT not in json.dumps(refusals)
-        assert USERNAME not in json.dumps(refusals)
+        logs.assert_no_secret(SUBJECT)
+        logs.assert_no_secret(USERNAME)
 
     def test_a_client_secret_with_a_carriage_return_shows_as_a_refused_token_request(self, make_harness):
         harness = make_harness(windows_line_ending=True)
