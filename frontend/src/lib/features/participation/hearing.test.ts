@@ -25,7 +25,7 @@ const ENDS_THAT_REOPEN = [
 
 beforeEach(captures.clear);
 
-describe("capturing the sponsor's microphone", () => {
+describe("capturing a person's microphone", () => {
     it.each([
         { heard: false, microphone: false },
         { heard: true, microphone: false },

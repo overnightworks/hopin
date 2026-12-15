@@ -70,8 +70,8 @@ class ParticipationSignal(StrEnum):
 
 
 class AgentRefusal(StrEnum):
-    """Why a dial-in, an add, an accept, a leave, a removal, a line or a hearing switch is refused; the tools answer
-    with it and a seat is told it."""
+    """Why a dial-in, an add, an accept, a leave, a removal, a line or a see switch is refused; the tools answer with
+    it and a seat is told it."""
 
     BAD_NAME = "bad_name"
     NO_SEAT = "no_seat"

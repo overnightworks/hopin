@@ -203,7 +203,7 @@ describe("dialed-in agents", () => {
     });
 });
 
-describe("the sponsor's hearing switch on an agent's tile", () => {
+describe("a person's hearing switch on an agent's tile", () => {
     const hearingOf = (page: Awaited<ReturnType<typeof installedParticipation>>, agentId = "a1") =>
         page.tiles.get(`agent-${agentId}`)?.hearing;
 
@@ -287,7 +287,7 @@ describe("the sponsor's hearing switch on an agent's tile", () => {
     });
 });
 
-describe("the sponsor's microphone capture", () => {
+describe("a person's microphone capture", () => {
     const MICROPHONE = "microphone" as unknown as MediaStream;
     const sponsorsAgent = async (agentId = "a1") => {
         const page = await installedParticipation();
@@ -396,6 +396,17 @@ describe("the sponsor's microphone capture", () => {
         record(page, false, "a2");
 
         expect([beforeTheAnswer, afterTheAnswer, live().length]).toEqual([0, 1, 0]);
+    });
+
+    it("CALL-59: two agents that hear the person share one capture", async () => {
+        const page = await sponsorsAgent("a1");
+        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
+        page.hear(MICROPHONE);
+
+        record(page, true, "a1");
+        record(page, true, "a2");
+
+        expect(live()).toHaveLength(1);
     });
 
     it("CALL-59: stops the capture when the agent that hears the person leaves", async () => {

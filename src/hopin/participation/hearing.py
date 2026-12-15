@@ -1,9 +1,9 @@
 """Whom a joined agent may hear and see: HopIn's rule, and the record it is told to.
 
-The rule is that only the sponsor of a joined agent has a switch for each sense. The hearing switch starts on when the
-sponsor brought the agent and off when someone else added it; the seeing switch starts off for every agent. The record
-behind the port is the one truth of who senses whom; this module tells it every decision and every end, reaches it only
-on the event loop, and keeps the sound sessions (handles) that end with it.
+Every seat of a call has its own hearing switch for each joined agent, which starts on for the seat that brought the
+agent and off for every other seat; only the sponsor of a joined agent has its seeing switch, which starts off. The
+record behind the port is the one truth of who senses whom; this module tells it every decision and every end, reaches
+it only on the event loop, and keeps the sound sessions (handles) that end with it.
 """
 
 import asyncio
@@ -79,23 +79,25 @@ class Hearing:
         self.enabled = enabled
         self._handles: dict[PeerId, HearingHandle] = {}
 
-    def joined(self, agent: DialedAgent, *, brought_by_sponsor: bool) -> None:
-        """Record the default of a switch: on when the sponsor brought the agent, else off."""
-        if self.enabled:
-            self._record.allow(agent.room_id, agent.sponsor, agent.person, Sense.HEARING, allowed=brought_by_sponsor)
+    def joined(self, agent: DialedAgent, bringer: PeerId | None) -> None:
+        """Record the default of the switches: on for the seat that brought the agent, which no seat that left before
+        the join is; the record holds nothing for any other seat, which is off."""
+        if self.enabled and bringer is not None:
+            self._record.allow(agent.room_id, bringer, agent.person, Sense.HEARING, allowed=True)
 
-    def switch_of(self, agent: DialedAgent) -> bool | None:
-        """The agent's switch as the record holds it; none while the setting is off, when no agent has one."""
+    def switch_of(self, agent: DialedAgent, seat: PeerId) -> bool | None:
+        """The seat's switch for the agent as the record holds it; none while the setting is off, when no seat has
+        one."""
         if not self.enabled:
             return None
-        return agent.person in self._record.sensing(agent.room_id, agent.sponsor, Sense.HEARING)
+        return agent.person in self._record.sensing(agent.room_id, seat, Sense.HEARING)
 
-    def switch(self, agent: DialedAgent, *, on: bool) -> None:
-        """Set the sponsor's switch for the agent, which must be joined; nothing while the setting is off."""
+    def switch(self, agent: DialedAgent, seat: PeerId, *, on: bool) -> None:
+        """Set the seat's switch for the agent, which must be joined; nothing while the setting is off."""
         if not self.enabled:
             return
-        self._record.allow(agent.room_id, agent.sponsor, agent.person, Sense.HEARING, allowed=on)
-        self._end_sound_unless_served(agent.sponsor)
+        self._record.allow(agent.room_id, seat, agent.person, Sense.HEARING, allowed=on)
+        self._end_sound_unless_served(seat)
 
     def sees(self, agent: DialedAgent) -> bool:
         """Whether the sponsor's seeing switch for the agent is on, which no join turns on."""
@@ -146,9 +148,11 @@ class Hearing:
         return self._record.heard(room_id, seat, name, text, began_at)
 
     def agent_ended(self, agent: DialedAgent) -> None:
-        """The agent's removal, leave or lease end: it hears nothing more."""
+        """The agent's removal, leave or lease end: it hears nothing more, and the sound session of every seat it
+        served ends."""
         self._record.member_ended(agent.room_id, agent.person)
-        self._end_sound_unless_served(agent.sponsor)
+        for seat in [seat for seat, handle in self._handles.items() if handle.room_id == agent.room_id]:
+            self._end_sound_unless_served(seat)
 
     def seat_ended(self, room_id: str, seat: PeerId) -> None:
         """The seat left the call for good."""

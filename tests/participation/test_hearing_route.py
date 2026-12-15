@@ -9,7 +9,7 @@ from logline.testing import configured
 from speech_client.hearing import OPENING_SECONDS
 from speech_client.realtime_wire import SessionInput, SessionUpdate, SustainedSpeech
 from speech_client.relay import HOP_FRAME_SAMPLES, HopClose
-from speech_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Language
+from speech_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Language, RefusalCode
 from starlette.websockets import WebSocketDisconnect
 
 from hopin.agent import hearing_route
@@ -34,7 +34,7 @@ from tests.participation.support.hearing_scene import (
 from tests.participation.support.scene_ends import lease_ends, leaves, sent_away, shuts_down
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
 from tests.support.dialed_call import join_arguments
-from tests.support.fake_speech import a_sentence, completed
+from tests.support.fake_speech import a_sentence, completed, refused_with
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 
@@ -290,6 +290,54 @@ class TestTwoAgentsOfOneSponsor:
             refusal = closed_with(refused)
 
         assert (ended, refusal) == (HearingClose.NORMAL, HearingClose.NOBODY_HEARS)
+
+
+def member_hears(scene):
+    """The member, who did not bring the agent, switches it on and is answered with the record."""
+    scene.member.send({"type": ParticipationSignal.AGENT_HEARING.value, "agent_id": scene.agent_id, "on": True})
+    while not scene.member.frame_of_type(ParticipationSignal.AGENT_HEARING.value)["on"]:
+        pass
+
+
+def a_hop_of_the_member(scene):
+    return hop(scene, seat=scene.member, login=scene.member_login)
+
+
+class TestASeatThatDoesNotSponsorTheAgent:
+    def test_call_58_a_non_sponsor_seats_hop_ends_in_order_when_its_serving_agent_leaves(self, sponsored, fake_speech):
+        """CALL-58, CALL-291: The hop of a seat the agent does not sponsor ends with the agent that serves it."""
+        member_hears(sponsored)
+
+        with a_hop_of_the_member(sponsored) as socket:
+            socket.send_bytes(SOUND)
+            session = fake_speech.sessions.wait_for(1)
+            session.wait_for_audio(1)
+
+            leaves(sponsored)
+            closed = closed_with(socket)
+            session.wait_until_closed()
+
+        assert (closed, session.audio_appends()) == (HearingClose.NORMAL, 1)
+
+    def test_call_58_a_second_seat_refused_busy_closes_with_busy_while_the_first_is_still_heard(
+        self, sponsored, fake_speech
+    ):
+        """CALL-58: A seat the service refuses as busy closes its hop with busy, and the seat already heard goes on
+        being heard."""
+        member_hears(sponsored)
+        with hop(sponsored) as owners:
+            owners.send_bytes(SOUND)
+            first = fake_speech.sessions.wait_for(1)
+            fake_speech.refusal = refused_with(RefusalCode.BUSY)
+            with a_hop_of_the_member(sponsored) as members:
+                members.send_bytes(SOUND)
+                busy = closed_with(members)
+            for event in a_sentence("still heard"):
+                first.say(event)
+            first.hang_up()
+            ended = closed_with(owners)
+
+        assert (busy, ended, len(entries_of(sponsored))) == (HearingClose.BUSY, HearingClose.NORMAL, 1)
 
 
 class TestARefusedHop:
