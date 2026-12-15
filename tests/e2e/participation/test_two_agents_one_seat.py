@@ -68,9 +68,10 @@ class Seat:
         sessions_before_the_adds = len(self.speech.sessions)
         self.scene.member_adds_and_accepts(self.first)
         self.scene.member_adds_and_accepts(self.second)
+        self.sessions_before = sessions_before_the_adds
         if self.scene.adder is self.scene.member:
             self._member_stops_hearing(sessions_before_the_adds)
-        self.sessions_before = len(self.speech.sessions)
+            self.sessions_before = len(self.speech.sessions)
 
     def _member_stops_hearing(self, sessions_before: int) -> None:
         """The member's switch for each agent starts on, so its page opens one hop; it turns both off and waits until
@@ -79,6 +80,7 @@ class Seat:
         for agent in (self.first, self.second):
             expect(self.tile_of(member, agent).locator(OWN_SWITCH)).to_have_attribute("aria-checked", "true")
         until(member, lambda: len(self.member_hops.opened) == 1, "the member's hop")
+        member.keyboard.press("Escape")  # the adder's more menu is still open over the tiles
         for agent in (self.first, self.second):
             self.tile_of(member, agent).locator(OWN_SWITCH).click()
         until(member, lambda: self.member_hops.open_ones() == [], "the member's hop to close")
@@ -177,6 +179,8 @@ def test_a_seat_brings_both_of_its_owners_agents_and_each_hears_only_while_its_o
     seat.switch(seat.first, on=False)
     until(seat.page, lambda: seat.hops.open_ones() == [], "no open hop once both are off")
     sessions = list(seat.speech.sessions[seat.sessions_before :])
+    for session in sessions:
+        session.wait_until_closed()
     sent = [session.audio_appends() for session in sessions]
     settle(seat.page)
     assert [session.audio_appends() for session in sessions] == sent

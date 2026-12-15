@@ -74,6 +74,7 @@ class Owner:
 
     def member_is_heard_no_more(self) -> None:
         """The member switches its own switch off, so the owner is the one seat a mark or a hop is left for."""
+        self.scene.member.keyboard.press("Escape")  # the adder's more menu is still open over the tile
         self.scene.member.locator(SWITCH).click()
         until(self.scene.member, lambda: self.member_hops.opened[0].closed, "the member's hop to close")
         self.speech.sessions.wait_for(self.sessions_before + 1).wait_until_closed()
