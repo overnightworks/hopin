@@ -579,6 +579,11 @@ textarea {
         padding-inline: 12px;
         font-size: 14.5px;
     }
+    /* The strip of status and count lies across the top of the full-bleed tile; the tile's hearing chips start below it,
+       28px lower whether the chip's own 8px comes from the offset or from its touch margin. */
+    .stage[data-count="2"]:not([data-surface]) .tile:not(.self) .hear-set {
+        margin-top: 28px;
+    }
     /* The own tile rests 14px in from the right edge, 104px wide, and the pill starts 16px in: the pill ends 8px before it. */
     .stage[data-count="2"]:not([data-surface]) .tile:not(.self) .name {
         max-width: calc(100% - 142px);

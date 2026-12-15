@@ -10,6 +10,7 @@ from hopin.words import text
 from tests.e2e.support.calls import join_by_link, record_page_errors, say_in_chat, start_call, wait_until_in_the_call
 from tests.e2e.support.dialed_agent import OWN_TILE
 from tests.e2e.support.media import MEDIA_FLOWING_TIMEOUT_MILLISECONDS, OTHER_TILE, poll_until
+from tests.e2e.support.page_assertions import boxes_overlap
 from tests.e2e.support.people import DESKTOP, PHONE, end_the_session_and_answer_401
 from tests.support.sign_in_settings import TEST_ISSUER
 
@@ -46,19 +47,6 @@ def box_inside(inner: Locator, outer: Locator) -> bool:
         and inner_box["x"] + inner_box["width"] <= outer_box["x"] + outer_box["width"]
         and outer_box["y"] <= inner_box["y"]
         and inner_box["y"] + inner_box["height"] <= outer_box["y"] + outer_box["height"]
-    )
-
-
-def boxes_overlap(first: Locator, second: Locator) -> bool:
-    first_box = first.bounding_box()
-    second_box = second.bounding_box()
-    assert first_box is not None
-    assert second_box is not None
-    return (
-        first_box["x"] < second_box["x"] + second_box["width"]
-        and second_box["x"] < first_box["x"] + first_box["width"]
-        and first_box["y"] < second_box["y"] + second_box["height"]
-        and second_box["y"] < first_box["y"] + first_box["height"]
     )
 
 

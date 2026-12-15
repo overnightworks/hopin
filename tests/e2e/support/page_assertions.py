@@ -106,3 +106,16 @@ def expect_both_legal_links_in_the_same_tab(screen: Locator) -> None:
 def expect_toast(host: Page, text: str, icon_path: str) -> None:
     expect(host.locator(TOASTS)).to_have_text(text)
     expect(host.locator(TOAST_ICON)).to_have_attribute("d", icon_path)
+
+
+def boxes_overlap(first: Locator, second: Locator) -> bool:
+    first_box = first.bounding_box()
+    second_box = second.bounding_box()
+    assert first_box is not None
+    assert second_box is not None
+    return (
+        first_box["x"] < second_box["x"] + second_box["width"]
+        and second_box["x"] < first_box["x"] + first_box["width"]
+        and first_box["y"] < second_box["y"] + second_box["height"]
+        and second_box["y"] < first_box["y"] + first_box["height"]
+    )
