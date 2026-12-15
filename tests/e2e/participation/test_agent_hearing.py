@@ -360,7 +360,7 @@ def test_on_a_phone_the_status_badge_leaves_the_agent_tiles_hearing_switch_clear
     page_errors: list[str],
     agent_of: Callable[[Page], Agent],
 ) -> None:
-    """CALL-364: Where the agent tile fills a phone's stage, the call status badge and the hearing switch do not
+    """CALL-429: Where the agent tile fills a phone's stage, the call status badge and the hearing switch do not
     overlap, and the switch takes a press."""
     host, _invite_link = open_host(open_person, e2e_server.base_url, page_errors, PHONE)
 
