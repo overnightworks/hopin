@@ -97,6 +97,22 @@ function stageTable(
     );
 }
 
+/** The frames that tell the page about the room's table, and the session turning live, which sends the last state again. */
+function followTable(core: FeatureCore<StageFrameByType>, table: Table) {
+    core.on(STAGE_SIGNAL.STAGE_TABLE, (frame) => {
+        table.receive(frame);
+    });
+    core.on(STAGE_SIGNAL.STAGE_KEYS, (frame) => {
+        table.receiveKeys(frame);
+    });
+    core.on(STAGE_SIGNAL.STAGE_STATE, (frame) => {
+        table.receiveState(frame);
+    });
+    core.onSessionLive(() => {
+        table.sessionLive();
+    });
+}
+
 export function install(core: FeatureCore<StageFrameByType>): Promise<void> {
     const items = document.createElement("div");
     items.id = "stageItem";
@@ -143,18 +159,7 @@ export function install(core: FeatureCore<StageFrameByType>): Promise<void> {
         );
         items.replaceChildren(...appItems.map((entry) => entry.element));
     });
-    core.on(STAGE_SIGNAL.STAGE_TABLE, (frame) => {
-        table.receive(frame);
-    });
-    core.on(STAGE_SIGNAL.STAGE_KEYS, (frame) => {
-        table.receiveKeys(frame);
-    });
-    core.on(STAGE_SIGNAL.STAGE_STATE, (frame) => {
-        table.receiveState(frame);
-    });
-    core.onSessionLive(() => {
-        table.sessionLive();
-    });
+    followTable(core, table);
     core.on(STAGE_SIGNAL.STAGE_REFUSED, (frame) => {
         const text = refusedText(frame.reason, linkTitle, titleOf(table.app));
         if (text !== undefined) core.showToast(text, core.toastKind.LOCKED, null);

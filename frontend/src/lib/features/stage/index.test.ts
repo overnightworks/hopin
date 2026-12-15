@@ -72,8 +72,8 @@ function recordingCore(recorded: Recorded, startLink: StartLink | null): Feature
     };
 }
 
-async function installedStage(startLink: StartLink | null = null) {
-    const recorded: Recorded = {
+function emptyRecorded(): Recorded {
+    return {
         handlers: new Map(),
         sent: [],
         toasts: [],
@@ -86,6 +86,10 @@ async function installedStage(startLink: StartLink | null = null) {
         sessionLiveHooks: [],
         connected: true,
     };
+}
+
+async function installedStage(startLink: StartLink | null = null) {
+    const recorded = emptyRecorded();
     const { handlers, sent, toasts, stage, closed, moreItems, callEndedHooks, placements, transientSent } = recorded;
     const core = recordingCore(recorded, startLink);
     await install(core);
@@ -571,7 +575,7 @@ describe("the state of a table on the stage", () => {
             ]);
         });
 
-        it("ST-35: is told nothing before its hello", async () => {
+        it("ST-44: is told nothing before its hello", async () => {
             const page = await framedTable();
 
             page.fromFrame(STATE_FROM_FRAME);
@@ -580,7 +584,7 @@ describe("the state of a table on the stage", () => {
             expect(typesToFrame(page)).toEqual([]);
         });
 
-        it("ST-35: is told it drives no more once a refused resume gave the page another seat", async () => {
+        it("ST-35, ST-44: is told it drives no more once a refused resume gave the page another seat", async () => {
             const page = await framedTable();
             page.greet();
 
@@ -590,7 +594,7 @@ describe("the state of a table on the stage", () => {
             expect(messagesToFrame(page, "role").map((message) => message.drives)).toEqual([true, false]);
         });
 
-        it("ST-35: is told its role once when it changes after a hello and not when it stays", async () => {
+        it("ST-44: is told its role once when it changes after a hello and not when it stays", async () => {
             const page = await framedTable();
             page.greet();
 
@@ -612,7 +616,7 @@ describe("the state of a table on the stage", () => {
             expect(page.sent).toEqual([]);
         });
 
-        it("ST-31: sends the state again with its age each time the session turns live, also when the socket died unnoticed after the write", async () => {
+        it("ST-38: sends the state again with its age each time the session turns live, also when the socket died unnoticed after the write", async () => {
             const page = await framedTable();
             page.greet();
             page.fromFrame(STATE_FROM_FRAME);
@@ -681,7 +685,7 @@ describe("the state of a table on the stage", () => {
             ]);
         });
 
-        it("ST-33: is told the state again after a later hello, older by the time that went by", async () => {
+        it("ST-43: is told the state again after a later hello, older by the time that went by", async () => {
             const page = await framedTable("other");
             page.greet();
             relay(page, RELAYED);
@@ -692,7 +696,7 @@ describe("the state of a table on the stage", () => {
             expect(messagesToFrame(page, "state").map((message) => message.age_ms)).toEqual([1500, 3500]);
         });
 
-        it("ST-33: is told a burst of states as fewer ending with the newest", async () => {
+        it("ST-43: is told a burst of states as fewer ending with the newest", async () => {
             const page = await framedTable("other");
             page.greet();
 
@@ -714,7 +718,7 @@ describe("the state of a table on the stage", () => {
             expect(toFrame(page, "state")).toEqual([]);
         });
 
-        it("ST-36: posts no further state to the frame once the call ended", async () => {
+        it("ST-45: posts no further state to the frame once the call ended", async () => {
             const page = await framedTable("other");
             page.greet();
             relay(page, RELAYED);
