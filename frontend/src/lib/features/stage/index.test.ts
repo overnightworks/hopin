@@ -8,6 +8,7 @@ import { words } from "#lib/words.ts";
 import { TOAST_KIND } from "#lib/ui/toast.svelte.ts";
 import { SIGNAL_TYPE } from "#lib/wire.ts";
 import { install } from "./index.ts";
+import { STATE_PACE_MS } from "./paced.ts";
 import { STAGE_REFUSAL, STAGE_SIGNAL, STATE_MAX_BYTES } from "./wire.ts";
 
 // The real chat module loads the call sounds, which build an audio context when first imported.
@@ -697,9 +698,9 @@ describe("the state of a table on the stage", () => {
 
             for (const state of ["a", "b", "c"]) {
                 relay(page, { ...RELAYED, state, age_ms: 0 });
-                vi.advanceTimersByTime(10);
+                vi.advanceTimersByTime(STATE_PACE_MS / 10);
             }
-            vi.advanceTimersByTime(100);
+            vi.advanceTimersByTime(STATE_PACE_MS);
 
             expect(messagesToFrame(page, "state").map((message) => message.state)).toEqual(["a", "c"]);
         });
