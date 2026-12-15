@@ -1,8 +1,0 @@
-claim_id = "84aea81c01734cd59fd11d2f36906095"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "3c6cab6619506d659789f2309b5f3f4bc6980e95"
-branch = "claude/issue-1511-room-view-names-its-room"
-scope = ["docs/ARCHITECTURE.md", "src/hopin/game/table.py", "src/hopin/participation", "src/hopin/signaling", "src/hopin/stage/feature.py", "tests"]
-opened_commit = "36b3a8f4056a9aebd19bb9d4e027a08f2c5be748"
-whole_reason = "The room view splits into two types and every hook signature, caller and test fake moves with it in one change, since a half-split view would not type-check."
