@@ -423,5 +423,5 @@ class TestNoTokenInALog:
             agent.calls(presented)
 
         tokens = [presented, *adding_call.issuer.issued_access_tokens]
-        assert [token for token in tokens if token in caplog.text or token in logs.text()] == []
+        assert [token for token in tokens if token in caplog.text or token in repr(logs.all())] == []
         assert len(exchanges(adding_call)) == 1

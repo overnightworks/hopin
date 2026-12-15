@@ -307,7 +307,7 @@ class TestEndings:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == expected
-        assert partial not in repr(outcome) + logs.text()
+        assert partial not in repr(outcome) + repr(logs.all())
 
 
 class TestTheVerdicts:
@@ -421,7 +421,7 @@ class TestNothingLeaksIntoLogs:
             outcome = await world.game_master.ask(starter, (*OPENING, Turn(Speaker.GAME_MASTER, sentinel)))
 
         refresh_token = world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value()
-        shown = logs.text() + "".join(stdlib_records) + repr(outcome)
+        shown = repr(logs.all()) + "".join(stdlib_records) + repr(outcome)
         assert outcome == Refused(GameRefusal.UNAVAILABLE)
         for secret in (refresh_token, group, sentinel):
             assert secret[:SHOWN_PREFIX_LENGTH] not in shown
@@ -446,7 +446,7 @@ class TestNothingLeaksIntoLogs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Line(question)
-        assert question not in logs.text() + "".join(stdlib_records)
+        assert question not in repr(logs.all()) + "".join(stdlib_records)
 
 
 def _with_sentinel(answer, sentinel):

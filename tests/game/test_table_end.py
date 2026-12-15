@@ -310,4 +310,4 @@ class TestEndWithABrokenWrite:
         for browser in (host, third):
             assert game_frames(browser) == [*asked(host), ENDED, IDLE]
         assert [log["error_type"] for log in logs.events("game_end.failed")] == ["RuntimeError"] * 2
-        assert "a write that broke" not in logs.text()
+        assert "a write that broke" not in repr(logs.all())

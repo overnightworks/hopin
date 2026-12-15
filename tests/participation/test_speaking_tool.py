@@ -642,7 +642,7 @@ class TestAVoiceSpeechDoesNotName:
             spoken.is_error,
             [spoken_request(request).voice for request in speech_requests(speech_origin)],
             failures_in(logs, UNKNOWN_VOICE_EVENT),
-            UNKNOWN_VOICE in logs.text(),
+            UNKNOWN_VOICE in repr(logs.all()),
         ) == (
             False,
             False,

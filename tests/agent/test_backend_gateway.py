@@ -167,7 +167,7 @@ def test_the_key_files_line_is_the_bearer_and_stays_out_of_every_log_frame_and_r
 
     post, _ = first_post_of(gateway)
     assert post.headers["authorization"] == f"Bearer {canary}"
-    assert canary not in json.dumps(frames) + logs.text() + caplog.text
+    assert canary not in json.dumps(frames) + repr(logs.all()) + caplog.text
 
 
 def test_the_question_is_posted_to_the_chat_completions_path(quiz_on_gateway):

@@ -295,5 +295,5 @@ class TestWithoutAVoice:
             repr(SPOKEN_WAV),
             *world.issuer.issued_access_tokens,
         ]
-        rendered = logs.text()
+        rendered = repr(logs.all())
         assert [secret for secret in secrets_seen if secret in rendered] == []

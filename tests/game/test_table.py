@@ -121,7 +121,7 @@ class TestOneRun:
             await sent(host, IDLE)
 
         assert game_frames(host) == [thinking(host), refused(GameRefusal.UNAVAILABLE), IDLE]
-        assert "the secret text of a failure" not in logs.text()
+        assert "the secret text of a failure" not in repr(logs.all())
         assert fields_of(logs.events("game_master.failed")) == [
             {"event": "game_master.failed", "level": "error", "error_type": "RuntimeError"}
         ]
@@ -577,7 +577,7 @@ class TestBrokenWrite:
                 answering(host, 2),
             ]
         )
-        assert "a write that broke" not in logs.text()
+        assert "a write that broke" not in repr(logs.all())
 
     async def test_a_write_that_fails_while_announcing_thinking_leaves_the_run_the_rooms_until_it_ends(
         self, link, game_master

@@ -139,7 +139,7 @@ def test_a_store_failure_while_reading_the_groups_is_logged_by_its_type_alone_an
     assert fields_of(logs.events("game_master.failed")) == [
         {"event": "game_master.failed", "level": "error", "error_type": "ConnectionError"}
     ]
-    assert detail not in logs.text()
+    assert detail not in repr(logs.all())
     assert is_a_mute(guest.frames(3)[-1])
     assert call.backend.runs == []
 

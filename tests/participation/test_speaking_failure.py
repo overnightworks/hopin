@@ -281,5 +281,6 @@ class TestNothingLeaks:
         issuer = joined_agent.call.issuer
         tokens = issuer.issued_access_tokens
 
-        leaked = [needle for needle in (TEXT, SOUND.hex(), *tokens) if needle in caplog.text or needle in logs.text()]
+        shown = caplog.text + repr(logs.all())
+        leaked = [needle for needle in (TEXT, SOUND.hex(), *tokens) if needle in shown]
         assert leaked == []
