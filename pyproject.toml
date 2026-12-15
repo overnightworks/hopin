@@ -346,6 +346,7 @@ name = "the core imports no adapter"
 type = "forbidden"
 source_modules = [
     "hopin.config.constants",
+    "hopin.config.origin",
     "hopin.config.rate",
     "hopin.errors",
     "hopin.game.quiz",
