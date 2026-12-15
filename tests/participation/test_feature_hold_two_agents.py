@@ -60,7 +60,7 @@ class TestTwoAgentsHearingOneSeat:
         return hearing_naming_the_host_first(member_hearing, enabled=hears)
 
     @pytest_asyncio.fixture
-    async def started_while_the_host_seat_blocks(self, participation, call, member_hearing):
+    async def started_while_the_host_seat_blocks(self, participation, hops, call, member_hearing):
         """The room, the blocked write and the guest's voice lasting, which waits on that write."""
         host, guest, *_ = call
         room_id = room_of(host)
@@ -68,14 +68,14 @@ class TestTwoAgentsHearingOneSeat:
         await speak(participation, room_id=room_id, render=LONG)
         await speak(participation, room_id=room_id, render=LONG, who=HOST)
         held = HeldWrite(host.socket, first_only=True)
-        starting = asyncio.create_task(talks_over(participation, room_id, guest.peer_id))
+        starting = asyncio.create_task(talks_over(participation, hops, room_id, guest.peer_id))
         await held.reached()
         yield room_id, held, starting
         held.release.set()
         await asyncio.gather(starting, return_exceptions=True)
 
     async def test_call_69_a_speak_with_the_hold_is_accepted_for_both_agents_and_every_hold_is_told_before_its_sound(
-        self, participation, call, started_while_the_host_seat_blocks, scheduler
+        self, participation, hops, call, started_while_the_host_seat_blocks, scheduler
     ):
         """CALL-69, CALL-185."""
         _, guest, mozart, salieri = call
@@ -90,7 +90,7 @@ class TestTwoAgentsHearingOneSeat:
         held.release.set()
         await starting
         await settled()
-        await ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         answers = await asyncio.gather(*speaking)
         await announced_since(known)
 
@@ -100,7 +100,7 @@ class TestTwoAgentsHearingOneSeat:
         )
 
     async def test_call_69_a_continue_with_the_hold_is_accepted_for_both_agents_and_told_after_the_hold(
-        self, participation, call, started_while_the_host_seat_blocks, scheduler
+        self, participation, hops, call, started_while_the_host_seat_blocks, scheduler
     ):
         """CALL-69."""
         _, guest, mozart, salieri = call
@@ -115,7 +115,7 @@ class TestTwoAgentsHearingOneSeat:
         held.release.set()
         await starting
         await settled()
-        await ends_a_turn_with_a_word(participation, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         answers = await asyncio.gather(*continuing)
         await settled()
 

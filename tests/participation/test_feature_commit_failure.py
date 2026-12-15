@@ -334,13 +334,13 @@ class TestAnOffersTelling:
 
 class TestASentencesAnnouncement:
     async def test_a_sentence_announcement_whose_commit_fails_tells_no_window_change_for_the_sentences_start(
-        self, participation, call, member_hearing, window_changes, call_store, monkeypatch
+        self, participation, hops, call, member_hearing, window_changes, call_store, monkeypatch
     ):
-        room_id = await a_record_that_outlives_the_talk_over(participation, call, member_hearing)
+        room_id = await a_record_that_outlives_the_talk_over(participation, hops, call, member_hearing)
         window_changes.clear()
         fail_next_commit(call_store, monkeypatch, when=carrying(ParticipationSignal.AGENT_LINE.value))
 
-        await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
+        await plays_zwei_when_the_guests_turn_ends(participation, hops, call, room_id)
 
         assert window_changes == [
             (GUEST, room_id),  # the guest's words reach the record
@@ -368,20 +368,20 @@ class TestAFrameWhoseCommitFails:
         assert [saying.text for saying in window_of(participation, guest).lines] == lines
 
     async def test_a_hold_report_whose_commit_fails_counts_for_nothing(
-        self, call, participation, scheduler, call_store, monkeypatch, capsys
+        self, call, participation, hops, scheduler, call_store, monkeypatch, capsys
     ):
         host, guest, _mozart, _salieri = call
         room_id = room_of(host)
         with configured("hopin"):
             await speak(participation, room_id=room_id, render=LONG)
             await scheduler.advance(PLAYED_BEFORE_THE_HOLD_SECONDS)
-            await talks_over(participation, room_id, guest.peer_id)
+            await talks_over(participation, hops, room_id, guest.peer_id)
             fail_next_commit(call_store, monkeypatch, when=acting_for(host))
 
             await seat_reports(host, HoldOutcome.HELD, PLAYED_BEFORE_THE_HOLD_SECONDS)
             await resumed(host)
             await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
-            await continues_after_the_talk_over(participation, room_id, guest.peer_id)
+            await continues_after_the_talk_over(participation, hops, room_id, guest.peer_id)
 
         [line] = hold_lines(capsys)
         assert line["seat_report_count"] == 0
