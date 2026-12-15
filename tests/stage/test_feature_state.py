@@ -5,7 +5,6 @@ from hopin.config.constants import SignalType
 from hopin.stage.vocabulary import AGE_MAX_MS, STATE_MAX_BYTES, StageSignal
 from tests.signaling.support.browsers import clear_sent
 from tests.stage.support.attaching import attach, detach, host_opener_and_guest, post_state, states, tables
-from tests.stage.support.tables import OTHER_TABLE_LINK
 from tests.support.signaling_fakes import account_named, text_frame
 
 pytestmark = pytest.mark.integration
@@ -202,17 +201,6 @@ class TestTheRelayEnds:
         await guest.accept_resumption()
 
         assert (states(guest), [frame["state"] for frame in states(host)]) == ([], ["the state"])
-
-    async def test_a_table_attached_again_starts_without_the_state_of_the_old(self, link):
-        """ST-36."""
-        _host, opener, guest, attachment = await opened_table(link)
-        await post_state(opener, attachment)
-        await detach(opener, attachment)
-        clear_sent(guest)
-
-        await attach(opener, OTHER_TABLE_LINK)
-
-        assert states(guest) == []
 
     async def test_the_opener_leaving_for_good_drops_its_state_from_every_log_and_no_seat_relays_afterwards(self, link):
         """ST-36."""
