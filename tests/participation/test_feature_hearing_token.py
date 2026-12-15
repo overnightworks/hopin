@@ -8,9 +8,9 @@ import pytest
 from agents.member import LEASE_SECONDS
 from logline import Outcome
 from logline.testing import captured
-from speech_client.wire import AUTHORIZATION_HEADER, VoiceId
+from speech_client.wire import AUTHORIZATION_HEADER
 
-from hopin.agent.speech_settings import SpeechService
+from tests.participation.support.hearing_scene import AUDIENCE_SCOPE
 from tests.participation.support.own_accounts import FRONT_REFUSALS, OWNER
 from tests.support.agent_speak import SENTENCE_SECONDS, speak_until_it_ends
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, hold_grants, next_token
@@ -19,7 +19,7 @@ from tests.support.people_export import erase, people_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.speech_origin import header_of, speech_requests
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.hears_through_unreachable_speech]
 
 
 def timers_pending(call):
@@ -46,14 +46,6 @@ class Agent:
         response = self.calls(token)
         self._call.pass_time(0)
         return response
-
-
-AUDIENCE_SCOPE = "speech-audience"
-
-
-@pytest.fixture
-def hearing_service():
-    return SpeechService("http://speech.invalid:8090", VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
 
 @pytest.fixture

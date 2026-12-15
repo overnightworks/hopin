@@ -89,7 +89,28 @@ function stageTable(
         (frame) => {
             core.send(frame);
         },
+        // A state is sent once and not kept: the page sends the last one again each time the session turns live.
+        (frame) => {
+            if (core.isConnected()) core.send(frame, { transient: true });
+        },
+        () => performance.now(),
     );
+}
+
+/** The frames that tell the page about the room's table, and the session turning live, which sends the last state again. */
+function followTable(core: FeatureCore<StageFrameByType>, table: Table) {
+    core.on(STAGE_SIGNAL.STAGE_TABLE, (frame) => {
+        table.receive(frame);
+    });
+    core.on(STAGE_SIGNAL.STAGE_KEYS, (frame) => {
+        table.receiveKeys(frame);
+    });
+    core.on(STAGE_SIGNAL.STAGE_STATE, (frame) => {
+        table.receiveState(frame);
+    });
+    core.onSessionLive(() => {
+        table.sessionLive();
+    });
 }
 
 export function install(core: FeatureCore<StageFrameByType>): Promise<void> {
@@ -138,12 +159,7 @@ export function install(core: FeatureCore<StageFrameByType>): Promise<void> {
         );
         items.replaceChildren(...appItems.map((entry) => entry.element));
     });
-    core.on(STAGE_SIGNAL.STAGE_TABLE, (frame) => {
-        table.receive(frame);
-    });
-    core.on(STAGE_SIGNAL.STAGE_KEYS, (frame) => {
-        table.receiveKeys(frame);
-    });
+    followTable(core, table);
     core.on(STAGE_SIGNAL.STAGE_REFUSED, (frame) => {
         const text = refusedText(frame.reason, linkTitle, titleOf(table.app));
         if (text !== undefined) core.showToast(text, core.toastKind.LOCKED, null);

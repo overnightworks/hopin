@@ -159,6 +159,10 @@ def text_frame(data, seq=None):
     return {"type": "websocket.receive", "text": json.dumps(numbered)}
 
 
+async def broken_write(_text):
+    raise RuntimeError("a write that broke")
+
+
 def disconnect_frame(code):
     return {"type": WEBSOCKET_DISCONNECT_EVENT, "code": code}
 

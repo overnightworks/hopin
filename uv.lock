@@ -504,7 +504,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.16" },
     { name = "fastapi", specifier = ">=0.123.7" },
     { name = "overnightworks-agents", extras = ["backend", "mcp-client", "mcp-server", "redis"], git = "https://github.com/overnightworks/agents?tag=v0.110.0" },
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
+    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.22.0" },
     { name = "overnightworks-speech-client", git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&tag=v0.33.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.20.0" },
     { name = "overnightworks-video-client", git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.4.0" },
@@ -981,8 +981,8 @@ provides-extras = ["catalogs", "po"]
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.21.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.21.0#7049f1c69cd3b6ecb131ca4d4b9da66925eec378" }
+version = "1.22.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.22.0#b13ab82f197729e1f1dc74ef1d2215f0420f4cbb" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },

@@ -82,7 +82,19 @@ class RefusedFrame(WireFrame):
     reason: StageRefusal
 
 
-type StageFrame = AppsFrame | AttachedTableFrame | EmptyTableFrame | KeysFrame | RefusedFrame
+@dataclass(frozen=True)
+class StateFrame(WireFrame):
+    """The state the frame of the seat that brought the table posted, for the attachment `attachment` names, and the
+    milliseconds that seat's page held it before it sent it."""
+
+    TYPE: ClassVar[StageSignal] = StageSignal.STAGE_STATE
+
+    attachment: int
+    state: str
+    age_ms: int
+
+
+type StageFrame = AppsFrame | AttachedTableFrame | EmptyTableFrame | KeysFrame | RefusedFrame | StateFrame
 
 # The frames the generator renders into the stage's own browser wire, in the order they appear there.
 BROWSER_FRAMES = get_args(StageFrame.__value__)

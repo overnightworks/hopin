@@ -123,3 +123,24 @@ def pixel_at(person: Page, x: float, y: float) -> tuple[int, int, int]:
     channels = {2: 3, 6: 4}[chunks[b"IHDR"][9]]
     row = zlib.decompress(chunks[b"IDAT"])[1 : 1 + channels]
     return row[0], row[1], row[2]
+
+
+def _listed_in_the_frame(person: Page, list_id: str) -> list[dict[str, Any]]:
+    return json.loads(person.frame_locator(FRAME).locator(list_id).text_content() or "[]")
+
+
+def states_of(person: Page) -> list[dict[str, Any]]:
+    """The `state` messages the stub table received from the call, in order."""
+    return _listed_in_the_frame(person, "#states")
+
+
+def roles_of(person: Page) -> list[dict[str, Any]]:
+    """The `role` messages the stub table received from the call, in order."""
+    return _listed_in_the_frame(person, "#roles")
+
+
+def post_from_frame(person: Page, *messages: dict[str, Any]) -> None:
+    """The stub table posts these messages to the call, each as `{v: 1, table, ...message}`, in one turn."""
+    person.frame_locator(FRAME).locator("body").evaluate(
+        "(_, messages) => messages.forEach((message) => window.postToCall(message))", list(messages)
+    )

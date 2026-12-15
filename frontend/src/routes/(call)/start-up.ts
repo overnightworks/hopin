@@ -68,6 +68,7 @@ import { SCREEN, showScreen } from "#lib/ui/screens.svelte.ts";
 import { words } from "#lib/words.ts";
 
 const callEndedHooks: (() => void)[] = [];
+const sessionLiveHooks: (() => void)[] = [];
 const START_LINK = getStartLinkFromUrl();
 // What a feature's browser module may reach; its `install` gets it before signaling connects.
 const FEATURE_CORE: FeatureCore<never> = Object.freeze({
@@ -96,6 +97,9 @@ const FEATURE_CORE: FeatureCore<never> = Object.freeze({
     takePicture,
     onCallEnded: (hook: () => void) => {
         callEndedHooks.push(hook);
+    },
+    onSessionLive: (hook: () => void) => {
+        sessionLiveHooks.push(hook);
     },
     startLink: START_LINK,
 });
@@ -258,6 +262,7 @@ export function startUp() {
     onSessionLost(removeAllPeers);
     onSessionLive((replayed) => {
         lines.resumeAgents(replayed);
+        for (const hook of sessionLiveHooks) hook();
     });
     onSessionEnded(() => {
         tearDownCall();

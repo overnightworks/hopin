@@ -114,7 +114,7 @@ Ruled by the operator:
   - CALL-244: An erasure of an account takes every line said on its token, the lines of the person's own agent included, out of each joined agent's window on its process; every other line keeps its `seq`.
   - CALL-250: An erasure ends, on its process, every agent place held under the account (its own agent's, or its own as an agent) as a lease end does, stopping that agent's speech before the lines leave, and drops the place's epoch.
   - CALL-251: A dry run counts as `agent_place`, once per room, each agent held under the account that has a place or an epoch there; a dry run after the erasure reads 0.
-  - CALL-252: Once the account's seats have gone, the erasure ends its agent registration with its lease and held hearing token, and every registration naming it as owner; a dry run counts them as `agent_registration`, `hearing_token` and `agent_owner` `redact`.
+  - CALL-252: Once the account's seats have gone, the erasure ends at once its agent registration and each registration naming it as owner, with lease and held hearing token; a dry run counts `agent_registration`, `agent_owner` and `hearing_token` (`redact` when owned).
   - CALL-320: An account's export lists in `agent_places` each agent place or epoch held under it on its process: call, state (`invited`, `active`, `paused`; `ended` for an epoch alone), epoch, a joined agent's name, voices and figure, an invitation's end.
   - CALL-321: An account's export lists its own agent registration (name, lease end) in `agent_registrations`, and each registration naming it as owner (the agent's name) in `owned_agents`.
   - CALL-322: An account's export withholds a held hearing token as `hearing_token` `secret`, listing none of it, and each owner's subject in a registration or place held under it as `agent_owner` `others`.
@@ -151,10 +151,11 @@ Ruled by the operator:
   - CALL-293: Pausing an agent does not end hearing and a parked seat is not an end; a rejoined agent hears only what began after its new join.
   - CALL-294: While the setting that lets agents hear is off, the frame is refused as unknown, no seat is told a record, no switch is ever on and nobody is heard.
   - CALL-295: Every seat's browser gets its `agent_hearing` record for each joined agent and shows it as design's switch „Agent darf mich hören“ on that agent's tile (CALL-390); a browser with no record, setting off included, shows no switch.
-  - CALL-296: Outside a chair (ST-24) the switch is never hidden while the agent's tile shows, a strip tile included, and from 97 px of tile width it stands at the top left, 8 px from the tile's edges.
+  - CALL-296: Outside a chair (ST-24) the switch is never hidden while the agent's tile shows, a strip tile included, and from 97 px of tile width it stands at the top left, 8 px from the tile's edges (CALL-429 excepts).
   - CALL-297: Outside a chair, under 97 px of tile width, as a strip tile can be, it stands at the tile's lower right, 2 px from its right and bottom edges.
   - CALL-298: There it takes the compact form, shrunk to its track with the icon on the knob.
   - CALL-299: Outside a chair, under 97 px of tile width and a coarse pointer, the switch's touch margin is given back, so its drawn chip keeps its place and its target is clipped by the tile.
+  - CALL-429: On a phone, where the agent's tile alone fills the stage, no surface shown, the switch stands below the call status strip, 36 px from the tile's top edge, so it never overlaps the status badge and stays reachable.
   - CALL-385: Wherever its label would not fit whole (the width CALL-316 names), the switch takes the compact form as well, with the same accessible name, and the tile's caption wraps so the agent's whole name stays readable.
   - CALL-386: No frame sets another seat's switch and no agent sets one; a frame for an agent not joined in the seat's room is refused as `gone`, and `not_sponsor` refuses only a see switch (CALL-302).
   - CALL-387: Each seat is told its own record for each joined agent when the agent joins, when the seat itself joins (off) and after each of its presses.

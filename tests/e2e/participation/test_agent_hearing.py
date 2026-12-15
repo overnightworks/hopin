@@ -29,6 +29,7 @@ from tests.e2e.support.media import (
     share_the_screen,
     wait_for_peer_count,
 )
+from tests.e2e.support.page_assertions import boxes_overlap
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE
 
 if TYPE_CHECKING:
@@ -351,3 +352,22 @@ def test_the_own_tile_as_picture_in_picture_shows_no_ear_mark(
     marks = host.locator(OWN_TILE).locator(EAR_MARKS)
     expect(marks).to_have_count(1)
     expect(marks).to_be_hidden()
+
+
+def test_on_a_phone_the_status_badge_leaves_the_agent_tiles_hearing_switch_clear_and_reachable(
+    open_person: Callable[..., Page],
+    e2e_server: RunningServer,
+    page_errors: list[str],
+    agent_of: Callable[[Page], Agent],
+) -> None:
+    """CALL-429: Where the agent tile fills a phone's stage, the call status badge and the hearing switch do not
+    overlap, and the switch takes a press."""
+    host, _invite_link = open_host(open_person, e2e_server.base_url, page_errors, PHONE)
+
+    agent_of(host).dial_in(AGENT_NAME)
+
+    expect(host.locator("#stage")).to_have_attribute("data-count", "2")
+    switch = host.locator(SWITCH)
+    expect(switch).to_be_visible()
+    assert not boxes_overlap(host.locator("#status"), switch)
+    switch.click(trial=True)

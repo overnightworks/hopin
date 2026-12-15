@@ -21,9 +21,6 @@
 [function_lines."frontend/src/lib/features/participation/page.fixture.ts"]
 "installedParticipation" = 148
 
-[function_lines."frontend/src/lib/features/stage/index.ts"]
-"install" = 63
-
 [function_lines."frontend/src/lib/ui/pip.ts"]
 "pictureInPicture" = 68
 
@@ -43,14 +40,12 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/auth/test_sign_in_backchannel_erasure.py" = { helpers = 1 }
 "tests/auth/test_sign_in_rate_limit.py" = { helpers = 1 }
 "tests/conftest.py" = { helpers = 1 }
-"tests/e2e/game/test_game_agent_tile.py" = { helpers = 1 }
 "tests/e2e/game/test_game_voice.py" = { helpers = 1 }
-"tests/e2e/participation/conftest.py" = { helpers = 3 }
+"tests/e2e/participation/conftest.py" = { helpers = 2 }
 "tests/e2e/participation/test_agent_held.py" = { helpers = 1 }
 "tests/e2e/participation/test_agent_speaks.py" = { helpers = 1 }
 "tests/e2e/participation/test_agent_voice_mute.py" = { helpers = 1 }
 "tests/game/support/call_world.py" = { helpers = 2 }
-"tests/game/support/table_world.py" = { helpers = 1 }
 "tests/game/test_voice_speech.py" = { helpers = 2 }
 "tests/participation/conftest.py" = { helpers = 1 }
 "tests/participation/support/figures.py" = { helpers = 1 }
@@ -68,7 +63,6 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/participation/test_feature_send_away.py" = { helpers = 1 }
 "tests/participation/test_feature_video_looks.py" = { twins = 1 }
 "tests/participation/test_looking_tool.py" = { helpers = 2 }
-"tests/signaling/test_handler_feature.py" = { helpers = 1 }
 "tests/signaling/test_handler_resume.py" = { helpers = 1 }
 "tests/stores/support/pod_pair.py" = { helpers = 1 }
 "tests/stores/test_redis_agent_place_signals.py" = { helpers = 2 }

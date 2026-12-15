@@ -49,6 +49,7 @@ from tests.support.signaling_fakes import (
 )
 from tests.support.speech_origin import event_stream, offering, speaking
 
+UNREACHABLE_HEARING = SpeechService("http://speech.invalid:8090", VoiceId.THORSTEN, AUDIENCE_SCOPE)
 HOST = person_named("host")
 GUEST = person_named("guest")
 
@@ -143,10 +144,12 @@ def hears(request):
 @pytest.fixture
 def hearing_service(request):
     """The speech service agents hear through, which also names the scope of the token HopIn exchanges for an agent
-    that hears; none until a module names one, as a module that hears through the fake speech service does with the
-    `hears_through_fake_speech` marker."""
+    that hears; none until a module names one: the `hears_through_fake_speech` marker names the fake speech service,
+    the `hears_through_unreachable_speech` marker one nothing answers."""
     if request.node.get_closest_marker("hears_through_fake_speech"):
         return request.getfixturevalue("fake_speech_hearing")
+    if request.node.get_closest_marker("hears_through_unreachable_speech"):
+        return UNREACHABLE_HEARING
     return None
 
 

@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OutgoingFrame } from "#lib/call/feature-port.ts";
 import { Table } from "./table.svelte.ts";
-import { STAGE_SIGNAL, type StageFrameByType } from "./wire.ts";
+import { AGE_MAX_MS, STAGE_SIGNAL, STATE_PACE_MS, type StageFrameByType } from "./wire.ts";
 
 const ME = "me";
 const SOMEONE = "someone";
@@ -33,20 +33,32 @@ function stateOf(
     };
 }
 
-// A table on a page seated as `ME`; `frames` collects what the stage was told, in order, and `sent` what went out.
+// A table on a page seated as `ME`; `frames` collects what the stage was told, in order, `sent` what went out and
+// `sentStates` the states sent once and kept by nothing. Its clock is the fake timers' (`vi.advanceTimersByTime`).
 function seatedTable({ isHost = false } = {}) {
     const frames: string[] = [];
     const sent: OutgoingFrame[] = [];
+    const sentStates: OutgoingFrame[] = [];
     const table = new Table(
         {
             show: (src) => void frames.push(src),
             hide: () => void frames.push("hidden"),
         },
         (frame) => void sent.push(frame),
+        (frame) => void sentStates.push(frame),
+        () => performance.now(),
     );
     table.seated(ME, isHost);
-    return { table, frames, sent };
+    return { table, frames, sent, sentStates };
 }
+
+beforeEach(() => {
+    vi.useFakeTimers();
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
 
 describe("a table the server shows", () => {
     it("shows the frame of an attachment once and keeps it while the room's state is sent again", () => {
@@ -262,5 +274,280 @@ describe("ST-19: the keys of the seats", () => {
         table.reset();
 
         expect([afterDetach, afterNewAttachment, table.keys]).toEqual([[], [], []]);
+    });
+});
+
+const ages = (states: OutgoingFrame[]) => states.map((frame) => [frame.state, frame.age_ms]);
+
+// The opener's page, with its own keys named once.
+function drivingTable() {
+    const page = seatedTable();
+    page.table.receive(stateOf(1, 1, ME));
+    page.table.receiveKeys(keysOf(1, ME));
+    return page;
+}
+
+describe("the state the frame of the seat that drives posts", () => {
+    it("ST-31: goes to the server at once for the attachment, with the age it waited as a whole number", () => {
+        const { table, sentStates } = drivingTable();
+
+        table.drive("first");
+
+        expect(sentStates).toEqual([{ type: STAGE_SIGNAL.STAGE_STATE, attachment: 1, state: "first", age_ms: 0 }]);
+    });
+
+    it("ST-31: goes on at most once in 100 ms, the newest replacing the one that waits, with the age it waited", () => {
+        const { table, sentStates } = drivingTable();
+
+        const step = STATE_PACE_MS / 4;
+
+        table.drive("first");
+        vi.advanceTimersByTime(step);
+        table.drive("second");
+        vi.advanceTimersByTime(step);
+        table.drive("third");
+        vi.advanceTimersByTime(STATE_PACE_MS - 2 * step);
+
+        expect(ages(sentStates)).toEqual([
+            ["first", 0],
+            ["third", STATE_PACE_MS - 2 * step],
+        ]);
+    });
+
+    it("ST-31, ST-38: goes on again with the age since it was posted when the session turns live", () => {
+        const { table, sentStates } = drivingTable();
+        table.drive("posted");
+
+        vi.advanceTimersByTime(3000);
+        table.sessionLive();
+
+        expect(ages(sentStates)).toEqual([
+            ["posted", 0],
+            ["posted", 3000],
+        ]);
+    });
+
+    it("ST-31: saturates at the oldest age the server takes", () => {
+        const { table, sentStates } = drivingTable();
+        table.drive("old");
+
+        vi.advanceTimersByTime(AGE_MAX_MS + 1000);
+        table.sessionLive();
+
+        expect(ages(sentStates).at(-1)).toEqual(["old", AGE_MAX_MS]);
+    });
+
+    it("ST-38: goes on again only once a state was posted", () => {
+        const { table, sentStates } = drivingTable();
+
+        table.sessionLive();
+
+        expect(sentStates).toEqual([]);
+    });
+
+    it("ST-30, ST-48: is taken from no seat but the one that brought the table", () => {
+        const { table, sentStates } = seatedTable();
+        table.receive(stateOf(1, 1, SOMEONE));
+        table.receiveKeys(keysOf(1, ME, SOMEONE));
+
+        table.drive("not mine");
+        table.sessionLive();
+
+        expect(sentStates).toEqual([]);
+    });
+
+    it("ST-35, ST-44: is not sent again by a page whose seat is another since a refused resume", () => {
+        const { table, sentStates } = drivingTable();
+        table.drive("mine");
+
+        table.seated("a-new-seat", false);
+        table.sessionLive();
+        vi.advanceTimersByTime(200);
+
+        expect(sentStates).toHaveLength(1);
+    });
+
+    it("ST-34: goes on again, with its age, when the keys name a seat this page has not seen", () => {
+        const { table, sentStates } = drivingTable();
+        table.drive("posted");
+        vi.advanceTimersByTime(2000);
+
+        table.receiveKeys(keysOf(1, ME, "late"));
+        vi.advanceTimersByTime(500);
+        table.receiveKeys(keysOf(1, ME, "late"));
+        vi.advanceTimersByTime(500);
+        table.receiveKeys(keysOf(1, ME));
+
+        expect(ages(sentStates)).toEqual([
+            ["posted", 0],
+            ["posted", 2000],
+        ]);
+    });
+
+    it("ST-34: goes on again for a seat that joins after the seats were named once", () => {
+        const { table, sentStates } = drivingTable();
+        table.drive("posted");
+
+        vi.advanceTimersByTime(1000);
+        table.receiveKeys(keysOf(1, ME, "late"));
+        vi.advanceTimersByTime(1000);
+        table.receiveKeys(keysOf(1, ME, "late", "later"));
+
+        expect(ages(sentStates)).toEqual([
+            ["posted", 0],
+            ["posted", 1000],
+            ["posted", 2000],
+        ]);
+    });
+
+    it.each<[string, (page: ReturnType<typeof drivingTable>) => void]>([
+        [
+            "a detach",
+            ({ table }) => {
+                table.receive(stateOf(2, null));
+            },
+        ],
+        [
+            "another attachment",
+            ({ table }) => {
+                table.receive(stateOf(2, 2, ME));
+            },
+        ],
+        [
+            "the call's end",
+            ({ table }) => {
+                table.reset();
+            },
+        ],
+        [
+            "the opener's seat leaving for good",
+            ({ table }) => {
+                table.receiveKeys(keysOf(1, "another"));
+            },
+        ],
+    ])("ST-36, ST-45, ST-46: is dropped, with what waits, by %s", (_name, end) => {
+        const page = drivingTable();
+        page.table.drive("sent");
+        page.table.drive("waiting");
+
+        end(page);
+        vi.advanceTimersByTime(500);
+        page.table.sessionLive();
+
+        expect(ages(page.sentStates)).toEqual([["sent", 0]]);
+    });
+});
+
+describe("the state a seat that drives relayed", () => {
+    function followingTable() {
+        const page = seatedTable();
+        page.table.receive(stateOf(1, 1, SOMEONE));
+        page.table.receiveKeys(keysOf(1, ME, SOMEONE));
+        return page;
+    }
+    const relayed = (state: string, age_ms: number, attachment = 1): StageFrameByType[STAGE_SIGNAL.STAGE_STATE] => ({
+        type: STAGE_SIGNAL.STAGE_STATE,
+        attachment,
+        state,
+        age_ms,
+    });
+
+    it("ST-33, ST-42: is held with the age it came with and the milliseconds it has been held, newest only", () => {
+        const { table } = followingTable();
+
+        table.receiveState(relayed("old", 10));
+        table.receiveState(relayed("new", 500));
+        vi.advanceTimersByTime(250);
+
+        const held = table.relayed;
+        expect(held && [held.state, table.ageOf(held)]).toEqual(["new", 750]);
+    });
+
+    it("ST-42: saturates its age at the oldest the server takes", () => {
+        const { table } = followingTable();
+        table.receiveState(relayed("old", AGE_MAX_MS - 10));
+
+        vi.advanceTimersByTime(1000);
+
+        const held = table.relayed;
+        expect(held && table.ageOf(held)).toBe(AGE_MAX_MS);
+    });
+
+    it.each([
+        ["another attachment", 2],
+        ["no attachment", 0],
+    ])("ST-49: is dropped for %s", (_name, attachment) => {
+        const { table } = followingTable();
+
+        table.receiveState(relayed("elsewhere", 0, attachment));
+
+        expect(table.relayed).toBeNull();
+    });
+
+    it("ST-33: is held by no page that drives, whose frame needs none", () => {
+        const { table } = drivingTable();
+
+        table.receiveState(relayed("own", 0));
+
+        expect(table.relayed).toBeNull();
+    });
+
+    it.each<[string, (page: ReturnType<typeof followingTable>) => void]>([
+        [
+            "a detach",
+            ({ table }) => {
+                table.receive(stateOf(2, null));
+            },
+        ],
+        [
+            "another attachment",
+            ({ table }) => {
+                table.receive(stateOf(2, 2));
+            },
+        ],
+        [
+            "the call's end",
+            ({ table }) => {
+                table.reset();
+            },
+        ],
+        [
+            "the opener's seat leaving for good",
+            ({ table }) => {
+                table.receiveKeys(keysOf(1, ME));
+            },
+        ],
+    ])("ST-36, ST-45, ST-46: is dropped by %s", (_name, end) => {
+        const page = followingTable();
+        page.table.receiveState(relayed("held", 0));
+
+        end(page);
+
+        expect(page.table.relayed).toBeNull();
+    });
+
+    it("ST-46: stays while the keys still name the opener's seat", () => {
+        const { table } = followingTable();
+        table.receiveState(relayed("held", 0));
+
+        table.receiveKeys(keysOf(1, ME, SOMEONE, "late"));
+
+        expect(table.relayed?.state).toBe("held");
+    });
+});
+
+describe("whether this seat drives", () => {
+    it.each([
+        ["the opener", ME, true],
+        ["another seat", SOMEONE, false],
+    ])("ST-35, ST-44: is true for %s only while its table is shown", (_name, openerId, drives) => {
+        const { table } = seatedTable();
+        const before = table.drives;
+
+        table.receive(stateOf(1, 1, openerId));
+        const shown = table.drives;
+        table.receive(stateOf(2, null));
+
+        expect([before, shown, table.drives]).toEqual([false, drives, false]);
     });
 });
