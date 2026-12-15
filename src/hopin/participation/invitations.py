@@ -1,6 +1,7 @@
 """How an invitation of an agent ends: its timer, its close in the room's places and the outcome its inviter is told."""
 
 from functools import partial
+from datetime import timedelta
 from typing import TYPE_CHECKING, Final
 
 import structlog
@@ -27,6 +28,10 @@ logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 INVITATION_CLOSED_EVENT: Final = "agent_invitation.closed"
 """The log event of an invitation that ends, with the reason it ended."""
+
+TOLD_FOR: Final = timedelta(seconds=60)
+"""How long the room keeps the call that ended without a seat for its inviter's row: longer than the 30 seconds a seat
+that lost its connection may resume in, and the kit's duration for the outcome."""
 
 
 class Invitations:
