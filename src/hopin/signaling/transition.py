@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 import structlog
 
 from hopin.config.constants import RESUME_WINDOW_SECONDS
+from hopin.narrowing import held
 from hopin.rooms.models import TakenPlace
 from hopin.signaling.call_store import (
     Commit,
@@ -48,6 +49,7 @@ from hopin.signaling.call_store import (
     Outbound,
     ParticipantRemoved,
     RoomEnded,
+    RoomPlaces,
     SeatForgotten,
     SeatParked,
     SeatTakenOver,
@@ -311,7 +313,7 @@ class Calls:
     def store(self) -> CallStore:
         return self._store
 
-    def action(self, room_id: str | None) -> AbstractAsyncContextManager[dict[str, object]]:
+    def action(self, room_id: str | None) -> AbstractAsyncContextManager[None]:
         """Run the decisions and commits of one room, one at a time within this process."""
         return self._store.action(room_id)
 
@@ -362,10 +364,8 @@ class Calls:
         seats to wake. The seq of the browser frame this task handles is written once the edits applied, so a refused
         edit leaves it to the commit that tells the browser of the refusal."""
         edits = tuple(change.edits) if isinstance(change, CoreTransition) else ()
-        if view.room_id is None and (
-            change.puts or change.seated_agents
-        ):  # pragma: no cover - a hook keeps state in its room
-            raise ValueError("A transition of no room keeps no state")
+        keeps_state = bool(change.puts or change.seated_agents)
+        room_id = held(view.room_id, "A transition that keeps state names its room") if keeps_state else view.room_id
         forgotten = {edit.peer_id for edit in edits if isinstance(edit, SeatForgotten)}
         resumed_from_park = await self._parked_before_takeover(edits)
         received = self._received_by_this_task()
@@ -373,17 +373,17 @@ class Calls:
             Commit(
                 edits=edits,
                 frames=tuple(change.outbound()),
-                room_id=view.room_id,
-                places_taken=tuple(change.seated_agents),
-                places_released=tuple(change.released_agents),
+                places=None
+                if room_id is None
+                else RoomPlaces(room_id, tuple(change.seated_agents), tuple(change.released_agents)),
                 acting=change.acting,
                 received={peer_id: seq for peer_id, seq in received.items() if peer_id not in forgotten},
             )
         )
         for peer_id in received:
             self._unwritten_seqs.pop(peer_id, None)
-        if view.room_id is not None and change.puts:
-            self._sections.setdefault(view.room_id, {}).update(change.puts)
+        if room_id is not None and change.puts:
+            self._sections.setdefault(room_id, {}).update(change.puts)
         self._attach_sockets(change)
         for edit in edits:
             await self._follow(edit, resumed_from_park)
@@ -612,11 +612,9 @@ class FeatureTransitions:
         for work in change.dispatched:
             if work.seat in view.elsewhere:
                 continue
-            if view.room_id is None:  # pragma: no cover - a hook dispatches work only in the room it was offered
-                raise ValueError("A transition of no room dispatches no work")
-            room = _WorkRoom(self, view.room_id)
-            task = asyncio.create_task(self._work(work, room), name=work.key)
-            self._works[work.key] = _RunningWork(view.room_id, task)
+            room_id = held(view.room_id, "A transition that dispatches work names its room")
+            task = asyncio.create_task(self._work(work, _WorkRoom(self, room_id)), name=work.key)
+            self._works[work.key] = _RunningWork(room_id, task)
 
     async def _work(self, work: Work, room: _WorkRoom) -> None:
         try:

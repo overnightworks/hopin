@@ -23,6 +23,7 @@ from hopin.signaling.call_store import (
     RoomCreated,
     RoomEnded,
     RoomLockSet,
+    RoomPlaces,
     SeatOpened,
     call_leases,
 )
@@ -152,7 +153,7 @@ async def end_room(store: CallStore, room_id: str) -> None:
 
 
 async def take_agent_place(store: CallStore, room_id: str, agent_id: str, account: str | None = None) -> None:
-    await store.commit(Commit(room_id=room_id, places_taken=(TakenPlace(agent_id, account),)))
+    await store.commit(Commit(places=RoomPlaces(room_id, taken=(TakenPlace(agent_id, account),))))
 
 
 def agent_ids(room: Room) -> frozenset[str]:
