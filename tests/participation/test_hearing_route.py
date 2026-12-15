@@ -27,6 +27,7 @@ from tests.participation.support.hearing_scene import (
     hear_one_sentence,
     lose_the_held_token,
     not_hearing_told,
+    switch_agent,
     switch_off,
     switch_on_and_hear_the_seats_told,
     told_before_a_hop_is_left,
@@ -294,7 +295,7 @@ class TestTwoAgentsOfOneSponsor:
 
 def member_hears(scene):
     """The member, who did not bring the agent, switches it on and is answered with the record."""
-    scene.member.send({"type": ParticipationSignal.AGENT_HEARING.value, "agent_id": scene.agent_id, "on": True})
+    switch_agent(scene, on=True, seat=scene.member)
     while not scene.member.frame_of_type(ParticipationSignal.AGENT_HEARING.value)["on"]:
         pass
 
