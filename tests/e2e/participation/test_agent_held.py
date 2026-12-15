@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 
     from agents.member import SpeakAnswer, SpeakRefusal
     from agents.tools import ToolOutcome
+    from logline.testing import LogStream
 
     from tests.e2e.support.server import RunningServer
     from tests.support.fake_speech import Session
@@ -489,7 +490,7 @@ def test_a_person_whose_voice_lasts_afresh_after_a_continue_holds_the_agent_agai
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_every_seat_of_a_held_agent_reports_where_its_player_stood_once(
-    held: HeldAgent, server_logs: list[dict[str, Any]]
+    held: HeldAgent, server_logs: LogStream
 ) -> None:
     """CALL-69, CALL-202: every browser whose player paused for the hold sends one report of the sentence's voice and
     its played
@@ -500,10 +501,8 @@ def test_every_seat_of_a_held_agent_reports_where_its_player_stood_once(
 
     held.call(STOP_SPEAKING_TOOL, interrupted="1")
 
-    until(
-        held.speaker.scene.owner, lambda: any(entry["event"] == HOLD_ENDED for entry in server_logs), "the hold's line"
-    )
-    [line] = [entry for entry in server_logs if entry["event"] == HOLD_ENDED]
+    until(held.speaker.scene.owner, lambda: bool(server_logs.events(HOLD_ENDED)), "the hold's line")
+    [line] = server_logs.events(HOLD_ENDED)
     assert line["seat_report_count"] == len(held.everyone)
     assert line["seat_played_min_ms"] <= line["played_ms"]
 
