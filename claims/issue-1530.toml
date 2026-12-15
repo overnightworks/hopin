@@ -1,8 +1,0 @@
-claim_id = "be9db149ca584195a8e6a089d8338f78"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "32ceb19523eb9fb17ef9fbb4b7c00262cbc209db"
-branch = "claude/issue-1530-log-lines-logline-testing"
-scope = ["pyproject.toml", "tests", "uv.lock"]
-opened_commit = "9c2421e127167a3ee876a301e80b04faf16f127b"
-whole_reason = "The local log-line reader has about thirty readers across the test tree; they move to logline.testing together, so no test reads lines two ways."
