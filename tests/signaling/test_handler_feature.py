@@ -36,6 +36,7 @@ from tests.support.signaling_fakes import (
     StagingFeature,
     WorkingFeature,
     account_named,
+    broken_write,
     disconnect_frame,
     text_frame,
 )
@@ -297,9 +298,6 @@ class TestSeatLeft:
     async def test_a_leave_whose_announcement_write_broke_is_still_heard_and_the_break_is_raised(self, link_with):
         link = link_with({"handles": frozenset()})
         host, guest = await host_and_guest(link)
-
-        async def broken_write(_text):
-            raise RuntimeError("a write that broke")
 
         host.socket.send_text = broken_write
 

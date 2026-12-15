@@ -195,8 +195,10 @@ def camera_less_host_call(start_call_with: Callable[..., Any]) -> CameraLessHost
 
 
 @pytest.fixture
-def connect_pair(open_person: Callable[..., Page], base_url: str) -> Iterator[Callable[..., ConnectedPair]]:
-    yield from pair_connector(open_person, base_url)
+def connect_pair(open_person: Callable[..., Page], e2e_server: RunningServer) -> Iterator[Callable[..., ConnectedPair]]:
+    """Opens two people in a call on the server the directory's tests run against, each behind a tap on its signaling
+    socket."""
+    yield from pair_connector(open_person, e2e_server.base_url)
 
 
 @pytest.fixture

@@ -1,7 +1,9 @@
 """A stand-in for Skat's table page on its own https loopback port: it answers `/t/<id>` with a page that reports what
 the sandboxed frame is allowed to do, greets the call with `ready` and lists the `hello` messages it receives, and
 records the requests it receives. It needs no sign-in. A table whose person keys a test has set (`seat_keys`) posts
-`seats` after each `hello` and lists the `placed` messages it receives; its page is see-through at its chairs."""
+`seats` after each `hello` and lists the `placed` messages it receives; its page is see-through at its chairs. It lists
+the `role` and `state` messages it receives apart from the `hello` ones, and a test posts from inside it with
+`window.postToCall`."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -49,6 +51,8 @@ html, body { background: transparent; }
 <pre id="hellos">[]</pre>
 <pre id="seats">[]</pre>
 <pre id="placed">[]</pre>
+<pre id="roles">[]</pre>
+<pre id="states">[]</pre>
 <script>
 const report = {};
 const publish = () => { document.getElementById("report").textContent = JSON.stringify(report); };
@@ -71,6 +75,8 @@ const callOrigin = location.ancestorOrigins[0];
 const ready = (table) => ({ v: 1, type: "ready", table });
 const hellos = [];
 const placed = [];
+const roles = [];
+const states = [];
 const roundHole = ({ x, y, w, h }) =>
   `M ${x} ${y + h / 2} A ${w / 2} ${h / 2} 0 1 1 ${x + w} ${y + h / 2} A ${w / 2} ${h / 2} 0 1 1 ${x} ${y + h / 2} Z`;
 const rectHole = ({ x, y, w, h }, r) =>
@@ -100,6 +106,12 @@ window.addEventListener("message", (event) => {
   if (event.source === parent && event.origin === callOrigin && event.data?.type === "placed") {
     placed.push(event.data);
     document.getElementById("placed").textContent = JSON.stringify(placed);
+  } else if (event.source === parent && event.origin === callOrigin && event.data?.type === "role") {
+    roles.push(event.data);
+    document.getElementById("roles").textContent = JSON.stringify(roles);
+  } else if (event.source === parent && event.origin === callOrigin && event.data?.type === "state") {
+    states.push(event.data);
+    document.getElementById("states").textContent = JSON.stringify(states);
   } else if (event.source === parent && event.origin === callOrigin) {
     hellos.push(event.data);
     document.getElementById("hellos").textContent = JSON.stringify(hellos);
@@ -125,6 +137,7 @@ const intrude = (sandbox) => {
 };
 document.getElementById("stranger").addEventListener("click", () => intrude(false));
 document.getElementById("sandboxed-stranger").addEventListener("click", () => intrude(true));
+window.postToCall = (message) => parent.postMessage({ v: 1, table: "__ID__", ...message }, callOrigin);
 document.getElementById("reload").addEventListener("click", () => location.reload());
 parent.postMessage(ready("__ID__"), callOrigin);
 </script></body></html>"""

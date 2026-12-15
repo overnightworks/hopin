@@ -4,7 +4,7 @@
 // The slots are the call core's few: a frame handler, sending a frame and asking whether the socket is connected,
 // a toast, an item in More, a chat line no person wrote or a line pinned last, a card between the chat's header
 // and its lines, the agents that read the chat's lines, a view on the stage and the places of the tiles in it, the ear marks on the tiles of the people agents hear, an agent's tile and the drawer of its
-// figure, the person's microphone, a hook for the call's end and the start link the page was opened at. The three chat slots take a feature view, a component bound to its props that a feature
+// figure, the person's microphone, hooks for the call's end and for the session turning live and the start link the page was opened at. The three chat slots take a feature view, a component bound to its props that a feature
 // builds with core chat's `featureView`; the core renders it and never names what it shows or any agent kind.
 
 import type { TurnOutcome } from "overnightworks-design";
@@ -195,6 +195,8 @@ export interface FeatureCore<Frames extends object = object> {
     /** One still picture of the person's own camera as JPEG base64 within the bounds, or null when no camera is on: the camera is off, a screen share replaces it, or the person is not in a call. Never a screen share's, a peer's or an agent's picture. */
     takePicture(bounds: PictureBounds): Promise<string | null>;
     onCallEnded(hook: () => void): void;
+    /** Register a handler run each time the session turns live: after the first join, after a resume and after the fallback join a refused resume sends, once the frames the page sent are written again. A frame sent with `transient` before then was dropped, so a feature sends again what it must not lose. */
+    onSessionLive(hook: () => void): void;
     /** The start link the page was opened at, null at any other address; it does not change, so a feature that acts on it does so once. */
     startLink: StartLink | null;
 }

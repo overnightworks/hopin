@@ -37,8 +37,38 @@ The head's decisions, which carry the item's lines O1 A, O2 A and H10:
 - ST-27: After each valid `seats` and whenever the set of placed keys changes, the page posts `{v: 1, type: "placed", table, keys}` to the frame's exact origin, `keys` holding exactly the keys of the placed tiles. Proven by `chairs.test.ts`, `tests/e2e/stage/test_stage_chairs.py`.
 - ST-28: The page measures the frame within the stage view again on each valid `seats` and whenever the frame's size or place changes, such as under a screen split (CALL-231). Proven by `chairs.test.ts` and `tests/e2e/stage/test_stage_chairs.py`.
 - ST-29: While a table is attached, `stage_keys` also carries each joined agent's person key over its own account, at the attach and whenever a place is taken or freed; a person's own agent has none. Proven by `tests/stage/test_feature_keys.py` and `test_feature_agent_keys.py`.
+- ST-30: In the seat that brought the table, the page takes `{v: 1, type: "state", table, state}` only from the frame's exact origin and window, for the attached table, after that attachment's `hello`. Proven by `frontend/src/lib/features/stage/messages.test.ts`, `index.test.ts`, `table.svelte.test.ts` and `tests/e2e/stage/test_stage_state.py`.
+- ST-31: That page sends the state as `stage_state` with `age_ms`, whole milliseconds up to 86,400,000 since the frame posted it on the page's monotonic clock, at most one per 100 ms, the newest only. Proven by `paced.test.ts`, `table.svelte.test.ts`, `index.test.ts` and `tests/e2e/stage/test_stage_state.py`.
+- ST-32: From a seat in a call, a `stage_state` whose `attachment` is no integer, whose `state` is no string or whose `age_ms` is no integer from 0 to 86,400,000 is an invalid message. Proven by `tests/stage/test_feature_state.py` and `tests/e2e/stage/test_stage_state.py`.
+- ST-33: A page posts a relayed state, `{v: 1, type: "state", table, state, age_ms}`, to the frame's exact origin after that attachment's `hello` and `role`; a seat that drives posts none. Proven by `table.svelte.test.ts`, `index.test.ts`, `messages.test.ts` and `tests/e2e/stage/test_stage_state.py`.
+- ST-34: When `stage_keys` names a seat the opener's page has not seen in this attachment, that page sends its last state again with its age, so every other seat gets that state a second time. Proven by `table.svelte.test.ts`, `tests/stage/test_feature_state.py` and `tests/e2e/stage/test_stage_state.py`.
+- ST-35: After each `hello` of the attachment, before any state, the page posts `{v: 1, type: "role", table, drives}` to the frame's exact origin, `drives` true only in the seat that brought the table. Proven by `messages.test.ts`, `index.test.ts`, `table.svelte.test.ts` and `tests/e2e/stage/test_stage_state.py`.
+- ST-36: A detach drops the state from every seat's replay log; a later `stage_state` for that attachment is dropped, and each page drops what it holds and what waits. Proven by `tests/stage/test_feature_state.py`, `table.svelte.test.ts` and `tests/e2e/stage/test_stage_state.py`.
+- ST-37: A `state` is a well-formed string of 1 to 1024 UTF-8 bytes in a plain object of exactly the four keys; anything else, an added `age_ms` included, is ignored without a word. Proven by `messages.test.ts`, `index.test.ts` and `tests/e2e/stage/test_stage_state.py`.
+- ST-38: Each time its session turns live, the opener's page sends its last state again, so the last state posted reaches the server also when the socket died unnoticed after the write. Proven by `table.svelte.test.ts`, `index.test.ts` and `tests/e2e/stage/test_stage_state.py`.
+- ST-39: A well-formed `stage_state` from the seat that brought the table shown now, naming it, with `state` of 1 to 1024 UTF-8 bytes, goes unchanged to every other seat; the server reads and logs nothing of the state. Proven by `tests/stage/test_feature_state.py`.
+- ST-40: Any other well-formed `stage_state`, and any from a seat in no call, is dropped without an answer. Proven by `tests/stage/test_feature_state.py`.
+- ST-41: Each seat's replay log keeps only the newest state. Proven by `tests/stage/test_feature_state.py`.
+- ST-42: The posted `age_ms` is the relayed age plus the whole milliseconds the page has held the state, capped at 86,400,000. Proven by `messages.test.ts`, `table.svelte.test.ts` and `index.test.ts`.
+- ST-43: A page posts the newest state only, at most one per 100 ms, and again after each later `hello`, so a frame can get a state twice, each time with its age then. Proven by `paced.test.ts`, `index.test.ts` and `tests/e2e/stage/test_stage_state.py`.
+- ST-44: The role is not posted before that attachment's `hello`, and a change of `drives` after one is posted once. Proven by `table.svelte.test.ts` and `index.test.ts`.
+- ST-45: The call's end drops what each page holds and what waits, and the replay logs go with the room. Proven by `table.svelte.test.ts` and `index.test.ts`.
+- ST-46: The opener's seat leaving for good drops its state from each remaining seat's replay log with the keys frames that tell it; each page drops it once `stage_keys` no longer names that seat. Proven by `tests/stage/test_feature_state.py`, `table.svelte.test.ts` and `tests/e2e/stage/test_stage_state.py`.
+- ST-47: After the opener's seat has left for good, no later `hello` posts the state, the table stays and no frame is told it drives. Proven by `tests/e2e/stage/test_stage_state.py`.
+- ST-48: A `state` posted in a seat that does not drive is ignored without a word. Proven by `messages.test.ts`, `index.test.ts` and `table.svelte.test.ts`.
+- ST-49: A page takes a relayed state only for the attachment it shows; one for another attachment, or while none is shown, is dropped. Proven by `table.svelte.test.ts` and `index.test.ts`.
+- ST-50: The server replays no state to a seat that joins later. Proven by `tests/stage/test_feature_state.py`.
 - An agent has no seat, so its tile stays in the strip, and the page does not read its key.
 - The joint drive with Skat proves ST-14 to ST-16 through Skat's Anruf key: `scripts/skat_joint_stack.sh <skat checkout> <scratch directory>` starts both apps behind HTTPS and keeps them up for a browser to drive (a first tap starts the call showing the table, a second player's tap joins it, a tap after the call ended starts a new one), and `--smoke` only checks that the hosts answer.
+
+Gaps of the relay, each with its consequence:
+
+- Once the opener reloads or leaves, nobody drives until the table is attached again, and the frames that follow are not told.
+- A hop's network latency is never counted in `age_ms`, and a state replayed from a resume log, or held for a parked seat, is short by the time it sat there. A monotonic clock may not run through a device's sleep, and a background tab slows the pace to about one a second; the age still counts that wait. An age at the cap means "at least".
+- A seat that joins while the opener's socket is away gets no state until the opener resumes, because ST-34 needs the opener's page to see the keys frame.
+- The opener's page keeps the state of a frame document that has since reloaded and sends it again (ST-34, ST-38), which differs from ST-23, where each `hello` drops the `seats`.
+- A frame can get the same state twice, after the re-sends of ST-34 and ST-38 and after each `hello`; an app treats a state as idempotent.
+- An opener with a modified page relays at the socket's speed with no rate window, as media state does, and each relay is a commit that scans every recipient's whole replay log for the state it replaces, up to ten times a second at the honest pace. That cost is unmeasured.
 
 Gaps of the start link, each with its consequence:
 
