@@ -236,15 +236,16 @@ describe("calling an agent that has an account of its own", () => {
         ]);
     });
 
-    it("CALL-279: takes an ended row away when the person closes More, and the frames that follow do not bring it back", async () => {
+    it("CALL-279: takes an ended row away when the person closes More and keeps the other rows, and the frames that follow do not bring it back", async () => {
         const page = await installedParticipation();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.OWNER_ABSENT, false)));
+        const rows = () => listing(ended("Mozart", CONTROL_OUTCOME.OWNER_ABSENT, false), offered("Bach", false, "k2"));
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, rows());
 
         page.offers()[0]?.closest("dialog")?.dispatchEvent(new Event("close"));
-        const closed = page.offers();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.OWNER_ABSENT, false)));
+        const closed = names(page);
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, rows());
 
-        expect([closed, page.offers()]).toEqual([[], []]);
+        expect([closed, names(page)]).toEqual([["Bach"], ["Bach"]]);
     });
 
     // The kit's outcome lasts a few seconds; any longer wait than that reaches its end.

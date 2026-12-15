@@ -522,7 +522,9 @@ class TestTheEndedRowOfTheAdder:
 
         await arrange(invited, link)
 
-        assert rows_told_to(invited.member) == [ended(ControlOutcome.BUSY, calls_again=False)]
+        expected = [ended(ControlOutcome.BUSY, calls_again=False)]
+        await invited.member.socket.wait_until(lambda: rows_told_to(invited.member) == expected)
+        assert rows_told_to(invited.member) == expected
 
     async def test_it_is_listed_ended_for_the_told_window_and_then_the_agent_is_available_without_an_outcome(
         self, invited, scheduler
