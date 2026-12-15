@@ -29,9 +29,9 @@ from hopin.participation.participants import Person
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import agent_access_token, grant_groups, issuer_calls, refresh_token_for
+from tests.support.manual_scheduler import ManualScheduler
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_ISSUER, TEST_PUBLIC_ORIGIN, TEST_REALM
-from tests.support.signaling_fakes import ManualScheduler
 from tests.support.signed_in import handshake_headers, signed_in_member
 from tests.support.stores import InThreadIdentity, WatchedSessions, WatchedVoices, single_process_stores
 

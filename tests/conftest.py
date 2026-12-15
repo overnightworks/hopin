@@ -18,9 +18,10 @@ from tests.support.dialed_call import serving_dialed_call
 from tests.support.game_environment import set_game_environment  # game
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls_at
+from tests.support.manual_scheduler import ManualScheduler
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import SignInSettings, build_sign_in_settings
-from tests.support.signaling_fakes import ManualScheduler, SocketAccountResolver
+from tests.support.signaling_fakes import SocketAccountResolver
 from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:

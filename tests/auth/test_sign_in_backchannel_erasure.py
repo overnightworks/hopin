@@ -25,10 +25,10 @@ from hopin.config.constants import (
 from hopin.config.web_policy import SIGN_IN_PATHS
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
+from tests.support.manual_scheduler import ManualScheduler
 from tests.support.page_build import fixture_page_build
 from tests.support.people_export import exported, people_token, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
-from tests.support.signaling_fakes import ManualScheduler
 from tests.support.signed_in import an_older_session, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
 
