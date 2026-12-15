@@ -14,6 +14,7 @@ from tests.e2e.support.dialed_agent import (
     EAR_MARKS,
     OWN_TILE,
     PERSON_TILE,
+    TOLERANCE_PIXELS,
     assert_the_pill_is_whole_and_clear_of_the_chips,
     box_of,
     ear_mark,
@@ -41,7 +42,6 @@ pytestmark = [pytest.mark.e2e, pytest.mark.speaking]
 
 SWITCH = AGENT_HEARING_SWITCH
 SWITCH_NAME = kit_text("de", "hearing.agentMayHearMe")
-TOLERANCE_PIXELS = 1
 COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS = 40
 # A tile's width is measured after its first paint, and until then its chip is the compact one.
 CHIP_WIDTH_SETTLED_SCRIPT = "([chip, maximum, compact]) => (chip.getBoundingClientRect().width <= maximum) === compact"
