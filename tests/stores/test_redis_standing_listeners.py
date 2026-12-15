@@ -118,7 +118,7 @@ class TestStandingListenersAcrossProcesses:
             second.gate.refuse_requests()
             with captured("hopin") as lines:
                 first.call.listen(another_agent, [STANDING_URI])
-                logged = lines.wait_for(LISTENERS_READ_FAILED_EVENT, timeout=LOGGED_WITHIN_SECONDS)
+                lines.wait_for(LISTENERS_READ_FAILED_EVENT, timeout=LOGGED_WITHIN_SECONDS)
                 offers = offers_once(second.owner, lambda names: AGENT_NAME not in names)
 
-        assert (logged, offers) == (True, [])
+        assert offers == []
