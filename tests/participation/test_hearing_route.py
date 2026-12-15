@@ -447,7 +447,7 @@ class TestWhatTheServiceAnswers:
     def test_call_58_more_sound_than_the_hold_allows_before_the_service_opens_ends_the_hop(
         self, sponsored, fake_speech
     ):
-        """CALL-58, CALL-403, CALL-407: Sound the service has not read is held up to a few frames; one more ends the hop."""
+        """CALL-58, CALL-403, CALL-407: Sound the service has not read is held up to a few frames; one more ends it."""
         fake_speech.opening.clear()
         try:
             with hop(sponsored) as socket:
