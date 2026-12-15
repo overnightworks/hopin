@@ -1,7 +1,0 @@
-claim_id = "0f0034c33c9248499a17c78a0025789a"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "af5463a33fa3b8dc77e9d3543054c501a6f96a63"
-branch = "claude/issue-1360-narrow-agent-tile-compact-chip"
-scope = ["frontend/src/lib/ui/Tiles.svelte", "tests/e2e/participation/test_agent_hearing.py"]
-opened_commit = "4efb803804d477c3d44e1a91f07075bee619729c"
