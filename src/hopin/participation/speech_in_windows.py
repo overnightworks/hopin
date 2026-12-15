@@ -23,6 +23,7 @@ nothing is asked.
 
 import itertools
 from contextlib import contextmanager
+from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
 from typing import TYPE_CHECKING, Final
@@ -63,7 +64,7 @@ if TYPE_CHECKING:
     from hopin.participation.speaking import Renderer, VoicesOffered
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.scheduler import Deadlines
-    from hopin.signaling.transition import RoomView, Transition
+    from hopin.signaling.transition import NoRoom, RoomView, Transition
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
@@ -92,6 +93,21 @@ def _note_rendering(step: StepTimer, rendered: RenderedSentence | VoiceFailure |
         step.first_output()
 
 
+@dataclass(frozen=True)
+class PersonLine:
+    """The text a person wrote for the agents of the call."""
+
+    text: str
+
+
+def line_in(frame: ForeignFrame) -> PersonLine:
+    """The line the frame carries."""
+    text = frame.data.get("text")
+    if not isinstance(text, str):
+        raise InvalidMessageError("A line for agents needs its text")
+    return PersonLine(text)
+
+
 class SpeechInWindows:
     """Writes speech into the windows of the agents joined in a room, the seats under the names the call shows and the
     accounts that hold them, which `seat_view` reads; each line is one saying, numbered in the order the process made
@@ -102,7 +118,7 @@ class SpeechInWindows:
         places: Places,
         hearing: Hearing,
         seat_views: SeatViews,
-        seat_view: Callable[[PeerId], Awaitable[RoomView]],
+        seat_view: Callable[[PeerId], Awaitable[RoomView | NoRoom]],
         on_window_changed: Callable[[Person, str], None],
         deadlines: Deadlines,
     ) -> None:
@@ -123,14 +139,11 @@ class SpeechInWindows:
         the agent's hold."""
         self._turn = turn
 
-    def person_line(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
+    def person_line(self, peer_id: PeerId, said: PersonLine, view: RoomView, transition: Transition) -> None:
         """Add a person's line to the window of every agent joined in the sender's room, under the name the call shows,
         once the transition has committed; a line beyond the limits, or one nobody reads, is dropped."""
-        text = frame.data.get("text")
-        if not isinstance(text, str):
-            raise InvalidMessageError("A line for agents needs its text")
-        line = clean_line(text)
-        if line is None or view.room_id is None:
+        line = clean_line(said.text)
+        if line is None:
             return
         now = self._deadlines.now()
         budget = spent_on_a_line(self._seat_views.read(peer_id, view.room_id).line_budget or full_budget(now), now)

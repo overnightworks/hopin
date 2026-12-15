@@ -7,7 +7,7 @@ import pytest
 
 from hopin.config.constants import ConnectionOutcome, SignalType
 from hopin.errors import HopInError
-from hopin.signaling.transition import Calls
+from hopin.signaling.call_store import CallStore
 from tests.signaling.support.browsers import Hold, host_and_guest, note_for
 from tests.support.signaling_fakes import text_frame
 
@@ -26,22 +26,22 @@ class Commit:
 def commits(monkeypatch):
     """Every commit the call store makes while the test runs, in order."""
     made = []
-    commit = Calls.commit
+    commit = CallStore.commit
 
-    async def recording_commit(store, view, change):
+    async def recording_commit(store, written):
         woken = ()
         refused = False
         try:
-            woken = await commit(store, view, change)
+            woken = await commit(store, written)
         except HopInError:
             refused = True
             raise
         finally:
-            seats = [seat for name in ("host", "guest") for seat in await store.store.held_by(name)]
+            seats = [seat for name in ("host", "guest") for seat in await store.held_by(name)]
             made.append(Commit(woken, {peer_id: record.received_seq for peer_id, record in seats}, refused))
         return woken
 
-    monkeypatch.setattr(Calls, "commit", recording_commit)
+    monkeypatch.setattr(CallStore, "commit", recording_commit)
     return made
 
 

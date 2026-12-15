@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     from hopin.participation.participants import DialedAgent
     from hopin.signaling.frames import PeerId
-    from hopin.signaling.transition import RoomView
+    from hopin.signaling.transition import NoRoom, RoomView
 
 type PlaceKey = tuple[Person, str]
 
@@ -73,7 +73,7 @@ class PlaceState(StrEnum):
     PAUSED = "paused"
 
 
-def state_of(place: Place, view: RoomView) -> PlaceState:
+def state_of(place: Place, view: RoomView | NoRoom) -> PlaceState:
     """The state of a place in the room the view shows: an invitation is invited, a joined agent is paused while its
     sponsor's seat is parked, else active."""
     if isinstance(place, OpenInvitation):

@@ -15,7 +15,7 @@ from hopin.participation.frames import (
     AgentStopFrame,
     AgentVoiceFrame,
 )
-from hopin.participation.hold_reports import HoldReports
+from hopin.participation.hold_reports import HoldReport, HoldReports
 from hopin.participation.sentence_sound import milliseconds
 from hopin.participation.speaking import HoldChange, Speaking, StopResult, Turn
 from hopin.participation.telling import send_in_room, voices_of
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from hopin.participation.speech_in_windows import SpeechInWindows
     from hopin.participation.vocabulary import FigureMood
     from hopin.participation.voice import VoiceStore
-    from hopin.signaling.frames import ForeignFrame, PeerId
+    from hopin.signaling.frames import PeerId
     from hopin.signaling.replay import Supersedes
     from hopin.signaling.scheduler import Deadlines
     from hopin.signaling.transition import FeatureTransitions, RoomView, Transition
@@ -150,10 +150,10 @@ class AgentSpeech:
         held, which every seat is told (`_turn`)."""
         await self._speech.voice_lasted(room_id, seat, self._is_speaking_or_held)
 
-    def hold_reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
+    def hold_reported(self, peer_id: PeerId, report: HoldReport, view: RoomView, transition: Transition) -> None:
         """Keep what a seat reports of the hold on its player, which places a stopping hold once every seat told
         reported (`HoldReports.reported`)."""
-        self._reports.reported(peer_id, frame, view, transition)
+        self._reports.reported(peer_id, report, view, transition)
 
     def hold_of(self, agent: DialedAgent) -> Interrupted | None:
         """The hold that stands over the agent and where it stopped it, none while it is not held."""
@@ -225,7 +225,7 @@ class AgentSpeech:
         if replay is None:
             await self._tell_room(agent, AgentContinuedFrame(agent.agent_id), None)
         else:
-            await self._transitions.apply(agent.room_id, partial(self._tell_replay, agent, replay))
+            await self._transitions.apply(agent.room_id, partial(self._tell_replay, agent, replay), gone=None)
 
     async def _stop_sound(self, agent: DialedAgent) -> None:
         """Tell every seat that the agent's sound ends, which also ends a pause of its player."""
@@ -239,7 +239,9 @@ class AgentSpeech:
         """A sentence of the agent begins to play: in one transition it enters the call's chat as the agent's line and
         every seat is told its voice, also when a hold keeps it from playing, unless the agent's end came first; a stop
         that came first leaves the line without a voice."""
-        await self._transitions.apply(agent.room_id, partial(self._announce_sentence, agent, sentence, at_once))
+        await self._transitions.apply(
+            agent.room_id, partial(self._announce_sentence, agent, sentence, at_once), gone=None
+        )
 
     def _announce_sentence(
         self, agent: DialedAgent, sentence: QueuedSentence, at_once: bool, view: RoomView, transition: Transition
@@ -275,7 +277,7 @@ class AgentSpeech:
     async def _tell_held(self, agent: DialedAgent, *, voiced: bool) -> None:
         """Tell every seat the hold over the agent, unless it has gone: with the voice of the sentence it stops, or, for
         a hold that stands where the last one held, none, so the paused player stays where it held."""
-        await self._transitions.apply(agent.room_id, partial(self._tell_hold, agent, voiced=voiced))
+        await self._transitions.apply(agent.room_id, partial(self._tell_hold, agent, voiced=voiced), gone=None)
 
     def _tell_hold(self, agent: DialedAgent, view: RoomView, transition: Transition, *, voiced: bool) -> None:
         if (hold := self._speaking.current_hold(agent)) is None:

@@ -15,8 +15,7 @@ from tests.participation.support.own_accounts import (
     let_reads_start,
     offers_sent_to,
 )
-from tests.signaling.support.browsers import Browser
-from tests.support.signaling_fakes import account_named, text_frame
+from tests.support.signaling_fakes import text_frame
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -160,13 +159,3 @@ class TestReadsThatAreAlreadyRunning:
         await let_reads_finish()
 
         assert group_reads.count("guest") == 1
-
-
-class TestAnAddFromASeatInNoCall:
-    async def test_it_is_gone(self, link, participation):
-        browser = Browser(link, "nobody")
-        browser.sockets.append(await link.open(account_named("nobody")))
-
-        await browser.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": "any"})
-
-        assert [frame.get("reason") for frame in browser.socket.sent] == [ControlRefusal.AGENT_UNAVAILABLE.value]

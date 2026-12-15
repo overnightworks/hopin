@@ -24,7 +24,7 @@ from hopin.config.constants import (
     SESSION_RECHECK_SECONDS,
 )
 from hopin.signaling.every_step import run_every_step
-from hopin.signaling.transition import RoomView, StoreChange
+from hopin.signaling.transition import Change
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -208,10 +208,10 @@ class CallOwner:
 
     async def _release_place(self, room_id: str, agent_id: str) -> None:
         calls = self._handler.calls
-        change = StoreChange()
+        change = Change()
         change.release_agent_place(agent_id)
         async with calls.action(room_id):
-            await calls.commit(RoomView(room_id=room_id), change)
+            await calls.commit_in_room(room_id, change)
 
     async def close_sockets_of_old_generations(self) -> None:
         """Close the sockets of seats opened under a generation this process no longer holds: its lease lapsed while

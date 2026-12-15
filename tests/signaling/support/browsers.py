@@ -2,7 +2,7 @@ import asyncio
 from dataclasses import dataclass
 
 from hopin.config.constants import ErrorReason, SignalType
-from hopin.signaling.transition import StoreChange
+from hopin.signaling.transition import Transition
 from tests.support.browser_sockets import Sockets
 from tests.support.signaling_fakes import PLACES_TOLD, FakeSocket, account_named, disconnect_frame, text_frame
 
@@ -171,13 +171,13 @@ class HeldWrite(Hold):
 async def commit_places(link, room_id, *, take=(), release=()):
     """Commit a change that takes and frees agent places in the room, as a lapse's release does."""
     calls = link.handler.calls
-    change = StoreChange()
+    change = Transition()
     for agent_id, account in take:
         change.take_agent_place(agent_id, account)
     for agent_id in release:
         change.release_agent_place(agent_id)
     async with calls.action(room_id):
-        await calls.commit(await calls.load(room_id), change)
+        await calls.commit_in_room(room_id, change)
 
 
 async def host_and_guest(link):

@@ -16,7 +16,7 @@ from hopin.errors import InvalidMessageError
 from hopin.rooms.models import Account
 from hopin.signaling.features import PersonPart, TransitionFeature
 from hopin.signaling.scheduler import InMemoryDeadlines
-from hopin.signaling.transition import Section, Work
+from hopin.signaling.transition import RoomView, Section, Work
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -314,7 +314,7 @@ class RecordingFeature(TransitionFeature):
 
     def seat_changed(self, view, peer_id, change):
         """Records the seat's standing as it is the moment the call core announces the change."""
-        in_room = view.room_of(peer_id) is not None
+        in_room = isinstance(view, RoomView) and view.room_of(peer_id) is not None
         self.changed.append((peer_id, in_room, in_room and view.is_parked(peer_id)))
 
     def agent_places_changed(self, view, transition):
@@ -340,7 +340,7 @@ class ReachedFeature(RecordingFeature):
         self.forgotten = []
 
     def person_part(self, view, account, *, call_ends):
-        self.reached.append(("person_part", view.room_id))
+        self.reached.append(("person_part", view.room_id if isinstance(view, RoomView) else None))
         return PersonPart()
 
     def take_out(self, view, account, transition, *, call_ends):
@@ -459,7 +459,7 @@ class WorkingFeature(TransitionFeature):
             raise RuntimeError("the work broke")
         if work.key == "oversized":
             too_large = {"type": "work_result", "text": "x" * (STORED_FRAME_MAX_BYTES + 1)}
-            await room.apply(lambda _view, transition: transition.send(work.seat, too_large))
+            await room.apply(lambda _view, transition: transition.send(work.seat, too_large), gone=None)
             return
         await self._stops.setdefault(work.key, asyncio.Event()).wait()
 
