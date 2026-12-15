@@ -1,0 +1,7 @@
+claim_id = "1af6b26f36fa4a509f7a58f342cd9fba"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "e7b8bd870e3349c59411a0dad8c86e2f0b7da92e"
+branch = "claude/issue-1573-calls-again-from-agents"
+scope = ["src/hopin/participation/offers.py"]
+opened_commit = "0d0ebbbdb163a88835a47aca2e2ffd744759e909"
