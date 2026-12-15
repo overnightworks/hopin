@@ -1,15 +1,20 @@
 /** The table's side of the channel with the framed app page: it answers the page's `ready` with a `hello`, reads the
- * page's `seats` and answers them with `placed`. */
+ * page's `seats` and answers them with `placed`, tells it whether it drives with `role`, reads the state the page posts
+ * while it drives and hands it the state of the seat that does. */
 
 import type { Corners, Rect } from "#lib/call/feature-port.ts";
+import { AGE_MAX_MS, STATE_MAX_BYTES } from "./wire.ts";
 
 const PROTOCOL_VERSION = 1;
 const READY = "ready";
 const HELLO = "hello";
 const SEATS = "seats";
 const PLACED = "placed";
+const STATE = "state";
+const ROLE = "role";
 const READY_KEYS = ["v", "type", "table"];
 const SEATS_KEYS = ["v", "type", "table", "seats"];
+const STATE_KEYS = ["v", "type", "table", "state"];
 const SEAT_KEYS = ["key", "box", "shape"];
 const BOX_KEYS = ["x", "y", "w", "h"];
 const CORNER_KEYS = ["tl", "tr", "br", "bl"];
@@ -131,4 +136,43 @@ export function seatsFor(
 /** The `placed` that tells the frame which keys have their video in the call, aimed at the frame's exact origin. */
 export function placedMessage(table: string, keys: readonly string[], frameOrigin: string): Placed {
     return { message: { v: PROTOCOL_VERSION, type: PLACED, table, keys: [...keys] }, targetOrigin: frameOrigin };
+}
+
+function isState(data: unknown, table: string): data is { state: string } {
+    if (!isPlainObject(data) || !hasExactly(data, STATE_KEYS)) return false;
+    if (data.v !== PROTOCOL_VERSION || data.type !== STATE || data.table !== table) return false;
+    const { state } = data;
+    // The length in code units bounds the text before it is read: every unit takes a byte at least.
+    if (typeof state !== "string" || state.length > STATE_MAX_BYTES || !state.isWellFormed()) return false;
+    const bytes = new TextEncoder().encode(state).length;
+    return bytes >= 1 && bytes <= STATE_MAX_BYTES;
+}
+
+/** The state a message tells, or null when it is to be ignored: it counts only from the frame's origin and window, as a
+ * plain `state` for the table attached now, once a `hello` went out for that attachment, and only while this seat
+ * drives. */
+export function stateFor(
+    received: Received,
+    frameOrigin: string,
+    current: CurrentTable | null,
+    greeted: number | null,
+    drives: boolean,
+): string | null {
+    if (!drives || current?.attachment !== greeted || !isFromFrame(received, frameOrigin)) return null;
+    return isState(received.data, current.table) ? received.data.state : null;
+}
+
+/** The whole milliseconds a state is old once it has been held `heldMs` more, at most the age the server accepts. */
+export function agedBy(ageMs: number, heldMs: number): number {
+    return Math.min(AGE_MAX_MS, ageMs + Math.floor(heldMs));
+}
+
+/** The `state` that tells the frame the state of the seat that drives and how old it is, aimed at the frame's exact origin. */
+export function stateMessage(table: string, state: string, ageMs: number, frameOrigin: string) {
+    return { message: { v: PROTOCOL_VERSION, type: STATE, table, state, age_ms: ageMs }, targetOrigin: frameOrigin };
+}
+
+/** The `role` that tells the frame whether this seat drives it, aimed at the frame's exact origin. */
+export function roleMessage(table: string, drives: boolean, frameOrigin: string) {
+    return { message: { v: PROTOCOL_VERSION, type: ROLE, table, drives }, targetOrigin: frameOrigin };
 }

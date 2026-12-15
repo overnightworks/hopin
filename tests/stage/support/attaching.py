@@ -30,3 +30,13 @@ async def host_opener_and_guest(link):
     opener = await link.join("opener", host.room_id)
     guest = await link.join("guest", host.room_id)
     return host, opener, guest
+
+
+def states(browser):
+    return frames_of(browser, StageSignal.STAGE_STATE)
+
+
+async def post_state(browser, attachment, state="the state", age_ms=0):
+    await browser.say(
+        {"type": StageSignal.STAGE_STATE.value, "attachment": attachment, "state": state, "age_ms": age_ms}
+    )

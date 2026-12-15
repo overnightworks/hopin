@@ -19,7 +19,6 @@ from tests.game.support.table_world import (
     asked,
     assert_no_driver_failed,
     assert_no_game_frame_after_room_closed,
-    broken_write,
     call_of,
     ended_by,
     every_frame_sent_to,
@@ -39,7 +38,7 @@ from tests.game.support.table_world import (
 )
 from tests.game.support.world import runs_ended
 from tests.support.log_fields import is_logged
-from tests.support.signaling_fakes import disconnect_frame
+from tests.support.signaling_fakes import broken_write, disconnect_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 

@@ -15,7 +15,6 @@ from tests.game.support.table_world import (
     answer_count,
     answering,
     asked,
-    broken_write,
     call_of,
     game_frames,
     hold_writes_from,
@@ -37,7 +36,7 @@ from tests.game.support.table_world import (
     yield_until,
 )
 from tests.signaling.support.browsers import Browser
-from tests.support.signaling_fakes import account_named, text_frame
+from tests.support.signaling_fakes import account_named, broken_write, text_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 

@@ -265,8 +265,8 @@ def sent_frames(browser):
     ]
 
 
-async def assert_refused_as_invalid_message(sender, bystander, frame):
+async def assert_refused_as_invalid_message(sender, bystander, frame, *further_bystanders):
     await deliver(sender, frame)
 
     assert [sent["reason"] for sent in sent_frames(sender)] == [ErrorReason.INVALID_MESSAGE.value]
-    assert bystander.socket.sent == []
+    assert [seat.socket.sent for seat in (bystander, *further_bystanders)] == [[]] * (1 + len(further_bystanders))

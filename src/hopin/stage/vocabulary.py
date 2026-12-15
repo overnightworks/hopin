@@ -9,6 +9,12 @@ APP_NAME_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,31}")
 CONTEXT_KEY_PATTERN = r"[A-Za-z0-9_-]{1,64}"
 CONTEXT_PLACEHOLDER = "{context}"
 CALL_MODE_QUERY = "mode=call"
+# What a table's frame may relay to the other seats: its state is opaque to HopIn, which asks a byte bound of it alone,
+# and no page has held a state for a day.
+STATE_MAX_BYTES = 1024
+AGE_MAX_MS = 86_400_000
+# How often a page lets a state go on: at most one in this many milliseconds, the newest first.
+STATE_PACE_MS = 100
 
 
 class StageSignal(StrEnum):
@@ -18,6 +24,7 @@ class StageSignal(StrEnum):
     STAGE_TABLE = "stage_table"
     STAGE_KEYS = "stage_keys"
     STAGE_REFUSED = "stage_refused"
+    STAGE_STATE = "stage_state"
 
 
 class StageRefusal(StrEnum):
