@@ -1,13 +1,6 @@
 import { flushSync } from "svelte";
 import type { AgentControlOutcome, AgentControlRefusal, AgentRow, TurnOutcome } from "overnightworks-design";
-import {
-    CONTROL_OUTCOME,
-    CONTROL_REFUSAL,
-    CONTROL_ROW_STATE,
-    TURN_OUTCOME,
-    type HereRow,
-    type Offer,
-} from "./wire.ts";
+import { CONTROL_OUTCOME, CONTROL_REFUSAL, CONTROL_ROW_STATE, TURN_OUTCOME, type HereRow, type Offer } from "./wire.ts";
 
 /** What the page shows of the agents a seat may call: whether the control shows, whether no place is free for an agent,
  * its rows and the refusal of the last call. */
