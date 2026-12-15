@@ -65,7 +65,9 @@ class StageTransitions(TransitionFeature):
     state. The first call to attach a table is the open call that shows it, which the start link sends a member to.
     While a table is attached, every seat is sent the person key of each seat in the room for it and of each joined
     agent that has an account of its own, again on each join and leave and whenever an agent takes a place or frees
-    one. `stage.attached` and `stage.detached` carry the room reference and the attachment number; a table id, link or
+    one. Only the opener's `stage_state` is relayed to the other seats: nothing of the state is logged, each
+    recipient's replay log keeps the newest, and the detach or the opener's leaving drops it. `stage.attached` and
+    `stage.detached` carry the room reference and the attachment number; a table id, link or
     key is never logged."""
 
     def __init__(self, apps: Sequence[StageApp], issuer: str) -> None:

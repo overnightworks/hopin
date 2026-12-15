@@ -46,6 +46,7 @@ The head's decisions, which carry the item's lines O1 A, O2 A and H10:
 - ST-36: The relay ends three ways. A detach drops the state from every seat's replay log, a later `stage_state` for that attachment is dropped and each page drops what it holds and what waits; the call's end drops what each page holds and what waits, and the logs go with the room; the leaving for good of the seat that brought the table drops the state from each remaining seat's replay log with the keys frames that tell it, and each page drops the held state once `stage_keys` no longer names that seat, so no later `hello` posts it. The table stays and no frame is told it drives. Proven by `tests/stage/test_feature_state.py`, `table.svelte.test.ts`, `index.test.ts` and `tests/e2e/stage/test_stage_state.py`.
 - An agent has no seat, so its tile stays in the strip, and the page does not read its key.
 - The joint drive with Skat proves ST-14 to ST-16 through Skat's Anruf key: `scripts/skat_joint_stack.sh <skat checkout> <scratch directory>` starts both apps behind HTTPS and keeps them up for a browser to drive (a first tap starts the call showing the table, a second player's tap joins it, a tap after the call ended starts a new one), and `--smoke` only checks that the hosts answer.
+
 Gaps of the relay, each with its consequence:
 
 - Once the opener reloads or leaves, nobody drives until the table is attached again, and the frames that follow are not told.
@@ -54,7 +55,6 @@ Gaps of the relay, each with its consequence:
 - The opener's page keeps the state of a frame document that has since reloaded and sends it again (ST-31, ST-34), which differs from ST-23, where each `hello` drops the `seats`.
 - A frame can get the same state twice, after the re-sends of ST-31 and ST-34 and after each `hello`; an app treats a state as idempotent.
 - An opener with a modified page relays at the socket's speed with no rate window, as media state does, and each relay is a commit that scans every recipient's whole replay log for the state it replaces, up to ten times a second at the honest pace. That cost is unmeasured.
-
 
 Gaps of the start link, each with its consequence:
 

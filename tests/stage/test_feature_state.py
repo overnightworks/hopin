@@ -1,9 +1,8 @@
 import pytest
 import structlog.testing
 
-from hopin.config.constants import SignalType
 from hopin.stage.vocabulary import AGE_MAX_MS, STATE_MAX_BYTES, StageSignal
-from tests.signaling.support.browsers import clear_sent
+from tests.signaling.support.browsers import assert_refused_as_invalid_message, clear_sent
 from tests.stage.support.attaching import attach, detach, host_opener_and_guest, post_state, states, tables
 from tests.support.signaling_fakes import account_named, text_frame
 
@@ -21,10 +20,6 @@ async def opened_table(link):
     attachment = tables(host)[-1]["attachment"]
     clear_sent(host, opener, guest)
     return host, opener, guest, attachment
-
-
-def errors_of(browser):
-    return [frame["reason"] for frame in browser.frames(SignalType.ERROR)]
 
 
 @pytest.mark.asyncio
@@ -72,11 +67,12 @@ class TestRelay:
         """ST-32."""
         host, opener, guest, attachment = await opened_table(link)
 
-        await opener.say(
-            {"type": StageSignal.STAGE_STATE.value, "attachment": attachment, "state": "x", "age_ms": 0} | fields
+        await assert_refused_as_invalid_message(
+            opener,
+            host,
+            {"type": StageSignal.STAGE_STATE.value, "attachment": attachment, "state": "x", "age_ms": 0} | fields,
+            guest,
         )
-
-        assert (errors_of(opener), states(host), states(guest)) == (["invalid_message"], [], [])
 
     @pytest.mark.parametrize("missing", ["attachment", "state", "age_ms"])
     async def test_a_state_that_lacks_a_field_is_an_invalid_message(self, link, missing):
@@ -84,9 +80,9 @@ class TestRelay:
         host, opener, _guest, attachment = await opened_table(link)
         frame = {"type": StageSignal.STAGE_STATE.value, "attachment": attachment, "state": "x", "age_ms": 0}
 
-        await opener.say({name: value for name, value in frame.items() if name != missing})
-
-        assert (errors_of(opener), states(host)) == (["invalid_message"], [])
+        await assert_refused_as_invalid_message(
+            opener, host, {name: value for name, value in frame.items() if name != missing}
+        )
 
     @pytest.mark.parametrize(
         "state",

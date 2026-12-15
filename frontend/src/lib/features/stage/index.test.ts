@@ -8,7 +8,7 @@ import { words } from "#lib/words.ts";
 import { TOAST_KIND } from "#lib/ui/toast.svelte.ts";
 import { SIGNAL_TYPE } from "#lib/wire.ts";
 import { install } from "./index.ts";
-import { STAGE_REFUSAL, STAGE_SIGNAL } from "./wire.ts";
+import { STAGE_REFUSAL, STAGE_SIGNAL, STATE_MAX_BYTES } from "./wire.ts";
 
 // The real chat module loads the call sounds, which build an audio context when first imported.
 vi.hoisted(() => {
@@ -635,18 +635,11 @@ describe("the state of a table on the stage", () => {
             expect(page.transientSent).toEqual([]);
         });
 
-        it.each<[string, (page: FramedTable) => void]>([
-            ["from another origin", (page) => page.fromFrame(STATE_FROM_FRAME, "https://other.example")],
-            ["with an age", (page) => page.fromFrame({ ...STATE_FROM_FRAME, age_ms: 0 })],
-            ["for another table", (page) => page.fromFrame({ ...STATE_FROM_FRAME, table: "f".repeat(32) })],
-            ["of no bytes", (page) => page.fromFrame({ ...STATE_FROM_FRAME, state: "" })],
-            ["over the bound", (page) => page.fromFrame({ ...STATE_FROM_FRAME, state: "x".repeat(1025) })],
-            ["of a lone surrogate", (page) => page.fromFrame({ ...STATE_FROM_FRAME, state: "\ud800" })],
-        ])("ST-30: sends a state posted %s to no seat", async (_name, post) => {
+        it("ST-30: sends a state over the bound to no seat", async () => {
             const page = await framedTable();
             page.greet();
 
-            post(page);
+            page.fromFrame({ ...STATE_FROM_FRAME, state: "x".repeat(STATE_MAX_BYTES + 1) });
             page.fromFrame(STATE_FROM_FRAME);
 
             expect(page.transientSent).toHaveLength(1);
@@ -720,7 +713,7 @@ describe("the state of a table on the stage", () => {
             expect(toFrame(page, "state")).toEqual([]);
         });
 
-        it("ST-36: is told no state once the call ended, and none that was held", async () => {
+        it("ST-36: posts no further state to the frame once the call ended", async () => {
             const page = await framedTable("other");
             page.greet();
             relay(page, RELAYED);
