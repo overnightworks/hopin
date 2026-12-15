@@ -8,9 +8,7 @@ from typing import NamedTuple
 import pytest
 import pytest_asyncio
 from agents.member import LEASE_SECONDS, DeclineInvitationRefusal
-from speech_client.wire import VoiceId
 
-from hopin.agent.speech_settings import SpeechService
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.participants import DialedAgent
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
@@ -34,10 +32,9 @@ from tests.participation.support.windows import chat, dial, said, window_of
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.issuer import build_issuer
-from tests.support.people_export import ask, counted, erase, exported, people_token, read_archive
+from tests.support.people_export import ask, counted, erase, exported, people_token, read_archive, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.signaling_fakes import RoomGate, StagingFeature, WitnessFeatureBuilder
-from tests.support.speech_origin import AUDIENCE_SCOPE
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears]
 
@@ -616,10 +613,6 @@ def adding_call(sign_in_settings, hearing_service):
         yield call
 
 
-def withheld_in(export):
-    return {(entry["kind"], entry["reason"]): entry["count"] for entry in export["withheld"]}
-
-
 def counts_of(answer):
     return (
         {kind["kind"]: kind["count"] for kind in answer["kinds"]},
@@ -650,11 +643,8 @@ class TestARoomThatHoldsASectionToo:
         assert counts_of(after)[0]["chat_line"] == 0
 
 
+@pytest.mark.hears_through_unreachable_speech
 class TestTheHearingTokenOfAnOwnedAgent:
-    @pytest.fixture
-    def hearing_service(self):
-        return SpeechService("http://speech.invalid:8090", VoiceId.THORSTEN, AUDIENCE_SCOPE)
-
     def test_call_252_a_dry_run_of_the_owner_counts_the_token_of_its_agent_as_redact(self, joined_agent):
         """CALL-252: The hearing token of a registration that names the account as owner is counted as redact."""
         call = joined_agent.call
@@ -667,10 +657,10 @@ class TestTheHearingTokenOfAnOwnedAgent:
         """CALL-252: The erasure of the owner ends the hearing token of every agent registration that names it as
         owner, so the agent's export holds no token afterwards."""
         call, agent = joined_agent.call, joined_agent.agent_subject
-        before = withheld_in(exported(call.client, agent, people_token(call.issuer)))
+        before = withheld_counts(exported(call.client, agent, people_token(call.issuer)))
 
         erased = erase(call.client, joined_agent.owner_subject, people_token(call.issuer)).json()
-        after = withheld_in(exported(call.client, agent, people_token(call.issuer)))
+        after = withheld_counts(exported(call.client, agent, people_token(call.issuer)))
 
-        assert (before[("hearing_token", "secret")], counts_of(erased)[1][("hearing_token", "redact")]) == (1, 1)
-        assert ("hearing_token", "secret") not in after
+        assert (before["hearing_token"], counts_of(erased)[1][("hearing_token", "redact")]) == (1, 1)
+        assert "hearing_token" not in after
