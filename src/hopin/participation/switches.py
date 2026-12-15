@@ -58,7 +58,7 @@ class Switches:
         agent's sponsor is refused, and so is an agent that is not joined in the seat's room. The switch and what it
         ends follow the transition's commit, and the sponsor is answered with the record the switch left."""
         on = asked.on
-        room_id = view.room_of(peer_id)
+        room_id = view.room_id
         agent = next((agent for agent in self._places.joined_in(room_id) if agent.agent_id == asked.agent_id), None)
         if agent is None:
             transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.GONE)).to_json())

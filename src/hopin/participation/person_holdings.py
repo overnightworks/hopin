@@ -98,10 +98,14 @@ class PersonHoldings:
         others_lines = sum(
             window.count_of_others(account) for person, window in windows.items() if person.is_held_under(account)
         )
-        rows = () if room_id is None else self._places.rows_under(account, room_id)
+        rows: tuple[HeldRow, ...] = ()
+        place_entries: list[ExportValue] = []
+        if room_id is not None:
+            rows = self._places.rows_under(account, room_id)
+            place_entries = [self._place_entry(row, room_id, view) for row in rows]
         data: dict[str, list[ExportValue]] = {
             LINES_DATA_KEY: [_entry(saying) for _, saying in sorted(sayings.items())],
-            PLACES_DATA_KEY: [] if room_id is None else [self._place_entry(row, room_id, view) for row in rows],
+            PLACES_DATA_KEY: place_entries,
         }
         withheld = (
             Withheld(LINE_KIND, others_lines, WithheldReason.OTHERS),
