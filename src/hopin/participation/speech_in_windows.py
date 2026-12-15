@@ -383,14 +383,14 @@ class SpeechInWindows:
             if joined.window.hear_partial(seat, text) or holds_words:
                 self._on_window_changed(person, room_id)
 
-    def hearing_switched(self, agent: DialedAgent, *, on: bool) -> None:
-        """The sponsor switched the agent's hearing: when off, the sponsor's turn ends for the agent and its words leave
-        its window at once."""
+    def hearing_switched(self, agent: DialedAgent, seat: PeerId, *, on: bool) -> None:
+        """The seat switched the agent's hearing: when off, the seat's turn ends for the agent and its words leave its
+        window at once."""
         if on:
             return
-        self._turn(agent, agent.sponsor, Turn.ENDED, "")
+        self._turn(agent, seat, Turn.ENDED, "")
         window = self._places.window_of(agent.person, agent.room_id)
-        if window is not None and window.turn_ended(agent.sponsor):
+        if window is not None and window.turn_ended(seat):
             self._on_window_changed(agent.person, agent.room_id)
 
     def turn_ended(self, hop: HearingHandle) -> None:

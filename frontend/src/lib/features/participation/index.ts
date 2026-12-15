@@ -61,7 +61,7 @@ async function holdAndReport(
 
 interface ShownAgent {
     readonly joined: ParticipationFrameByType[PARTICIPATION_SIGNAL.AGENT_JOINED];
-    // The server's record of the sponsor's switches; absent until its frame comes, which only the sponsor gets.
+    // The server's record of this seat's switches; absent until its frame comes: every seat gets the hearing one, only the sponsor the seeing one.
     readonly hearing?: boolean;
     readonly seeing?: boolean;
     // A look of the agent was shown lately.

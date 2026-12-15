@@ -19,6 +19,7 @@ from tests.participation.support.speaking import (
     seats_stop,
     speak,
     standing,
+    talked_over_record,
     talks_over,
     waiting_to_speak,
 )
@@ -37,11 +38,6 @@ def window_changes_of(window_changes, person):
     return [change for change in window_changes if change[0] == person]
 
 
-def record_of(participation, person, room_id):
-    record = window_of(participation, person, room_id).talked_over
-    return None if record is None else (record.id, record.playing, [(p.name, p.text) for p in record.speech])
-
-
 class TestAPersonTalksOverASentence:
     async def test_call_54_a_person_the_agent_hears_whose_voice_lasts_while_its_sentence_plays_fills_talked_over(
         self, participation, call
@@ -53,7 +49,7 @@ class TestAPersonTalksOverASentence:
 
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
-        assert record_of(participation, GUEST, room_id) == ("1", False, [("guest", "")])
+        assert talked_over_record(participation, GUEST, room_id) == ("1", False, [("guest", "")])
 
     async def test_call_54_only_the_agent_that_hears_the_person_is_talked_over(self, participation, call):
         """CALL-54, CALL-93."""
@@ -64,7 +60,7 @@ class TestAPersonTalksOverASentence:
 
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
-        assert [record_of(participation, person, room_id) for person in (GUEST, HOST)] == [
+        assert [talked_over_record(participation, person, room_id) for person in (GUEST, HOST)] == [
             ("1", False, [("guest", "")]),
             None,
         ]
@@ -86,7 +82,7 @@ class TestAPersonTalksOverASentence:
 
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
-        assert record_of(participation, GUEST, room_id) is None
+        assert talked_over_record(participation, GUEST, room_id) is None
 
     async def test_call_54_the_words_heard_so_far_update_the_partial(self, participation, call):
         """CALL-54, CALL-95."""
@@ -97,7 +93,7 @@ class TestAPersonTalksOverASentence:
 
         participation.speech.words_heard(room_id, guest.peer_id, "Moment")
 
-        assert record_of(participation, GUEST, room_id) == ("1", False, [("guest", "Moment")])
+        assert talked_over_record(participation, GUEST, room_id) == ("1", False, [("guest", "Moment")])
 
     async def test_call_54_a_finished_line_replaces_the_partial_in_the_same_change_of_the_window(
         self, participation, call, window_changes
@@ -127,10 +123,10 @@ class TestAPersonTalksOverASentence:
         await talks_over(participation, room_id, guest.peer_id)
 
         participation.speech.turn_ended(await hop_of(participation, room_id, guest.peer_id))
-        gone = record_of(participation, GUEST, room_id)
+        gone = talked_over_record(participation, GUEST, room_id)
         await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
 
-        assert (gone, record_of(participation, GUEST, room_id)) == (None, ("2", False, [("guest", "")]))
+        assert (gone, talked_over_record(participation, GUEST, room_id)) == (None, ("2", False, [("guest", "")]))
 
     async def test_call_54_a_turn_that_began_before_the_sentence_makes_no_record_when_its_voice_lasts(
         self, participation, call
@@ -144,7 +140,10 @@ class TestAPersonTalksOverASentence:
         await participation.voice_lasted(room_id, guest.peer_id)
         participation.speech.words_heard(room_id, guest.peer_id, "Hallo")
 
-        assert (record_of(participation, GUEST, room_id), standing(participation, room_id)) == (None, (None, None))
+        assert (talked_over_record(participation, GUEST, room_id), standing(participation, room_id)) == (
+            None,
+            (None, None),
+        )
 
     async def test_call_54_words_heard_before_the_voice_lasted_reach_neither_the_record_nor_the_hold(
         self, participation, call
@@ -156,12 +155,12 @@ class TestAPersonTalksOverASentence:
         participation.person_started(await hop_of(participation, room_id, guest.peer_id))
 
         participation.speech.words_heard(room_id, guest.peer_id, "Moment")
-        before = (record_of(participation, GUEST, room_id), standing(participation, room_id), holds(host))
+        before = (talked_over_record(participation, GUEST, room_id), standing(participation, room_id), holds(host))
         await participation.voice_lasted(room_id, guest.peer_id)
         await seats_stop(host, guest)
         participation.speech.words_heard(room_id, guest.peer_id, "Moment bitte")
 
-        assert (before, record_of(participation, GUEST, room_id), standing(participation, room_id)) == (
+        assert (before, talked_over_record(participation, GUEST, room_id), standing(participation, room_id)) == (
             (None, (None, None), []),
             ("1", False, [("guest", "Moment bitte")]),
             ("1", False),
@@ -181,7 +180,7 @@ class TestAPersonTalksOverASentence:
         await heard(participation, guest.peer_id, "Moment bitte warte", ends_turn=False)
 
         window = window_of(participation, GUEST, room_id)
-        assert ([line.text for line in window.lines], record_of(participation, GUEST, room_id)) == (
+        assert ([line.text for line in window.lines], talked_over_record(participation, GUEST, room_id)) == (
             ["Moment bitte warte"],
             ("1", False, [("guest", "")]),
         )
@@ -198,7 +197,7 @@ class TestAPersonTalksOverASentence:
 
         participation.speech.words_heard(room_id, guest.peer_id, "Neu")
 
-        assert record_of(participation, GUEST, room_id) == ("1", False, [("guest", "")])
+        assert talked_over_record(participation, GUEST, room_id) == ("1", False, [("guest", "")])
 
     async def test_call_54_a_voice_that_ends_before_it_lasts_holds_nothing_and_enters_only_as_its_line(
         self, participation, call
@@ -231,7 +230,7 @@ class TestAPersonTalksOverASentence:
 
         await participation.voice_lasted(room_id, guest.peer_id)
 
-        assert (record_of(participation, GUEST, room_id), standing(participation, room_id), holds(host)) == (
+        assert (talked_over_record(participation, GUEST, room_id), standing(participation, room_id), holds(host)) == (
             None,
             (None, None),
             [],
@@ -255,7 +254,7 @@ class TestAPersonTalksOverASentence:
 
         participation.person_started(await hop_of(participation, room_id, guest.peer_id))
 
-        assert (record_of(participation, GUEST, room_id), (guest.peer_id, Turn.BEGAN) in told) == (None, True)
+        assert (talked_over_record(participation, GUEST, room_id), (guest.peer_id, Turn.BEGAN) in told) == (None, True)
 
     async def test_call_54_the_sponsor_switching_the_agents_hearing_off_takes_the_partial_away(
         self, participation, call
@@ -274,7 +273,7 @@ class TestAPersonTalksOverASentence:
             }
         )
 
-        assert record_of(participation, GUEST, room_id) is None
+        assert talked_over_record(participation, GUEST, room_id) is None
 
     async def test_call_54_a_window_change_is_told_for_the_lasting_voice_and_for_the_turn_end(
         self, participation, call, window_changes
@@ -311,7 +310,7 @@ class TestTheRecordFollowsTheSentence:
 
         await plays(participation, call, room_id)
 
-        assert record_of(participation, GUEST, room_id) == ("1", True, [("host", "")])
+        assert talked_over_record(participation, GUEST, room_id) == ("1", True, [("host", "")])
 
     async def test_call_54_playing_turns_false_in_the_change_in_which_the_sentence_enters_the_window(
         self, participation, call, scheduler, member_hearing

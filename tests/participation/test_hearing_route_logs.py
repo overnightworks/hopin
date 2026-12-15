@@ -43,7 +43,7 @@ class TestHowAHopEndsInTheLog:
     def test_call_58_a_hop_that_ends_as_designed_ends_its_step_line_ok_and_names_no_reason(
         self, sponsored, fake_speech, end
     ):
-        """CALL-58."""
+        """CALL-58, CALL-410."""
         with captured("hopin") as lines, hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
@@ -75,7 +75,7 @@ class TestHowAHopEndsInTheLog:
         ],
     )
     def test_call_58_an_outcome_that_served_nobody_is_named_by_its_closed_reason(self, outcome, reason):
-        """CALL-58."""
+        """CALL-58, CALL-410."""
         assert hearing_route.ending_reason(outcome) == reason
 
 
@@ -83,7 +83,7 @@ class TestTheTranscriptRelay:
     def test_call_58_a_sentence_writes_its_relay_hop_its_line_and_its_pulse_with_the_room_reference_and_no_content(
         self, sponsored, fake_speech
     ):
-        """CALL-58."""
+        """CALL-58, CALL-410."""
         text = "ein geheimer Satz"
         with captured("hopin") as lines:
             hear_one_sentence(sponsored, fake_speech, text)
@@ -111,7 +111,7 @@ class TestNothingIsLogged:
     def test_call_58_a_debug_log_of_a_hop_carries_no_sound_no_text_and_no_token(
         self, sponsored, fake_speech, caplog, ending
     ):
-        """CALL-58."""
+        """CALL-58, CALL-410."""
         if ending == "a_refusal":
             fake_speech.refusal = refused_with(RefusalCode.FORBIDDEN)
         text = "ein geheimer Satz"

@@ -1,4 +1,4 @@
-"""The hearing route: a sponsor's browser sends its microphone sound through HopIn's server to the speech service, and
+"""The hearing route: a person's browser sends its microphone sound through HopIn's server to the speech service, and
 each finished sentence enters the window of the agent that hears the seat.
 
 The socket is `/ws/hearing/<seat>`, registered with the MCP route on participation's router only while
