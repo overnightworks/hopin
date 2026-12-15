@@ -10,6 +10,7 @@ from tests.participation.support.hearing_scene import (
     endings_of,
     entries_of,
     header_of,
+    logged_before_a_hop_is_left,
     lose_the_held_token,
     told_before_a_hop_is_left,
 )
@@ -37,14 +38,14 @@ def token_lost(request, issuer_clock):
 
 
 def a_hop_that_loses_its_token(scene, fake_speech, lose):
-    """A hop whose reopening finds no token; the code its socket closed with and the lines logged."""
-    with captured("hopin") as lines, hop(scene) as socket:
+    """A hop whose reopening finds no token; the code its socket closed with."""
+    with hop(scene) as socket:
         socket.send_bytes(SOUND)
         first = fake_speech.sessions.wait_for(1)
         first.wait_for_audio(1)
         lose(scene)
         first.drop()
-        return closed_with(socket), lines
+        return closed_with(socket)
 
 
 class TestAReopenedSession:
@@ -99,7 +100,8 @@ class TestAReopenedSession:
     ):
         """CALL-58."""
         lose, _state = token_lost
-        closed, lines = a_hop_that_loses_its_token(sponsored, fake_speech, lose)
+        with captured("hopin") as lines, logged_before_a_hop_is_left(lines):
+            closed = a_hop_that_loses_its_token(sponsored, fake_speech, lose)
 
         assert (closed, endings_of(lines), len(fake_speech.sessions)) == (HearingClose.NORMAL, ["no_token"], 1)
 
@@ -116,7 +118,7 @@ class TestAReopenedSession:
 
     def test_call_58_a_service_that_stays_unavailable_is_logged_as_reconnect_failed(self, sponsored, fake_speech):
         """CALL-58, CALL-396."""
-        with captured("hopin") as lines:
+        with captured("hopin") as lines, logged_before_a_hop_is_left(lines):
             a_hop_whose_service_stays_unavailable(sponsored, fake_speech)
 
         assert endings_of(lines) == ["reconnect_failed"]
