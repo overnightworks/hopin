@@ -1,7 +1,0 @@
-claim_id = "c0f86b9fdc3940a982f8c392ae5fa3bd"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "7bb04e0fb40aa923365768d247ef154d65bc323e"
-branch = "claude/issue-1524-e2e-durations-measured"
-scope = [".github/workflows/ci.yml", "tests/e2e/durations/e2e.json"]
-opened_commit = "94475e35e326a548a75452a47e103eabef023faf"
