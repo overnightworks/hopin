@@ -67,7 +67,7 @@ class TestAChoiceThatNamesTheHold:
         await settled()
 
         waiting = (speaking.done(), standing(participation, room_id), sounds(host))
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         answered = await speaking
         await settled()
 
@@ -84,7 +84,7 @@ class TestAChoiceThatNamesTheHold:
         """CALL-70, CALL-220, CALL-253."""
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         await settled()
         held_before = standing(participation, room_id)
 
@@ -159,7 +159,7 @@ class TestAReplyThatKeepsTheQueue:
         guest = call[1]
         room_id, [kept] = await hold_with_a_sentence_waiting(participation, hops, call, "Eins", ["Drei"])
         if not waits:
-            await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+            await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
             await settled()
         reply = await speak(
             participation,
@@ -188,7 +188,7 @@ class TestAReplyThatKeepsTheQueue:
         guest = call[1]
         room_id, [kept] = await hold_with_a_sentence_waiting(participation, hops, call, "Eins", ["Drei"])
         if not waits:
-            await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+            await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
             await settled()
 
         reply = await speak(
@@ -278,7 +278,7 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         await settled()
         rendered.set()
         await settled()
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         await continuing
         await settled()
 
@@ -307,7 +307,7 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         await talks_over(participation, hops, room_id, host.peer_id)
         voided = await continuing
 
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         await continues_after_the_talk_over(participation, hops, room_id, host.peer_id, "2")
         await scheduler.advance(SENTENCE_MS / 1000)
 
@@ -330,7 +330,7 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         continuing = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
         await settled()
         released_with_the_replaced = voices.still_kept()
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         await continuing
         await scheduler.advance(SENTENCE_MS / 1000)
         at_its_start = await idless
@@ -355,7 +355,7 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         await settled()
         rendered.set()
         await settled()
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         replied = await replying
 
         await scheduler.advance(3 * SENTENCE_MS / 1000)
@@ -394,7 +394,7 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         rendered.set()
         await settled()
 
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         await choosing
         await settled()
 
@@ -488,7 +488,7 @@ class TestALaterChoiceOrAStopWhileAChoiceWaits:
 
         replaced = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1"), finish=True))
         await settled()
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         answers = (await first, await replaced)
         await settled()
 
@@ -509,7 +509,7 @@ class TestALaterChoiceOrAStopWhileAChoiceWaits:
         await settled()
 
         stale = await participation.continue_speaking(GUEST, room_id, NamedHold("1", 0), finish=True)
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         played = await first
         await settled()
 
@@ -562,7 +562,7 @@ class TestALaterChoiceOrAStopWhileAChoiceWaits:
         await settled()
         standing_while_waiting = standing(participation, room_id)
 
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         await settled()
 
         assert (standing_while_waiting, standing(participation, room_id), continues(host)) == (

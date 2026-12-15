@@ -183,7 +183,7 @@ class TestAPersonStartsSpeaking:
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call, "Guten Tag")
         first = participation.read_window(GUEST, room_id).interrupted.place
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
 
         await talks_over(participation, hops, room_id, guest.peer_id)
 
@@ -215,7 +215,7 @@ class TestAPersonStartsSpeaking:
         """CALL-69, CALL-184."""
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
 
         await talks_over(participation, hops, room_id, guest.peer_id)
 
@@ -227,7 +227,7 @@ class TestAPersonStartsSpeaking:
         """CALL-69, CALL-184."""
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         gone = participation.read_window(GUEST, room_id)
 
         await talks_over(participation, hops, room_id, guest.peer_id)
@@ -241,7 +241,7 @@ class TestAPersonStartsSpeaking:
         """CALL-69, CALL-187."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
-        await ends_a_turn_with_a_word(participation, hops, room_id, guest.peer_id)
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
 
         await scheduler.advance(10 * SENTENCE_MS / 1000)
 

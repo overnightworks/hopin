@@ -119,7 +119,7 @@ class TestTheWindowStatesWhetherNoWordWasHeard:
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
         participation.speech.words_heard(room_id, guest.peer_id, "Moment")
 
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         window = window_of(participation, room_id)
         assert (hold_id(window), wordless_of(participation, room_id), went_on_id(window)) == ("1", False, None)
@@ -130,7 +130,7 @@ class TestTheWindowStatesWhetherNoWordWasHeard:
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
 
         await heard(participation, guest.peer_id, "Moment bitte")
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         assert (hold_id(window_of(participation, room_id)), wordless_of(participation, room_id)) == ("1", False)
 
@@ -141,7 +141,7 @@ class TestTheWindowStatesWhetherNoWordWasHeard:
         await heard(participation, guest.peer_id, "Ja", ends_turn=False)
 
         await heard(participation, guest.peer_id, "Moment bitte")
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         assert (hold_id(window_of(participation, room_id)), wordless_of(participation, room_id)) == ("1", False)
 
@@ -156,7 +156,7 @@ class TestTheWindowStatesWhetherNoWordWasHeard:
 
         await heard(participation, guest.peer_id, "Ja", ends_turn=False)
         waiting = (continuing.done(), hold_id(window_of(participation, room_id)), wordless_of(participation, room_id))
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         assert (waiting, await continuing) == ((False, "1", False), None)
 
@@ -180,10 +180,10 @@ class TestAWordlessHoldGoesOn:
     ):
         """CALL-247, CALL-248."""
         _, guest, *_ = call
-        room_id = await hold_of_a_playing_sentence(participation, hops, call)
+        await hold_of_a_playing_sentence(participation, hops, call)
         window_changes.clear()
 
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         assert window_changes == [(("1", True), None), (None, "1")]
 
@@ -192,13 +192,11 @@ class TestAWordlessHoldGoesOn:
     ):
         """CALL-247, CALL-238."""
         host, guest, *_ = call
-        room_id = await talked_over_at(
-            participation, hops, call, scheduler, PLAYED_SECONDS, "Hallo liebe Welt.", marked(WORDS)
-        )
+        await talked_over_at(participation, hops, call, scheduler, PLAYED_SECONDS, "Hallo liebe Welt.", marked(WORDS))
         for seat in (host, guest):
             await seat_reports(seat, HoldOutcome.OVERTAKEN)
 
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         assert (sounds(host), len(set(voice_ids(host)))) == ([VOICE.value, HELD.value, STOP.value, VOICE.value], 1)
 
@@ -207,8 +205,8 @@ class TestAWordlessHoldGoesOn:
     ):
         """CALL-247."""
         host, guest, *_ = call
-        room_id = await hold_of_a_playing_sentence(participation, hops, call, seats=())
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await hold_of_a_playing_sentence(participation, hops, call, seats=())
+        await turn_ends(participation, hops, guest.peer_id)
         window_changes.clear()
 
         await seats_stop(host, guest)
@@ -226,9 +224,9 @@ class TestAWordlessHoldGoesOn:
         hears_the_host(member_hearing, call)
         participation.person_started(await hops.of(host.peer_id))
 
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
         while_the_other_speaks = (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id))
-        await turn_ends(participation, hops, room_id, host.peer_id)
+        await turn_ends(participation, hops, host.peer_id)
 
         assert (while_the_other_speaks, went_on_of(participation, room_id)) == (("1", None), "1")
 
@@ -243,9 +241,9 @@ class TestAWordlessHoldGoesOn:
         await speak(participation, room_id=room_id, render=rendering(duration_ms=60 * 60 * 1000))
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
 
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
         while_the_other_speaks = (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id))
-        await turn_ends(participation, hops, room_id, host.peer_id)
+        await turn_ends(participation, hops, host.peer_id)
 
         assert (while_the_other_speaks, went_on_of(participation, room_id)) == (("1", None), "1")
 
@@ -257,7 +255,7 @@ class TestAWordlessHoldGoesOn:
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
         participation.person_started(await hops.of(host.peer_id))
 
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         assert went_on_of(participation, room_id) == "1"
 
@@ -276,7 +274,7 @@ class TestAWordlessHoldGoesOn:
         await speak(participation, room_id=room_id, render=rendering(duration_ms=60 * 60 * 1000))
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
 
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         assert went_on_of(participation, room_id) == "1"
 
@@ -296,7 +294,7 @@ class TestAWordlessHoldGoesOn:
         rendered.set()
         await announced_since(known)
 
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
         answered = await rendering_sentence
         await announced_since(known)
 
@@ -319,7 +317,7 @@ class TestAWordlessHoldGoesOn:
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
         await streamed.breaks_off(VoiceFailure.CUT)
 
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         assert (await waiting, len(voice_ids(host))) == (SpeakStarted.SPOKEN, 2)
 
@@ -349,9 +347,9 @@ class TestAWordlessHoldGoesOn:
         """CALL-211, CALL-212."""
         _, guest, *_ = call
         with configured("hopin"):
-            room_id = await hold_of_a_playing_sentence(participation, hops, call)
+            await hold_of_a_playing_sentence(participation, hops, call)
 
-            await turn_ends(participation, hops, room_id, guest.peer_id)
+            await turn_ends(participation, hops, guest.peer_id)
 
         [line] = hold_lines(capsys)
         assert (line["reason"], line["hold_id"]) == (HoldEnd.WENT_ON.value, "1")
@@ -364,15 +362,15 @@ class TestTheHoldThatWentOn:
         """CALL-248, CALL-222."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
         participation.speech.words_heard(room_id, guest.peer_id, "Moment")
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
         with_a_word = (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id))
         await participation.continue_speaking(GUEST, room_id, NamedHold("2"))
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
 
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         assert (with_a_word, went_on_of(participation, room_id)) == (("2", "1"), "3")
 
@@ -380,7 +378,7 @@ class TestTheHoldThatWentOn:
         """CALL-248."""
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         await guest.drop()
 
@@ -390,7 +388,7 @@ class TestTheHoldThatWentOn:
         """CALL-248."""
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
         generation = window_of(participation, room_id).generation
         await participation.leave(GUEST, room_id)
 
@@ -403,7 +401,7 @@ class TestTheHoldThatWentOn:
         """CALL-215."""
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         refused = await participation.continue_speaking(GUEST, room_id, NamedHold("1"))
 
@@ -420,7 +418,7 @@ class TestTheHoldThatWentOn:
             participation.speak(GUEST, room_id, "Zwei", still_rendering(rendered, entered), interrupted=NamedHold("1"))
         )
         await entered.wait()
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
         rendered.set()
 
         stopped = await participation.stop_speaking(GUEST, room_id, "1")
@@ -435,7 +433,7 @@ class TestTheHoldThatWentOn:
         """CALL-249, CALL-222."""
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
-        await turn_ends(participation, hops, room_id, guest.peer_id)
+        await turn_ends(participation, hops, guest.peer_id)
 
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
 

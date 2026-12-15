@@ -242,7 +242,7 @@ async def speak(
     else:
         pending = asyncio.create_task(call)
         await settled()
-        await says_a_word_and_ends_the_turn(participation, after)
+        says_a_word_and_ends_the_turn(participation, after)
         answer = await pending
     await watch.until_settled()
     # A stream still being read is no announcement.
@@ -403,18 +403,19 @@ async def settled():
         await asyncio.sleep(0)
 
 
-async def turn_ends(participation, hops, room_id, seat):
+async def turn_ends(participation, hops, seat):
     """The person's turn ends with no word heard in it, and the steps it started have run."""
     participation.speech.turn_ended(await hops.of(seat))
     await settled()
 
 
-async def ends_a_turn_with_a_word(participation, hops, room_id, seat):
+async def ends_a_turn_with_a_word(participation, hops, seat):
     """The person says a word, then their turn ends: a hold their talk-over stands in goes on only by a decision."""
-    await says_a_word_and_ends_the_turn(participation, await hops.of(seat))
+    says_a_word_and_ends_the_turn(participation, await hops.of(seat))
 
 
-async def says_a_word_and_ends_the_turn(participation, hop):
+def says_a_word_and_ends_the_turn(participation, hop):
+    """The person on `hop` says a word, then their turn ends."""
     participation.speech.words_heard(hop.room_id, hop.seat, "Moment")
     participation.speech.turn_ended(hop)
 
@@ -424,7 +425,7 @@ async def continues_after_the_talk_over(participation, hops, room_id, seat, hold
     waits, then the person says a word and their turn ends, which plays the choice, answers it and tells the seats."""
     answer = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold(hold), finish=finish))
     await settled()
-    await ends_a_turn_with_a_word(participation, hops, room_id, seat)
+    await ends_a_turn_with_a_word(participation, hops, seat)
     answered = await answer
     await settled()
     return answered

@@ -45,7 +45,10 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
 HOLD_ENDINGS = [
     pytest.param(continues_after_the_talk_over, id="a continue after the talk-over"),
-    pytest.param(turn_ends, id="the hold going on by itself"),
+    pytest.param(
+        lambda participation, hops, room_id, seat: turn_ends(participation, hops, seat),
+        id="the hold going on by itself",
+    ),
 ]
 
 
