@@ -59,7 +59,8 @@ class Switches:
         The switch and what it ends follow the transition's commit, and the seat is answered with the record the
         switch left."""
         on = asked.on
-        agent = next((agent for agent in self._places.joined_in(view.room_id) if agent.agent_id == asked.agent_id), None)
+        joined = self._places.joined_in(view.room_id)
+        agent = next((agent for agent in joined if agent.agent_id == asked.agent_id), None)
         if agent is None:
             transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.GONE)).to_json())
         elif asked.sense is Sense.HEARING:
