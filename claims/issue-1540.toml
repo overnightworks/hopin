@@ -1,0 +1,7 @@
+claim_id = "e5d31458d65b408db2b8741da16ce5f2"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "796e4697e329fe28499452e325908609efd67af8"
+branch = "claude/issue-1540-logline-1-21-0"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "15f236ca15faf5d5ab91236b6ab311d378a448fc"
