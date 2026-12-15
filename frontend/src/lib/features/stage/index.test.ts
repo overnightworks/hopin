@@ -640,7 +640,7 @@ describe("the state of a table on the stage", () => {
             expect(page.transientSent).toEqual([]);
         });
 
-        it("ST-30: sends a state over the bound to no seat", async () => {
+        it("ST-37: sends a state over the bound to no seat", async () => {
             const page = await framedTable();
             page.greet();
 
@@ -660,7 +660,7 @@ describe("the state of a table on the stage", () => {
             expect(messagesToFrame(page, "role")).toEqual([{ v: 1, type: "role", table: TABLE, drives: false }]);
         });
 
-        it("ST-30, ST-48: has its posted state ignored", async () => {
+        it("ST-48: has its posted state ignored", async () => {
             const page = await framedTable("other");
             page.greet();
 

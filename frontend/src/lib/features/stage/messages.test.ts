@@ -277,7 +277,7 @@ describe("a state message from the frame", () => {
         expect(stateFor(stateReceived(), FRAME_ORIGIN, CURRENT, GREETED, false)).toBeNull();
     });
 
-    it("ST-30, ST-48: is ignored before a hello for the current attachment, and when none is shown", () => {
+    it("ST-30: is ignored before a hello for the current attachment, and when none is shown", () => {
         expect(stateFor(stateReceived(), FRAME_ORIGIN, CURRENT, null, true)).toBeNull();
         expect(stateFor(stateReceived(), FRAME_ORIGIN, CURRENT, GREETED - 1, true)).toBeNull();
         expect(stateFor(stateReceived(), FRAME_ORIGIN, null, GREETED, true)).toBeNull();
