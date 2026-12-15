@@ -101,7 +101,7 @@ def turn_provider(turn_gate):
 
 @pytest.fixture
 def lines():
-    with captured("hopin") as stream:
+    with captured("hopin", level="debug") as stream:
         yield stream
 
 

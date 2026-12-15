@@ -275,7 +275,7 @@ class TestNothingLeaks:
 
     def test_call_60_a_debug_log_of_a_sentence_carries_no_text_no_sound_and_no_token(self, joined_agent, caplog):
         """CALL-60."""
-        with caplog.at_level(logging.DEBUG), captured("hopin") as logs:
+        with caplog.at_level(logging.DEBUG), captured("hopin", level="debug") as logs:
             speak(joined_agent)
             sound_at(joined_agent, joined_agent.member)
         issuer = joined_agent.call.issuer

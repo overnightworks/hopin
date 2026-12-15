@@ -161,7 +161,7 @@ def test_the_key_files_line_is_the_bearer_and_stays_out_of_every_log_frame_and_r
     call, gateway = quiz_on_gateway(reply)
     host, _ = call.seat(call.member(groups=(API_GROUP,)))
 
-    with captured("hopin") as logs, caplog.at_level(logging.DEBUG):
+    with captured("hopin", level="debug") as logs, caplog.at_level(logging.DEBUG):
         host.start()
         frames = host.frames(3)
 

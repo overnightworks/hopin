@@ -419,7 +419,7 @@ class TestNoTokenInALog:
         adding_call.issuer.standard_token_exchange_enabled = not refused
         presented = agent.token()
 
-        with caplog.at_level(logging.DEBUG), captured("hopin") as logs:
+        with caplog.at_level(logging.DEBUG), captured("hopin", level="debug") as logs:
             agent.calls(presented)
 
         tokens = [presented, *adding_call.issuer.issued_access_tokens]

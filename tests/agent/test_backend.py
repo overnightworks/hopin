@@ -417,7 +417,7 @@ class TestNothingLeaksIntoLogs:
         grant_groups(world.issuer, member.account.id, (group,))
         world.backend.answer_next(_with_sentinel(answer, sentinel))
 
-        with captured("hopin") as logs:
+        with captured("hopin", level="debug") as logs:
             outcome = await world.game_master.ask(starter, (*OPENING, Turn(Speaker.GAME_MASTER, sentinel)))
 
         refresh_token = world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value()
@@ -442,7 +442,7 @@ class TestNothingLeaksIntoLogs:
         question = f"Sentinel-Frage {secrets.token_hex(8)}?"
         world.backend.answer_next(Succeeds(question, said=(question,)))
 
-        with captured("hopin") as logs:
+        with captured("hopin", level="debug") as logs:
             outcome = await world.game_master.ask(starter, OPENING)
 
         assert outcome == Line(question)

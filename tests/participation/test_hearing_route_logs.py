@@ -115,7 +115,7 @@ class TestNothingIsLogged:
             fake_speech.refusal = refused_with(RefusalCode.FORBIDDEN)
         text = "ein geheimer Satz"
 
-        with caplog.at_level(logging.DEBUG), captured("hopin") as logs, hop(sponsored) as socket:
+        with caplog.at_level(logging.DEBUG), captured("hopin", level="debug") as logs, hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1) if ending == "a_sentence" else None
             if session is not None:
