@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OutgoingFrame } from "#lib/call/feature-port.ts";
 import { AGE_MAX_MS } from "./wire.ts";
+import { STATE_PACE_MS } from "./paced.ts";
 import { Table } from "./table.svelte.ts";
 import { STAGE_SIGNAL, type StageFrameByType } from "./wire.ts";
 
@@ -300,16 +301,18 @@ describe("the state the frame of the seat that drives posts", () => {
     it("ST-31: goes on at most once in 100 ms, the newest replacing the one that waits, with the age it waited", () => {
         const { table, sentStates } = drivingTable();
 
+        const step = STATE_PACE_MS / 4;
+
         table.drive("first");
-        vi.advanceTimersByTime(30);
+        vi.advanceTimersByTime(step);
         table.drive("second");
-        vi.advanceTimersByTime(30);
+        vi.advanceTimersByTime(step);
         table.drive("third");
-        vi.advanceTimersByTime(40);
+        vi.advanceTimersByTime(STATE_PACE_MS - 2 * step);
 
         expect(ages(sentStates)).toEqual([
             ["first", 0],
-            ["third", 40],
+            ["third", STATE_PACE_MS - 2 * step],
         ]);
     });
 

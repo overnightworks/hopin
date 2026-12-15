@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from hopin.stage.vocabulary import STATE_MAX_BYTES
 from tests.e2e.stage.stage_page import (
     FRAME,
     REMOVE_TABLE,
@@ -28,7 +29,6 @@ pytestmark = pytest.mark.e2e
 
 # A page's clock is paused, so a test runs it by one pace of the state a round.
 PACE_MS = 100
-STATE_MAX_BYTES = 1024
 SONG = {"type": "state", "state": "song 3 playing"}
 
 
