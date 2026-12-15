@@ -19,6 +19,7 @@ from agents.member import (
     place_window_uri,
 )
 
+from hopin.agent.issuer_error import GROUP_READ_STEP
 from hopin.agent.mcp import OFFERS_RECOMPUTE_TASK_NAME, PLACE_SIGNAL_FAILED_EVENT, PLACE_SIGNAL_TASK_NAME
 from hopin.config.constants import MAX_PARTICIPANTS_PER_ROOM
 from hopin.participation.feature import Participation
@@ -94,7 +95,7 @@ class TestAddingTheAgent:
             scene.add(key)
             scene.member.frame_of_type(REFUSED)
 
-        assert {line["reason"] for line in logs if line["event"] == "group_read.ended"} == {"sign-in-again"}
+        assert {line["reason"] for line in logs if line["event"] == GROUP_READ_STEP} == {"sign-in-again"}
 
     def test_a_seat_outside_the_group_is_offered_nothing_and_its_forged_add_is_refused(self, scene_of):
         scene = scene_of(member_groups=("/apps/hopin",))
