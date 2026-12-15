@@ -1,0 +1,8 @@
+claim_id = "aa3e2a2373694c1cb640d9031f1751ff"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "3c6cab6619506d659789f2309b5f3f4bc6980e95"
+branch = "claude/issue-1535-webauth-0-60-0"
+scope = ["pyproject.toml", "tests", "uv.lock"]
+opened_commit = "4b6896361c6ae7e2201d7aee5753985f6b8ad142"
+whole_reason = "The second distribution leaves the pins and every test import of webauth_testing moves to webauth.testing in the same change, since neither builds without the other."
