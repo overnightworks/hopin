@@ -28,7 +28,7 @@ from tests.participation.support.figures import FigureOrigin, figure_url, ok
 from tests.participation.support.hearing_scene import AUDIENCE_SCOPE
 from tests.participation.support.own_accounts import OWNER, GroupReadLog, HeldRead, WallClock
 from tests.participation.support.people import person_named, room_of
-from tests.participation.support.speaking import RecordedVoices
+from tests.participation.support.speaking import OpenedHops, RecordedVoices
 from tests.participation.support.speaking_scene import SOUND
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.agent_speak import speak
@@ -450,6 +450,14 @@ async def call(link, participation):
     mozart = await participation.dial_in(GUEST, room_of(guest), "Mozart")
     salieri = await participation.dial_in(HOST, room_of(host), "Salieri")
     return host, guest, mozart, salieri
+
+
+@pytest.fixture
+def hops(participation, call):
+    """The sound sessions the call's seats open, the host's seat under the host's account and the guest's under the
+    guest's."""
+    host, guest, *_ = call
+    return OpenedHops(participation, {host.peer_id: HOST, guest.peer_id: GUEST})
 
 
 @pytest.fixture
