@@ -2,8 +2,9 @@
 agents it may send away, and the facts the calling standard decides an add and a send-away on, as the seats' membership
 in the realm group of agent adders a read of their groups found it and the call's seats give them."""
 
+from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from agents.calling import (
     AcceptFacts,
@@ -40,6 +41,36 @@ if TYPE_CHECKING:
     from hopin.participation.places import Places
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.transition import RoomView, Transition
+
+
+@dataclass(frozen=True)
+class AddAsked:
+    """A seat's add of the agent that holds this key."""
+
+    agent_key: str
+
+
+def add_in(frame: ForeignFrame) -> AddAsked:
+    """The add the frame asks for."""
+    agent_key = frame.data.get("agent_key")
+    if not isinstance(agent_key, str):
+        raise InvalidMessageError("An add needs the agent's key")
+    return AddAsked(agent_key)
+
+
+@dataclass(frozen=True)
+class SendAwayAsked:
+    """A seat's send-away of the joined agent of this id."""
+
+    agent_id: str
+
+
+def send_away_in(frame: ForeignFrame) -> SendAwayAsked:
+    """The send-away the frame asks for."""
+    agent_id = frame.data.get("agent_id")
+    if not isinstance(agent_id, str):
+        raise InvalidMessageError("A removal needs the agent's id")
+    return SendAwayAsked(agent_id)
 
 
 type _Told = tuple[tuple[Offer, ...], bool, bool, tuple[HereRow, ...]]
@@ -81,8 +112,6 @@ class Offers:
         the joined agents it may send away, when they differ from what it was last sent; what it sent is kept once the
         transition has committed. `read` starts the reads of memberships still unknown or failed; the read that just
         ended asks for none, so a failure retries at the next trigger."""
-        if view.room_id is None:  # the room has ended
-            return
         if read:
             self._read_groups(view, transition)
         for peer_id in view.members:
@@ -132,29 +161,23 @@ class Offers:
         seat = self._seat_views.of(peer_id, room_id)
         seat.offered, seat.shown, seat.full, seat.here = told
 
-    def on_add(
-        self, agents: LiveAgents, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition
-    ) -> None:
+    def on_add(self, agents: LiveAgents, peer_id: PeerId, asked: AddAsked, transition: Transition) -> None:
         """Refuse an add of an agent no registration holds, or read the adder's groups afresh, which then decides it."""
-        agent_key = frame.data.get("agent_key")
-        if not isinstance(agent_key, str):
-            raise InvalidMessageError("An add needs the agent's key")
-        live = None if view.room_id is None else agents.by_key(agent_key)
+        live = agents.by_key(asked.agent_key)
         if live is None:
             transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.GONE)).to_json())
             return
         transition.dispatch(self.group_reads.for_add(peer_id, live))
 
     def on_send_away(
-        self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition, *, now: datetime
+        self, peer_id: PeerId, asked: SendAwayAsked, view: RoomView, transition: Transition, *, now: datetime
     ) -> DialedAgent | None:
         """The joined agent the frame names when the sender may send it away on the facts of the call now; else read
         the sender's groups afresh, which then decides it, for an agent with an account of its own, or refuse a person's
         own agent's send-away. An agent that is not in the sender's room is not sent away."""
-        agent_id = frame.data.get("agent_id")
-        if not isinstance(agent_id, str):
-            raise InvalidMessageError("A removal needs the agent's id")
-        agent = next((agent for agent in self._places.joined_in(view.room_id) if agent.agent_id == agent_id), None)
+        agent = next(
+            (agent for agent in self._places.joined_in(view.room_id) if agent.agent_id == asked.agent_id), None
+        )
         if agent is None:
             return None
         if self._offer_of_seated(view, peer_id, agent, None, now).answer is OfferState.HERE:
@@ -209,7 +232,7 @@ class Offers:
         return AcceptFacts(
             lease_owner=live.owner_subject,  # the agent's registration is its lease
             owner_at=_owner_at(view, live.owner_subject, invitation.bound_to),
-            agent_seated=self._agent_seated(live, cast("str", view.room_id)),
+            agent_seated=self._agent_seated(live, view.room_id),
             seat_free=view.has_free_place,
         )
 
@@ -220,7 +243,7 @@ class Offers:
         """Read the groups of each seat whose membership in the agent adders group is unknown or failed to read, unless
         a read of them runs."""
         for peer_id in view.members:
-            memberships = self._seat_views.read(peer_id, cast("str", view.room_id)).memberships
+            memberships = self._seat_views.read(peer_id, view.room_id).memberships
             read = self.group_reads.for_offers(peer_id)
             if (
                 memberships.get(AGENT_ADDERS_GROUP, Membership.FAILED) is Membership.FAILED
@@ -232,7 +255,6 @@ class Offers:
     def _call_facts(self, view: RoomView, inviter: PeerId, live: LiveAgent, *, inviter_is_member: bool) -> CallFacts:
         """The facts of a seat's call of the agent now, which the calling standard decides an add and the display's
         offer on."""
-        room_id = cast("str", view.room_id)  # the inviter sits in it
         owner_seat = _owner_seat(view, live.owner_subject)
         # An owner with no seat, or two, has no seat to bind to; the standard then refuses on where the owner is.
         bound_to = live.owner_subject if owner_seat is None else owner_seat
@@ -241,7 +263,7 @@ class Offers:
             inviter_present=view.room_of(inviter) is not None,
             inviter_is_member=inviter_is_member,
             agent_listens=self._listens_to_standing(live.person),
-            agent_seated=self._agent_seated(live, room_id),
+            agent_seated=self._agent_seated(live, view.room_id),
             owner=live.owner_subject,
             owner_at=_owner_at(view, live.owner_subject, bound_to),
             bound_to=bound_to,
@@ -254,7 +276,7 @@ class Offers:
         """What the seat's call of the agent comes to now, on what the seat's last read found, which the display never
         waits to refresh."""
         facts = self._call_facts(view, peer_id, live, inviter_is_member=membership is Membership.MEMBER)
-        return offer(self._places.entry(live.person, cast("str", view.room_id)), facts, now=now)
+        return offer(self._places.entry(live.person, view.room_id), facts, now=now)
 
     def _offer_of_seated(
         self, view: RoomView, peer_id: PeerId, agent: DialedAgent, membership: Membership | None, now: datetime

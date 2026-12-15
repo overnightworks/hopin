@@ -50,7 +50,7 @@ from hopin.rooms.reference import room_reference
 from hopin.signaling.features import PersonPart, TransitionFeature
 from hopin.signaling.replay import Supersedes
 from hopin.signaling.scheduler import DeadlineKind
-from hopin.signaling.transition import Section, Work
+from hopin.signaling.transition import NoRoom, Section, Work
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -224,8 +224,6 @@ class Game(TransitionFeature):
         return SIGNAL_TYPES
 
     def on_frame(self, view: RoomView, peer_id: PeerId, frame: ForeignFrame, transition: Transition) -> bool:
-        if view.room_of(peer_id) is None:
-            return frame.signal_type in SIGNAL_TYPES.values()
         match frame.signal_type:
             case GameSignal.GAME_START:
                 self._start(view, peer_id, transition)
@@ -324,11 +322,10 @@ class Game(TransitionFeature):
         elif quiz.counts_leave_of(peer_id):
             self._count_and_reveal_when_due(view, table, quiz.without_player(peer_id), transition)
 
-    def person_part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
+    def person_part(self, view: RoomView | NoRoom, account: str, *, call_ends: bool) -> PersonPart:
         """The quiz of the room when it names the account: its entry of the export, one quiz transcript withheld, a
         `quiz_part` and, unless the call ends with it, a `quiz` the erasure ends for others."""
-        quiz = _named_quiz(view, account)
-        entries = [] if quiz is None else [_export_entry(view, quiz, account)]
+        entries = [] if isinstance(view, NoRoom) else _export_entries(view, account)
         return PersonPart(
             kinds=(KindCount(QUIZ_PART_KIND, len(entries)),),
             affects_others=(OthersCount(QUIZ_KIND, len(entries) * int(not call_ends), OthersAction.END),),
@@ -339,7 +336,7 @@ class Game(TransitionFeature):
     def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:
         """End the quiz that names the account for everyone, without a name, as GM-45 says."""
         part = self.person_part(view, account, call_ends=call_ends)
-        if view.room_id is not None and _named_quiz(view, account) is not None:
+        if _named_quiz(view, account) is not None:
             _end_for_everyone(view, _table_of(view), EndedFrame(), transition)
             transition.after_commit(partial(self._voices.forget_speaker, view.room_id, GAME_SPEAKER))
         return part
@@ -377,19 +374,19 @@ class Game(TransitionFeature):
                 if quiz is not None:
                     starter = live_seats.connection_of(work.seat)
                     self._start_ask(work.key, live, starter, quiz)
-                await room.apply(partial(_tell_thinking, work.key, live))
+                await room.apply(partial(_tell_thinking, work.key, live), gone=None)
                 outcome = _judged(quiz, await self._outcome(work.key, live))
                 self._start_voice(work.key, live, starter, outcome)
-                delivery = await room.apply(partial(self._settle, work.key, live, outcome))
+                delivery = await room.apply(partial(self._settle, work.key, live, outcome), gone=_Delivery())
                 reason = _refusal_reason(delivery.ended, outcome)
                 if reason is not None:
                     step.refuse(reason)
                 if live.voice is not None and not delivery.ended:
                     await self._send_voice(room, work.key, live, live.voice, delivery.recipients)
                 if delivery.chained is not None:
-                    await room.apply(partial(self._chain, work.key, live, delivery.chained))
+                    await room.apply(partial(self._chain, work.key, live, delivery.chained), gone=None)
         finally:
-            await room.apply(partial(_forget, work.key))
+            await room.apply(partial(_forget, work.key), gone=None)
             del self._live[work.key]
             if self._latest.get(room.room_id) is live:
                 del self._latest[room.room_id]
@@ -419,9 +416,9 @@ class Game(TransitionFeature):
         line for every seat, or the refusal for the starter and, past the opening, the end for the others; then the
         phase it leads to."""
         table = _table_of(view)
-        run = table.run(key)
-        if live.stopped or run is None or run.ended:
-            return _Delivery(ended=run is not None and run.ended)
+        run = held(table.run(key), "A standing room holds the run of a work that has not ended")
+        if live.stopped or run.ended:
+            return _Delivery(ended=run.ended)
         transition.log_broken_writes_as(_DRIVER_FAILED)
         recipients = view.members
         quiz = self._deliver(run, outcome, recipients, transition)
@@ -477,7 +474,7 @@ class Game(TransitionFeature):
         if live.stopped:
             return
         frame = self._voice_frame(room.room_id, _voice_of(voice))
-        await room.apply(partial(_send_voice_frame, frame, recipients))
+        await room.apply(partial(_send_voice_frame, frame, recipients), gone=None)
 
     def _voice_frame(self, room_id: str, wav: bytes | None) -> VoiceFrame | SilentVoiceFrame:
         """The line's voice, or, with none, the word that none follows."""
@@ -509,7 +506,7 @@ class Game(TransitionFeature):
         self._live[key].voice_cut.set()
 
 
-def _table_of(view: RoomView) -> _Table:
+def _table_of(view: RoomView | NoRoom) -> _Table:
     return view.section(TABLE) or _Table()
 
 
@@ -532,21 +529,24 @@ def _end_for_everyone(view: RoomView, table: _Table, notice: EndedFrame, transit
     _send_each(transition, view.members, IdlePhaseFrame(GamePhase.IDLE))
 
 
-def _named_quiz(view: RoomView, account: str) -> Quiz | None:
+def _named_quiz(view: RoomView | NoRoom, account: str) -> Quiz | None:
     """The room's running quiz when it names the account."""
     quiz = _table_of(view).quiz
     return quiz if quiz is not None and quiz.names(account, view.seats_in(account)) else None
 
 
-def _export_entry(view: RoomView, quiz: Quiz, account: str) -> dict[str, ExportValue]:
-    """The account's part of the quiz: the room, its newest answer to the open round if it gave one, and the
-    questions its seats got right so far; a seat comes and goes, the account stays."""
+def _export_entries(view: RoomView, account: str) -> list[dict[str, ExportValue]]:
+    """The account's part of the room's quiz, when it names the account: the room, its newest answer to the open round
+    if it gave one, and the questions its seats got right so far; a seat comes and goes, the account stays."""
+    quiz = _named_quiz(view, account)
+    if quiz is None:
+        return []
     answer = next((answer.text for answer in reversed(quiz.answers) if answer.account == account), None)
     correct = sum(score.correct for score in quiz.scores if score.account == account)
-    return {"call_id": view.room_id, "answer": answer, "correct": correct}
+    return [{"call_id": view.room_id, "answer": answer, "correct": correct}]
 
 
-def _asked_quiz(key: str, live: _LiveRun, view: RoomView) -> Quiz | None:
+def _asked_quiz(key: str, live: _LiveRun, view: RoomView | NoRoom) -> Quiz | None:
     """The quiz the run asks for; a stopped run asks nothing."""
     run = _table_of(view).run(key)
     return None if live.stopped or run is None or run.ended else run.quiz
@@ -575,8 +575,7 @@ def _send_voice_frame(
 
 def _forget(key: str, view: RoomView, transition: Transition) -> None:
     table = _table_of(view)
-    if table.run(key) is not None:
-        transition.put(TABLE, replace(table, runs=tuple(run for run in table.runs if run.key != key)))
+    transition.put(TABLE, replace(table, runs=tuple(run for run in table.runs if run.key != key)))
 
 
 def _score_entries(quiz: Quiz) -> list[ScoreEntry] | None:

@@ -9,6 +9,8 @@ from hopin.agent.tools import CALL_KIND
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.people import person_named, room_of
+from tests.signaling.support.browsers import Browser
+from tests.support.signaling_fakes import account_named
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -128,3 +130,71 @@ class TestAFrameWithoutItsFields:
         await guest.say({"type": signal.value, **data})
 
         assert errors(guest) == [ErrorReason.INVALID_MESSAGE.value]
+
+
+REFUSED_AS_GONE = [(ParticipationSignal.AGENT_REFUSED.value, ControlRefusal.AGENT_UNAVAILABLE.value)]
+INVALID = [(SignalType.ERROR.value, ErrorReason.INVALID_MESSAGE.value)]
+NOTHING = []
+
+# Each frame a seat in no call sends, whether the call lets agents hear, and what the seat is answered.
+FROM_NO_CALL = [
+    pytest.param(
+        False,
+        {"type": ParticipationSignal.AGENT_ADD.value, "agent_key": "any"},
+        REFUSED_AS_GONE,
+        id="an_add_is_refused_as_gone",
+    ),
+    pytest.param(
+        False,
+        {"type": SEEING.value, "agent_id": "any", "on": True},
+        REFUSED_AS_GONE,
+        id="call_302_303_a_seeing_switch_is_refused_as_gone",
+    ),
+    pytest.param(
+        True,
+        {"type": HEARING.value, "agent_id": "any", "on": True},
+        REFUSED_AS_GONE,
+        id="call_57_302_a_hearing_switch_is_refused_as_gone",
+    ),
+    pytest.param(
+        False,
+        {"type": HEARING.value, "agent_id": "any", "on": True},
+        INVALID,
+        id="call_294_a_hearing_switch_is_unknown_while_agents_cannot_hear",
+    ),
+    pytest.param(
+        False,
+        {"type": SEEING.value, "agent_id": "any"},
+        INVALID,
+        id="call_302_a_switch_without_its_boolean_is_an_invalid_message",
+    ),
+    pytest.param(
+        False,
+        {"type": ParticipationSignal.AGENT_HOLD_PLAYED.value, "agent_id": "any", "outcome": "held"},
+        INVALID,
+        id="call_206_a_hold_report_without_its_hold_is_an_invalid_message",
+    ),
+    pytest.param(
+        False,
+        {"type": ParticipationSignal.AGENT_FIGURE_ENDED.value, "agent_id": "any", "code": "unheard_of"},
+        INVALID,
+        id="call_56_a_figure_end_with_a_code_outside_the_five_is_an_invalid_message",
+    ),
+    pytest.param(
+        False,
+        {"type": ParticipationSignal.LINE_FOR_AGENTS.value, "text": "hello"},
+        NOTHING,
+        id="call_71_a_line_for_agents_is_dropped",
+    ),
+]
+
+
+class TestAFrameFromASeatInNoCall:
+    @pytest.mark.parametrize(("hears", "frame", "answered"), FROM_NO_CALL)
+    async def test_it_is_answered_as_the_rules_of_its_type_say(self, link, participation, hears, frame, answered):
+        browser = Browser(link, "nobody")
+        browser.sockets.append(await link.open(account_named("nobody")))
+
+        await browser.say(frame)
+
+        assert [(sent["type"], sent.get("reason")) for sent in browser.socket.sent] == answered

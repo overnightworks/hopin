@@ -35,7 +35,7 @@ from hopin.signaling.frames import (
 )
 from hopin.signaling.routing import RoomRouting
 from hopin.signaling.seats import Connection, SeatSnapshot
-from hopin.signaling.transition import Calls, Committed, CoreTransition, RoomView
+from hopin.signaling.transition import Calls, Committed, CoreTransition
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Sequence
@@ -114,7 +114,7 @@ class SignalingHandler:
         told.edit(DepartureTold(departure.room_id, PeerId(departure.peer_id)))
         for peer_id, frame in told_frames:
             told.send(peer_id, frame)
-        committed.append(Committed(await self._calls.commit(RoomView(), told)))
+        committed.append(await self._calls.commit_core(told))
         await self._every_feature(
             partial(
                 feature.commit_seat_left,

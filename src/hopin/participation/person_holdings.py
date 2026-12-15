@@ -19,13 +19,14 @@ owner. Its random handles and guard state are not listed.
 """
 
 from functools import partial
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final
 
 from agents.calling import OpenInvitation
 from webauth.ports import KindCount, OthersAction, OthersCount, Withheld, WithheldReason
 
 from hopin.participation.places import state_of
 from hopin.signaling.features import PersonPart
+from hopin.signaling.transition import RoomView
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -41,7 +42,7 @@ if TYPE_CHECKING:
     from hopin.participation.participants import DialedAgent, Person
     from hopin.participation.places import HeldRow, Place, Places
     from hopin.signaling.frames import PeerId
-    from hopin.signaling.transition import RoomView, Transition
+    from hopin.signaling.transition import NoRoom, Transition
 
 LINE_KIND: Final = "chat_line"
 WINDOW_KIND: Final = "chat_window"
@@ -80,26 +81,31 @@ class PersonHoldings:
         self._on_changed = on_changed
         self._now = now
 
-    def part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
+    def part(self, view: RoomView | NoRoom, account: str, *, call_ends: bool) -> PersonPart:
         """What participation holds of the account in the room, counted once each: the lines in the room's windows,
         the windows of other people's agents that hold one in a call that goes on as what others keep, the lines
         listed, the lines of other accounts that the windows held under the account hold withheld, and the agents held
         under the account with a place or an epoch there. The view of no room adds what is held beside any room."""
-        in_room = self._part_in(view, account, call_ends=call_ends)
-        return in_room if view.room_id is not None else PersonPart.merged([in_room, self._part_beside_rooms(account)])
+        room_id = view.room_id if isinstance(view, RoomView) else None
+        in_room = self._part_in(view, room_id, account, call_ends=call_ends)
+        return in_room if room_id is not None else PersonPart.merged([in_room, self._part_beside_rooms(account)])
 
-    def _part_in(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:
-        windows = self._places.windows_in(view.room_id)
+    def _part_in(self, view: RoomView | NoRoom, room_id: str | None, account: str, *, call_ends: bool) -> PersonPart:
+        windows = self._places.windows_in(room_id)
         sayings = {saying.number: saying for window in windows.values() for saying in window.sayings_of(account)}
-        sponsors = {agent.person: agent.sponsor for agent in self._places.joined_in(view.room_id)}
+        sponsors = {agent.person: agent.sponsor for agent in self._places.joined_in(room_id)}
         kept_by_others = 0 if call_ends else _kept_by_others(windows, sponsors, view.seats_in(account), account)
         others_lines = sum(
             window.count_of_others(account) for person, window in windows.items() if person.is_held_under(account)
         )
-        rows = () if view.room_id is None else self._places.rows_under(account, view.room_id)
+        rows: tuple[HeldRow, ...] = ()
+        place_entries: list[ExportValue] = []
+        if room_id is not None:
+            rows = self._places.rows_under(account, room_id)
+            place_entries = [self._place_entry(row, room_id, view) for row in rows]
         data: dict[str, list[ExportValue]] = {
             LINES_DATA_KEY: [_entry(saying) for _, saying in sorted(sayings.items())],
-            PLACES_DATA_KEY: [self._place_entry(row, view) for row in rows],
+            PLACES_DATA_KEY: place_entries,
         }
         withheld = (
             Withheld(LINE_KIND, others_lines, WithheldReason.OTHERS),
@@ -131,8 +137,8 @@ class PersonHoldings:
             withheld=withheld,
         )
 
-    def _place_entry(self, row: HeldRow, view: RoomView) -> dict[str, ExportValue]:
-        entry: dict[str, ExportValue] = {"call_id": view.room_id, "state": ENDED_STATE, "epoch": row.epoch}
+    def _place_entry(self, row: HeldRow, room_id: str, view: RoomView | NoRoom) -> dict[str, ExportValue]:
+        entry: dict[str, ExportValue] = {"call_id": room_id, "state": ENDED_STATE, "epoch": row.epoch}
         place = row.place
         if place is not None:
             entry["state"] = state_of(place, view).value
@@ -152,12 +158,10 @@ class PersonHoldings:
         account out of the room's windows and tell the agent of each window that lost one. The agents bound to the
         account's seats but held under another account leave with the seats."""
         part = self.part(view, account, call_ends=call_ends)
-        # a room's take-out is asked for a room that stands
-        room_id = cast("str", view.room_id)
-        for person, _ in self._places.places_under(account, room_id):
+        for person, _ in self._places.places_under(account, view.room_id):
             self._leases.end_in(person, view, transition)
             transition.after_commit(partial(self._on_changed, person))
-        transition.after_commit(partial(self._forget_agents_of, account, room_id))
+        transition.after_commit(partial(self._forget_agents_of, account, view.room_id))
         return part
 
     def _forget_agents_of(self, account: str, room_id: str) -> None:

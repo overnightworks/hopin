@@ -14,6 +14,8 @@ from typing import Final
 
 from agents.member import Interrupted, WentOn
 
+from hopin.utf8 import utf8_length
+
 LINES_PER_WINDOW: Final = 100
 TEXT_BYTES_PER_WINDOW: Final = 256 * 1024
 
@@ -95,14 +97,6 @@ class WindowRead:
     voice: WindowVoice | None = None
     interrupted: Interrupted | None = None
     went_on: WentOn | None = None
-
-
-def utf8_length(text: str) -> int | None:
-    """The bytes the text takes in UTF-8, or nothing when it does not encode (a lone surrogate) or is empty."""
-    try:
-        return len(text.encode()) or None
-    except UnicodeEncodeError:
-        return None
 
 
 class ChatWindow:

@@ -67,13 +67,13 @@ class TestAPersonStartsSpeaking:
         """CALL-69, CALL-173."""
         host, guest, *_ = call
         committed = []
-        commit = Calls.commit
+        commit = Calls.commit_in_room
 
-        async def noting(store, view, change):
+        async def noting(store, room_id, change):
             committed.append(change)
-            return await commit(store, view, change)
+            return await commit(store, room_id, change)
 
-        monkeypatch.setattr(Calls, "commit", noting)
+        monkeypatch.setattr(Calls, "commit_in_room", noting)
 
         await talks_over(participation, room_of(host), guest.peer_id)
 

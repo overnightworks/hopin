@@ -114,9 +114,6 @@ class StageTransitions(TransitionFeature):
 
     def _on_attach(self, view: RoomView, peer_id: PeerId, frame: ForeignFrame, transition: Transition) -> None:
         requested = self._requested_table(frame)
-        room_id = view.room_of(peer_id)
-        if room_id is None:
-            return
         if requested is None:
             transition.send(peer_id, RefusedFrame(StageRefusal.BAD_LINK).to_json())
             return
@@ -128,8 +125,8 @@ class StageTransitions(TransitionFeature):
             return
         transition.put(STAGE, attached)
         transition.after_commit(
-            partial(logger.info, "stage.attached", room_ref=room_reference(room_id), attachment=attached.revision),
-            partial(self._open_calls.attached, requested.app.name, requested.context, room_id),
+            partial(logger.info, "stage.attached", room_ref=room_reference(view.room_id), attachment=attached.revision),
+            partial(self._open_calls.attached, requested.app.name, requested.context, view.room_id),
         )
         _tell_room(view, attached, transition)
         self._tell_keys(view, attached, transition)
@@ -170,10 +167,9 @@ class StageTransitions(TransitionFeature):
         attachment = frame.data.get("attachment")
         if not isinstance(attachment, int) or isinstance(attachment, bool):
             raise InvalidMessageError("A detach needs the attachment's number")
-        room_id = view.room_of(peer_id)
         state = _state_of(view)
         held = state.attachment
-        if room_id is None or held is None or held.number != attachment:
+        if held is None or held.number != attachment:
             return
         if held.opener != peer_id and not view.is_host(peer_id):
             transition.send(peer_id, RefusedFrame(StageRefusal.NOT_OPENER_OR_HOST).to_json())
@@ -181,8 +177,8 @@ class StageTransitions(TransitionFeature):
         detached = state.detached()
         transition.put(STAGE, detached)
         transition.after_commit(
-            partial(logger.info, "stage.detached", room_ref=room_reference(room_id), attachment=attachment),
-            partial(self._open_calls.detached, held.app, held.table, room_id),
+            partial(logger.info, "stage.detached", room_ref=room_reference(view.room_id), attachment=attachment),
+            partial(self._open_calls.detached, held.app, held.table, view.room_id),
         )
         _tell_room(view, detached, transition)
 
