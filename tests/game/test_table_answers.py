@@ -458,6 +458,5 @@ async def test_no_log_event_carries_an_answer_or_a_name(link, game_master):
         await host.say(answer(PRIVATE_ANSWER))
         await sent_to_all([host, guest], answering(host, 2))
 
-    logged = json.dumps(logs, default=str)
-    assert PRIVATE_ANSWER not in logged
-    assert "guest" not in logged
+    logs.assert_no_secret(PRIVATE_ANSWER)
+    logs.assert_no_secret("guest")

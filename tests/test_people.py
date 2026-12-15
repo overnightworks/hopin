@@ -1,5 +1,4 @@
 import io
-import logging
 import secrets
 import time
 import zipfile
@@ -9,6 +8,7 @@ from datetime import UTC, datetime
 import pytest
 from fakeredis import FakeServer
 from fastapi.testclient import TestClient
+from logline.testing import captured
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import AppRole
 from webauth.config import installed_web_auth_config
@@ -496,14 +496,11 @@ class TestWhatTheCallsWrite:
         ],
     )
     def test_each_call_writes_webauths_one_line_and_no_line_carries_the_subject(
-        self, client, token, two_sessions, caplog, event, call
+        self, client, token, two_sessions, event, call
     ):
-        with caplog.at_level(logging.DEBUG):
+        with captured("hopin", level="debug") as logs:
             call(client, token)
 
-        written = [record for record in caplog.records if not record.name.startswith("httpx")]
-        text = " ".join(record.getMessage() + str(record.__dict__) for record in written)
-        assert [record for record in written if event in record.getMessage()] != []
-        assert "person.erased" not in text
-        assert "anna" not in text
-        assert bearer(token)["authorization"] not in text
+        assert logs.events(event) != []
+        for secret in ("person.erased", "anna", bearer(token)["authorization"]):
+            logs.assert_no_secret(secret)

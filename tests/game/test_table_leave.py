@@ -54,7 +54,7 @@ async def session_ends(browser, scheduler):
 
 
 def errors_in(logs):
-    return [log for log in logs if log["level"] == "error"]
+    return [line for line in logs.all() if line["level"] == "error"]
 
 
 class TestTheStartersLeave:

@@ -152,7 +152,7 @@ class TestRelay:
             None,
             ["RuntimeError"],
         )
-        assert "secret state" not in repr(logs)
+        logs.assert_no_secret("secret state")
 
 
 @pytest.mark.asyncio
