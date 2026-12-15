@@ -1,0 +1,7 @@
+claim_id = "05f8de27a31e4858af634ad43adf95c6"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "077177b3eebccaad18cad9eaab6cf06661df8344"
+branch = "claude/issue-1549-script-owns-its-process"
+scope = ["quality/config.toml", "scripts/remove_feature.py"]
+opened_commit = "e4f3741902b038c728c12e3b7098c1a78062eaa3"
