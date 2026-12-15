@@ -590,8 +590,9 @@ class Participation(TransitionFeature):
     async def forget(self, account: str) -> None:
         """What the room take-outs left of the account on this process: the registrations of its own and of the agents
         it owns with their leases, every place still held under the account or by those agents, the epochs, the
-        hearing token held for it; then the offers of every room, which no longer name the agents. It runs after the
-        account's seats have gone, because an owner's seat that leaves reads the registration of its agent."""
+        hearing tokens held for the account and for those registrations; then the offers of every room, which no
+        longer name the agents. It runs after the account's seats have gone, because an owner's seat that leaves reads
+        the registration of its agent."""
         gone = self._leases.release(account)
         persons = dict.fromkeys(
             [*(agent.person for agent in gone), *(person for person, _ in self._places.places_under(account))]
@@ -600,7 +601,8 @@ class Participation(TransitionFeature):
             await self._leases.end_places(person)
         for person, room_id in self._places.drop_epochs_of(account):
             self._invitations.drop(person, room_id)
-        self._held_hearing.forget(account)
+        for held_under in {account, *(agent.person.subject for agent in gone)}:
+            self._held_hearing.forget(held_under)
         await self._update_every_room_offers()
 
     def room_ended(self, room_id: str) -> None:

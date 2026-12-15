@@ -10,7 +10,8 @@ An agent is held under the account when its person's subject is the account: the
 account itself as an agent with an account of its own. A room's take-out ends each such place as a lease end does and
 drops the epochs of those agents there; what is left on the process (a registration, a place that landed after the
 room's take-out, an epoch of a room no other hook reaches) goes with `Participation.forget`. A registration that names
-the account as owner is something the owned agent keeps, so it counts as `redact`.
+the account as owner is something the owned agent keeps, so it counts as `redact`, as does the hearing token that agent
+holds, which the erasure ends with the registration.
 
 The export lists what the account holds: each row held under it (its call, state, epoch and, for a joined agent, what
 the call shows of it), its own registration and the names of the registrations that name it as owner. It withholds a
@@ -125,6 +126,7 @@ class PersonHoldings:
         live = self._leases.agents
         registered, owned = live.registered_as(account), live.owned_by(account)
         tokens = int(self._held_hearing.holds(account))
+        owned_tokens = sum(self._held_hearing.holds(agent.person.subject) for agent in owned)
         data: dict[str, list[ExportValue]] = {
             REGISTRATIONS_DATA_KEY: [self._registration_entry(agent) for agent in registered],
             OWNED_DATA_KEY: [{"name": agent.name} for agent in owned],
@@ -135,7 +137,10 @@ class PersonHoldings:
         )
         return PersonPart(
             kinds=(KindCount(REGISTRATION_KIND, len(registered)), KindCount(HEARING_KIND, tokens)),
-            affects_others=(OthersCount(OWNER_KIND, len(owned), OthersAction.REDACT),),
+            affects_others=(
+                OthersCount(OWNER_KIND, len(owned), OthersAction.REDACT),
+                OthersCount(HEARING_KIND, owned_tokens, OthersAction.REDACT),
+            ),
             data=data,
             withheld=withheld,
         )

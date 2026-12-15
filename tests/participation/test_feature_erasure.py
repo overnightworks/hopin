@@ -8,7 +8,9 @@ from typing import NamedTuple
 import pytest
 import pytest_asyncio
 from agents.member import LEASE_SECONDS, DeclineInvitationRefusal
+from speech_client.wire import VoiceId
 
+from hopin.agent.speech_settings import SpeechService
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.participants import DialedAgent
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
@@ -32,9 +34,10 @@ from tests.participation.support.windows import chat, dial, said, window_of
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.issuer import build_issuer
-from tests.support.people_export import ask, counted, erase, people_token, read_archive
+from tests.support.people_export import ask, counted, erase, exported, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.signaling_fakes import RoomGate, StagingFeature, WitnessFeatureBuilder
+from tests.support.speech_origin import AUDIENCE_SCOPE
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears]
 
@@ -55,12 +58,17 @@ def withheld_of(holdings):
     return {(entry.kind, entry.reason.value): entry.count for entry in holdings.features.withheld}
 
 
-def the_persons_lines(count, windows=0, *, places=0, registrations=0, tokens=0, owned=0):
+def the_persons_lines(count, windows=0, *, places=0, registrations=0, tokens=0, owned=0, owned_tokens=0):
     """What an erasure counts of an account: its lines and the windows that keep them, and the agent places, the
-    registrations, the held hearing tokens and the owned registrations the participation holds."""
+    registrations, the held hearing tokens and the owned registrations with their hearing tokens the participation
+    holds."""
     return (
         {"chat_line": count, "agent_place": places, "agent_registration": registrations, "hearing_token": tokens},
-        {("chat_window", "redact"): windows, ("agent_owner", "redact"): owned},
+        {
+            ("chat_window", "redact"): windows,
+            ("agent_owner", "redact"): owned,
+            ("hearing_token", "redact"): owned_tokens,
+        },
     )
 
 
@@ -595,16 +603,21 @@ class TestAnEndThatOverlapsAnother:
 
 
 @pytest.fixture
-def adding_call(sign_in_settings):
+def adding_call(sign_in_settings, hearing_service):
     """HopIn with participation and a feature that keeps a section in the room, as the quiz does."""
     sign_in = sign_in_settings()
     with serving_dialed_call(
         sign_in,
         build_issuer(sign_in),
         more_call_features=(WitnessFeatureBuilder(StagingFeature()),),
+        hearing=hearing_service,
         realm=TEST_PEOPLE_REALM,
     ) as call:
         yield call
+
+
+def withheld_in(export):
+    return {(entry["kind"], entry["reason"]): entry["count"] for entry in export["withheld"]}
 
 
 def counts_of(answer):
@@ -635,3 +648,29 @@ class TestARoomThatHoldsASectionToo:
         assert [entry["text"] for entry in export["data"]["chat_lines"]] == ["first", "second"]
         assert joined_agent.entries() == []
         assert counts_of(after)[0]["chat_line"] == 0
+
+
+class TestTheHearingTokenOfAnOwnedAgent:
+    @pytest.fixture
+    def hearing_service(self):
+        return SpeechService("http://speech.invalid:8090", VoiceId.THORSTEN, AUDIENCE_SCOPE)
+
+    def test_call_252_a_dry_run_of_the_owner_counts_the_token_of_its_agent_as_redact(self, joined_agent):
+        """CALL-252: The hearing token of a registration that names the account as owner is counted as redact."""
+        call = joined_agent.call
+
+        dry = erase(call.client, joined_agent.owner_subject, people_token(call.issuer), dry_run=True).json()
+
+        assert counts_of(dry)[1][("hearing_token", "redact")] == 1
+
+    def test_call_252_the_erasure_of_the_owner_ends_the_token_of_its_agent_at_once(self, joined_agent):
+        """CALL-252: The erasure of the owner ends the hearing token of every agent registration that names it as
+        owner, so the agent's export holds no token afterwards."""
+        call, agent = joined_agent.call, joined_agent.agent_subject
+        before = withheld_in(exported(call.client, agent, people_token(call.issuer)))
+
+        erased = erase(call.client, joined_agent.owner_subject, people_token(call.issuer)).json()
+        after = withheld_in(exported(call.client, agent, people_token(call.issuer)))
+
+        assert (before[("hearing_token", "secret")], counts_of(erased)[1][("hearing_token", "redact")]) == (1, 1)
+        assert ("hearing_token", "secret") not in after
