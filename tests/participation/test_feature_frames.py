@@ -18,6 +18,7 @@ GUEST = person_named("guest")
 HOST = person_named("host")
 HEARING = ParticipationSignal.AGENT_HEARING
 SEEING = ParticipationSignal.AGENT_SEEING
+HEARING_CAPTURE = ParticipationSignal.HEARING_CAPTURE
 
 # Each sense with the frame that switches it.
 SENSES = [pytest.param(HEARING, Sense.HEARING, id="hearing"), pytest.param(SEEING, Sense.SEEING, id="seeing")]
@@ -116,6 +117,7 @@ class TestAFrameWithoutItsFields:
                     ],
                 ),
                 ("look_none", ParticipationSignal.AGENT_LOOK_NONE, [{}]),
+                ("hearing_capture", HEARING_CAPTURE, [{}, {"closed": "yes"}, {"closed": 1}]),
             ]
             for index, data in enumerate(forms)
         ],
@@ -123,8 +125,9 @@ class TestAFrameWithoutItsFields:
     async def test_call_57_62_63_a_frame_that_names_no_agent_or_request_in_its_form_is_an_invalid_message(
         self, call, signal, data
     ):
-        """CALL-57, CALL-302 and CALL-63: A switch names the agent by its id and says on or off as a boolean; a look's
-        answer names its request, and a part its index, the count of parts and its data."""
+        """CALL-57, CALL-302, CALL-63 and CALL-383: A switch names the agent by its id and says on or off as a boolean;
+        a look's answer names its request, and a part its index, the count of parts and its data; a capture report says
+        closed or open as a boolean."""
         _host, guest, _agent, _host_agent = call
 
         await guest.say({"type": signal.value, **data})
@@ -167,6 +170,24 @@ FROM_NO_CALL = [
         {"type": SEEING.value, "agent_id": "any"},
         INVALID,
         id="call_302_a_switch_without_its_boolean_is_an_invalid_message",
+    ),
+    pytest.param(
+        True,
+        {"type": HEARING_CAPTURE.value, "closed": True},
+        NOTHING,
+        id="call_383_a_capture_report_is_dropped",
+    ),
+    pytest.param(
+        True,
+        {"type": HEARING_CAPTURE.value, "closed": "yes"},
+        INVALID,
+        id="call_383_a_capture_report_without_its_boolean_is_an_invalid_message",
+    ),
+    pytest.param(
+        False,
+        {"type": HEARING_CAPTURE.value, "closed": True},
+        INVALID,
+        id="call_294_a_capture_report_is_unknown_while_agents_cannot_hear",
     ),
     pytest.param(
         False,

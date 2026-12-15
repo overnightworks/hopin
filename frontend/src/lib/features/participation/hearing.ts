@@ -25,6 +25,33 @@ function isRecordedByServer(end: CaptureEnd): boolean {
     return end.kind === "socket" && SERVER_RECORDED_ENDS.has(end.code);
 }
 
+type Reaction = "reopen" | "reopen-spending-one" | "give-up" | "stay-closed";
+
+/** What the page does about the end of its capture, which a hop that ended past its deadline never spends a reopening on. */
+function reactionTo(end: CaptureEnd, mayReopen: boolean): Reaction {
+    if (end.kind === "hop" && end.close === HopClose.PAST_DEADLINE) return "reopen";
+    if (isReopened(end) && mayReopen) return "reopen-spending-one";
+    return isRecordedByServer(end) ? "stay-closed" : "give-up";
+}
+
+/** Tells the server that the page gave up, and once a capture streams again that it did. */
+function closedReporter(report: (closed: boolean) => void) {
+    let closed = false;
+    return {
+        gaveUp() {
+            closed = true;
+            report(true);
+        },
+        watch(started: Capture["started"]) {
+            void started.then((state) => {
+                if (state !== "streaming" || !closed) return;
+                closed = false;
+                report(false);
+            });
+        },
+    };
+}
+
 /** What the person's browser sends of their microphone: one capture of the stream into the seat's hop while the server's record has an agent hearing them and the core holds their microphone, and none otherwise. */
 export interface HearingCapture {
     /** The number of agents the server's record has hearing the person. */
@@ -45,13 +72,7 @@ export function createHearingCapture(
     let running: Capture | null = null;
     let mayReopen = true;
     let endedBusy = false;
-    let reportedClosed = false;
-
-    function giveUp(end: CaptureEnd) {
-        if (isRecordedByServer(end)) return;
-        reportedClosed = true;
-        reportClosed(true);
-    }
+    const closure = closedReporter(reportClosed);
 
     function stop() {
         running?.stop();
@@ -62,20 +83,15 @@ export function createHearingCapture(
         const capture = startCapture({ stream: microphone, hopUrl: hopUrl(), workletUrl });
         running = capture;
         endedBusy = false;
-        void capture.started.then((state) => {
-            if (state !== "streaming" || !reportedClosed) return;
-            reportedClosed = false;
-            reportClosed(false);
-        });
+        closure.watch(capture.started);
         void capture.ended.then((end) => {
             if (running !== capture) return;
             running = null;
             endedBusy = end.kind === "hop" && end.close === HopClose.BUSY;
-            if (end.kind === "hop" && end.close === HopClose.PAST_DEADLINE) reconcile();
-            else if (isReopened(end) && mayReopen) {
-                mayReopen = false;
-                reconcile();
-            } else giveUp(end);
+            const reaction = reactionTo(end, mayReopen);
+            if (reaction === "give-up") closure.gaveUp();
+            if (reaction === "reopen-spending-one") mayReopen = false;
+            if (reaction === "reopen" || reaction === "reopen-spending-one") reconcile();
         });
     }
 
