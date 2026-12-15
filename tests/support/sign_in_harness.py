@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from httpx2 import Response
     from webauth.config import WebAuthConfig
     from webauth.ports import SessionRecordStore, SignInTransaction, SubjectUserStore
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
 SESSION_COOKIE = "__Host-session_id"
 PENDING_COOKIE_PREFIX = "__Host-oidc_pending_"

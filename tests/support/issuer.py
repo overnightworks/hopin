@@ -8,8 +8,8 @@ import time
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
+from webauth.testing import FakeIssuer
 from webauth.web_auth import IssuerCalls
-from webauth_testing import FakeIssuer
 
 from tests.support.sign_in_settings import TEST_ISSUER, TEST_REALM
 

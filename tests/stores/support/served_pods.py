@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from webauth.config import WebAuthConfig
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from tests.stores.support.pod_pair import Pod
     from tests.stores.support.postgres_identity import PostgresStores

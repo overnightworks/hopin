@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
     from webauth.languages import AppLanguages
     from webauth.ports import AuditSink
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from hopin.stores.identity import IdentityStores
 
