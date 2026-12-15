@@ -29,7 +29,6 @@ from agents.member import (
 )
 from logline import StepTimer
 
-from hopin.participation.chat_window import utf8_length
 from hopin.participation.sentence_sound import (
     RenderedSentence,
     SoundMarks,
@@ -62,6 +61,7 @@ from hopin.participation.vocabulary import (
 )
 from hopin.rooms.reference import room_reference
 from hopin.signaling.scheduler import DeadlineKind
+from hopin.utf8 import utf8_length
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine

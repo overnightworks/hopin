@@ -220,9 +220,9 @@ containers = ["hopin"]
 # (webauth's people routes) joins sign-in's account with signaling's seats, so `people` sits above both; the quiz
 # part reaches it through signaling's feature hooks, never an import of the game.
 # Sign-in sits above the web routes it guards, the routes above the signaling and
-# room services they are handed, and `config`, `words` (the catalog's generated sentences) and `narrowing` (the one tested narrowing of an invariant) are the floor every package reads.
+# room services they are handed, and `config`, `words` (the catalog's generated sentences), `narrowing` (the one tested narrowing of an invariant) and `utf8` (the one UTF-8 byte measure) are the floor every package reads.
 exhaustive = true
-layers = ["main", "app", "(agent)", "(game) | (participation) | (stage)", "people", "auth", "web", "signaling", "rooms", "errors", "stores", "config | words | narrowing"]
+layers = ["main", "app", "(agent)", "(game) | (participation) | (stage)", "people", "auth", "web", "signaling", "rooms", "errors", "stores", "config | words | narrowing | utf8"]
 
 [[tool.importlinter.contracts]]
 id = "signaling-layers"
@@ -365,6 +365,7 @@ source_modules = [
     "hopin.signaling.scheduler",
     "hopin.stage.person_key",
     "hopin.stage.stage",
+    "hopin.utf8",
     "hopin.words",
 ]
 forbidden_modules = [
