@@ -121,8 +121,8 @@ def test_a_person_who_turns_the_switch_on_is_heard_and_a_person_whose_switch_is_
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_the_switch_and_the_microphone_each_end_the_sending_at_once_and_only_both_on_start_it(owner: Owner) -> None:
-    """CALL-59: Turning the switch or the microphone off closes the hop, so the speech service gets no frame after
-    it, and the microphone on again opens a new hop only while the switch is on."""
+    """CALL-59, CALL-419, CALL-421: Turning the switch or the microphone off closes the hop, so the speech
+    service gets no frame after it, and the microphone on again opens a new hop only while the switch is on."""
     page = owner.page
     owner.press_the_switch()
     first = owner.session(1)
