@@ -22,6 +22,8 @@ from tests.support.fake_speech import a_sentence, refused_with
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+    from playwright.sync_api import Locator
+
     from tests.e2e.support.participation_scene import Scene
     from tests.support.fake_speech import FakeSpeech, Session
 
@@ -85,6 +87,20 @@ class Owner:
         until(self.scene.member, lambda: self.member_hops.opened[0].closed, "the member's hop to close")
         self.speech.sessions.wait_for(self.sessions_before + 1).wait_until_closed()
 
+    def shows_not_hearing_busy(self, unheard: Page, others: tuple[Page, ...]) -> Locator:
+        """The unheard seat's mark and switch, and its tile's mark in each of the other seats, show the not-hearing look
+        with the busy reason; the seat's own mark, which goes when the refusal clears."""
+        reason = text("de", "tile.notHearingBusy")
+        own = ear_mark(unheard.locator(OWN_TILE), self.agent.name, reason=reason)
+        expect(own).to_be_visible()
+        expect(unheard.locator(SWITCH)).to_have_accessible_description(
+            kit_text("de", "hearing.switchNotHearing", reason=reason)
+        )
+        for other in others:
+            tile = other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
+            expect(ear_mark(tile, self.agent.name, person_name_on(tile), reason=reason)).to_be_visible()
+        return own
+
     def session(self, number: int) -> Session:
         """The owner's `number`th session: the member's, which opened first, is the one before them."""
         return self.speech.sessions.wait_for(self.sessions_before + 1 + number)
@@ -103,20 +119,41 @@ def owner(
     return Owner(scene_of(form_factor), member_of, fake_speech)
 
 
+class BusyService:
+    """The speech service's refusal of every new hop as busy, with a Retry-After of one second."""
+
+    def __init__(self, speech: FakeSpeech) -> None:
+        self.speech = speech
+
+    def refuse(self) -> None:
+        self.speech.refusal = refused_with(RefusalCode.BUSY, headers=(("Retry-After", "1"),))
+
+    def clear(self) -> None:
+        self.speech.refusal = None
+
+
+@pytest.fixture
+def busy_service(fake_speech: FakeSpeech) -> Iterator[BusyService]:
+    """The service's refusal, which the shared fake does not outlive the test with."""
+    service = BusyService(fake_speech)
+    try:
+        yield service
+    finally:
+        service.clear()
+
+
 @pytest.fixture
 def owner_of_a_busy_service(
     scene_of: Callable[[dict[str, Any]], Scene],
     member_of: Callable[[Page], Any],
     fake_speech: FakeSpeech,
+    busy_service: BusyService,
     form_factor: dict[str, Any],
-) -> Iterator[Owner]:
+) -> Owner:
     """The owner of an agent a member adds while the service is busy, which refuses the member's hop; the refusal
     stands until the test clears it."""
-    fake_speech.refusal = refused_with(RefusalCode.BUSY, headers=(("Retry-After", "1"),))
-    try:
-        yield Owner(scene_of(form_factor), member_of, fake_speech, member_is_heard=False)
-    finally:
-        fake_speech.refusal = None
+    busy_service.refuse()
+    return Owner(scene_of(form_factor), member_of, fake_speech, member_is_heard=False)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
@@ -200,29 +237,18 @@ def test_a_hop_whose_audio_context_stops_is_opened_once_more_and_a_second_stop_l
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_a_busy_service_shows_not_hearing_in_every_seat_and_the_hop_opens_once_more_after_its_retry_after(
-    owner: Owner, fake_speech: FakeSpeech
+    owner: Owner, busy_service: BusyService
 ) -> None:
     """CALL-59, CALL-368, CALL-372: A busy speech service puts the owner's marks and switch, and the marks every other
     seat sees, in the not-hearing look with the busy reason; at its Retry-After the look goes and the owner's page
     opens the hop once more, which then streams. The member, whose switch starts on, has turned it off first, so the
     owner is the one seat heard."""
-    reason = text("de", "tile.notHearingBusy")
-    name = owner.agent.name
     owner.member_is_heard_no_more()
-    fake_speech.refusal = refused_with(RefusalCode.BUSY, headers=(("Retry-After", "1"),))
-    try:
-        owner.press_the_switch()
+    busy_service.refuse()
+    owner.press_the_switch()
 
-        own = ear_mark(owner.page.locator(OWN_TILE), name, reason=reason)
-        expect(own).to_be_visible()
-        for other in (owner.scene.host, owner.scene.member):
-            tile = other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
-            expect(ear_mark(tile, name, person_name_on(tile), reason=reason)).to_be_visible()
-        expect(owner.page.locator(SWITCH)).to_have_accessible_description(
-            kit_text("de", "hearing.switchNotHearing", reason=reason)
-        )
-    finally:
-        fake_speech.refusal = None
+    own = owner.shows_not_hearing_busy(owner.page, (owner.scene.host, owner.scene.member))
+    busy_service.clear()
 
     expect(own).to_have_count(0)
     owner.session(1).wait_for_audio(1)
@@ -230,7 +256,7 @@ def test_a_busy_service_shows_not_hearing_in_every_seat_and_the_hop_opens_once_m
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_a_member_whose_hop_a_busy_service_refuses_shows_not_hearing_in_every_seat_and_is_heard_after_its_retry_after(
-    owner_of_a_busy_service: Owner, fake_speech: FakeSpeech
+    owner_of_a_busy_service: Owner, busy_service: BusyService
 ) -> None:
     """CALL-59, CALL-284, CALL-368, CALL-372: The member who added the agent starts on, and its default-on hop is
     refused busy: its own switch and mark, and the mark on its tile in every other seat, show the not-hearing look
@@ -238,22 +264,14 @@ def test_a_member_whose_hop_a_busy_service_refuses_shows_not_hearing_in_every_se
     and the member's page opens the hop once more, which then streams."""
     owner = owner_of_a_busy_service
     scene = owner.scene
-    reason = text("de", "tile.notHearingBusy")
-    name = owner.agent.name
 
-    own = ear_mark(scene.member.locator(OWN_TILE), name, reason=reason)
-    expect(own).to_be_visible()
-    expect(scene.member.locator(SWITCH)).to_have_accessible_description(
-        kit_text("de", "hearing.switchNotHearing", reason=reason)
-    )
-    for other in (scene.host, scene.owner):
-        tile = other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
-        expect(ear_mark(tile, name, person_name_on(tile), reason=reason)).to_be_visible()
+    own = owner.shows_not_hearing_busy(scene.member, (scene.host, scene.owner))
     expect(scene.owner.locator(SWITCH)).to_have_attribute("aria-checked", "false")
+    expect(scene.host.locator(SWITCH)).to_have_attribute("aria-checked", "false")
 
-    fake_speech.refusal = None
+    busy_service.clear()
 
     expect(own).to_have_count(0)
     until(scene.member, lambda: len(owner.member_hops.open_ones()) == 1, "the member's hop after the refusal cleared")
-    owner.speech.sessions.wait_for(owner.sessions_before + 1).wait_for_audio(1)
-    assert owner.hops.opened == []
+    owner.session(0).wait_for_audio(1)
+    assert (owner.hops.opened, owner.host_hops.opened) == ([], [])
