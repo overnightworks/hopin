@@ -75,6 +75,7 @@ def _path_of(document: dict[str, str], member: str) -> str:
 def drive_issuer_app(issuer_url: str, client_secret: str) -> Starlette:
     """The issuer's routes at the paths its own discovery document names, and the document at the standard place."""
     issuer = build_issuer_at(issuer_url, TEST_REALM.client_id, client_secret)
+    # The path is the issuer's own value, OpenID Connect Discovery 1.0 section 4, not webauth's.
     discovery_url = f"{issuer_url}/.well-known/openid-configuration"
     document = json.loads(issuer.fetch_provider_metadata(discovery_url))
     authorization_path = _path_of(document, "authorization_endpoint")

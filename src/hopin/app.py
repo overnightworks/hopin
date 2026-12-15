@@ -18,12 +18,11 @@ from webauth.policies import (
 )
 from webauth.ports import StoreUnavailableError
 from webauth.postgres import SessionStoreError
-from webauth.web_auth import WebAuth, WebAuthStores
+from webauth.web_auth import IssuerCalls, WebAuth, WebAuthStores
 
 from hopin.auth.account import create_account_router
 from hopin.auth.gate import bearer_gate, session_gate
 from hopin.auth.sign_in import (
-    HopinIssuerCalls,
     SignInConfigs,
     build_sign_in_configs,
     build_web_auth,
@@ -368,7 +367,7 @@ def _assemble_app(
     shared_stores: SharedStores,
     sign_in_configs: SignInConfigs,
     identity: IdentityStores,
-    issuer_calls: HopinIssuerCalls,
+    issuer_calls: IssuerCalls,
     timers: Scheduler,
     deadlines: Deadlines,
     turn_relay: TurnRelay | None,
@@ -424,7 +423,7 @@ def create_app(
     languages: AppLanguages = APP_LANGUAGES,
     shared_stores: SharedStores,
     identity: IdentityStores,
-    issuer_calls: HopinIssuerCalls,
+    issuer_calls: IssuerCalls,
     scheduler: Scheduler | None = None,
     turn_transport: TurnCredentialsPost = TURN_OVER_HTTPS,
     call_features: Sequence[CallFeatureBuilder] = (),
