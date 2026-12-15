@@ -4,8 +4,7 @@ import secrets
 import weakref
 
 import pytest
-import structlog
-import structlog.testing
+from logline.testing import captured
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from hopin.config.constants import (
@@ -27,6 +26,7 @@ from tests.signaling.support.browsers import (
     sent_frames,
 )
 from tests.support.call_state import end_room, host_room, lock_room, seat_in, seat_of
+from tests.support.log_fields import fields_of
 from tests.support.manual_scheduler import ManualScheduler
 from tests.support.signaling_fakes import (
     ADMITTED_ACCOUNT,
@@ -225,10 +225,10 @@ class TestJoinExistingRoom:
     async def test_refused_second_join_is_not_logged_as_a_join(self, link, call_store):
         _room, browsers = await seat_in_room(link, call_store, "host1", "p1")
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await deliver(browsers["p1"], join_message())
 
-        assert [log["event"] for log in logs if log["event"] in ("room.created", "participant.joined")] == []
+        assert [*logs.events("room.created"), *logs.events("participant.joined")] == []
 
     async def test_joiner_gets_the_existing_participants_and_they_hear_of_the_joiner(self, link, call_store):
         room, browsers = await seat_in_room(link, call_store, "host1")
@@ -297,20 +297,17 @@ class TestRelay:
 
         assert [frame for browser in browsers.values() for frame in sent_frames(browser)] == []
 
-    async def test_refused_relay_logs_the_sender_and_never_the_target_the_browser_chose(self, link, call_store, capsys):
+    async def test_refused_relay_logs_the_sender_and_never_the_target_the_browser_chose(self, link, call_store):
         _room, browsers = await seat_in_room(link, call_store, "p1", "p2")
         sentinel = secrets.token_hex(16)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await deliver(browsers["p1"], {"type": SignalType.OFFER.value, "target": sentinel, "sdp": "x"})
 
-        [refusal] = [log for log in logs if log["event"] == "relay.refused"]
-        assert set(refusal) == {"event", "reason", "peer_id", "log_level"}
-        assert refusal["reason"] == "outside_room"
-        assert refusal["peer_id"] == browsers["p1"].peer_id
-        assert sentinel not in repr(logs)
-        captured = capsys.readouterr()
-        assert sentinel not in captured.out + captured.err
+        assert fields_of(logs.events("relay.refused")) == [
+            {"event": "relay.refused", "level": "info", "reason": "outside_room", "peer_id": browsers["p1"].peer_id}
+        ]
+        logs.assert_no_secret(sentinel)
 
 
 class TestDisconnect:
@@ -383,20 +380,20 @@ class TestLockUnlock:
 class TestHandleWebsocket:
     async def test_abnormal_disconnect_is_logged(self, handler, call_store):
         socket = FakeSocket([text_frame({"type": SignalType.JOIN.value}), disconnect_frame(1006)])
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await handler.handle_websocket(socket)
 
-        [error_log] = [log for log in logs if log["event"] == "websocket.failed"]
+        [error_log] = logs.events("websocket.failed")
         assert error_log["code"] == 1006
         await assert_room_exists(call_store, socket.sent[0]["room_id"])
 
     @pytest.mark.parametrize("code", [1000, 1001])
     async def test_normal_disconnect_is_not_logged_as_error(self, handler, code):
         socket = FakeSocket([disconnect_frame(code)])
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await handler.handle_websocket(socket)
 
-        assert [log for log in logs if log["event"] == "websocket.failed"] == []
+        assert logs.events("websocket.failed") == []
 
     async def test_binary_frame_is_ignored_and_later_text_frames_still_process(self, handler, call_store):
         socket = FakeSocket(
@@ -556,10 +553,10 @@ class TestSendToGonePeer:
         websocket = WebSocket(scope, receive, failing_send)
         websocket.account = ADMITTED_ACCOUNT
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await handler.handle_websocket(websocket)
 
-        assert [log["event"] for log in logs if log["event"] == "frame_send.refused"] == ["frame_send.refused"]
+        assert len(logs.events("frame_send.refused")) == 1
 
 
 async def assert_room_exists(call_store, room_id):

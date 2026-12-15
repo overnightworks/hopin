@@ -1,4 +1,4 @@
-from logline import WEBSOCKET_EVENT
+from tests.support.log_fields import fields_of
 
 POLICY_VIOLATION_CODE = 1008
 
@@ -8,15 +8,7 @@ def without_seq(frame):
 
 
 def events_named(logs, event):
-    return [entry for entry in logs if entry["event"] == event]
-
-
-def lines_of_the_handler(logs):
-    """The lines without the `sub` logline writes into the socket's session line: the admitted person, by contract."""
-    return [
-        {key: value for key, value in entry.items() if key != "sub"} if entry["event"] == WEBSOCKET_EVENT else entry
-        for entry in logs
-    ]
+    return fields_of(logs.events(event))
 
 
 def expires_at(stores, member):
