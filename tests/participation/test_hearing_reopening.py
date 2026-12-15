@@ -54,7 +54,7 @@ class TestAReopenedSession:
     def test_call_58_a_session_the_service_cut_is_reopened_and_each_sentence_enters_the_window_once(
         self, sponsored, fake_speech
     ):
-        """CALL-58."""
+        """CALL-58, CALL-395."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             first = fake_speech.sessions.wait_for(1)
@@ -75,7 +75,7 @@ class TestAReopenedSession:
     def test_call_58_the_reopening_carries_the_workload_token_fetched_anew_once_the_first_lapsed(
         self, sponsored, fake_speech, issuer_clock
     ):
-        """CALL-58."""
+        """CALL-58, CALL-395, CALL-411."""
         workload = sponsored.call.issuer.workload_answer_members
         first_workload = next_token(workload)
         with hop(sponsored) as socket:
@@ -115,7 +115,7 @@ class TestAReopenedSession:
         assert told == [state]
 
     def test_call_58_a_service_that_stays_unavailable_is_logged_as_reconnect_failed(self, sponsored, fake_speech):
-        """CALL-58."""
+        """CALL-58, CALL-396."""
         with captured_lines() as lines:
             a_hop_whose_service_stays_unavailable(sponsored, fake_speech)
 

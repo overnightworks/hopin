@@ -147,7 +147,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
     def test_call_54_the_person_whose_voice_lasts_and_the_words_so_far_stand_in_the_agents_window(
         self, agent_speaking, fake_speech
     ):
-        """CALL-54."""
+        """CALL-54, CALL-399."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)

@@ -99,10 +99,10 @@ def owner(
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_a_person_who_turns_the_switch_on_is_heard_and_a_person_whose_switch_is_off_opens_no_hop(owner: Owner) -> None:
-    """CALL-59, CALL-284: While the switch is off a person's browser opens no hop; with the switch and the microphone on
-    it sends the microphone's sound and the agent reads the sentence the speech service finds in it as a spoken line
-    of kind person under that person's name; the member who added the agent has its switch on from the start and opens
-    its one hop, the host, whose switch stays off, opens none."""
+    """CALL-59, CALL-284, CALL-418: While the switch is off a person's browser opens no hop; with the switch and the
+    microphone on it sends the microphone's sound and the agent reads the sentence the speech service finds in it as a
+    spoken line of kind person under that person's name; the member who added the agent has its switch on from the
+    start and opens its one hop, the host, whose switch stays off, opens none."""
     settle(owner.page)
     assert owner.hops.opened == []
 
@@ -158,8 +158,8 @@ def test_the_switch_and_the_microphone_each_end_the_sending_at_once_and_only_bot
 def test_a_hop_whose_audio_context_stops_is_opened_once_more_and_a_second_stop_leaves_it_closed(
     owner: Owner,
 ) -> None:
-    """CALL-59: A capture whose audio context stops after it streamed, as a failed sound device stops it, closes its
-    hop and opens a new one that streams; when that one's context stops too, no third hop opens."""
+    """CALL-59, CALL-424: A capture whose audio context stops after it streamed, as a failed sound device stops it,
+    closes its hop and opens a new one that streams; when that one's context stops too, no third hop opens."""
     page = owner.page
     page.evaluate(RECORD_CAPTURE_CONTEXTS)
     owner.press_the_switch()

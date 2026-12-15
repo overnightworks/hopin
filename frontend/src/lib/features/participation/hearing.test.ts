@@ -46,7 +46,7 @@ describe("capturing a person's microphone", () => {
         { last: "the switch", order: ["stream", "heard"] },
         { last: "the microphone", order: ["heard", "stream"] },
     ] as const)(
-        "CALL-59: starts one capture of the microphone's stream into the seat's hop when $last comes last",
+        "CALL-59, CALL-417: starts one capture of the microphone's stream into the seat's hop when $last comes last",
         ({ order }) => {
             const capture = freshCapture();
             const arrivals = {
@@ -70,7 +70,7 @@ describe("capturing a person's microphone", () => {
         },
     );
 
-    it("CALL-59: starts the hop's capture once however often it is told the same", () => {
+    it("CALL-59, CALL-417: starts the hop's capture once however often it is told the same", () => {
         const capture = freshCapture();
 
         capture.setHearers(1);
@@ -81,7 +81,7 @@ describe("capturing a person's microphone", () => {
         expect(captures.started).toHaveLength(1);
     });
 
-    it("CALL-59: moves to a replaced stream by stopping the first capture", () => {
+    it("CALL-59, CALL-421: moves to a replaced stream by stopping the first capture", () => {
         const capture = freshCapture();
         capture.setHearers(1);
         capture.setStream(stream("first"));
@@ -96,21 +96,24 @@ describe("capturing a person's microphone", () => {
 });
 
 describe("a hop that ended", () => {
-    it.each(ENDS_THAT_REOPEN)(
-        "CALL-59: is opened again once when it ended $how while an agent still hears the person",
-        async ({ end }) => {
+    it("CALL-59, CALL-423: is opened again once whichever of the ends that reopen it had, an agent still hearing", async () => {
+        const counts = [];
+        for (const { end } of ENDS_THAT_REOPEN) {
+            captures.clear();
             const capture = freshCapture();
             capture.setStream(stream("microphone"));
             capture.setHearers(1);
 
             await captures.started[0]?.end(end);
 
-            expect([live().length, captures.started.length]).toEqual([1, 2]);
-        },
-    );
+            counts.push([live().length, captures.started.length]);
+        }
+
+        expect(counts).toEqual(ENDS_THAT_REOPEN.map(() => [1, 2]));
+    });
 
     it.each(ENDS_THAT_REOPEN)(
-        "CALL-59: is not opened a second time when the reopened hop ends $how too",
+        "CALL-59, CALL-423: is not opened a second time when the reopened hop ends $how too",
         async ({ end }) => {
             const capture = freshCapture();
             capture.setStream(stream("microphone"));
@@ -141,7 +144,7 @@ describe("a hop that ended", () => {
         expect([live().length, captures.started.length]).toEqual([1, 4]);
     });
 
-    it("CALL-59: gets no new reopening from a notice that changes neither the switch nor the microphone", async () => {
+    it("CALL-59, CALL-425, CALL-426: gets no new reopening from a notice that changes neither the switch nor the microphone", async () => {
         const capture = freshCapture();
         capture.setStream(stream("microphone"));
         capture.setHearers(1);
