@@ -64,6 +64,7 @@ from hopin.signaling.frames import (
 )
 from hopin.signaling.replay import DESCRIPTION_TYPES, SUPERSEDED_BY_A_DESCRIPTION
 from hopin.stage.frames import BROWSER_FRAMES as STAGE_FRAMES  # stage
+from hopin.stage.vocabulary import AGE_MAX_MS, STATE_MAX_BYTES  # stage
 from hopin.stage.vocabulary import BROWSER_ENUMS as STAGE_BROWSER_ENUMS  # stage
 
 if TYPE_CHECKING:
@@ -329,13 +330,21 @@ def render_participation() -> str:
     return render_feature(PARTICIPATION_BROWSER_ENUMS, PARTICIPATION_FRAMES, constants)
 
 
+def render_stage() -> str:  # stage
+    constants = (  # stage
+        f"export const STATE_MAX_BYTES = {STATE_MAX_BYTES};\n"  # stage
+        f"export const AGE_MAX_MS = {AGE_MAX_MS};\n"  # stage
+    )  # stage
+    return render_feature(STAGE_BROWSER_ENUMS, STAGE_FRAMES, constants)  # stage
+
+
 def outputs(root: Path) -> dict[Path, str]:
     """Every generated file under the root, by path."""
     return {
         root / CORE_OUTPUT: render_core(),
         root / "frontend/src/lib/features/game/wire.ts": render_feature(BROWSER_ENUMS, BROWSER_FRAMES),  # game
         root / "frontend/src/lib/features/participation/wire.ts": render_participation(),  # participation
-        root / "frontend/src/lib/features/stage/wire.ts": render_feature(STAGE_BROWSER_ENUMS, STAGE_FRAMES),  # stage
+        root / "frontend/src/lib/features/stage/wire.ts": render_stage(),  # stage
     }
 
 

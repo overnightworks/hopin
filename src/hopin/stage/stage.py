@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class Attachment:
     """The table a room shows: its number (the revision that attached it), its app's name, its id, the address its frame
-    loads and the seat that brought it, or nothing once that seat has left for good."""
+    loads and the seat that brought it, which stays named after that seat has left for good."""
 
     number: int
     _: KW_ONLY

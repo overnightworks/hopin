@@ -1,12 +1,13 @@
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeGuard
 
 import structlog
 
 from hopin.errors import InvalidMessageError
 from hopin.rooms.reference import room_reference
 from hopin.signaling.features import TransitionFeature
+from hopin.signaling.replay import Supersedes
 from hopin.signaling.transition import Section
 from hopin.stage.frames import (
     AgentKey,
@@ -17,6 +18,7 @@ from hopin.stage.frames import (
     KeysFrame,
     RefusedFrame,
     SeatKey,
+    StateFrame,
 )
 from hopin.stage.person_key import person_key
 from hopin.stage.settings import (
@@ -29,7 +31,8 @@ from hopin.stage.settings import (
 )
 from hopin.stage.stage import Attachment, OpenCalls, RoomState
 from hopin.stage.start_link import create_start_link_router
-from hopin.stage.vocabulary import FEATURE_NAME, SIGNAL_TYPES, StageRefusal, StageSignal
+from hopin.stage.vocabulary import AGE_MAX_MS, FEATURE_NAME, SIGNAL_TYPES, STATE_MAX_BYTES, StageRefusal, StageSignal
+from hopin.utf8 import utf8_length
 from hopin.web.routes import always_alive
 
 if TYPE_CHECKING:
@@ -52,6 +55,8 @@ logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
 STAGE = Section[RoomState](FEATURE_NAME)
+# The newest state is the only one a seat's replay log keeps.
+NEWEST_STATE = Supersedes(frozenset({StageSignal.STAGE_STATE}))
 
 
 class StageTransitions(TransitionFeature):
@@ -70,6 +75,7 @@ class StageTransitions(TransitionFeature):
         self._handlers = {
             StageSignal.STAGE_ATTACH.value: self._on_attach,
             StageSignal.STAGE_DETACH.value: self._on_detach,
+            StageSignal.STAGE_STATE.value: self._on_state,
         }
 
     @property
@@ -104,9 +110,13 @@ class StageTransitions(TransitionFeature):
         transition.send(peer_id, _table_frame(_state_of(view)).to_json())
         self._tell_keys(view, _state_of(view), transition)
 
-    def seat_left(self, view: RoomView, _peer_id: PeerId, transition: Transition) -> None:
-        """Tell the room's seats the person keys of the seats left while a table is attached."""
-        self._tell_keys(view, _state_of(view), transition)
+    def seat_left(self, view: RoomView, peer_id: PeerId, transition: Transition) -> None:
+        """Tell the room's seats the person keys of the seats left while a table is attached; when the seat that
+        brought the table left, no seat's log keeps its state."""
+        state = _state_of(view)
+        held = state.attachment
+        gone_with_state = NEWEST_STATE if held is not None and held.opener == peer_id else None
+        self._tell_keys(view, state, transition, gone_with_state)
 
     def agent_places_changed(self, view: RoomView, transition: Transition) -> None:
         """An agent took a place or freed one: tell every seat the keys of the room's people and agents again."""
@@ -131,14 +141,16 @@ class StageTransitions(TransitionFeature):
         _tell_room(view, attached, transition)
         self._tell_keys(view, attached, transition)
 
-    def _tell_keys(self, view: RoomView, state: RoomState, transition: Transition) -> None:
+    def _tell_keys(
+        self, view: RoomView, state: RoomState, transition: Transition, supersedes: Supersedes | None = None
+    ) -> None:
         """Send every seat the keys of the room's seats and agents while a table is attached."""
         held = state.attachment
         if held is None:
             return
         keys = self._keys_frame(view, held).to_json()
         for member in view.members:
-            transition.send(member, keys)
+            transition.send(member, keys, supersedes)
 
     def _keys_frame(self, view: RoomView, held: Attachment) -> KeysFrame:
         seats = [
@@ -165,7 +177,7 @@ class StageTransitions(TransitionFeature):
 
     def _on_detach(self, view: RoomView, peer_id: PeerId, frame: ForeignFrame, transition: Transition) -> None:
         attachment = frame.data.get("attachment")
-        if not isinstance(attachment, int) or isinstance(attachment, bool):
+        if not _is_integer(attachment):
             raise InvalidMessageError("A detach needs the attachment's number")
         state = _state_of(view)
         held = state.attachment
@@ -180,7 +192,37 @@ class StageTransitions(TransitionFeature):
             partial(logger.info, "stage.detached", room_ref=room_reference(view.room_id), attachment=attachment),
             partial(self._open_calls.detached, held.app, held.table, view.room_id),
         )
-        _tell_room(view, detached, transition)
+        _tell_room(view, detached, transition, NEWEST_STATE)
+
+    def _on_state(self, view: RoomView, peer_id: PeerId, frame: ForeignFrame, transition: Transition) -> None:
+        """Relay the state of the seat that brought the table, unread, to every other seat; nothing is stored or
+        logged of it beyond each seat's newest."""
+        attachment = frame.data.get("attachment")
+        state = frame.data.get("state")
+        age_ms = frame.data.get("age_ms")
+        if not (_is_integer(attachment) and isinstance(state, str) and _is_age(age_ms)):
+            raise InvalidMessageError("A state needs the attachment's number, a text and an age in milliseconds")
+        held = _state_of(view).attachment
+        if held is None or held.number != attachment or held.opener != peer_id:
+            return
+        size = utf8_length(state)
+        if size is None or size > STATE_MAX_BYTES:
+            return
+        # A follower's broken write must not fail the opener's frame, which a state every tenth of a second would make
+        # likely; the log carries the error's type alone.
+        transition.log_broken_writes_as("stage_state.failed")
+        relayed = StateFrame(attachment, state, age_ms).to_json()
+        for member in view.members:
+            if member != peer_id:
+                transition.send(member, relayed, NEWEST_STATE)
+
+
+def _is_integer(value: object) -> TypeGuard[int]:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_age(value: object) -> TypeGuard[int]:
+    return _is_integer(value) and 0 <= value <= AGE_MAX_MS
 
 
 def _state_of(view: RoomView) -> RoomState:
@@ -194,9 +236,9 @@ def _table_frame(state: RoomState) -> AttachedTableFrame | EmptyTableFrame:
     return AttachedTableFrame(state.revision, held.number, held.app, held.table, held.source, held.opener)
 
 
-def _tell_room(view: RoomView, state: RoomState, transition: Transition) -> None:
+def _tell_room(view: RoomView, state: RoomState, transition: Transition, supersedes: Supersedes | None = None) -> None:
     for member in view.members:
-        transition.send(member, _table_frame(state).to_json())
+        transition.send(member, _table_frame(state).to_json(), supersedes)
 
 
 @dataclass(frozen=True)

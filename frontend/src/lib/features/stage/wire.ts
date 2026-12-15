@@ -7,6 +7,7 @@ export enum STAGE_SIGNAL {
     STAGE_TABLE = "stage_table",
     STAGE_KEYS = "stage_keys",
     STAGE_REFUSED = "stage_refused",
+    STAGE_STATE = "stage_state",
 }
 
 export enum STAGE_REFUSAL {
@@ -67,9 +68,20 @@ export type RefusedFrame = {
     reason: STAGE_REFUSAL;
 };
 
+export type StateFrame = {
+    type: STAGE_SIGNAL.STAGE_STATE;
+    attachment: number;
+    state: string;
+    age_ms: number;
+};
+
 export type StageFrameByType = {
     [STAGE_SIGNAL.STAGE_APPS]: AppsFrame;
     [STAGE_SIGNAL.STAGE_TABLE]: AttachedTableFrame | EmptyTableFrame;
     [STAGE_SIGNAL.STAGE_KEYS]: KeysFrame;
     [STAGE_SIGNAL.STAGE_REFUSED]: RefusedFrame;
+    [STAGE_SIGNAL.STAGE_STATE]: StateFrame;
 };
+
+export const STATE_MAX_BYTES = 1024;
+export const AGE_MAX_MS = 86400000;
