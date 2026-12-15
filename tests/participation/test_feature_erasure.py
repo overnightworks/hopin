@@ -481,7 +481,7 @@ class TestTheAgentStateAnErasureTakesOut:
             set(),
         )
 
-    async def test_call_252_the_erasure_of_an_owner_ends_the_registration_it_owns_and_its_tile_leaves_with_the_seat(
+    async def test_call_252_the_erasure_of_an_owner_ends_the_registration_and_hearing_token_it_owns_and_its_tile_leaves(
         self, handler, participation, owned_agent, held_hearing
     ):
         """CALL-252: A registration that names the account as owner, and its hearing token, are counted as redact and
