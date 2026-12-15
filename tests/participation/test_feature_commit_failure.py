@@ -22,6 +22,7 @@ from hopin.participation.vocabulary import (
     ParticipationSignal,
     ServiceBusy,
 )
+from hopin.signaling.call_store import RoomPlaces
 from hopin.signaling.scheduler import DeadlineKind
 from tests.participation.support.own_accounts import (
     AGENT,
@@ -70,19 +71,16 @@ def acting_for(browser):
 
 
 def takes_a_place(commit):
-    return bool(commit.places_taken)
+    return commit.places is not None and bool(commit.places.taken)
 
 
 def releases_a_place(commit):
-    return bool(commit.places_released)
+    return commit.places is not None and bool(commit.places.released)
 
 
 def commit_of_no_change_in(room_id):
     """Whether a commit holds the room's id and no edits, frames or places: a feature's seat change that adds none."""
-    return lambda commit: (
-        commit.room_id == room_id
-        and not (commit.edits or commit.frames or commit.places_taken or commit.places_released)
-    )
+    return lambda commit: commit.places == RoomPlaces(room_id) and not (commit.edits or commit.frames)
 
 
 async def resumed(browser):

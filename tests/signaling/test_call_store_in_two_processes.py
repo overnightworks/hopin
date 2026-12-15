@@ -25,7 +25,7 @@ from hopin.config.constants import (
 )
 from hopin.people import CALL_KIND, SEAT_KIND
 from hopin.rooms.models import Account
-from hopin.signaling.call_store import Commit, ParticipantRemoved, SeatForgotten
+from hopin.signaling.call_store import Commit, ParticipantRemoved, RoomPlaces, SeatForgotten
 from tests.stores.support.call_client import Browser, candidate_to, lock_round_trip, received
 from tests.stores.support.call_redis import (
     call_state,
@@ -388,7 +388,7 @@ class TestWhatALostProcessLeaves:
 
         async def take_and_release_stale(process: Process) -> frozenset[str]:
             await take_agent_place(process.store, host.room_id, "agent")
-            await process.store.commit(Commit(room_id=host.room_id, places_released=("an-older-agent",)))
+            await process.store.commit(Commit(places=RoomPlaces(host.room_id, released=("an-older-agent",))))
             return agent_ids(await process.store.get_room(host.room_id))
 
         lost, kept_by_stale_release = played_process(redis_url, take_and_release_stale)
