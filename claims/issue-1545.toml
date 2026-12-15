@@ -1,8 +1,0 @@
-claim_id = "fd1e588b5f5243cd8efae79d6df71a30"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "47a593d7795098bbddb43fda619b02781d5eaaef"
-branch = "claude/issue-1545-utf8-measure-one-owner"
-scope = ["pyproject.toml", "src/hopin/participation/chat_window.py", "src/hopin/participation/speaking.py", "src/hopin/utf8.py", "tests/test_utf8.py"]
-opened_commit = "5f46d2ed0b5ee32a62d519124dd58da571e03fbf"
-whole_reason = "One function moves to its own module with its two callers and the import contract that must name it, which only work together."
