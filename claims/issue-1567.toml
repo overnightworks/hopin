@@ -1,0 +1,8 @@
+claim_id = "d077e139be39415d84e7fc507b66922a"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "e7b8bd870e3349c59411a0dad8c86e2f0b7da92e"
+branch = "claude/issue-1567-speech-client-0-33-0"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "uv.lock"]
+opened_commit = "75cf4654fed710d84f78823d20fe9e89157f6e0d"
+whole_reason = "One dependency moves in its Python and browser forms with both lockfiles."
