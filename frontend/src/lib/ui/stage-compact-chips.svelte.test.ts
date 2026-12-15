@@ -21,7 +21,7 @@ describe("an agent tile's compact chips", () => {
             narrow: false,
             spacious: false,
             seeing: false,
-            expected: { hearing: false, seeing: false, listening: true },
+            expected: { hearing: true, seeing: false, listening: true },
         },
         {
             figured: false,
