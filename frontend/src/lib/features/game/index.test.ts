@@ -75,7 +75,6 @@ async function installedGame({
         thinkAgentFigure: () => undefined,
         closeMore: () => undefined,
         onCallEnded: (hook) => void callEndedHooks.push(hook),
-        onSessionLive: () => undefined,
         startLink: null,
         onMicrophone: () => undefined,
         takePicture: () => Promise.resolve(null),

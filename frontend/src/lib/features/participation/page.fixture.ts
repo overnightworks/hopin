@@ -138,7 +138,6 @@ export async function installedParticipation(installOn?: typeof install) {
         onCallEnded: (hook) => {
             callEndedHooks.push(hook);
         },
-        onSessionLive: () => undefined,
         startLink: null,
     };
     await (installOn ?? ((on) => installWith(on, players.createPlayer)))(core);
