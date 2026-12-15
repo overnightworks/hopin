@@ -84,6 +84,13 @@ def told_before_a_hop_is_left(*seats):
         yield told
 
 
+@contextmanager
+def logged_before_a_hop_is_left(lines):
+    """The hops the block drives stay open until the route's log names a hop's end, so it has logged the ending."""
+    with hop_held_until(lambda: lines.wait_for("hearing.ended")):
+        yield
+
+
 def not_hearing_told(seat):
     """The state the seat is next told for the owner's seat, which the one agent of the scene hears; the frames before
     it, which name no state, pass over."""
