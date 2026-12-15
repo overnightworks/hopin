@@ -33,18 +33,18 @@
     const frameOrigin = $derived(new URL(src).origin);
     // The attachment the last `hello` named: the frame's `seats` count only after one.
     let greeted: number | null = null;
-    // The role the last message told the frame, so that a role is posted again only when it changes.
-    let toldRole: boolean | null = null;
+    // Whether this seat brought the table, which is told to the frame again only when it changes.
+    const drives = $derived(table.drives);
 
     // Messages go to the mounted frame's exact origin.
     const postToFrame = ({ message, targetOrigin }: { message: object; targetOrigin: string }) => {
         ((frame as HTMLIFrameElement).contentWindow as Window).postMessage(message, targetOrigin);
     };
     const isGreeted = () => greeted !== null && greeted === table.current?.attachment;
-    const postRole = () => {
+    const postRole = (told: boolean) => {
+        if (!isGreeted()) return;
         const { table: tableId } = table.current as CurrentTable;
-        toldRole = table.drives;
-        postToFrame(roleMessage(tableId, toldRole, frameOrigin));
+        postToFrame(roleMessage(tableId, told, frameOrigin));
     };
     // The state of the seat that drives goes to the frame once it has said hello and been told its role, at the pace.
     const poster = new Paced<Relayed>((relayed) => {
@@ -75,7 +75,7 @@
                 (event.source as Window).postMessage(greeting.hello, greeting.targetOrigin);
                 greeted = greeting.hello.attachment;
                 chairs.hello();
-                postRole();
+                postRole(drives);
                 poster.again();
                 return;
             }
@@ -94,9 +94,9 @@
     });
 
     $effect(() => {
-        const drives = table.drives;
+        const told = drives;
         untrack(() => {
-            if (isGreeted() && drives !== toldRole) postRole();
+            postRole(told);
         });
     });
 
