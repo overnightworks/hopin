@@ -122,7 +122,7 @@ class TestAFrameWithoutItsFields:
             for index, data in enumerate(forms)
         ],
     )
-    async def test_call_57_62_63_a_frame_that_names_no_agent_or_request_in_its_form_is_an_invalid_message(
+    async def test_call_57_62_63_302_383_a_frame_missing_its_agent_request_or_boolean_is_an_invalid_message(
         self, call, signal, data
     ):
         """CALL-57, CALL-302, CALL-63 and CALL-383: A switch names the agent by its id and says on or off as a boolean;

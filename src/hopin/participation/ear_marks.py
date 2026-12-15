@@ -148,7 +148,8 @@ class EarMarks:
 
     def seat_changed(self, view: RoomView) -> None:
         """Tell every seat of the room its marks again after a seat's park or resume."""
-        self._in_own_turn(view.room_id, self._tell_everyone)
+        if self.shows_marks_in(view.room_id):
+            self._in_own_turn(view.room_id, self._tell_everyone)
 
     def hop_failed(self, handle: HearingHandle, failure: HopFailure) -> None:
         """The seat's hop ended not heard: record why and tell every seat, as often as hops end. A hop that is no longer
@@ -176,7 +177,7 @@ class EarMarks:
         held = self._held_in(view)
         clean = held.without(seat)
         if clean != held and not self._hearing.hearers(view.room_id, seat):
-            transition.put(NOT_HEARING, clean)
+            self._put(view, transition, clean)
 
     def stop_wait(self, seat: PeerId) -> None:
         """The seat has left, or its room has ended: its `busy` wait has nothing to clear."""

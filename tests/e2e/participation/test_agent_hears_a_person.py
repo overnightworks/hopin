@@ -300,30 +300,37 @@ def test_a_member_whose_hop_a_busy_service_refuses_shows_not_hearing_in_every_se
     assert (owner.hops.opened, owner.host_hops.opened) == ([], [])
 
 
+def the_sound_device_fails(owner: Owner) -> None:
+    owner.page.evaluate(REFUSE_THE_CAPTURE_CONTEXT)
+    owner.press_the_switch()
+
+
+def the_hearing_socket_never_reaches_the_server(owner: Owner) -> None:
+    sockets: list[WebSocketRoute] = []
+    owner.page.route_web_socket("**/ws/hearing/**", lambda socket: sockets.append(socket))
+    owner.press_the_switch()
+    until(owner.page, lambda: len(sockets) == 1, "the page's hearing socket")
+    sockets[0].close(code=SOCKET_CLOSED_BY_THE_SERVER_ERROR)
+
+
 @pytest.mark.parametrize(
-    "failing",
+    "fail_the_capture",
     [
-        pytest.param("the_sound_device_fails", id="the_sound_device_fails"),
-        pytest.param("the_hearing_socket_never_reaches_the_server", id="the_hearing_socket_never_reaches_the_server"),
+        pytest.param(the_sound_device_fails, id="the_sound_device_fails"),
+        pytest.param(the_hearing_socket_never_reaches_the_server, id="the_hearing_socket_never_reaches_the_server"),
     ],
 )
-def test_a_capture_that_fails_in_the_browser_shows_not_hearing_in_every_seat(owner: Owner, failing: str) -> None:
+def test_a_capture_that_fails_in_the_browser_shows_not_hearing_in_every_seat(
+    owner: Owner, fail_the_capture: Callable[[Owner], None]
+) -> None:
     """CALL-380, CALL-381: A capture the browser cannot run, because it has no audio context or its hearing socket
     never reaches the server, reaches no hop of the speech service, and the owner's marks and switch, and its tile's
     mark in every other seat, show the not-hearing look."""
     page = owner.page
     owner.member_is_heard_no_more()
-    sockets: list[WebSocketRoute] = []
-    if failing == "the_sound_device_fails":
-        page.evaluate(REFUSE_THE_CAPTURE_CONTEXT)
-    else:
-        page.route_web_socket("**/ws/hearing/**", lambda socket: sockets.append(socket))
     sessions_before = len(owner.speech.sessions)
 
-    owner.press_the_switch()
-    if failing != "the_sound_device_fails":
-        until(page, lambda: len(sockets) == 1, "the page's hearing socket")
-        sockets[0].close(code=SOCKET_CLOSED_BY_THE_SERVER_ERROR)
+    fail_the_capture(owner)
 
     owner.shows_not_hearing(page, (owner.scene.host, owner.scene.member), FAILED)
     assert len(owner.speech.sessions) == sessions_before
