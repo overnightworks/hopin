@@ -1,0 +1,8 @@
+claim_id = "58a96f484c4b428ea9100e501fb8c337"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "e13eabf2640313041928acaf0a9f71c64f31f653"
+branch = "claude/issue-1327-erasure-ends-owned-agents-hearing-tokens"
+scope = ["docs/call.md", "src/hopin/participation", "tests/participation/test_feature_erasure.py"]
+opened_commit = "7a4b0cfac5888ab032cfd5de37beaab3f6da8d85"
+whole_reason = "The erasure path in participation, its rule in call.md and the test that proves it."
