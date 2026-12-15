@@ -35,9 +35,9 @@ from tests.participation.support.own_accounts import (
     owner_and_member_offered_the_agent,
 )
 from tests.participation.support.people import person_named, room_of
-from tests.participation.support.speaking import announced_since
+from tests.participation.support.speaking import LONG, announced_since, speak, talks_over
 from tests.participation.support.windows import dial
-from tests.signaling.support.browsers import host_and_guest
+from tests.signaling.support.browsers import host_and_guest, sent_frames
 from tests.support.call_state import redis_client
 from tests.support.log_lines import captured_lines
 
@@ -63,6 +63,12 @@ def hearing_frames(browser):
 def heard_seats(browser):
     """The seats each `heard_seats` frame the browser was sent marks, as the frames name them, in order."""
     return [frame["seats"] for frame in browser.frames(ParticipationSignal.HEARD_SEATS)]
+
+
+def partial_words(participation, room_id):
+    """The words the guest's agent shows of the people talking over it, by the shown name in the order they began."""
+    record = participation.read_window(GUEST, room_id).talked_over
+    return [(partial.name, partial.text) for partial in record.speech]
 
 
 def lines_of(participation, person, room_id):
@@ -97,6 +103,17 @@ async def dialed(link, participation):
     host, guest = await host_and_guest(link)
     agent = await dial(participation, guest)
     return host, guest, agent
+
+
+@pytest_asyncio.fixture(params=["the_sponsor", "a_seat_that_does_not_sponsor_the_agent"])
+async def heard_seat(request, dialed):
+    """The account and browser of a seat the dialed agent hears: its sponsor, which hears it by default, or the host,
+    whose own switch is turned on."""
+    host, guest, agent = dialed
+    if request.param == "the_sponsor":
+        return GUEST, guest
+    await host.say(switch(agent.agent_id, on=True))
+    return HOST, host
 
 
 @pytest_asyncio.fixture
@@ -134,31 +151,28 @@ class TestTheDefault:
         assert isinstance(await open_hearing(participation, GUEST, guest.peer_id), HearingHandle)
         assert await open_hearing(participation, HOST, host.peer_id) is HearingRefusal.NOBODY_HEARS
 
-    async def test_call_284_an_owner_who_added_their_own_agent_starts_on_and_the_member_is_told_off(
-        self, invitation_of
+    @pytest.mark.parametrize(
+        ("adder", "owner_on"),
+        [
+            pytest.param(OWNER, True, id="the_owner_who_added_it"),
+            pytest.param("guest", False, id="a_member_who_added_it"),
+        ],
+    )
+    async def test_call_284_the_switch_starts_on_for_the_seat_that_added_the_agent_and_off_for_the_other(
+        self, invitation_of, participation, adder, owner_on
     ):
-        """CALL-284: The switch starts on for the sponsor who added the agent from their own seat, and off for the
-        member."""
-        owner, member, agent = await invitation_of(OWNER)
+        """CALL-284: The switch starts on for the seat that sent the invitation and off for the other seat, whether
+        that is the sponsor that accepted it or a member."""
+        owner, member, agent = await invitation_of(adder)
 
         assert (hearing_frames(owner), hearing_frames(member)) == (
-            [(agent.agent_id, True)],
-            [(agent.agent_id, False)],
+            [(agent.agent_id, owner_on)],
+            [(agent.agent_id, not owner_on)],
         )
-
-    async def test_call_284_the_member_who_added_an_agent_starts_on_and_its_owner_starts_off(
-        self, invitation_of, participation
-    ):
-        """CALL-284: The switch starts on for the seat that sent the invitation, and off for the sponsor that accepted
-        it."""
-        owner, member, agent = await invitation_of("guest")
-
-        assert (hearing_frames(owner), hearing_frames(member)) == (
-            [(agent.agent_id, False)],
-            [(agent.agent_id, True)],
-        )
-        assert await open_hearing(participation, person_named(OWNER), owner.peer_id) is HearingRefusal.NOBODY_HEARS
-        assert isinstance(await open_hearing(participation, person_named("guest"), member.peer_id), HearingHandle)
+        assert [
+            isinstance(await open_hearing(participation, person_named(name), seat.peer_id), HearingHandle)
+            for name, seat in ((OWNER, owner), ("guest", member))
+        ] == [owner_on, not owner_on]
 
     async def test_call_284_every_switch_starts_off_when_the_inviter_left_before_the_accept(
         self, participation, invited_by_the_member, recorded
@@ -312,7 +326,28 @@ class TestEverySeatsSwitch:
 
         await heard(participation, host.peer_id, "a secret sentence", began_at=0.0)
 
-        assert all("a secret sentence" not in str(browser.sockets[0].sent) for browser in (host, guest))
+        assert all("a secret sentence" not in "".join(map(str, sent_frames(browser))) for browser in (host, guest))
+
+    async def test_call_105_a_seat_that_does_not_sponsor_the_agent_takes_its_own_partial_away_by_its_switch(
+        self, participation, call
+    ):
+        """CALL-57, CALL-105: A seat's words go with its turn when it switches the agent's hearing off, whoever
+        sponsors the agent, and another seat's turn is not touched."""
+        host, guest, mozart, _ = call
+        room_id = room_of(host)
+        await host.say(switch(mozart.agent_id, on=True))
+        await speak(participation, room_id=room_id, render=LONG)
+        for seat, words in ((guest, "from the guest"), (host, "from the host")):
+            await talks_over(participation, room_id, seat.peer_id)
+            participation.speech.words_heard(room_id, seat.peer_id, words)
+        before = partial_words(participation, room_id)
+
+        await host.say(switch(mozart.agent_id, on=False))
+
+        assert (before, partial_words(participation, room_id)) == (
+            [("guest", "from the guest"), ("host", "from the host")],
+            [("guest", "from the guest")],
+        )
 
 
 class TestTheEarMark:
@@ -551,6 +586,20 @@ class TestNotHearing:
             for browser in (owner, member)
         ] == [{"type": "heard_seats", "seats": [a_seat(owner, [agent], state)]}] * 2
 
+    async def test_call_371_a_busy_seat_that_does_not_sponsor_its_agent_is_told_busy_to_every_seat(
+        self, participation, invitation_of
+    ):
+        """CALL-371, CALL-372: A seat the agent does not sponsor whose hop the service refuses busy is told to every
+        seat as busy, as a sponsor's is."""
+        owner, member, agent = await invitation_of("guest")
+        handle = await open_hearing(participation, person_named("guest"), member.peer_id)
+
+        await reported(participation.hop_failed, handle, ServiceBusy(2))
+
+        assert [newest_seats(browser) for browser in (owner, member)] == [
+            [a_seat(member, [agent], HearingFailure.BUSY)]
+        ] * 2
+
     async def test_call_372_a_busy_seat_clears_at_its_retry_after_and_not_before(
         self, scheduler, participation, invitation_of
     ):
@@ -767,39 +816,6 @@ class TestTheSoundOfASeatThatDoesNotSponsorTheAgent:
 
         assert handle.agent == agent.person
 
-    @pytest.mark.parametrize(
-        "end",
-        [
-            pytest.param(leave_by_the_agent, id="leave"),
-            pytest.param(remove_by_the_host, id="removal"),
-            pytest.param(leave_by_the_sponsor, id="the_sponsors_seat_leaving"),
-        ],
-    )
-    async def test_call_291_a_session_ends_with_its_serving_agent_for_every_seat_it_serves(
-        self, participation, member_hearing, dialed, end
-    ):
-        """CALL-291, CALL-292: When the agent that serves a seat's session ends, the session ends and the record holds
-        nothing for the seat, though the seat is not the agent's sponsor."""
-        host, guest, agent = dialed
-        await host.say(switch(agent.agent_id, on=True))
-        handle = await open_hearing(participation, HOST, host.peer_id)
-
-        await end(participation, host, guest, agent)
-
-        assert (handle.ended.is_set(), hearers(member_hearing, room_of(host), host.peer_id)) == (True, set())
-
-    async def test_call_291_the_end_of_a_serving_agents_lease_ends_the_session(
-        self, participation, scheduler, invitation_of
-    ):
-        """CALL-291, CALL-292: The lease end of the agent that serves a seat ends the seat's session, whoever sponsors
-        the agent."""
-        _owner, member, _agent = await invitation_of("guest")
-        handle = await open_hearing(participation, person_named("guest"), member.peer_id)
-
-        await scheduler.advance(LEASE_SECONDS)
-
-        assert handle.ended.is_set()
-
     async def test_call_291_a_session_goes_on_when_the_seat_switches_off_an_agent_that_does_not_serve_it(
         self, participation, link
     ):
@@ -856,15 +872,19 @@ class TestTheGate:
 
         assert await open_hearing(participation, GUEST, guest.peer_id) is HearingRefusal.NOBODY_HEARS
 
-    async def test_call_57_a_seat_with_its_switch_off_is_refused_and_its_handle_ends(self, participation, dialed):
-        """CALL-290: Switching the last agent that hears the seat off ends the seat's handle."""
-        _host, guest, agent = dialed
-        handle = await open_hearing(participation, GUEST, guest.peer_id)
+    async def test_call_57_a_seat_with_its_switch_off_is_refused_and_its_handle_ends(
+        self, participation, dialed, heard_seat
+    ):
+        """CALL-290, CALL-291: Switching the last agent that hears the seat off ends the seat's handle, whoever
+        sponsors the agent."""
+        _host, _guest, agent = dialed
+        account, seat = heard_seat
+        handle = await open_hearing(participation, account, seat.peer_id)
 
-        await guest.say(switch(agent.agent_id, on=False))
+        await seat.say(switch(agent.agent_id, on=False))
 
         assert handle.ended.is_set()
-        assert await open_hearing(participation, GUEST, guest.peer_id) is HearingRefusal.NOBODY_HEARS
+        assert await open_hearing(participation, account, seat.peer_id) is HearingRefusal.NOBODY_HEARS
 
     async def test_call_57_a_seat_has_one_handle_and_a_newer_one_ends_the_older_first(self, participation, dialed):
         """CALL-289: A seat has at most one handle; opening another ends the older one."""
@@ -1041,16 +1061,17 @@ class TestTheEnds:
         ],
     )
     async def test_call_57_every_exit_path_ends_hearing_at_once_and_the_handle_with_it(
-        self, participation, member_hearing, dialed, end
+        self, participation, member_hearing, dialed, heard_seat, end
     ):
-        """CALL-290, CALL-292: Leave, removal, the sponsor's leaving, the call's end and shutdown each end the record's
-        entries and the seat's handle at once."""
+        """CALL-290, CALL-291, CALL-292, CALL-388: Leave, removal, the sponsor's leaving, the call's end and shutdown
+        each end the record's entries and the handle of a seat the agent hears, its sponsor or not, at once."""
         host, guest, agent = dialed
-        handle = await open_hearing(participation, GUEST, guest.peer_id)
+        account, seat = heard_seat
+        handle = await open_hearing(participation, account, seat.peer_id)
 
         await end(participation, host, guest, agent)
 
-        assert hearers(member_hearing, room_of(host), guest.peer_id) == set()
+        assert hearers(member_hearing, room_of(host), seat.peer_id) == set()
         assert handle.ended.is_set()
 
     @pytest.mark.parametrize(
@@ -1068,16 +1089,19 @@ class TestTheEnds:
 
         assert recorded.reported == ["member_ended", "speaker_ended"]
 
+    @pytest.mark.parametrize("adder", [OWNER, "guest"], ids=["the_sponsor", "a_seat_that_does_not_sponsor_the_agent"])
     async def test_call_57_the_end_of_an_agents_lease_ends_hearing_at_once(
-        self, participation, scheduler, member_hearing, invitation_of
+        self, participation, scheduler, member_hearing, invitation_of, adder
     ):
-        """CALL-292: An agent whose lease runs out stops hearing at once."""
-        owner, _member, _agent = await invitation_of(OWNER)
-        handle = await open_hearing(participation, person_named(OWNER), owner.peer_id)
+        """CALL-291, CALL-292: An agent whose lease runs out stops hearing at once, and the handle of the seat that it
+        serves ends, whoever sponsors the agent."""
+        owner, member, _agent = await invitation_of(adder)
+        seat = {OWNER: owner, "guest": member}[adder]
+        handle = await open_hearing(participation, person_named(adder), seat.peer_id)
 
         await scheduler.advance(LEASE_SECONDS)
 
-        assert hearers(member_hearing, owner.room_id, owner.peer_id) == set()
+        assert hearers(member_hearing, owner.room_id, seat.peer_id) == set()
         assert handle.ended.is_set()
 
     async def test_call_57_a_rejoined_agent_hears_only_what_began_after_its_new_join(
