@@ -37,7 +37,9 @@ e2e: frontend
 # Replaces tests/e2e/durations/e2e.json with the durations that main's newest successful CI run joined from its shards.
 refresh-e2e-durations:
 	run=$$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId') && \
-	gh run download "$$run" --name e2e-durations --dir tests/e2e/durations
+	scratch=$$(mktemp -d) && \
+	gh run download "$$run" --name e2e-durations --dir "$$scratch" && \
+	mv "$$scratch/e2e.json" tests/e2e/durations/e2e.json
 
 # HOPIN_TEST_REDIS_URL and HOPIN_TEST_POSTGRES_URL name the stores; the Postgres user may create databases.
 shared-stores:
