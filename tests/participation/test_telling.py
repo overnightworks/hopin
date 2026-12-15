@@ -1,7 +1,11 @@
+import pytest
+
 from hopin.participation.frames import AgentStopFrame
 from hopin.participation.telling import send_in_room
 from hopin.signaling.frames import PeerId
 from hopin.signaling.transition import RoomView, Transition
+
+pytestmark = pytest.mark.integration
 
 SITTING = PeerId("sitting")
 LEFT = PeerId("left")
