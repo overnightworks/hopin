@@ -1,7 +1,0 @@
-claim_id = "c9235cbc5acb403c98483bca53e6ab0f"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "15ea687f3e22599dba61c3bfb13c4eee23e4732c"
-branch = "claude/issue-1462-slow-flows-drop-wait"
-scope = ["tests/e2e/participation/test_agent_figure.py", "tests/signaling/test_call_store_in_two_processes.py"]
-opened_commit = "e33d6be913ba9004c3d7e2346671b56252c75198"
