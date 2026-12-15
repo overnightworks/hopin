@@ -1,8 +1,0 @@
-claim_id = "24bfa1be49d74e19b3a4b99c4d7bae56"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "cfa16e63413e95251d6b099a675bdc2accbfc96b"
-branch = "claude/issue-1523-design-0-50-0"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "uv.lock"]
-opened_commit = "5ca69d8c7a5f454b1deeb7ae0278042ca59d8259"
-whole_reason = "One kit pin move: both pins and their two lockfiles change together."
