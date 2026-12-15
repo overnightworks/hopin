@@ -17,6 +17,7 @@ from agents.calling import (
     OpenInvitation,
     OwnerAt,
     SeatedFacts,
+    calls_again,
     control_row,
     control_view,
     invite,
@@ -306,7 +307,7 @@ def _control_row(live: LiveAgent, decided: CallingOffer, told: ControlOutcome | 
         live.name,
         state,
         told if state is ControlRowState.ENDED else None,
-        calls_again=control_row(decided, None) is ControlRowState.AVAILABLE,
+        calls_again=calls_again(decided),
     )
 
 
