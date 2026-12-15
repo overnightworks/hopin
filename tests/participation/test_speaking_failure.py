@@ -5,6 +5,7 @@ from functools import partial
 
 import pytest
 from agents.member import LEASE_SECONDS, SPEAK_TOOL, PlaceRef
+from logline.testing import captured
 from speech_client.wire import (
     RefusalCode,
     VoiceId,
@@ -30,7 +31,7 @@ from tests.participation.support.speaking_scene import (
 )
 from tests.support.agent_speak import TEXT, speak
 from tests.support.dialed_call import join_arguments
-from tests.support.log_lines import captured_lines
+from tests.support.log_fields import is_logged
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
@@ -96,7 +97,7 @@ class TestWhenTheSentenceCannotBeSpoken:
             joined_agent.standings()
         grants_before = len(grants(joined_agent, CLIENT_CREDENTIALS_GRANT))
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             dialed = speak(joined_agent)
         drained(joined_agent)
 
@@ -120,7 +121,7 @@ class TestWhenTheVoiceFails:
         """CALL-61."""
         speaking(speech_origin, answer)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             written = speak(joined_agent)
         drained(joined_agent)
 
@@ -142,7 +143,7 @@ class TestWhenTheVoiceFails:
         """CALL-61."""
         speaking(speech_origin, answer)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             spoken = speak(joined_agent, seconds=None)
             joined_agent.call.after_sounds_released(1)
         drained(joined_agent)
@@ -163,7 +164,7 @@ class TestWhenTheVoiceFails:
         """CALL-61."""
         adding_call.issuer.service_accounts_enabled = False
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             written = speak(joined_agent)
 
         assert (written.outcome, failures_of(logs), speech_requests(speech_origin)) == (
@@ -176,7 +177,7 @@ class TestWhenTheVoiceFails:
         self, joined_agent, speech_origin
     ):
         """CALL-61."""
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             written = speak(joined_agent, text="... !?")
 
         assert (written.outcome, failures_of(logs), speech_requests(speech_origin)) == (
@@ -194,7 +195,7 @@ class TestASentenceWithNoText:
         place = PlaceRef(kind=CALL_KIND, id=joined_agent.owner.room_id).model_dump()
         arguments = {"place": place, "text": "   "}
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             dialed = joined_agent.call.call(joined_agent.token, SPEAK_TOOL, arguments)
 
         assert (refusal_of(dialed), failures_of(logs), speech_requests(speech_origin)) == (
@@ -229,7 +230,7 @@ class TestAServiceThatIsNotThere:
 
     def test_call_61_the_sentence_is_written_and_unreachable_is_logged(self, joined_agent):
         """CALL-61."""
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             written = speak(joined_agent)
 
         assert (written.outcome, failures_of(logs)) == ({"written": True}, ["unreachable"])
@@ -275,11 +276,11 @@ class TestNothingLeaks:
 
     def test_call_60_a_debug_log_of_a_sentence_carries_no_text_no_sound_and_no_token(self, joined_agent, caplog):
         """CALL-60."""
-        with caplog.at_level(logging.DEBUG), captured_lines() as logs:
+        with caplog.at_level(logging.DEBUG), captured("hopin", level="debug") as logs:
             speak(joined_agent)
             sound_at(joined_agent, joined_agent.member)
         issuer = joined_agent.call.issuer
         tokens = issuer.issued_access_tokens
 
-        leaked = [needle for needle in (TEXT, SOUND.hex(), *tokens) if needle in caplog.text or needle in repr(logs)]
+        leaked = [needle for needle in (TEXT, SOUND.hex(), *tokens) if needle in caplog.text or is_logged(logs, needle)]
         assert leaked == []

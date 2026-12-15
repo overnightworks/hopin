@@ -5,7 +5,6 @@ import json
 import re
 
 import pytest
-import structlog.testing
 from agents.calling import ControlOutcome, ControlRefusal
 from agents.mcp_server.listen import ResourceChanges
 from agents.mcp_wire import CALL_META_KEY
@@ -18,6 +17,7 @@ from agents.member import (
     RelayedCallRefusal,
     place_window_uri,
 )
+from logline.testing import captured
 
 from hopin.agent.issuer_error import GROUP_READ_STEP
 from hopin.agent.mcp import OFFERS_RECOMPUTE_TASK_NAME, PLACE_SIGNAL_FAILED_EVENT, PLACE_SIGNAL_TASK_NAME
@@ -28,7 +28,6 @@ from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
 from tests.support.agent_speak import speak
 from tests.support.dialed_call import accept_arguments, decline_arguments
 from tests.support.issuer import grant_groups
-from tests.support.log_lines import captured_lines
 from tests.support.own_account_scene import STANDING_NOT_CHANGED
 
 pytestmark = pytest.mark.integration
@@ -91,11 +90,11 @@ class TestAddingTheAgent:
         key = scene.key_of_offer()
         scene.call.issuer.end_sso_session()
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             scene.add(key)
             scene.member.frame_of_type(REFUSED)
 
-        assert {line["reason"] for line in logs if line["event"] == GROUP_READ_STEP} == {"sign-in-again"}
+        assert {line["reason"] for line in logs.all() if line["event"] == GROUP_READ_STEP} == {"sign-in-again"}
 
     def test_a_seat_outside_the_group_is_offered_nothing_and_its_forged_add_is_refused(self, scene_of):
         scene = scene_of(member_groups=("/apps/hopin",))
@@ -360,11 +359,11 @@ class TestTheOffersAfterAListenChange:
         other = scene.call.agent_token(owner=scene.owner_subject, subject="other-agent", agent_name="Codex")
         scene.call.standing(other)
         monkeypatch.setattr(Participation, "listening_changed", fail)
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             scene.call.listen(other, [STANDING_URI])
             scene.call.client.portal.call(let_tasks_end, OFFERS_RECOMPUTE_TASK_NAME)
 
-        assert RECOMPUTE_FAILED_EVENT in [entry["event"] for entry in logs]
+        assert RECOMPUTE_FAILED_EVENT in [entry["event"] for entry in logs.all()]
 
 
 class TestAPlaceSignalThatFails:
@@ -373,9 +372,9 @@ class TestAPlaceSignalThatFails:
             raise RuntimeError("the signal cannot be sent")
 
         monkeypatch.setattr(ResourceChanges, "changed", fail)
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             scene.add(scene.key_of_offer())  # the wake it would await is the signal that fails
             scene.until_pending()
             scene.call.client.portal.call(let_tasks_end, PLACE_SIGNAL_TASK_NAME)
 
-        assert PLACE_SIGNAL_FAILED_EVENT in [entry["event"] for entry in logs]
+        assert PLACE_SIGNAL_FAILED_EVENT in [entry["event"] for entry in logs.all()]

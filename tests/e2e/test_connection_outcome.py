@@ -1,21 +1,25 @@
 from collections import Counter
+from typing import TYPE_CHECKING
 
 import pytest
 
 from hopin.config.constants import ConnectionOutcome
 from tests.e2e.support.mesh_pair import FIRST_CONNECTION_IS_CONNECTED, FORCE_STATE, ConnectedPair, pump_until, wait_for
 
+if TYPE_CHECKING:
+    from logline.testing import LogStream
+
 pytestmark = pytest.mark.e2e
 
 OUTCOME_EVENT = "connection.reported"
 
 
-def _outcomes(logs: list[dict[str, str]]) -> Counter[str]:
-    return Counter(entry["outcome"] for entry in list(logs) if entry["event"] == OUTCOME_EVENT)
+def _outcomes(logs: LogStream) -> Counter[str]:
+    return Counter(entry["outcome"] for entry in logs.events(OUTCOME_EVENT))
 
 
 def test_a_dropped_connection_that_comes_back_is_logged_by_the_server_as_failed_then_resumed(
-    server_logs: list[dict[str, str]], connected_pair: ConnectedPair
+    server_logs: LogStream, connected_pair: ConnectedPair
 ) -> None:
     """CALL-76: each seat's connection is logged as direct, and a forced drop that the ICE restart heals as failed
     and then resumed."""

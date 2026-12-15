@@ -1,0 +1,18 @@
+from typing import TYPE_CHECKING
+
+from logline.standard import BASE_KEYS
+
+if TYPE_CHECKING:
+    from logline.testing import LogLine, LogStream
+
+
+def fields_of(lines: list[LogLine], *left_out: str) -> list[LogLine]:
+    """Each line as its event, its level and its own fields: the base keys every process line carries, and the
+    named fields whose values the test does not pin, are dropped."""
+    dropped = BASE_KEYS - {"event", "level"} | set(left_out)
+    return [{key: value for key, value in line.items() if key not in dropped} for line in lines]
+
+
+def is_logged(stream: LogStream, needle: str) -> bool:
+    """Whether the needle sits in any field value of a line the stream holds, in the value's own characters."""
+    return any(needle in str(value) for line in stream.all() for value in line.values())

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import pytest
 import pytest_asyncio
-import structlog.testing
+from logline.testing import captured
 
 from hopin.participation.vocabulary import AgentRefusal, SpeakStarted
 from tests.participation.support.people import person_named, room_of
@@ -113,7 +113,7 @@ class TestASentenceThatPlaysWhileItRenders:
         self, participation, streaming, behind
     ):
         """CALL-61."""
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await streaming.streamed.crashes()
             answer = await behind
 
@@ -126,7 +126,7 @@ class TestASentenceThatPlaysWhileItRenders:
             ("Eins", True, True),
             [{"reason": "cut"}],
         )
-        assert "exc_info" not in [key for log in logs for key in log]
+        assert "exception" not in [key for log in logs.all() for key in log]
 
     @pytest.mark.parametrize(
         ("arrive", "gate_opens_first"),
@@ -148,7 +148,7 @@ class TestASentenceThatPlaysWhileItRenders:
 
         # The answer the stop waits for takes the same number of turns to reach it whenever the gate opens, so the order
         # of the two decides whether the stop resumes ahead of the callbacks the arrival makes due or behind them.
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             if gate_opens_first:
                 gate.open()
             arrival = asyncio.create_task(arrive(streaming.streamed))
@@ -160,7 +160,7 @@ class TestASentenceThatPlaysWhileItRenders:
         assert (
             window_texts(participation, GUEST, streaming.room_id),
             len(scheduler.pending_timers()) - timers_before,
-            [log["event"] for log in logs if log["log_level"] == "error"],
+            [log["event"] for log in logs.all() if log["level"] == "error"],
         ) == ([("Eins", True, True)], 0, [])
 
     async def test_call_60_an_end_of_the_agent_in_the_turn_after_a_stream_ended_sets_no_timer(

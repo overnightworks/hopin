@@ -7,6 +7,7 @@ import pytest_asyncio
 from agents.mcp_server import Caller as FrontCaller
 from agents.member import LEASE_SECONDS, PlaceRef, Sense, place_window_uri
 from agents.tools import Principal
+from logline.testing import captured
 from pydantic import ValidationError
 from redis.exceptions import ConnectionError as RedisConnectionError
 
@@ -39,7 +40,6 @@ from tests.participation.support.speaking import LONG, announced_since, speak, t
 from tests.participation.support.windows import dial
 from tests.signaling.support.browsers import host_and_guest, sent_frames
 from tests.support.call_state import redis_client
-from tests.support.log_lines import captured_lines
 
 pytestmark = [
     pytest.mark.integration,
@@ -415,8 +415,8 @@ class TestTheEarMark:
 
 
 def _logged_with_the_errors_type_alone(logs, event, message):
-    [failure] = [log for log in logs if log["event"] == event]
-    return (failure["error_type"], "exc_info" in failure, message in str(failure))
+    [failure] = logs.events(event)
+    return (failure["error_type"], "exception" in failure, message in str(failure))
 
 
 async def test_a_failed_telling_of_the_marks_is_logged_with_the_errors_type_alone(
@@ -431,7 +431,7 @@ async def test_a_failed_telling_of_the_marks_is_logged_with_the_errors_type_alon
     with pytest.raises(RedisConnectionError) as refusal:
         await client.get("any")
 
-    with captured_lines() as logs:
+    with captured("hopin") as logs:
         await reported(participation.hop_failed, handle, HearingFailure.FAILED)
 
     assert _logged_with_the_errors_type_alone(logs, "ear_marks.failed", str(refusal.value)) == (
@@ -451,7 +451,7 @@ async def test_a_failed_telling_of_the_offers_after_a_seat_change_is_logged_with
 
     monkeypatch.setattr(Offers, "send", fail)
     known = asyncio.all_tasks()
-    with captured_lines() as logs:
+    with captured("hopin") as logs:
         await guest.drop()
         await announced_since(known)
 

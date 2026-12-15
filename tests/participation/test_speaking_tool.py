@@ -8,6 +8,7 @@ from functools import partial
 import pytest
 from agents.member import STOP_SPEAKING_TOOL
 from logline import Outcome
+from logline.testing import captured
 from speech_client.wire import (
     AUTHORIZATION_HEADER,
     HEALTH_PATH,
@@ -42,11 +43,12 @@ from tests.participation.support.speaking_scene import (
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak, speak_until_it_ends
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, next_token
-from tests.support.log_lines import captured_lines
+from tests.support.log_fields import is_logged
 from tests.support.loopback_origin import http_response
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
     event_stream,
+    failures_in,
     header_of,
     offering,
     refusal_answer,
@@ -78,7 +80,7 @@ class TestSpeakingOff:
         self, joined_agent
     ):
         """CALL-60, CALL-133."""
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             dialed = speak(joined_agent)
         drained(joined_agent)
 
@@ -376,11 +378,11 @@ class TestTheVoicesOfAnAgent:
         else:
             speech_origin.close()
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             joined_agent.call.pass_time(VOICE_RECOVERY_SECONDS)
-            assert logs.wait_for_event("speech_health.ended", 5)
+            assert logs.wait_for("speech_health.ended", timeout=5)
 
-        [health] = [log for log in logs if log["event"] == "speech_health.ended"]
+        [health] = logs.events("speech_health.ended")
         assert (health["outcome"], health["reason"]) == (Outcome.REFUSED, reason)
 
     def test_call_61_the_window_turns_available_again_without_a_sentence_once_a_voice_of_the_list_is_offered(
@@ -631,18 +633,17 @@ class TestAVoiceSpeechDoesNotName:
     ):
         """CALL-60, CALL-150."""
         scene.invite()
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             accepted = scene.accept(scene.standings()[0], voices=[UNKNOWN_VOICE])
             scene.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)
         spoken = speak(scene)
 
-        unknown = [log for log in logs if log["event"] == UNKNOWN_VOICE_EVENT]
         assert (
             accepted.is_error,
             spoken.is_error,
             [spoken_request(request).voice for request in speech_requests(speech_origin)],
-            [{key: value for key, value in log.items() if key not in {"event", "log_level"}} for log in unknown],
-            UNKNOWN_VOICE in repr(logs),
+            failures_in(logs, UNKNOWN_VOICE_EVENT),
+            is_logged(logs, UNKNOWN_VOICE),
         ) == (
             False,
             False,

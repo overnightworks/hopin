@@ -1,6 +1,7 @@
 """The reopened hearing session, at HopIn's real `/ws` with a fake speech service and issuer."""
 
 import pytest
+from logline.testing import captured
 from speech_client.wire import WORKLOAD_TOKEN_HEADER
 
 from hopin.participation.vocabulary import HearingClose, HearingFailure
@@ -16,7 +17,6 @@ from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT,
 from tests.support.fake_speech import a_sentence
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.issuer import TOKEN_LIFETIME_SECONDS, next_token
-from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 
@@ -38,7 +38,7 @@ def token_lost(request, issuer_clock):
 
 def a_hop_that_loses_its_token(scene, fake_speech, lose):
     """A hop whose reopening finds no token; the code its socket closed with and the lines logged."""
-    with captured_lines() as lines, hop(scene) as socket:
+    with captured("hopin") as lines, hop(scene) as socket:
         socket.send_bytes(SOUND)
         first = fake_speech.sessions.wait_for(1)
         first.wait_for_audio(1)
@@ -116,7 +116,7 @@ class TestAReopenedSession:
 
     def test_call_58_a_service_that_stays_unavailable_is_logged_as_reconnect_failed(self, sponsored, fake_speech):
         """CALL-58, CALL-396."""
-        with captured_lines() as lines:
+        with captured("hopin") as lines:
             a_hop_whose_service_stays_unavailable(sponsored, fake_speech)
 
         assert endings_of(lines) == ["reconnect_failed"]

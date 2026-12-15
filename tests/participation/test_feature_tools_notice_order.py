@@ -5,11 +5,11 @@ from agents.mcp_server import PlaceStoreError
 from agents.mcp_server.place_store import ToolsChange
 from agents.mcp_server.redis_place_store import RedisPlaceStore
 from agents.member import STANDING_URI
+from logline.testing import captured
 
 from hopin.agent.mcp import PLACE_SIGNAL_FAILED_EVENT
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED, TOOLS_LIST_CHANGED
-from tests.support.log_lines import captured_lines
 
 pytestmark = pytest.mark.integration
 
@@ -41,11 +41,11 @@ class TestTheTwoNoticesOfAChange:
             await publish(store, signal)
 
         monkeypatch.setattr(RedisPlaceStore, "publish", refusing_tools)
-        with scene.call.open_listen(scene.token, [STANDING_URI], tools=True) as stream, captured_lines() as lines:
+        with scene.call.open_listen(scene.token, [STANDING_URI], tools=True) as stream, captured("hopin") as lines:
             scene.invite()
 
             assert stream.wait_for(RESOURCE_UPDATED, LISTEN_TIMEOUT_SECONDS)
-            assert lines.wait_for_event(PLACE_SIGNAL_FAILED_EVENT, LISTEN_TIMEOUT_SECONDS)
+            assert lines.wait_for(PLACE_SIGNAL_FAILED_EVENT, timeout=LISTEN_TIMEOUT_SECONDS)
 
         assert told(stream) == [RESOURCE_UPDATED]
-        assert [line["event"] for line in lines].count(PLACE_SIGNAL_FAILED_EVENT) == 1
+        assert [line["event"] for line in lines.all()].count(PLACE_SIGNAL_FAILED_EVENT) == 1
