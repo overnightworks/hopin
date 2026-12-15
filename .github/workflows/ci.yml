@@ -278,7 +278,8 @@ jobs:
           [ "${SHARDS}" = success ]
 
       # The legs hold disjoint tests, so their files add up to the suite's durations; `make refresh-e2e-durations`
-      # takes what a main run joined here.
+      # takes what a main run joined here, in the form pytest-split
+      # stores (sorted keys, four-space indent), so a refresh diffs only in numbers.
       - name: Fetch the legs' test durations
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -287,7 +288,7 @@ jobs:
 
       - name: Join the legs' test durations
         run: |
-          jq -s 'add' leg-durations/*/*.json > e2e.json
+          jq -S --indent 4 -s 'add' leg-durations/*/*.json > e2e.json
           echo "tests with a stored duration: $(jq length e2e.json)"
 
       - name: Upload the joined test durations

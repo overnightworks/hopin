@@ -12,6 +12,7 @@ from webauth.admission import AppRole
 from webauth_testing import ABSENT
 
 from hopin.agent.backend import QUIZ_AGENT_FILE, VERDICT_TOOL
+from hopin.agent.issuer_error import GROUP_READ_STEP
 from hopin.game.quiz import Judgement, Speaker, Turn, Verdict
 from hopin.game.table import BusyRefused, Line, Refused
 from hopin.game.vocabulary import GameRefusal
@@ -40,7 +41,6 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 SHOWN_PREFIX_LENGTH = 16
 LOGGERS_THAT_MUST_STAY_SILENT = ("httpx2", "httpcore2", "urllib3", "webauth")
 TURN_ENDED = "game_master_turn.ended"
-GROUPS_READ = "group_read.ended"
 PARTIAL_BY_ENDING = [
     pytest.param(Rejects(RejectionCode.NOT_ENABLED), Refused(GameRefusal.NO_ACCESS), id="refused-not-enabled"),
     pytest.param(Rejects(RejectionCode.BUSY, retry_after_s=9), BusyRefused(9), id="refused-busy"),
@@ -164,7 +164,7 @@ class TestThePerson:
 
         assert outcome == Refused(GameRefusal.UNAVAILABLE)
         assert world.backend.runs == []
-        assert [log["reason"] for log in logs if log["event"] == GROUPS_READ] == ["unauthorized_client"]
+        assert [log["reason"] for log in logs if log["event"] == GROUP_READ_STEP] == ["unauthorized_client"]
 
 
 class TestHeldGrants:

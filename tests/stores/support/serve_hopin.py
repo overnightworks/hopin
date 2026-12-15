@@ -14,10 +14,10 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+from webauth.web_auth import IssuerCalls
 from webauth_testing import FakeIssuer
 
 from hopin.agent.mcp import PLACE_SUBSCRIPTION_WAIT_SECONDS
-from hopin.auth.sign_in import HopinIssuerCalls
 from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.main import serve_on_migrated_database
 
@@ -25,7 +25,7 @@ page_build_directory, *subscription_wait = sys.argv[1:]
 settings = ServerSettings()
 realm = RealmSettings()
 issuer = FakeIssuer(issuer=settings.oidc_issuer, client_id=realm.client_id)
-issuer_calls = HopinIssuerCalls(fetch_provider_metadata=issuer.fetch_provider_metadata)
+issuer_calls = IssuerCalls(fetch_provider_metadata=issuer.fetch_provider_metadata)
 if key_set_file := os.environ.get("HOPIN_TEST_KEY_SET_FILE"):
     issuer_calls = replace(issuer_calls, fetch_key_set=lambda _url: Path(key_set_file).read_bytes())
 serve_on_migrated_database(

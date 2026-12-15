@@ -155,6 +155,7 @@ Ruled by the operator:
   - CALL-297: Outside a chair, under 97 px of tile width, as a strip tile can be, it stands at the tile's lower right, 2 px from its right and bottom edges.
   - CALL-298: There it takes the compact form, shrunk to its track with the icon on the knob.
   - CALL-299: Outside a chair, under 97 px of tile width and a coarse pointer, the switch's touch margin is given back, so its drawn chip keeps its place and its target is clipped by the tile.
+  - CALL-385: Wherever its label would not fit whole (the width CALL-316 names), the switch takes the compact form as well, with the same accessible name, and the tile's caption wraps so the agent's whole name stays readable.
   - CALL-386: No frame sets another seat's switch and no agent sets one; a frame for an agent not joined in the seat's room is refused as `gone`, and `not_sponsor` refuses only a see switch (CALL-302).
   - CALL-387: Each seat is told its own record for each joined agent when the agent joins, when the seat itself joins (off) and after each of its presses.
   - CALL-388: A switch belongs to its seat and agent: a second tab starts off, a rejoin is a new seat, a resumed seat keeps its switch, a re-added agent starts as CALL-284 says, and nothing carries into another call.

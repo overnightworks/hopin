@@ -28,9 +28,10 @@ from tests.support.stores import single_process_stores
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from hopin.auth.sign_in import HopinIssuerCalls
+    from webauth.web_auth import IssuerCalls
 
 
+CLOSED_PORT_ISSUER_URL = "https://127.0.0.1:1/realms/test"
 INSECURE_ISSUER_URL = "http://issuer.test.invalid/realms/test"
 
 
@@ -62,16 +63,16 @@ def sign_in_page_with_a_script(directory: Path) -> Path:
     return directory
 
 
-def calls_of_an_issuer_that_is_down(issuer: FakeIssuer) -> HopinIssuerCalls:
+def calls_of_an_issuer_that_is_down(issuer: FakeIssuer) -> IssuerCalls:
     issuer.provider_metadata_down = True
     return issuer_calls(issuer)
 
 
-def calls_of_an_issuer_of_another_realm(_issuer: FakeIssuer) -> HopinIssuerCalls:
+def calls_of_an_issuer_of_another_realm(_issuer: FakeIssuer) -> IssuerCalls:
     return issuer_calls(FakeIssuer(issuer=f"{TEST_ISSUER}-elsewhere", client_id=TEST_REALM.client_id))
 
 
-def calls_of_an_issuer_without_s256(issuer: FakeIssuer) -> HopinIssuerCalls:
+def calls_of_an_issuer_without_s256(issuer: FakeIssuer) -> IssuerCalls:
     return issuer_calls_serving(issuer, lambda document: {**document, "code_challenge_methods_supported": ["plain"]})
 
 
@@ -276,6 +277,20 @@ class TestMain:
         (line,) = capsys.readouterr().err.splitlines()
         assert "HOPIN_OIDC_ISSUER" in line
         assert TEST_ISSUER not in line
+
+    def test_ends_a_start_whose_issuer_refuses_the_connection_in_one_line_over_webauths_own_fetch(
+        self, sign_in_settings, monkeypatch, capsys
+    ):
+        sign_in = sign_in_settings(oidc_issuer=CLOSED_PORT_ISSUER_URL)
+        for name, value in sign_in.environment.items():
+            monkeypatch.setenv(name, value)
+
+        with pytest.raises(SystemExit) as refusal:
+            main(["serve"], build_directory=FIXTURE_DIRECTORY)
+
+        assert refusal.value.code == 1
+        (line,) = capsys.readouterr().err.splitlines()
+        assert "HOPIN_OIDC_ISSUER" in line
 
     @pytest.mark.parametrize(
         ("overrides_in", "setting", "absent_strings"),

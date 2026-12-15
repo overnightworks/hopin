@@ -43,6 +43,9 @@ pytestmark = [pytest.mark.e2e, pytest.mark.speaking]
 SWITCH = AGENT_HEARING_SWITCH
 SWITCH_NAME = kit_text("de", "hearing.agentMayHearMe")
 DIALING_PERSON = 2
+COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS = 40
+# A tile's width is measured after its first paint, and until then its chip is the compact one.
+CHIP_WIDTH_SETTLED_SCRIPT = "([chip, maximum, compact]) => (chip.getBoundingClientRect().width <= maximum) === compact"
 MINIMUM_NON_TEXT_CONTRAST = 3
 CHANNELS = re.compile(r"[\d.]+")
 STYLE_COLORS = """
@@ -99,8 +102,14 @@ def dial_in_by_the_third_person(
     wait_for_peer_count(sponsor, 2)
     if muted:
         sponsor.click("#muteBtn")
-    agent_of(sponsor).dial_in("Claude")
+    agent_of(sponsor).dial_in(AGENT_NAME)
     return host, guest, sponsor
+
+
+def wait_for_the_chip_to_settle(sponsor: Page, switch: Locator, *, chip_is_compact: bool) -> None:
+    sponsor.wait_for_function(
+        CHIP_WIDTH_SETTLED_SCRIPT, arg=[switch.element_handle(), COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS, chip_is_compact]
+    )
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
@@ -147,6 +156,33 @@ def test_a_press_is_answered_by_the_servers_record_which_the_switch_shows(
     expect(switch).to_have_attribute("aria-checked", "false")
     switch.click()
     expect(switch).to_have_attribute("aria-checked", "true")
+
+
+@pytest.mark.parametrize(
+    ("form_factor", "chip_is_compact"),
+    [pytest.param(DESKTOP, False, id="desktop"), pytest.param(PHONE, True, id="phone")],
+)
+def test_the_hearing_chip_is_compact_on_a_phone_and_toggles_under_its_full_name_beside_the_whole_agent_name(
+    open_person: Callable[..., Page],
+    e2e_server: RunningServer,
+    page_errors: list[str],
+    agent_of: Callable[[Page], Agent],
+    form_factor: dict[str, Any],
+    chip_is_compact: bool,
+) -> None:
+    """CALL-385: Where the chip's label would not fit the tile, the chip is its compact form under the same accessible
+    name, it still toggles, and the caption shows the agent's whole name."""
+    _host, _guest, sponsor = dial_in_by_the_third_person(open_person, e2e_server, page_errors, agent_of, form_factor)
+    switch = sponsor.get_by_role("switch", name=kit_text("de", "hearing.hearSwitchName", agent=AGENT_NAME), exact=True)
+
+    expect(switch).to_have_attribute("aria-checked", "true")
+    wait_for_the_chip_to_settle(sponsor, switch, chip_is_compact=chip_is_compact)
+    switch.click()
+    expect(switch).to_have_attribute("aria-checked", "false")
+    wait_for_the_chip_to_settle(sponsor, switch, chip_is_compact=chip_is_compact)
+    caption = sponsor.locator(AGENT_TILE).locator(".name-text")
+    expect(caption).to_have_text(AGENT_NAME)
+    assert caption.evaluate("(element) => element.scrollWidth <= element.clientWidth")
 
 
 def test_every_person_sees_the_switch_and_only_the_member_who_added_the_agent_sees_it_on(
