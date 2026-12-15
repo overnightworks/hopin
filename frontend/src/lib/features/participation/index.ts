@@ -15,14 +15,10 @@ import {
     agentIdOfRow,
     createAgentOffers,
     drawnHereRows,
-    dropLapsedEnding,
-    keepStandingEndings,
-    outcomeOf,
+    drawnRows,
     redrawKeepingFocus,
     refusalOf,
-    rowsOf,
     turnStateOf,
-    type Ending,
 } from "./offers.svelte.ts";
 import { createAgentVoices, type AgentVoices, type PlayerFactory } from "./voice.ts";
 import {
@@ -255,16 +251,17 @@ export async function installWith(
     offers.id = "agentOffers";
     offers.tabIndex = -1;
     const offersView = createAgentOffers();
-    // The last offers frame and how each agent's last invitation ended, which the row shows until a new call.
+    // The last offers frame and the agents whose ended row has shown its outcome for the kit's duration, which it never
+    // shows again: an agent leaves the set when a frame lists its row in a state other than ended.
     let offered: Offer[] = [];
-    const endings = new Map<string, Ending>();
+    const over = new Set<string>();
     mount(AgentOffers, {
         target: offers,
         props: {
             view: offersView,
             words: kitWords,
             onOutcomeEnd: (agentKey: string) => {
-                dropLapsedEnding(endings, offered, agentKey);
+                over.add(agentKey);
                 drawOffers();
             },
             onCall: (agentKey: string) => {
@@ -280,10 +277,10 @@ export async function installWith(
     core.addMoreItems(offers);
     // A refusal leaves with the next offers frame (the server sends an add's own offers frame before its refusal) and
     // when the person closes More, for the server sends no frame when the person only lost the right. Every ended row
-    // leaves with the control too.
+    // is over with the control too.
     offers.closest("dialog")?.addEventListener("close", () => {
         clearRefusal();
-        endings.clear();
+        for (const offer of offered) if (offer.state === CONTROL_ROW_STATE.ENDED) over.add(offer.agent_key);
         drawOffers();
     });
 
@@ -297,17 +294,17 @@ export async function installWith(
         offersView.rows = [];
         offered = [];
         hereRows = new Map();
-        endings.clear();
+        over.clear();
         clearRefusal();
     }
 
     function drawOffers() {
-        offersView.rows = rowsOf(
+        offersView.rows = drawnRows(
             [...shown.values()].flatMap(({ joined, turnOutcome }) =>
                 drawnHereRows(hereRows.get(joined.agent_id), joined.name, turnOutcome),
             ),
             offered,
-            endings,
+            over,
         );
     }
 
@@ -315,15 +312,10 @@ export async function installWith(
         clearRefusal();
         offered = frame.offers;
         hereRows = new Map(frame.here.map((row) => [row.agent_id, row]));
-        keepStandingEndings(endings, offered, frame.here);
+        for (const offer of offered) if (offer.state !== CONTROL_ROW_STATE.ENDED) over.delete(offer.agent_key);
         offersView.shown = frame.shown;
         offersView.full = frame.full;
         redrawKeepingFocus(offers, drawOffers);
-    }
-
-    function showEnding(frame: ParticipationFrameByType[PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED]) {
-        endings.set(frame.agent_key, { name: frame.name, outcome: outcomeOf(frame.outcome) });
-        drawOffers();
     }
 
     function hide(agentId: string) {
@@ -392,7 +384,6 @@ export async function installWith(
         if (record(frame.agent_id, { turnOutcome: frame.outcome ?? undefined })) drawOffers();
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_OFFERS, showOffers);
-    core.on(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, showEnding);
     core.on(PARTICIPATION_SIGNAL.AGENT_LINE, (frame) => {
         core.receiveChatLine(featureView(AgentLine, { name: frame.name, text: frame.text }));
     });

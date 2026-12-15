@@ -38,7 +38,6 @@ RECOMPUTE_FAILED_EVENT = "agent_offers_recompute.failed"
 OFFERS = ParticipationSignal.AGENT_OFFERS.value
 JOINED = ParticipationSignal.AGENT_JOINED.value
 REFUSED = ParticipationSignal.AGENT_REFUSED.value
-INVITATION_ENDED = ParticipationSignal.AGENT_INVITATION_ENDED.value
 
 
 class TestAddingTheAgent:
@@ -231,15 +230,15 @@ class TestRefusingTheAcceptance:
 class TestDecliningTheInvitation:
     def test_a_busy_decline_ends_the_invitation_and_tells_only_the_adder_that_the_agent_is_busy(self, scene):
         """CALL-274, CALL-277: A decline ends the invitation at once and tells the seat that made it, and no other,
-        busy."""
+        busy as an ended row of its offers."""
         scene.invite()
         [standing] = scene.standings()
 
         dialed = scene.call.call(scene.token, DECLINE_INVITATION_TOOL, decline_arguments(standing))
 
-        ended = scene.member.frame_of_type(INVITATION_ENDED)
+        ended = scene.member.until_offer_ended()
         assert (dialed.is_error, ended["outcome"], scene.standings()) == (False, ControlOutcome.BUSY.value, [])
-        assert INVITATION_ENDED not in [frame["type"] for frame in scene.owner.received]
+        assert scene.owner.ended_rows_received() == []
 
     def test_a_declined_agent_is_offered_to_the_adder_again_and_can_be_invited_anew(self, scene):
         scene.invite()

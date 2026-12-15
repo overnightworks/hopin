@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 import anyio
+from agents.calling import ControlRowState
 from agents.mcp_wire import PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER
 from agents.member import STANDING_URI, PlaceRef, place_window_uri
 from fastapi.testclient import TestClient
@@ -107,13 +108,30 @@ class Seat:
         self.until_offer_pending(agent_name)
 
     def until_offer_pending(self, agent_name=None):
-        """Read the offers until one lists the agent (the one named `agent_name`, when given) as pending: an offers
+        """Read the offers until one lists the agent (the one named `agent_name`, when given) as inviting: an offers
         frame sent before an add was decided does not show the invitation open."""
         while not any(
-            offer["pending"] and agent_name in (None, offer["name"])
+            offer["state"] == ControlRowState.INVITING.value and agent_name in (None, offer["name"])
             for offer in self.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)["offers"]
         ):
             pass
+
+    def until_offer_ended(self):
+        """Read the offers until one lists an agent ended; that row."""
+        while True:
+            for offer in self.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)["offers"]:
+                if offer["state"] == ControlRowState.ENDED.value:
+                    return offer
+
+    def ended_rows_received(self):
+        """The ended rows of the offers frames the seat has been sent so far."""
+        return [
+            offer
+            for frame in self.received
+            if frame["type"] == ParticipationSignal.AGENT_OFFERS.value
+            for offer in frame["offers"]
+            if offer["state"] == ControlRowState.ENDED.value
+        ]
 
     def next_frame(self):
         """The next frame the server sends; a frame that does not arrive within the deadline fails the test with the

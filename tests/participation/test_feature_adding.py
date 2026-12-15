@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from agents.calling import ControlRefusal
+from agents.calling import ControlRefusal, ControlRowState
 from agents.member import INVITATION_SECONDS
 
 from hopin.config.constants import ErrorReason, SignalType
@@ -69,7 +69,7 @@ class TestWhoIsOfferedTheAgent:
         await let_reads_finish()
 
         [offer] = offers_sent_to(member)
-        assert (offer["name"], offer["pending"]) == (NAME, False)
+        assert (offer["name"], offer["state"]) == (NAME, ControlRowState.AVAILABLE.value)
 
     @pytest.mark.usefixtures("members")
     async def test_an_agent_with_a_lease_and_no_listen_is_offered_to_nobody(self, link, participation):
@@ -241,7 +241,7 @@ class TestAnAdd:
 
         await add(member, offer["agent_key"])
 
-        assert [offers_sent_to(member)[0]["pending"], offers_sent_to(second)] == [True, []]
+        assert [offers_sent_to(member)[0]["state"], offers_sent_to(second)] == [ControlRowState.INVITING.value, []]
         [standing] = await participation.standings_of(AGENT)
         assert standing.state.value == "invited"
 
@@ -447,7 +447,9 @@ class TestAnAdd:
         await link.join(OWNER, owner.room_id)
         await let_reads_finish()
 
-        assert [(each["name"], each["pending"]) for each in offers_sent_to(member)] == [(NAME, True)]
+        assert [(each["name"], each["state"]) for each in offers_sent_to(member)] == [
+            (NAME, ControlRowState.INVITING.value)
+        ]
 
     async def test_an_add_while_the_owner_has_no_seat_is_refused_no_seat(self, link, participation, listeners):
         """CALL-332: An add while the agent's owner has no seat in the call is refused."""
