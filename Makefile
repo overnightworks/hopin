@@ -39,7 +39,8 @@ refresh-e2e-durations:
 	run=$$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId') && \
 	scratch=$$(mktemp -d) && \
 	gh run download "$$run" --name e2e-durations --dir "$$scratch" && \
-	mv "$$scratch/e2e.json" tests/e2e/durations/e2e.json
+	mv "$$scratch/e2e.json" tests/e2e/durations/e2e.json && \
+	rm -r "$$scratch"
 
 # HOPIN_TEST_REDIS_URL and HOPIN_TEST_POSTGRES_URL name the stores; the Postgres user may create databases.
 shared-stores:
