@@ -1,0 +1,7 @@
+claim_id = "fe7381e239e649bd94554c0a3aabba17"
+agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+role = "builder"
+base = "4878c8e0e6df7bf73122aac68bf697bf14faa9b5"
+branch = "dependabot/npm_and_yarn/frontend/svelte-5.60.2"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml"]
+opened_commit = "12c1d4246bbe3e02dc5172282f80ddbf8767790c"
