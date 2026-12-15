@@ -10,7 +10,7 @@ from playwright.sync_api import Page, expect
 
 from hopin.config.constants import LOGIN_PATH, NO_ACCESS_PATH
 from hopin.config.web_policy import AUTH_CALLBACK_PATH
-from hopin.words import LANGUAGES, SOURCE_LANGUAGE, Key, text
+from hopin.words import LANGUAGES, SOURCE_LANGUAGE, WORDS, Key, text
 from tests.e2e.support.calls import call_link_of, leave_the_call, press_through_the_prejoin, record_page_errors
 
 if TYPE_CHECKING:
@@ -25,11 +25,14 @@ pytestmark = pytest.mark.e2e
 
 FURTHER_LANGUAGES: list[Language] = [language for language in LANGUAGES if language != SOURCE_LANGUAGE]
 CATALOG_KEYS: tuple[str, ...] = get_args(Key.__value__)
+# The elements that show what people named: the senders of chat messages, the names on other people's, agents' and
+# shared-screen tiles, and the owner an agent tile names. The chat's own notes and buttons stay compared.
+USER_CONTENT: tuple[str, ...] = (".chat-sender", ".tile:not(.self) .name-text", ".tile .sponsor")
 FORGED_CALLBACK = f"{AUTH_CALLBACK_PATH}?state=forged&code=x"
 
 
 def assert_renders_in(person: Page, language: Language) -> None:
-    assert_render_pass(person, language=language, keys=CATALOG_KEYS)
+    assert_render_pass(person, language=language, keys=CATALOG_KEYS, words=WORDS, user_content=USER_CONTENT)
 
 
 @pytest.mark.parametrize("language", FURTHER_LANGUAGES)
