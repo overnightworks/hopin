@@ -89,6 +89,11 @@ function stageTable(
         (frame) => {
             core.send(frame);
         },
+        // A state is sent once and not kept: the page sends the last one again each time the session turns live.
+        (frame) => {
+            if (core.isConnected()) core.send(frame, { transient: true });
+        },
+        () => performance.now(),
     );
 }
 
@@ -143,6 +148,12 @@ export function install(core: FeatureCore<StageFrameByType>): Promise<void> {
     });
     core.on(STAGE_SIGNAL.STAGE_KEYS, (frame) => {
         table.receiveKeys(frame);
+    });
+    core.on(STAGE_SIGNAL.STAGE_STATE, (frame) => {
+        table.receiveState(frame);
+    });
+    core.onSessionLive(() => {
+        table.sessionLive();
     });
     core.on(STAGE_SIGNAL.STAGE_REFUSED, (frame) => {
         const text = refusedText(frame.reason, linkTitle, titleOf(table.app));

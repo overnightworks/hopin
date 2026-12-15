@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { type CurrentTable, greetingFor, placedMessage, seatsFor } from "./messages.ts";
+import {
+    agedBy,
+    type CurrentTable,
+    greetingFor,
+    placedMessage,
+    roleMessage,
+    seatsFor,
+    stateFor,
+    stateMessage,
+} from "./messages.ts";
+import { AGE_MAX_MS, STATE_MAX_BYTES } from "./wire.ts";
 
 const FRAME_ORIGIN = "https://skat.example";
 const TABLE = "0123456789abcdef0123456789abcdef";
@@ -211,5 +221,92 @@ describe("ST-27: the placed message", () => {
             message: { v: 1, type: "placed", table: TABLE, keys: [KEYS[1], KEYS[0]] },
             targetOrigin: FRAME_ORIGIN,
         });
+    });
+});
+
+const STATE = { v: 1, type: "state", table: TABLE, state: "song 3 playing" };
+
+function stateReceived(overrides: Parameters<typeof received>[0] = {}) {
+    return received({ data: STATE, ...overrides });
+}
+
+describe("a state message from the frame", () => {
+    it.each([
+        ["one byte", "x"],
+        ["a text of 1024 one-byte letters", "x".repeat(STATE_MAX_BYTES)],
+        ["a text of 1024 bytes in two-byte letters", "é".repeat(STATE_MAX_BYTES / 2)],
+        ["a text of 1024 bytes in four-byte letters", "😀".repeat(STATE_MAX_BYTES / 4)],
+        ["a JSON text the page never reads", '{"song":3,"playing":true}'],
+    ])("ST-30: is taken with %s", (_name, state) => {
+        expect(stateFor(stateReceived({ data: { ...STATE, state } }), FRAME_ORIGIN, CURRENT, GREETED, true)).toBe(
+            state,
+        );
+    });
+
+    it.each<[string, Parameters<typeof received>[0]]>([
+        ["another origin", { origin: "https://other.example" }],
+        ["another window", { source: {} }],
+        ["no sender window while the frame is detached", { source: null, frameWindow: null }],
+        ["a version other than 1", { data: { ...STATE, v: 2 } }],
+        ["another type", { data: { ...STATE, type: "seats" } }],
+        ["another table", { data: { ...STATE, table: "f".repeat(32) } }],
+        ["an age the frame may not set", { data: { ...STATE, age_ms: 0 } }],
+        ["an extra key", { data: { ...STATE, extra: "x" } }],
+        ["a key named otherwise", { data: { v: 1, type: "state", table: TABLE, stat: "x" } }],
+        ["a missing state", { data: { v: 1, type: "state", table: TABLE } }],
+        ["a state that is a number", { data: { ...STATE, state: 7 } }],
+        ["a state that is an object", { data: { ...STATE, state: { song: 3 } } }],
+        ["an empty state", { data: { ...STATE, state: "" } }],
+        ["a state one byte over the bound", { data: { ...STATE, state: "x".repeat(STATE_MAX_BYTES + 1) } }],
+        [
+            "a state of two-byte letters over the bound",
+            { data: { ...STATE, state: "é".repeat(STATE_MAX_BYTES / 2 + 1) } },
+        ],
+        ["a state that is a lone surrogate", { data: { ...STATE, state: "\ud800" } }],
+        ["a state with a lone surrogate among letters", { data: { ...STATE, state: "ab\udc00cd" } }],
+        ["an enormous state", { data: { ...STATE, state: "x".repeat(10_000_000) } }],
+        ["a text", { data: JSON.stringify(STATE) }],
+        ["null", { data: null }],
+        ["an array", { data: [1, "state", TABLE, "x"] }],
+        ["an object with another prototype", { data: Object.assign(Object.create({ inherited: 1 }), STATE) }],
+    ])("ST-30: is ignored for %s", (_name, overrides) => {
+        expect(stateFor(stateReceived(overrides), FRAME_ORIGIN, CURRENT, GREETED, true)).toBeNull();
+    });
+
+    it("ST-30: is ignored in a seat that does not drive", () => {
+        expect(stateFor(stateReceived(), FRAME_ORIGIN, CURRENT, GREETED, false)).toBeNull();
+    });
+
+    it("ST-30: is ignored before a hello for the current attachment, and when none is shown", () => {
+        expect(stateFor(stateReceived(), FRAME_ORIGIN, CURRENT, null, true)).toBeNull();
+        expect(stateFor(stateReceived(), FRAME_ORIGIN, CURRENT, GREETED - 1, true)).toBeNull();
+        expect(stateFor(stateReceived(), FRAME_ORIGIN, null, GREETED, true)).toBeNull();
+    });
+});
+
+describe("the messages the table posts about the state", () => {
+    it("ST-33: the state names the table, the state and its age, aimed at the frame's exact origin", () => {
+        expect(stateMessage(TABLE, "song 3", 1500, FRAME_ORIGIN)).toEqual({
+            message: { v: 1, type: "state", table: TABLE, state: "song 3", age_ms: 1500 },
+            targetOrigin: FRAME_ORIGIN,
+        });
+    });
+
+    it.each([true, false])(
+        "ST-35: the role names the table and whether it drives (%s), aimed at the frame's exact origin",
+        (drives) => {
+            expect(roleMessage(TABLE, drives, FRAME_ORIGIN)).toEqual({
+                message: { v: 1, type: "role", table: TABLE, drives },
+                targetOrigin: FRAME_ORIGIN,
+            });
+        },
+    );
+
+    it.each([
+        ["adds the whole milliseconds held to the age", 1000, 250.9, 1250],
+        ["holds nothing for no time", 40, 0, 40],
+        ["stops at the oldest age the server takes", AGE_MAX_MS - 5, 1000, AGE_MAX_MS],
+    ])("ST-33: the age %s", (_name, ageMs, heldMs, expected) => {
+        expect(agedBy(ageMs, heldMs)).toBe(expected);
     });
 });

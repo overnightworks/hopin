@@ -3,8 +3,18 @@
     import type { FeatureCore } from "#lib/call/feature-port.ts";
     import { words } from "#lib/words.ts";
     import { Chairs } from "./chairs.ts";
-    import { greetingFor, placedMessage, seatsFor, type CurrentTable, type Received } from "./messages.ts";
-    import type { Table } from "./table.svelte.ts";
+    import {
+        greetingFor,
+        placedMessage,
+        roleMessage,
+        seatsFor,
+        stateFor,
+        stateMessage,
+        type CurrentTable,
+        type Received,
+    } from "./messages.ts";
+    import { Paced, STATE_PACE_MS } from "./paced.ts";
+    import type { Relayed, Table } from "./table.svelte.ts";
 
     let {
         src,
@@ -23,15 +33,32 @@
     const frameOrigin = $derived(new URL(src).origin);
     // The attachment the last `hello` named: the frame's `seats` count only after one.
     let greeted: number | null = null;
+    // The role the last message told the frame, so that a role is posted again only when it changes.
+    let toldRole: boolean | null = null;
+
+    // Messages go to the mounted frame's exact origin.
+    const postToFrame = ({ message, targetOrigin }: { message: object; targetOrigin: string }) => {
+        ((frame as HTMLIFrameElement).contentWindow as Window).postMessage(message, targetOrigin);
+    };
+    const isGreeted = () => greeted !== null && greeted === table.current?.attachment;
+    const postRole = () => {
+        const { table: tableId } = table.current as CurrentTable;
+        toldRole = table.drives;
+        postToFrame(roleMessage(tableId, toldRole, frameOrigin));
+    };
+    // The state of the seat that drives goes to the frame once it has said hello and been told its role, at the pace.
+    const poster = new Paced<Relayed>((relayed) => {
+        if (!isGreeted()) return;
+        const { table: tableId } = table.current as CurrentTable;
+        postToFrame(stateMessage(tableId, relayed.state, table.ageOf(relayed), frameOrigin));
+    }, STATE_PACE_MS);
 
     const chairs = new Chairs({
         place: (placement, changed) => place(placement, changed),
         ownSeatId: () => table.seatId,
         // Keys are posted only while this component shows an attached table, in a mounted frame.
         post: (keys) => {
-            const { table: tableId } = table.current as CurrentTable;
-            const { message, targetOrigin } = placedMessage(tableId, keys, frameOrigin);
-            ((frame as HTMLIFrameElement).contentWindow as Window).postMessage(message, targetOrigin);
+            postToFrame(placedMessage((table.current as CurrentTable).table, keys, frameOrigin));
         },
     });
 
@@ -48,15 +75,41 @@
                 (event.source as Window).postMessage(greeting.hello, greeting.targetOrigin);
                 greeted = greeting.hello.attachment;
                 chairs.hello();
+                postRole();
+                poster.again();
                 return;
             }
             const seats = seatsFor(received, frameOrigin, table.current, greeted);
-            if (seats !== null) chairs.seats(seats);
+            if (seats !== null) {
+                chairs.seats(seats);
+                return;
+            }
+            const state = stateFor(received, frameOrigin, table.current, greeted, table.drives);
+            if (state !== null) table.drive(state);
         };
         window.addEventListener("message", answer);
         return () => {
             window.removeEventListener("message", answer);
         };
+    });
+
+    $effect(() => {
+        const drives = table.drives;
+        untrack(() => {
+            if (isGreeted() && drives !== toldRole) postRole();
+        });
+    });
+
+    $effect(() => {
+        const relayed = table.relayed;
+        untrack(() => {
+            if (relayed === null) poster.clear();
+            else poster.offer(relayed);
+        });
+    });
+
+    $effect(() => () => {
+        poster.clear();
     });
 
     $effect(() => {
