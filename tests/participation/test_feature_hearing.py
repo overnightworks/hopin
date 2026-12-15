@@ -35,7 +35,7 @@ from tests.participation.support.own_accounts import (
     owner_and_member_offered_the_agent,
 )
 from tests.participation.support.people import person_named, room_of
-from tests.participation.support.speaking import LONG, announced_since, speak, talks_over
+from tests.participation.support.speaking import LONG, announced_since, speak, talked_over_record, talks_over
 from tests.participation.support.windows import dial
 from tests.signaling.support.browsers import host_and_guest, sent_frames
 from tests.support.call_state import redis_client
@@ -67,8 +67,7 @@ def heard_seats(browser):
 
 def partial_words(participation, room_id):
     """The words the guest's agent shows of the people talking over it, by the shown name in the order they began."""
-    record = participation.read_window(GUEST, room_id).talked_over
-    return [(partial.name, partial.text) for partial in record.speech]
+    return talked_over_record(participation, GUEST, room_id)[2]
 
 
 def lines_of(participation, person, room_id):
@@ -571,34 +570,35 @@ class TestNotHearing:
     """A seat's hop that ends not heard, on an agent with an account of its own: a person's own agent would show the
     derived state of CALL-374 and hide the recorded one."""
 
-    @pytest.mark.parametrize("state", [HearingFailure.FAILED, HearingFailure.NO_ACCESS], ids=["failed", "no_access"])
+    @pytest.mark.parametrize(
+        ("adder", "heard_by"),
+        [(OWNER, OWNER), ("guest", "guest")],
+        ids=["the_sponsor", "a_seat_that_does_not_sponsor_the_agent"],
+    )
+    @pytest.mark.parametrize(
+        ("report", "state"),
+        [
+            (HearingFailure.FAILED, HearingFailure.FAILED),
+            (HearingFailure.NO_ACCESS, HearingFailure.NO_ACCESS),
+            (ServiceBusy(2), HearingFailure.BUSY),
+        ],
+        ids=["failed", "no_access", "busy"],
+    )
     async def test_call_371_a_seat_not_heard_is_told_to_every_seat_with_only_its_state_token(
-        self, participation, invitation_of, state
+        self, participation, invitation_of, adder, heard_by, report, state
     ):
-        """CALL-368, CALL-371: Every seat is told the seat's state as one closed token, and no token, sound or text."""
-        owner, member, agent = await invitation_of(OWNER)
-        handle = await _opened_for(participation, owner)
+        """CALL-368, CALL-371, CALL-372: Every seat is told the seat's state as one closed token, and no token, sound
+        or text, whether or not the agent is the seat's sponsor."""
+        owner, member, agent = await invitation_of(adder)
+        seat = {OWNER: owner, "guest": member}[heard_by]
+        handle = await open_hearing(participation, person_named(heard_by), seat.peer_id)
 
-        await reported(participation.hop_failed, handle, state)
+        await reported(participation.hop_failed, handle, report)
 
         assert [
             {key: value for key, value in browser.frames(ParticipationSignal.HEARD_SEATS)[-1].items() if key != "seq"}
             for browser in (owner, member)
-        ] == [{"type": "heard_seats", "seats": [a_seat(owner, [agent], state)]}] * 2
-
-    async def test_call_371_a_busy_seat_that_does_not_sponsor_its_agent_is_told_busy_to_every_seat(
-        self, participation, invitation_of
-    ):
-        """CALL-371, CALL-372: A seat the agent does not sponsor whose hop the service refuses busy is told to every
-        seat as busy, as a sponsor's is."""
-        owner, member, agent = await invitation_of("guest")
-        handle = await open_hearing(participation, person_named("guest"), member.peer_id)
-
-        await reported(participation.hop_failed, handle, ServiceBusy(2))
-
-        assert [newest_seats(browser) for browser in (owner, member)] == [
-            [a_seat(member, [agent], HearingFailure.BUSY)]
-        ] * 2
+        ] == [{"type": "heard_seats", "seats": [a_seat(seat, [agent], state)]}] * 2
 
     async def test_call_372_a_busy_seat_clears_at_its_retry_after_and_not_before(
         self, scheduler, participation, invitation_of
