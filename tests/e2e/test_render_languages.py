@@ -25,9 +25,9 @@ pytestmark = pytest.mark.e2e
 
 FURTHER_LANGUAGES: list[Language] = [language for language in LANGUAGES if language != SOURCE_LANGUAGE]
 CATALOG_KEYS: tuple[str, ...] = get_args(Key.__value__)
-# The regions that show what people typed, uploaded or named: chat messages with their senders and file titles, the
-# names on other people's, agents' and shared-screen tiles, and the owner an agent tile names.
-USER_CONTENT: tuple[str, ...] = ("#chatMessages", ".tile:not(.self) .name-text", ".tile .sponsor")
+# The elements that show what people named: the senders of chat messages, the names on other people's, agents' and
+# shared-screen tiles, and the owner an agent tile names. The chat's own notes and buttons stay compared.
+USER_CONTENT: tuple[str, ...] = (".chat-sender", ".tile:not(.self) .name-text", ".tile .sponsor")
 FORGED_CALLBACK = f"{AUTH_CALLBACK_PATH}?state=forged&code=x"
 
 
