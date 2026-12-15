@@ -660,7 +660,7 @@ describe("the state of a table on the stage", () => {
             expect(messagesToFrame(page, "role")).toEqual([{ v: 1, type: "role", table: TABLE, drives: false }]);
         });
 
-        it("ST-30: has its posted state ignored", async () => {
+        it("ST-30, ST-48: has its posted state ignored", async () => {
             const page = await framedTable("other");
             page.greet();
 
@@ -685,7 +685,7 @@ describe("the state of a table on the stage", () => {
             ]);
         });
 
-        it("ST-43: is told the state again after a later hello, older by the time that went by", async () => {
+        it("ST-42, ST-43: is told the state again after a later hello, older by the time that went by", async () => {
             const page = await framedTable("other");
             page.greet();
             relay(page, RELAYED);
@@ -709,7 +709,7 @@ describe("the state of a table on the stage", () => {
             expect(messagesToFrame(page, "state").map((message) => message.state)).toEqual(["a", "c"]);
         });
 
-        it("ST-33: is told the state of the attachment it shows only", async () => {
+        it("ST-49: is told the state of the attachment it shows only", async () => {
             const page = await framedTable("other");
             page.greet();
 

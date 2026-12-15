@@ -346,7 +346,7 @@ describe("the state the frame of the seat that drives posts", () => {
         expect(sentStates).toEqual([]);
     });
 
-    it("ST-30: is taken from no seat but the one that brought the table", () => {
+    it("ST-30, ST-48: is taken from no seat but the one that brought the table", () => {
         const { table, sentStates } = seatedTable();
         table.receive(stateOf(1, 1, SOMEONE));
         table.receiveKeys(keysOf(1, ME, SOMEONE));
@@ -477,7 +477,7 @@ describe("the state a seat that drives relayed", () => {
     it.each([
         ["another attachment", 2],
         ["no attachment", 0],
-    ])("ST-33: is dropped for %s", (_name, attachment) => {
+    ])("ST-49: is dropped for %s", (_name, attachment) => {
         const { table } = followingTable();
 
         table.receiveState(relayed("elsewhere", 0, attachment));

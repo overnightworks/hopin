@@ -17,7 +17,7 @@ function pacedValues() {
     return { paced, emitted };
 }
 
-describe("ST-31: a value that goes on at a pace", () => {
+describe("ST-31, ST-43: a value that goes on at a pace", () => {
     it("is emitted at once when nothing was emitted within the interval", () => {
         const { paced, emitted } = pacedValues();
 

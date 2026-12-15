@@ -170,7 +170,7 @@ class TestTheLogKeepsTheNewest:
         assert [frame["state"] for frame in states(guest)] == ["second"]
 
     async def test_a_seat_that_joins_later_is_replayed_no_state_so_the_opener_s_page_sends_it_again(self, link):
-        """ST-34."""
+        """ST-34, ST-50."""
         host, opener, _guest, attachment = await opened_table(link)
         await post_state(opener, attachment)
 
