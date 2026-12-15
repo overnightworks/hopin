@@ -9,7 +9,7 @@ from logline.testing import configured
 from speech_client.hearing import OPENING_SECONDS
 from speech_client.realtime_wire import SessionInput, SessionUpdate, SustainedSpeech
 from speech_client.relay import HOP_FRAME_SAMPLES, HopClose
-from speech_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Language
+from speech_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Language, RefusalCode
 from starlette.websockets import WebSocketDisconnect
 
 from hopin.agent import hearing_route
@@ -27,6 +27,7 @@ from tests.participation.support.hearing_scene import (
     hear_one_sentence,
     lose_the_held_token,
     not_hearing_told,
+    switch_agent,
     switch_off,
     switch_on_and_hear_the_seats_told,
     told_before_a_hop_is_left,
@@ -34,7 +35,7 @@ from tests.participation.support.hearing_scene import (
 from tests.participation.support.scene_ends import lease_ends, leaves, sent_away, shuts_down
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
 from tests.support.dialed_call import join_arguments
-from tests.support.fake_speech import a_sentence, completed
+from tests.support.fake_speech import a_sentence, completed, refused_with
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 
@@ -51,7 +52,7 @@ def sponsored(person_token, sponsored):
 
 class TestTheWorkloadToken:
     def test_call_58_a_refusal_is_not_reused_for_the_next_hop(self, sponsored, fake_speech):
-        """CALL-58."""
+        """CALL-58, CALL-411."""
         sponsored.call.issuer.service_accounts_enabled = False
         with hop(sponsored) as socket:
             refused = closed_with(socket)
@@ -70,8 +71,8 @@ class TestAFinishedSentence:
     def test_call_58_it_enters_the_window_of_the_agent_that_hears_as_a_spoken_line_of_kind_person_under_the_shown_name(
         self, sponsored, fake_speech
     ):
-        """CALL-58: With everything on, a finished sentence is one `PlaceEntry` of kind person, with the speaker's
-        shown name and `spoken` true."""
+        """CALL-58, CALL-398: With everything on, a finished sentence is one `PlaceEntry` of kind person, with the
+        speaker's shown name and `spoken` true."""
         closed = hear_one_sentence(sponsored, fake_speech)
 
         [entry] = entries_of(sponsored)
@@ -102,7 +103,7 @@ class TestAFinishedSentence:
         assert (len(turn), None in turn, by_event["later.ended"]["trace_id"]) == (1, False, None)
 
     def test_call_58_it_is_asked_for_german_and_english(self, sponsored, fake_speech):
-        """CALL-58."""
+        """CALL-58, CALL-397."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
@@ -116,7 +117,7 @@ class TestAFinishedSentence:
     def test_call_54_it_asks_the_service_for_sustained_speech_with_the_services_default_duration(
         self, sponsored, fake_speech
     ):
-        """CALL-54."""
+        """CALL-54, CALL-400."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
@@ -130,7 +131,7 @@ class TestAFinishedSentence:
     def test_call_58_the_service_gets_both_tokens_and_the_browser_only_a_close_code(
         self, sponsored, person_token, fake_speech
     ):
-        """CALL-58."""
+        """CALL-58, CALL-394, CALL-401."""
         workload = next_token(sponsored.call.issuer.workload_answer_members)
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
@@ -152,7 +153,7 @@ class TestAFinishedSentence:
         ],
     )
     def test_call_58_an_empty_transcript_and_deltas_enter_no_window(self, sponsored, fake_speech, events):
-        """CALL-58."""
+        """CALL-58, CALL-399."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
@@ -205,7 +206,7 @@ class TestAFinishedSentence:
 
 class TestOnlyTheSponsoredAgentHears:
     def test_call_58_another_agent_in_the_call_hears_nothing_of_the_sponsor(self, sponsored, fake_speech):
-        """CALL-58: The sentence reaches the agent whose switch for the seat is on and no other agent of the call."""
+        """CALL-58, CALL-398: The sentence reaches the agent whose switch for the seat is on and no other agent."""
         call = sponsored.call
         other_token = call.token(sponsored.member_account)
         call.call(other_token, JOIN_CALL, join_arguments(sponsored.member))
@@ -292,11 +293,59 @@ class TestTwoAgentsOfOneSponsor:
         assert (ended, refusal) == (HearingClose.NORMAL, HearingClose.NOBODY_HEARS)
 
 
+def member_hears(scene):
+    """The member, who did not bring the agent, switches it on and is answered with the record."""
+    switch_agent(scene, on=True, seat=scene.member)
+    while not scene.member.frame_of_type(ParticipationSignal.AGENT_HEARING.value)["on"]:
+        pass
+
+
+def a_hop_of_the_member(scene):
+    return hop(scene, seat=scene.member, login=scene.member_login)
+
+
+class TestASeatThatDoesNotSponsorTheAgent:
+    def test_call_58_a_non_sponsor_seats_hop_ends_in_order_when_its_serving_agent_leaves(self, sponsored, fake_speech):
+        """CALL-58, CALL-291: The hop of a seat the agent does not sponsor ends with the agent that serves it."""
+        member_hears(sponsored)
+
+        with a_hop_of_the_member(sponsored) as socket:
+            socket.send_bytes(SOUND)
+            session = fake_speech.sessions.wait_for(1)
+            session.wait_for_audio(1)
+
+            leaves(sponsored)
+            closed = closed_with(socket)
+            session.wait_until_closed()
+
+        assert (closed, session.audio_appends()) == (HearingClose.NORMAL, 1)
+
+    def test_call_58_a_second_seat_refused_busy_closes_with_busy_while_the_first_is_still_heard(
+        self, sponsored, fake_speech
+    ):
+        """CALL-58, CALL-402: A seat the service refuses as busy closes its hop with busy, and the seat already heard
+        goes on being heard."""
+        member_hears(sponsored)
+        with hop(sponsored) as owners:
+            owners.send_bytes(SOUND)
+            first = fake_speech.sessions.wait_for(1)
+            fake_speech.refusal = refused_with(RefusalCode.BUSY, headers=(("Retry-After", "2"),))
+            with a_hop_of_the_member(sponsored) as members:
+                members.send_bytes(SOUND)
+                busy = closed_with(members)
+            for event in a_sentence("still heard"):
+                first.say(event)
+            first.hang_up()
+            ended = closed_with(owners)
+
+        assert (busy, ended, len(entries_of(sponsored))) == (HearingClose.BUSY, HearingClose.NORMAL, 1)
+
+
 class TestARefusedHop:
     def test_call_58_a_seat_no_agent_hears_gets_a_code_and_no_service_session_and_no_token_exchange(
         self, sponsored, fake_speech
     ):
-        """CALL-58: The member's seat has no agent that hears it."""
+        """CALL-58, CALL-392: The member's seat has no agent that hears it."""
         exchanges_before = len(sponsored.call.issuer.requests)
 
         with hop(sponsored, seat=sponsored.member, login=sponsored.member_login) as socket:
@@ -309,14 +358,14 @@ class TestARefusedHop:
         )
 
     def test_call_58_another_accounts_seat_gets_a_code_and_no_service_session(self, sponsored, fake_speech):
-        """CALL-58: A seat an account does not hold is refused, though an agent hears it."""
+        """CALL-58, CALL-392: A seat an account does not hold is refused, though an agent hears it."""
         with hop(sponsored, login=sponsored.member_login) as socket:
             closed = closed_with(socket)
 
         assert (closed, fake_speech.sessions) == (HearingClose.NO_SEAT, [])
 
     def test_call_58_a_seat_that_waits_to_resume_gets_a_code(self, sponsored, fake_speech, seat_changes):
-        """CALL-58."""
+        """CALL-58, CALL-392."""
         seat_changes.clear()
         sponsored.owner.drop()
         assert seat_changes.wait(timeout=10)
@@ -329,7 +378,7 @@ class TestARefusedHop:
     def test_call_58_an_agent_without_a_held_token_has_no_workload_token_asked_for_and_no_session_opened(
         self, sponsored, fake_speech
     ):
-        """CALL-58: With no token held for the agent, nothing is exchanged and nothing reaches the service."""
+        """CALL-58, CALL-393: With no token held for the agent, nothing is exchanged and nothing reaches the service."""
         workload_grants = len(grants(sponsored, CLIENT_CREDENTIALS_GRANT))
 
         a_hop_whose_token_is_lost(sponsored, fake_speech)
@@ -339,7 +388,7 @@ class TestARefusedHop:
     def test_call_58_a_refused_workload_token_ends_the_hearing_in_order_and_opens_no_service_session(
         self, sponsored, fake_speech
     ):
-        """CALL-58."""
+        """CALL-58, CALL-396."""
         sponsored.call.issuer.service_accounts_enabled = False
 
         with hop(sponsored) as socket:
@@ -348,7 +397,7 @@ class TestARefusedHop:
         assert (closed, fake_speech.sessions) == (HearingClose.NORMAL, [])
 
     def test_call_58_a_socket_without_a_session_is_refused_before_it_is_accepted(self, sponsored, fake_speech):
-        """CALL-58."""
+        """CALL-58, CALL-391."""
         with pytest.raises(WebSocketDisconnect) as refused, hop(sponsored, login=None):
             pass
 
@@ -378,7 +427,7 @@ class TestWhatTheServiceAnswers:
         assert (closed, entries_of(sponsored)) == (close, [])
 
     def test_call_58_a_hop_past_its_deadline_closes_with_its_own_code(self, sponsored, fake_speech, monkeypatch):
-        """CALL-58."""
+        """CALL-58, CALL-402."""
         monkeypatch.setattr(hearing_route, "HEARING_DEADLINE_SECONDS", 0.2)
 
         with hop(sponsored) as socket:
@@ -388,7 +437,7 @@ class TestWhatTheServiceAnswers:
         assert closed == HearingClose.PAST_DEADLINE
 
     def test_call_58_a_frame_that_is_too_large_ends_the_hop_with_its_code(self, sponsored, fake_speech):
-        """CALL-58."""
+        """CALL-58, CALL-402."""
         with hop(sponsored) as socket:
             socket.send_bytes(bytes(hearing_route.HOP_FRAME_BYTES + 1))
             closed = closed_with(socket)
@@ -398,7 +447,7 @@ class TestWhatTheServiceAnswers:
     def test_call_58_more_sound_than_the_hold_allows_before_the_service_opens_ends_the_hop(
         self, sponsored, fake_speech
     ):
-        """CALL-58: Sound the service has not read is held up to a few frames; one more ends the hop."""
+        """CALL-58, CALL-403, CALL-407: Sound the service has not read is held up to a few frames; one more ends it."""
         fake_speech.opening.clear()
         try:
             with hop(sponsored) as socket:
@@ -413,8 +462,8 @@ class TestWhatTheServiceAnswers:
     def test_call_58_sound_spoken_while_the_service_opens_slowly_is_held_and_its_sentence_still_enters_the_window(
         self, sponsored, fake_speech
     ):
-        """CALL-58: The hold covers the client's opening bound, so a session that opens late, after the sound of that
-        whole bound has been sent, does not end the hop."""
+        """CALL-58, CALL-408, CALL-409: The hold covers the client's opening bound, so a session that opens late, after
+        the sound of that whole bound has been sent, does not end the hop."""
         frames_of_the_opening_bound = int(OPENING_SECONDS * SessionInput().format.rate) // HOP_FRAME_SAMPLES
         fake_speech.opening.clear()
         try:
@@ -459,7 +508,7 @@ class TestEveryEndStopsTheHopAtOnce:
     def test_call_58_the_browser_is_closed_in_order_the_service_is_left_and_no_later_frame_reaches_it(
         self, sponsored, fake_speech, end
     ):
-        """CALL-58: Each end of hearing ends the hop at once."""
+        """CALL-58, CALL-401, CALL-404, CALL-407: Each end of hearing ends the hop at once."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
@@ -475,7 +524,7 @@ class TestEveryEndStopsTheHopAtOnce:
     def test_call_58_an_end_while_the_workload_grant_is_awaited_closes_the_browser_and_opens_no_service_session(
         self, sponsored, fake_speech, end
     ):
-        """CALL-58: The hop ends at once also while the issuer is still answering for HopIn's own token."""
+        """CALL-58, CALL-404: The hop ends at once also while the issuer is still answering for HopIn's own token."""
         hold = hold_grants(sponsored.call.issuer, CLIENT_CREDENTIALS_GRANT)
         try:
             with hop(sponsored) as socket:
@@ -488,7 +537,7 @@ class TestEveryEndStopsTheHopAtOnce:
         assert (closed, fake_speech.sessions) == (HearingClose.NORMAL, [])
 
     def test_call_58_a_sentence_that_finishes_after_the_end_is_not_appended(self, sponsored, fake_speech):
-        """CALL-58."""
+        """CALL-58, CALL-405, CALL-428."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
@@ -526,7 +575,7 @@ class TestTheSessionIsRechecked:
     def test_call_58_a_hop_whose_session_was_revoked_ends_at_the_next_recheck_while_the_account_keeps_its_seat(
         self, sponsored, fake_speech
     ):
-        """CALL-58: Another login of the account holds the seat; revoking the hop's own session ends the hop alone."""
+        """CALL-58, CALL-406: Another login of the account holds the seat; revoking the hop's session ends it alone."""
         call = sponsored.call
         hop_login = call.another_device(sponsored.owner_account)
         with hop(sponsored, login=hop_login) as socket:
@@ -542,7 +591,7 @@ class TestTheSessionIsRechecked:
         assert (closed, session.audio_appends()) == (HearingClose.NORMAL, 1)
 
     def test_call_58_a_hop_whose_session_still_admits_goes_on_through_the_recheck(self, sponsored, fake_speech):
-        """CALL-58."""
+        """CALL-58, CALL-406."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
@@ -556,7 +605,7 @@ class TestTheSessionIsRechecked:
             assert closed_with(socket) == HearingClose.NORMAL
 
     def test_call_58_a_recheck_that_fails_ends_the_hop(self, sponsored, fake_speech):
-        """CALL-58."""
+        """CALL-58, CALL-406."""
         call = sponsored.call
         hop_login = call.another_device(sponsored.owner_account)
         with hop(sponsored, login=hop_login) as socket:

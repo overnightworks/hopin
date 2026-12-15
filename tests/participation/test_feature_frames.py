@@ -15,14 +15,12 @@ from tests.support.signaling_fakes import account_named
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
 GUEST = person_named("guest")
+HOST = person_named("host")
 HEARING = ParticipationSignal.AGENT_HEARING
 SEEING = ParticipationSignal.AGENT_SEEING
 
-# Each sense with the frame that switches it and whether it is on for an agent dialed in by its sponsor.
-SENSES = [
-    pytest.param(HEARING, Sense.HEARING, True, id="hearing"),
-    pytest.param(SEEING, Sense.SEEING, False, id="seeing"),
-]
+# Each sense with the frame that switches it.
+SENSES = [pytest.param(HEARING, Sense.HEARING, id="hearing"), pytest.param(SEEING, Sense.SEEING, id="seeing")]
 
 
 def switch(signal, agent_id, *, on):
@@ -37,31 +35,41 @@ def errors(browser):
     return [frame["reason"] for frame in browser.frames(SignalType.ERROR)]
 
 
-def subjects_with(member_hearing, host, guest, sense):
-    """The agents the record says have the sense of the guest's seat."""
+def subjects_with(member_hearing, host, seat, sense):
+    """The agents the record says have the sense of the seat's browser."""
     place = PlaceRef(kind=CALL_KIND, id=room_of(host))
-    return {principal.sub for principal in member_hearing.sensing(place, guest.peer_id, sense)}
-
-
-def subjects_at_the_start(starts_on):
-    return {GUEST.subject} if starts_on else set()
+    return {principal.sub for principal in member_hearing.sensing(place, seat.peer_id, sense)}
 
 
 class TestASwitchOfASense:
-    @pytest.mark.parametrize(("signal", "sense", "starts_on"), SENSES)
-    async def test_call_57_62_a_seat_that_does_not_sponsor_the_agent_is_refused_and_the_switch_stays(
-        self, member_hearing, call, signal, sense, starts_on
+    async def test_call_302_a_seat_that_does_not_sponsor_the_agent_is_refused_its_seeing_switch(
+        self, member_hearing, call
     ):
-        """CALL-57, CALL-62 and CALL-302: Only the agent's sponsor has its switch; any other seat, the host included, is
+        """CALL-62 and CALL-302: Only the agent's sponsor has its seeing switch; any other seat, the host included, is
         refused."""
         host, guest, agent, _host_agent = call
 
-        await host.say(switch(signal, agent.agent_id, on=not starts_on))
+        await host.say(switch(SEEING, agent.agent_id, on=True))
 
-        assert (refusals(host), subjects_with(member_hearing, host, guest, sense)) == (
+        assert (refusals(host), subjects_with(member_hearing, host, guest, Sense.SEEING)) == (
             [ControlRefusal.NOT_ALLOWED.value],
-            subjects_at_the_start(starts_on),
+            set(),
         )
+
+    async def test_call_386_a_hearing_frame_from_a_seat_that_does_not_sponsor_the_agent_sets_that_seats_switch_alone(
+        self, member_hearing, call
+    ):
+        """CALL-57 and CALL-386: A seat's hearing frame sets its own switch for the agent, the host's included, and no
+        other seat's."""
+        host, guest, agent, _host_agent = call
+
+        await host.say(switch(HEARING, agent.agent_id, on=True))
+
+        assert (
+            refusals(host),
+            subjects_with(member_hearing, host, host, Sense.HEARING),
+            subjects_with(member_hearing, host, guest, Sense.HEARING),
+        ) == ([], {GUEST.subject, HOST.subject}, {GUEST.subject})
 
     @pytest.mark.parametrize("signal", [HEARING, SEEING], ids=["hearing", "seeing"])
     async def test_call_57_62_a_switch_of_an_agent_that_is_not_joined_there_is_refused_as_gone(self, call, signal):
@@ -73,7 +81,7 @@ class TestASwitchOfASense:
 
         assert refusals(host) == [ControlRefusal.AGENT_UNAVAILABLE.value]
 
-    @pytest.mark.parametrize(("signal", "sense"), [pytest.param(*param.values[:2], id=param.id) for param in SENSES])
+    @pytest.mark.parametrize(("signal", "sense"), SENSES)
     async def test_call_57_62_a_switch_after_the_agent_left_is_refused_and_records_nothing(
         self, participation, member_hearing, call, signal, sense
     ):

@@ -1,5 +1,5 @@
-"""The switches of a joined agent's sponsor: whether the agent hears them and whether it sees them. Only the sponsor
-presses one, and is answered with the server's record of it."""
+"""The switches of a joined agent: whether the agent hears a seat, which every seat sets for itself, and whether it sees
+its sponsor, which only the sponsor sets. A seat presses its own and is answered with the server's record of it."""
 
 from dataclasses import dataclass
 from functools import partial
@@ -42,7 +42,7 @@ def switch_in(frame: ForeignFrame) -> SwitchAsked:
 
 
 class Switches:
-    """Applies the sponsor's switch frames, each in the transition of the sponsor's room."""
+    """Applies the seats' switch frames, each in the transition of the sender's room."""
 
     def __init__(
         self, places: Places, hearing: Hearing, speech: SpeechInWindows, seeing: Seeing, ear_marks: EarMarks
@@ -54,42 +54,52 @@ class Switches:
         self._ear_marks = ear_marks
 
     def on_frame(self, peer_id: PeerId, asked: SwitchAsked, view: RoomView, transition: Transition) -> None:
-        """Apply a switch frame to the agent it names and answer the sponsor with the record; a seat other than the
-        agent's sponsor is refused, and so is an agent that is not joined in the seat's room. The switch and what it
-        ends follow the transition's commit, and the sponsor is answered with the record the switch left."""
+        """Apply a switch frame to the agent it names: a hearing frame sets the sending seat's own switch, and a seeing
+        frame the sponsor's, any other seat being refused; an agent that is not joined in the seat's room is refused.
+        The switch and what it ends follow the transition's commit, and the seat is answered with the record the
+        switch left."""
         on = asked.on
-        room_id = view.room_id
-        agent = next((agent for agent in self._places.joined_in(room_id) if agent.agent_id == asked.agent_id), None)
+        joined = self._places.joined_in(view.room_id)
+        agent = next((agent for agent in joined if agent.agent_id == asked.agent_id), None)
         if agent is None:
             transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.GONE)).to_json())
-        elif agent.sponsor != peer_id:
-            transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.NOT_SPONSOR)).to_json())
         elif asked.sense is Sense.HEARING:
             transition.after_commit(
-                partial(self._hearing.switch, agent, on=on),
+                partial(self._hearing.switch, agent, peer_id, on=on),
                 partial(self._ear_marks.forget_unheard, agent.room_id),
-                partial(self._speech.hearing_switched, agent, on=on),
+                partial(self._speech.hearing_switched, agent, peer_id, on=on),
             )
-            transition.follow(partial(self.tell_with_ear_marks, agent))
+            transition.follow(partial(self._tell_after_a_press, agent, peer_id))
+        elif agent.sponsor != peer_id:
+            transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.NOT_SPONSOR)).to_json())
         else:
             transition.after_commit(partial(self._hearing.switch_seeing, agent, on=on))
             if not on:
                 transition.after_commit(partial(self._seeing.ended, agent, LookRefusal.NOT_ALLOWED))
-            transition.follow(partial(self._tell_after, agent))
+            transition.follow(partial(self._tell_seeing_after, agent))
 
-    def tell_with_ear_marks(self, agent: DialedAgent, view: RoomView, transition: Transition) -> None:
-        """Tell the agent's sponsor its switches and every seat of the room the ear marks they leave, for an agent that
-        has just joined or whose hearing switch has just changed."""
-        self.tell(agent, transition)
+    def tell_joined_agent(self, agent: DialedAgent, view: RoomView, transition: Transition) -> None:
+        """Tell each seat of the room, parked ones included, its own record of the agent that has just joined, the
+        sponsor also its seeing switch, and every seat the ear marks they leave."""
+        for seat in view.members:
+            self.tell_hearing(agent, seat, transition)
+        self.tell_seeing(agent, transition)
         self._ear_marks.tell(view, transition, view.members)
 
-    def _tell_after(self, agent: DialedAgent, _view: RoomView, transition: Transition) -> None:
-        self.tell(agent, transition)
-
-    def tell(self, agent: DialedAgent, transition: Transition) -> None:
-        """Tell the agent's sponsor, who sits in the room, the server's record of the agent's switches: the hearing
-        one only while the call lets agents hear."""
-        hearing = self._hearing.switch_of(agent)
+    def tell_hearing(self, agent: DialedAgent, seat: PeerId, transition: Transition) -> None:
+        """Tell the seat the server's record of its hearing switch for the agent: only while the call lets agents
+        hear."""
+        hearing = self._hearing.switch_of(agent, seat)
         if hearing is not None:
-            transition.send(agent.sponsor, AgentHearingFrame(agent.agent_id, on=hearing).to_json())
+            transition.send(seat, AgentHearingFrame(agent.agent_id, on=hearing).to_json())
+
+    def tell_seeing(self, agent: DialedAgent, transition: Transition) -> None:
+        """Tell the agent's sponsor the server's record of its seeing switch for the agent."""
         transition.send(agent.sponsor, AgentSeeingFrame(agent.agent_id, on=self._hearing.sees(agent)).to_json())
+
+    def _tell_after_a_press(self, agent: DialedAgent, seat: PeerId, view: RoomView, transition: Transition) -> None:
+        self.tell_hearing(agent, seat, transition)
+        self._ear_marks.tell(view, transition, view.members)
+
+    def _tell_seeing_after(self, agent: DialedAgent, _view: RoomView, transition: Transition) -> None:
+        self.tell_seeing(agent, transition)

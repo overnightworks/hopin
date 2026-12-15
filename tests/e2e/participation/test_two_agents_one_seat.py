@@ -50,7 +50,8 @@ AFTER_BOTH_SWITCHES_MILLISECONDS = 5_000
 @dataclass
 class Seat:
     """An owner's seat in a call whose scene's adder added both of the owner's agents: a member, with each agent's
-    switch off, or the owner from their own seat, with each switch on."""
+    switch off for the owner, or the owner from their own seat, with each switch on. A member who added them starts on
+    for both, and turns both off before any session is counted, so every session after that is the owner's."""
 
     scene: Scene
     first: OwnAccountAgent
@@ -62,9 +63,29 @@ class Seat:
         self.hops = Hops()
         self.hops.watch(self.page)
         self.room = room_of_link(self.scene.link)
-        self.sessions_before = len(self.speech.sessions)
+        self.member_hops = Hops()
+        self.member_hops.watch(self.scene.member)
+        sessions_before_the_adds = len(self.speech.sessions)
         self.scene.member_adds_and_accepts(self.first)
         self.scene.member_adds_and_accepts(self.second)
+        self.sessions_before = sessions_before_the_adds
+        if self.scene.adder is self.scene.member:
+            self._member_stops_hearing(sessions_before_the_adds)
+            self.sessions_before = len(self.speech.sessions)
+
+    def _member_stops_hearing(self, sessions_before: int) -> None:
+        """The member's switch for each agent starts on, so its page opens one hop; it turns both off and waits until
+        that hop and its speech sessions have closed."""
+        member = self.scene.member
+        for agent in (self.first, self.second):
+            expect(self.tile_of(member, agent).locator(OWN_SWITCH)).to_have_attribute("aria-checked", "true")
+        until(member, lambda: len(self.member_hops.opened) == 1, "the member's hop")
+        member.keyboard.press("Escape")  # the adder's more menu is still open over the tiles
+        for agent in (self.first, self.second):
+            self.tile_of(member, agent).locator(OWN_SWITCH).click()
+        until(member, lambda: self.member_hops.open_ones() == [], "the member's hop to close")
+        for session in self.speech.sessions[sessions_before:]:
+            session.wait_until_closed()
 
     def tile_of(self, page: Page, agent: OwnAccountAgent) -> Locator:
         return page.locator(AGENT_TILE).filter(has_text=agent.name)
@@ -158,9 +179,24 @@ def test_a_seat_brings_both_of_its_owners_agents_and_each_hears_only_while_its_o
     seat.switch(seat.first, on=False)
     until(seat.page, lambda: seat.hops.open_ones() == [], "no open hop once both are off")
     sessions = list(seat.speech.sessions[seat.sessions_before :])
+    for session in sessions:
+        session.wait_until_closed()
     sent = [session.audio_appends() for session in sessions]
     settle(seat.page)
     assert [session.audio_appends() for session in sessions] == sent
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_a_non_sponsors_two_hearing_switches_are_each_named_after_their_agent(seat_of: Callable[..., Seat]) -> None:
+    """CALL-390: A person who is not the agents' sponsor has a hearing switch on each tile, named after its agent, so
+    the two are told apart."""
+    seat = seat_of()
+
+    for agent in (seat.first, seat.second):
+        switch = seat.tile_of(seat.scene.member, agent).get_by_role(
+            "switch", name=kit_text("de", "hearing.hearSwitchName", agent=agent.name), exact=True
+        )
+        expect(switch).to_have_count(1)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)

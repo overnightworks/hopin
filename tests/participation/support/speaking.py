@@ -535,6 +535,17 @@ def hold_id(window):
     return None if window.interrupted is None else window.interrupted.id
 
 
+def talked_over_record(participation, person, room_id):
+    """What the person's window shows of the people talking over the agent, as (id, playing, [(name, text)]), none when
+    it shows none."""
+    record = participation.read_window(person, room_id).talked_over
+    return (
+        None
+        if record is None
+        else (record.id, record.playing, [(partial.name, partial.text) for partial in record.speech])
+    )
+
+
 def standing(participation, room_id, person=GUEST):
     window = participation.read_window(person, room_id)
     record = window.talked_over
