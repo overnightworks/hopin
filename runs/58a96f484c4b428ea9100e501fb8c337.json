@@ -66,6 +66,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "382f07640e5f442b9111065fe9788331-2",
+      "start_tip": "91840699584bdb57fd1ba4c399ab4bd8fc73574f",
+      "follows": true
     }
   ]
 }
