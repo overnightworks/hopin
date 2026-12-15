@@ -1,7 +1,0 @@
-claim_id = "518a772a056946e1976908509bcca0b8"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "954ef88b99c741c01fc558344b093873c919af11"
-branch = "claude/issue-1508-call-core-typed-state"
-scope = ["src/hopin/signaling/call_store.py", "src/hopin/signaling/features.py", "src/hopin/signaling/transition.py"]
-opened_commit = "3db52b16901d94e455dce22308da230003549d40"
