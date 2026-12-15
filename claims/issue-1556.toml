@@ -1,8 +1,0 @@
-claim_id = "6c3f19fe75084ab387406e31c43c81ea"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "b01ab33f5d3b0f1157fee2ec6d9f37d081264a8b"
-branch = "claude/issue-1556-design-0-51-0"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/catalogs", "frontend/src/lib/words/de.ts", "pyproject.toml", "src/hopin/words.py", "tests/e2e/test_render_languages.py", "uv.lock"]
-opened_commit = "79b58c767cf0d96d9f6fe7f150719cc77ac2ed69"
-whole_reason = "One kit pin move: the pins, their lockfiles, the render-language test the new finding changes, and the catalog with its two generated words modules that design-catalogs or a finding's fix may change go together; a finding whose fix lies in a page file is added to the scope by rescope once named."
