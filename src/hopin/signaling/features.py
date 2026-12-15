@@ -28,7 +28,15 @@ from webauth.ports import KindCount, OthersAction, OthersCount, Withheld, Withhe
 
 from hopin.config.constants import SignalType
 from hopin.config.secret_files import StartRefusedError
-from hopin.signaling.transition import Change, Committed, FeatureTransitions, RoomView, Transition
+from hopin.signaling.transition import (
+    Change,
+    Committed,
+    FeatureTransitions,
+    NoRoom,
+    RoomView,
+    SendingChange,
+    Transition,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -117,6 +125,12 @@ class TransitionFeature(ABC):
         """Handle a frame of a type the feature declared and say so, or say it is none of the feature's; an error it
         raises refuses the frame and commits nothing."""
 
+    def on_frame_outside(self, _peer_id: PeerId, _frame: ForeignFrame, _change: SendingChange) -> bool:
+        """Handle a frame of a type the feature declared from a seat that sits in no call, which has no room to keep
+        state in: it only sends to that seat. Say so, or say it is none of the feature's; an error it raises refuses the
+        frame and commits nothing. A feature that answers no such frame drops it, as handled."""
+        return True
+
     @abstractmethod
     def seat_joined(self, view: RoomView, peer_id: PeerId, transition: Transition) -> None:
         """A seat has just joined a room; a resumed seat has not. The call core calls it once its own commit holds the
@@ -130,18 +144,18 @@ class TransitionFeature(ABC):
         call core calls it once its own commit holds the told departure, so the hook mirrors the departure at once; what
         it sends or keeps of its own goes through its transition."""
 
-    def seat_changed(self, view: RoomView, peer_id: PeerId, change: Change) -> None:
-        """A seat parked, a resume took it over, or it left its room; the view is of the seat's room now, none for a
-        seat that left, and the change commits at once, before the call core awaits anything. It sends nothing: a
+    def seat_changed(self, view: RoomView | NoRoom, peer_id: PeerId, change: Change) -> None:
+        """A seat parked, a resume took it over, or it left its room; the view is of the seat's room now, of no room for
+        a seat that left, and the change commits at once, before the call core awaits anything. It sends nothing: a
         leave is told to the room by `seat_left`. The call core calls it once its own commit holds the park, the resume
         or the departure, so the hook mirrors that fact at once; what it keeps of its own goes through the change."""
 
     def agent_places_changed(self, view: RoomView, transition: Transition) -> None:
         """An agent took a place in a room or freed one, by any path: a feature transition, the sponsor's leave, a
-        lapse, a lease end or an erasure. The view is of the room after the commit that did it, none for a room that has
-        ended since, and the transition commits as any other, its seats woken once the room is released."""
+        lapse, a lease end or an erasure. The view is of the room after the commit that did it; a room that has ended
+        since runs no hook, and the transition commits as any other, its seats woken once the room is released."""
 
-    def person_part(self, view: RoomView, account: str, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - optional and an empty part for a feature without one
+    def person_part(self, view: RoomView | NoRoom, account: str, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - optional and an empty part for a feature without one
         """What the feature holds of the account in the room, a read that changes nothing. The view of no room is asked
         once per run and carries what the feature holds beside any room, and it lists the feature's kinds at zero.
         `call_ends` is true when an erasure of the account ends the room's call, so an activity that ends with the
@@ -203,23 +217,26 @@ class TransitionHost:
         return self._feature.signal_types
 
     async def on_frame(self, peer_id: PeerId, frame: ForeignFrame) -> bool:
-        async def step(view: RoomView, committed: list[Committed]) -> bool:
-            return await self._transitions.run(
-                view, partial(self._feature.on_frame, view, peer_id, frame), committed, peer_id
+        handled = await self._transitions.apply_for_seat(peer_id, partial(self._on_frame, peer_id, frame), gone=None)
+        if handled is None:
+            return await self._transitions.beside_rooms(
+                peer_id, partial(self._feature.on_frame_outside, peer_id, frame)
             )
+        return handled
 
-        return await self._transitions.in_seat_room(peer_id, step)
+    def _on_frame(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> bool:
+        return self._feature.on_frame(view, peer_id, frame, transition)
 
     async def seat_joined(self, peer_id: PeerId) -> None:
-        async def step(view: RoomView, committed: list[Committed]) -> None:
-            await self._transitions.run(view, partial(self._feature.seat_joined, view, peer_id), committed, peer_id)
-
-        await self._transitions.in_seat_room(peer_id, step)
+        """A join that a room's end overtook finds no room, and nothing to mirror."""
+        await self._transitions.apply_for_seat(
+            peer_id, lambda view, transition: self._feature.seat_joined(view, peer_id, transition), gone=None
+        )
 
     async def commit_seat_left(self, peer_id: PeerId, *, room_id: str, name: str, committed: list[Committed]) -> None:
         """Apply the feature's `seat_left` to the room the seat left and commit it into `committed`, leaving its seats
         to be woken together with the departure that tells the room."""
-        view = (await self._transitions.view(room_id)).naming(peer_id, name)
+        view = (await self._calls.standing(room_id)).naming(peer_id, name)
         transition = Transition()
         self._feature.seat_left(view, peer_id, transition)
         await self._transitions.commit(view, transition, committed)
@@ -230,7 +247,7 @@ class TransitionHost:
         view = await self._transitions.seat_view(peer_id)
         change = Change()
         self._feature.seat_changed(view, peer_id, change)
-        await self._transitions.commit(view, change, [])
+        await self._transitions.change(view, change)
 
     async def person_part(self, account: str, ending_calls: frozenset[str]) -> PersonPart:
         """What the feature holds of the account in every room this process holds state for, merged."""
@@ -242,7 +259,7 @@ class TransitionHost:
                 *(
                     self._feature.person_part(view, account, call_ends=view.room_id in ending_calls)
                     for view in views
-                    if view.room_id is not None
+                    if isinstance(view, RoomView)
                 ),
             ]
         )
@@ -253,11 +270,10 @@ class TransitionHost:
         no_room = self._in_no_room(account)
         parts = await self._transitions.apply_each(
             list(self._rooms()),
-            lambda view, transition: (
-                PersonPart()
-                if view.room_id is None
-                else self._feature.take_out(view, account, transition, call_ends=view.room_id in ending_calls)
+            lambda view, transition: self._feature.take_out(
+                view, account, transition, call_ends=view.room_id in ending_calls
             ),
+            gone=PersonPart(),
         )
         return PersonPart.merged([no_room, *parts])
 
@@ -272,7 +288,7 @@ class TransitionHost:
 
     def _in_no_room(self, account: str) -> PersonPart:
         """The part of the view of no room, which lists the feature's kinds at zero when no room holds anything."""
-        return self._feature.person_part(RoomView(), account, call_ends=False)
+        return self._feature.person_part(NoRoom(), account, call_ends=False)
 
     def room_ended(self, room_id: str) -> None:
         self._transitions.room_ended(room_id)
@@ -283,7 +299,7 @@ class TransitionHost:
         room's action, so the commit that took or freed the place is never held back and its seats are woken after the
         room is released."""
         self._transitions.in_own_turn(
-            self._transitions.apply(room_id, self._feature.agent_places_changed),
+            self._transitions.apply(room_id, self._feature.agent_places_changed, gone=None),
             "agent_places_changed.failed",
             feature=self._feature.name,
         )

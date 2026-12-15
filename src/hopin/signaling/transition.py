@@ -7,7 +7,11 @@ dispatched runs beside the call, and its results re-enter the room as transition
 
 Each hook reads the room's view (`RoomView`: its seats and their accounts and names, its hosts, its parked seats,
 whether an agent place is free and the feature's own `Section` of state in that room), puts state, takes or frees agent
-places, sends frames and registers the effects on its process only through its `Transition`, and does no other work. The
+places, sends frames and registers the effects on its process only through its `Transition`, and does no other work. A
+room that has ended runs no such hook: the transition answers what its caller named for that case and commits nothing.
+A hook that may meet no room, such as a seat's leave, reads a `RoomView` or a `NoRoom` and changes through a `Change`,
+which frees places and registers effects but keeps no state and sends nothing; a frame from a seat in no call reaches a
+hook that may only send to that seat (`SendingChange`). The
 store commits state, places and frames in one script, and a hook that raises commits none of them and runs no effect.
 The effects (`after_commit`) run in the order they were registered once the store holds the change, before any work,
 in-room change or follower. A room's transitions run one at a time within a process, and a hook runs once: a commit
@@ -39,7 +43,6 @@ from typing import TYPE_CHECKING, Protocol, cast
 import structlog
 
 from hopin.config.constants import RESUME_WINDOW_SECONDS
-from hopin.narrowing import held
 from hopin.rooms.models import TakenPlace
 from hopin.signaling.call_store import (
     Commit,
@@ -65,6 +68,7 @@ if TYPE_CHECKING:
 
     from starlette.requests import HTTPConnection
 
+    from hopin.rooms.models import Room
     from hopin.signaling.call_store import CallStore
     from hopin.signaling.frames import JsonObject
     from hopin.signaling.replay import Supersedes
@@ -86,10 +90,10 @@ class Section[State]:
 
 
 @dataclass(frozen=True)
-class RoomView:
-    """One room as its transition loaded it; a seat outside any room sees a view of no room."""
+class _View:
+    """What a view of a call reads: the seats of a room, their accounts and names, its hosts and parked seats, whether
+    an agent place is free and the feature's own `Section` of state in it. The view of no room has none of them."""
 
-    room_id: str | None = None
     members: tuple[PeerId, ...] = ()
     hosts: frozenset[PeerId] = frozenset()
     names: Mapping[PeerId, str] = field(default_factory=lambda: MappingProxyType({}))
@@ -104,18 +108,9 @@ class RoomView:
     took their places; a person's own agent is not listed."""
     sections: Mapping[str, object] = field(default_factory=lambda: MappingProxyType({}))
 
-    def room_of(self, peer_id: PeerId) -> str | None:
-        return self.room_id if peer_id in self.members else None
-
     def name_of(self, peer_id: PeerId) -> str:
         """The name the call shows for a seat of the room, or for the seat whose leave the transition hears."""
         return self.names[peer_id]
-
-    def naming(self, peer_id: PeerId, name: str) -> RoomView:
-        """This view with the name of a seat it no longer holds, for the transition that hears that seat's leave."""
-        names = MappingProxyType({**self.names, peer_id: name})
-        # A field-by-field copy drops each field it leaves out; `replace` keeps all and returns its argument type.
-        return replace(self, names=names)  # NOSONAR(S5886) replace returns a RoomView here
 
     def is_host(self, peer_id: PeerId) -> bool:
         """Whether the seat's account hosts the room."""
@@ -135,6 +130,27 @@ class RoomView:
 
 
 @dataclass(frozen=True)
+class RoomView(_View):
+    """One room that stands, as its transition loaded it."""
+
+    room_id: str = field(kw_only=True)
+
+    def room_of(self, peer_id: PeerId) -> str | None:
+        return self.room_id if peer_id in self.members else None
+
+    def naming(self, peer_id: PeerId, name: str) -> RoomView:
+        """This view with the name of a seat it no longer holds, for the transition that hears that seat's leave."""
+        names = MappingProxyType({**self.names, peer_id: name})
+        # A field-by-field copy drops each field it leaves out; `replace` keeps all and returns its argument type.
+        return replace(self, names=names)  # NOSONAR(S5886) replace returns a RoomView here
+
+
+@dataclass(frozen=True)
+class NoRoom(_View):
+    """The view of a seat outside any call, or of a room that has ended: nothing in it."""
+
+
+@dataclass(frozen=True)
 class Work:
     """A call to another service or to a seat's socket, which a hook never makes itself: a transition dispatches it,
     and it runs on the process that holds the socket of `seat`. `key` names it among the feature's work."""
@@ -145,25 +161,10 @@ class Work:
 
 @dataclass
 class StoreChange:
-    """What the store commits of any change: the state of its sections, the agent places it takes or frees and the seat
-    it acts for. It carries no work, follower or in-room change to run once the store has committed."""
+    """What the store commits of any change: the seat it acts for and the frames it sends, none for a change that
+    cannot send. Nobody constructs it; a hook gets one of its subclasses."""
 
-    puts: dict[str, object] = field(default_factory=dict)
     acting: PeerId | None = None
-    seated_agents: list[TakenPlace] = field(default_factory=list)
-    released_agents: list[str] = field(default_factory=list)
-
-    def put[State](self, section: Section[State], state: State) -> None:
-        self.puts[section.name] = state
-
-    def take_agent_place(self, agent_id: str, account: str | None) -> None:
-        """Seat the joined agent among the room's people, with the subject of the account it has of its own, none for a
-        person's own agent; the view must have a free place for it."""
-        self.seated_agents.append(TakenPlace(agent_id, account))
-
-    def release_agent_place(self, agent_id: str) -> None:
-        """Free the agent's place; a room that has ended holds none."""
-        self.released_agents.append(agent_id)
 
     def outbound(self) -> Sequence[Outbound]:
         """The frames the commit logs: none for a change that cannot send."""
@@ -172,7 +173,7 @@ class StoreChange:
 
 @dataclass
 class SendingChange(StoreChange):
-    """A store change that sends frames to the seats of its room."""
+    """A store change that sends frames, to the seats of its room or, from a seat outside any call, to that seat."""
 
     frames: list[Outbound] = field(default_factory=list)
     log_broken_write: Callable[[BaseException], None] | None = None
@@ -194,20 +195,57 @@ class SendingChange(StoreChange):
 
 @dataclass
 class Change(StoreChange):
-    """What a hook that sends nothing changes: what the store commits, and the effects it registers on its process, the
-    work it dispatches or stops and the changes of other rooms it commits right after, which only a feature's commit
-    runs."""
+    """What a hook that sends nothing changes in a room that stands or that has ended: the agent places it frees, the
+    effects it registers on its process and the changes of other rooms it commits right after, which only a feature's
+    commit runs."""
 
+    released_agents: list[str] = field(default_factory=list)
     after_commits: list[Callable[[], None]] = field(default_factory=list)
-    dispatched: list[Work] = field(default_factory=list)
-    stopped: list[str] = field(default_factory=list)
-    in_rooms: list[tuple[str, Callable[[RoomView, Change], None]]] = field(default_factory=list)
+    in_rooms: list[tuple[str, Callable[[RoomView | NoRoom, Change], None]]] = field(default_factory=list)
+
+    def release_agent_place(self, agent_id: str) -> None:
+        """Free the agent's place; a room that has ended holds none."""
+        self.released_agents.append(agent_id)
 
     def after_commit(self, *effects: Callable[[], None]) -> None:
         """Run the effects, in this order, once the store holds the change: what the hook changes of its own in this
         process, such as the feature's memory, a signal, a log line, a deadline or a turn. A hook that raises, or a
         commit that fails, runs none of them. An effect must not raise or validate."""
         self.after_commits.extend(effects)
+
+    def in_room(self, room_id: str, hook: Callable[[RoomView | NoRoom, Change], None]) -> None:
+        """Apply the hook to that room's view as a change of its own, committed right after this one, for a room this
+        change's view is not of, such as the room a seat has left; the view is of no room when it has ended."""
+        self.in_rooms.append((room_id, hook))
+
+    def written(self) -> Mapping[str, object]:
+        """The state of the sections the commit writes: none for a change that keeps no state."""
+        return MappingProxyType({})
+
+    def taken(self) -> Sequence[TakenPlace]:
+        """The agent places the commit takes: none for a change that takes none."""
+        return ()
+
+
+@dataclass
+class Transition(Change, SendingChange):
+    """What one hook of a room that stands changes and the frames it sends, applied only by the commit: the state it
+    keeps, the agent places it takes, the work it dispatches or stops and the hooks it follows with, which run on the
+    room's view once it has committed."""
+
+    puts: dict[str, object] = field(default_factory=dict)
+    seated_agents: list[TakenPlace] = field(default_factory=list)
+    dispatched: list[Work] = field(default_factory=list)
+    stopped: list[str] = field(default_factory=list)
+    followers: list[Callable[[RoomView, Transition], None]] = field(default_factory=list)
+
+    def put[State](self, section: Section[State], state: State) -> None:
+        self.puts[section.name] = state
+
+    def take_agent_place(self, agent_id: str, account: str | None) -> None:
+        """Seat the joined agent among the room's people, with the subject of the account it has of its own, none for a
+        person's own agent; the view must have a free place for it."""
+        self.seated_agents.append(TakenPlace(agent_id, account))
 
     def dispatch(self, work: Work) -> None:
         """Run the work once the change has committed."""
@@ -217,23 +255,16 @@ class Change(StoreChange):
         """Stop the feature's work of that key, if it still runs, once the change has committed."""
         self.stopped.append(key)
 
-    def in_room(self, room_id: str, hook: Callable[[RoomView, Change], None]) -> None:
-        """Apply the hook to that room's view as a change of its own, committed right after this one, for a room this
-        change's view is not of, such as the room a seat has left."""
-        self.in_rooms.append((room_id, hook))
-
-
-@dataclass
-class Transition(Change, SendingChange):
-    """What one hook changes and the frames it sends, applied only by the commit; a hook it follows with runs on the
-    room's view once it has committed."""
-
-    followers: list[Callable[[RoomView, Transition], None]] = field(default_factory=list)
-
     def follow(self, hook: Callable[[RoomView, Transition], None]) -> None:
         """Apply the hook to the room's view as a transition of its own once this one has committed, so it reads what
         this one changed; the seats of both are woken together."""
         self.followers.append(hook)
+
+    def written(self) -> Mapping[str, object]:
+        return self.puts
+
+    def taken(self) -> Sequence[TakenPlace]:
+        return self.seated_agents
 
 
 @dataclass
@@ -276,11 +307,14 @@ class WorkRoom(Protocol):
     def room_id(self) -> str:
         """The room's id."""
 
-    async def view(self) -> RoomView:
+    async def view(self) -> RoomView | NoRoom:
         """The room's view now; a room that has ended is the view of no room."""
 
-    async def apply[Outcome](self, hook: Callable[[RoomView, Transition], Outcome]) -> Outcome:
-        """Apply the hook to the room's view now as one transition, commit it and wake its seats."""
+    async def apply[Outcome, Gone](
+        self, hook: Callable[[RoomView, Transition], Outcome], *, gone: Gone
+    ) -> Outcome | Gone:
+        """Apply the hook to the room's view now as one transition, commit it and wake its seats; a room that has
+        ended answers `gone`, commits nothing and does not run the hook."""
 
 
 class Calls:
@@ -317,11 +351,16 @@ class Calls:
         """Run the decisions and commits of one room, one at a time within this process."""
         return self._store.action(room_id)
 
-    async def load(self, room_id: str | None) -> RoomView:
+    async def load(self, room_id: str | None) -> RoomView | NoRoom:
         """The room's view now; an ended room or none is the view of no room."""
         room = None if room_id is None else await self._store.find_room(room_id)
-        if room is None:
-            return RoomView()
+        return NoRoom() if room is None else await self._view_of(room)
+
+    async def standing(self, room_id: str) -> RoomView:
+        """The view of a room the caller knows stands: the store refuses a room that has ended."""
+        return await self._view_of(await self._store.get_room(room_id))
+
+    async def _view_of(self, room: Room) -> RoomView:
         members = tuple(PeerId(peer_id) for peer_id in room.participant_ids)
         records = dict(
             zip(members, await asyncio.gather(*(self._store.record_of(peer_id) for peer_id in members)), strict=True)
@@ -344,8 +383,8 @@ class Calls:
     async def room_of(self, peer_id: PeerId) -> str | None:
         return await self._store.room_of(peer_id)
 
-    async def load_seat(self, peer_id: PeerId) -> RoomView:
-        """The view of the room the seat sits in."""
+    async def load_seat(self, peer_id: PeerId) -> RoomView | NoRoom:
+        """The view of the room the seat sits in; a seat in no call sees no room."""
         return await self.load(await self._store.room_of(peer_id))
 
     def receive(self, peer_id: PeerId, seq: int) -> None:
@@ -359,40 +398,51 @@ class Calls:
         if peer_id in self._unwritten_seqs:
             await self.commit_edits(CoreTransition())
 
-    async def commit(self, view: RoomView, change: StoreChange) -> tuple[PeerId, ...]:
-        """Write the change's edits, agent places and sections and log each frame it sends for its seat, and name the
-        seats to wake. The seq of the browser frame this task handles is written once the edits applied, so a refused
-        edit leaves it to the commit that tells the browser of the refusal."""
-        edits = tuple(change.edits) if isinstance(change, CoreTransition) else ()
-        keeps_state = bool(change.puts or change.seated_agents)
-        room_id = held(view.room_id, "A transition that keeps state names its room") if keeps_state else view.room_id
+    async def _write(
+        self, change: StoreChange, edits: Sequence[Edit] = (), places: RoomPlaces | None = None
+    ) -> tuple[PeerId, ...]:
+        """Write the change's edits, agent places and frames, and name the seats to wake. The seq of the browser frame
+        this task handles is written once the edits applied, so a refused edit leaves it to the commit that tells the
+        browser of the refusal."""
         forgotten = {edit.peer_id for edit in edits if isinstance(edit, SeatForgotten)}
-        resumed_from_park = await self._parked_before_takeover(edits)
         received = self._received_by_this_task()
         woken = await self._store.commit(
             Commit(
-                edits=edits,
+                edits=tuple(edits),
                 frames=tuple(change.outbound()),
-                places=None
-                if room_id is None
-                else RoomPlaces(room_id, tuple(change.seated_agents), tuple(change.released_agents)),
+                places=places,
                 acting=change.acting,
                 received={peer_id: seq for peer_id, seq in received.items() if peer_id not in forgotten},
             )
         )
         for peer_id in received:
             self._unwritten_seqs.pop(peer_id, None)
-        if room_id is not None and change.puts:
-            self._sections.setdefault(room_id, {}).update(change.puts)
-        self._attach_sockets(change)
-        for edit in edits:
-            await self._follow(edit, resumed_from_park)
-        self._tell_places_changed(view, change)
         return woken
 
-    def _tell_places_changed(self, view: RoomView, change: StoreChange) -> None:
-        if view.room_id is not None and (change.seated_agents or change.released_agents):
-            self._on_places_changed(view.room_id)
+    async def commit_in_room(self, room_id: str, change: Change) -> tuple[PeerId, ...]:
+        """Write the change's agent places, sections and frames in the room, and name the seats to wake."""
+        places = RoomPlaces(room_id, tuple(change.taken()), tuple(change.released_agents))
+        woken = await self._write(change, places=places)
+        if change.written():
+            self._sections.setdefault(room_id, {}).update(change.written())
+        if places.taken or places.released:
+            self._on_places_changed(room_id)
+        return woken
+
+    async def commit_beside(self, change: StoreChange) -> tuple[PeerId, ...]:
+        """Write the frames of a change beside any room, and name the seats to wake."""
+        return await self._write(change)
+
+    async def _commit_edits(self, transition: CoreTransition) -> tuple[PeerId, ...]:
+        edits = tuple(transition.edits)
+        resumed_from_park = await self._parked_before_takeover(edits)
+        woken = await self._write(transition, edits)
+        for peer_id, socket in transition.sockets.items():
+            socket.generation = self._store.generation
+            self._seats.attach(peer_id, socket)
+        for edit in edits:
+            await self._follow(edit, resumed_from_park)
+        return woken
 
     async def _parked_before_takeover(self, edits: Sequence[Edit]) -> dict[PeerId, bool]:
         return {
@@ -401,22 +451,17 @@ class Calls:
             if isinstance(edit, SeatTakenOver)
         }
 
-    def _attach_sockets(self, change: StoreChange) -> None:
-        for peer_id, socket in (change.sockets if isinstance(change, CoreTransition) else {}).items():
-            socket.generation = self._store.generation
-            self._seats.attach(peer_id, socket)
-
     def _received_by_this_task(self) -> dict[PeerId, int]:
         handling = asyncio.current_task()
         return {peer_id: seq for peer_id, (seq, task) in self._unwritten_seqs.items() if task is handling}
 
     async def commit_edits(self, transition: CoreTransition) -> None:
         """Commit a transition of the call core that sends nothing, so no seat waits to be woken."""
-        await self.commit(RoomView(), transition)
+        await self._commit_edits(transition)
 
     async def commit_core(self, transition: CoreTransition) -> Committed:
         """Commit a transition of the call core, leaving the seats it sent to to be woken."""
-        return Committed(await self.commit(RoomView(), transition), transition.log_broken_write)
+        return Committed(await self._commit_edits(transition), transition.log_broken_write)
 
     async def _follow(self, edit: Edit, resumed_from_park: Mapping[PeerId, bool]) -> None:
         """What this process does once the store holds the edit: its deadlines, and the features' callbacks."""
@@ -514,107 +559,136 @@ class FeatureTransitions:
         self._works: dict[str, _RunningWork] = {}
         self._steps = OwnTurns()
 
-    async def view(self, room_id: str | None) -> RoomView:
+    async def view(self, room_id: str | None) -> RoomView | NoRoom:
         """The room's view now; an ended room or none is the view of no room."""
         return await self._store.load(room_id)
 
-    async def seat_view(self, peer_id: PeerId) -> RoomView:
-        """The view of the room the seat sits in."""
+    async def seat_view(self, peer_id: PeerId) -> RoomView | NoRoom:
+        """The view of the room the seat sits in; a seat in no call sees no room."""
         return await self._store.load_seat(peer_id)
 
     def is_working(self, key: str) -> bool:
         """Whether the work of that key runs."""
         return key in self._works
 
-    async def apply[Outcome](self, room_id: str | None, hook: Callable[[RoomView, Transition], Outcome]) -> Outcome:
-        """Apply the hook to the room's view now as one transition, commit it and wake its seats."""
-        [outcome] = await self.apply_each([room_id], hook)
+    async def apply[Outcome, Gone](
+        self, room_id: str, hook: Callable[[RoomView, Transition], Outcome], *, gone: Gone
+    ) -> Outcome | Gone:
+        """Apply the hook to the room's view now as one transition, commit it and wake its seats; a room that has ended
+        answers `gone`, commits nothing and does not run the hook."""
+        [outcome] = await self.apply_each([room_id], hook, gone=gone)
         return outcome
 
-    async def apply_each[Outcome](
-        self, room_ids: Sequence[str | None], hook: Callable[[RoomView, Transition], Outcome]
-    ) -> list[Outcome]:
+    async def apply_each[Outcome, Gone](
+        self, room_ids: Sequence[str], hook: Callable[[RoomView, Transition], Outcome], *, gone: Gone
+    ) -> list[Outcome | Gone]:
         """Apply the hook to each room's view as one transition per room, and commit every one of them before any seat
-        is woken."""
-        outcomes: list[Outcome] = []
+        is woken; a room that has ended answers `gone`."""
+        outcomes: list[Outcome | Gone] = []
         committed: list[Committed] = []
         try:
-            for room_id in room_ids:
-                async with self._store.action(room_id):
-                    view = await self._store.load(room_id)
-                    transition = Transition()
-                    outcomes.append(hook(view, transition))
-                    await self.commit(view, transition, committed)
+            outcomes.extend([await self._transit(room_id, hook, gone, committed) for room_id in room_ids])
         finally:
             await self._store.wake_committed(committed)
         return outcomes
 
-    async def in_seat_room[Outcome](
-        self, peer_id: PeerId, step: Callable[[RoomView, list[Committed]], Awaitable[Outcome]]
-    ) -> Outcome:
-        """Run the step on the view of the seat's room, with the room's transitions held to this one; every commit the
-        step makes lands in the list it is given, and the seats of those commits are woken once the room is released,
-        also when the step fails."""
-        room_id = await self._store.room_of(peer_id)
+    async def apply_for_seat[Outcome, Gone](
+        self, peer_id: PeerId, hook: Callable[[RoomView, Transition], Outcome], *, gone: Gone
+    ) -> Outcome | Gone:
+        """Apply the hook to the view of the room the seat sits in as one transition for that seat, commit it and wake
+        its seats; a seat in no call, or whose room has ended, answers `gone` and commits nothing."""
         committed: list[Committed] = []
         try:
-            async with self._store.action(room_id):
-                return await step(await self._store.load(room_id), committed)
+            return await self._transit(await self._store.room_of(peer_id), hook, gone, committed, peer_id)
         finally:
             await self._store.wake_committed(committed)
 
-    async def run[Outcome](
+    async def beside_rooms(self, peer_id: PeerId, hook: Callable[[SendingChange], bool]) -> bool:
+        """Apply the hook to a change of the seat `peer_id`, which sits in no call, commit it and wake the seats it sent
+        to; it writes beside any room, also when it sends nothing, so the seat's frame is counted received."""
+        committed: list[Committed] = []
+        try:
+            async with self._store.action(None):
+                change = SendingChange(acting=peer_id)
+                outcome = hook(change)
+                committed.append(Committed(await self._store.commit_beside(change), change.log_broken_write))
+                return outcome
+        finally:
+            await self._store.wake_committed(committed)
+
+    async def _transit[Outcome, Gone](
         self,
-        view: RoomView,
-        hook: Callable[[Transition], Outcome],
+        room_id: str | None,
+        hook: Callable[[RoomView, Transition], Outcome],
+        gone: Gone,
         committed: list[Committed],
         acting: PeerId | None = None,
-    ) -> Outcome:
-        """Apply the hook to the view it was given and commit what it changed into `committed`, for the seat `acting` it
-        answers; a hook that raises commits nothing."""
-        transition = Transition(acting=acting)
-        outcome = hook(transition)
-        await self.commit(view, transition, committed)
-        return outcome
+    ) -> Outcome | Gone:
+        """Load the room under its action and apply the hook as one transition, committing it into `committed`; a room
+        that has ended, or none, answers `gone` and commits nothing."""
+        async with self._store.action(room_id):
+            view = await self._store.load(room_id)
+            if isinstance(view, NoRoom):
+                return gone
+            transition = Transition(acting=acting)
+            outcome = hook(view, transition)
+            await self.commit(view, transition, committed)
+            return outcome
 
-    async def change_now(self, room_id: str, hook: Callable[[RoomView, Change], None]) -> None:
+    async def change(self, view: RoomView | NoRoom, change: Change) -> None:
+        """Commit the change in the view's room, or beside any room when it has ended, then run its effects and its
+        changes of other rooms; it cannot send, so no seat waits to be woken."""
+        if isinstance(view, RoomView):
+            await self._store.commit_in_room(view.room_id, change)
+        else:
+            await self._store.commit_beside(change)
+        self._run_effects(change)
+        await self._commit_in_rooms(change)
+
+    async def change_now(self, room_id: str, hook: Callable[[RoomView | NoRoom, Change], None]) -> None:
         """Apply the hook to the room's view now and commit its change before anything suspends; it cannot send, so no
         seat waits to be woken."""
         async with self._store.action(room_id):
             view = await self._store.load(room_id)
             change = Change()
             hook(view, change)
-            await self.commit(view, change, [])
+            await self.change(view, change)
 
-    async def commit(self, view: RoomView, change: Change, committed: list[Committed]) -> None:
-        """Commit the change into `committed` the moment the store holds it, then run its effects, start and stop its
-        work, commit its changes of other rooms and each hook a transition follows with into `committed` too, so a
-        later step's failure, an effect's included, leaves the seats of every commit already made to be woken. Only a
-        feature's commit runs the effects, work, in-room changes and followers; the call core's own commits
-        (`Calls.commit`) have none."""
-        log = change.log_broken_write if isinstance(change, Transition) else None
-        committed.append(Committed(await self._store.commit(view, change), log))
-        for effect in change.after_commits:
-            effect()
-        self._start_and_stop_work(view, change)
-        for room_id, hook in change.in_rooms:
-            await self.change_now(room_id, hook)
-        for follower in change.followers if isinstance(change, Transition) else ():
-            followed = await self._store.load(view.room_id)
+    async def commit(self, view: RoomView, transition: Transition, committed: list[Committed]) -> None:
+        """Commit the transition into `committed` the moment the store holds it, then run its effects, start and stop
+        its work, commit its changes of other rooms and each hook it follows with into `committed` too, so a later
+        step's failure, an effect's included, leaves the seats of every commit already made to be woken. Only a
+        feature's commit runs the effects, work, in-room changes and followers; the call core's own commits have
+        none."""
+        committed.append(
+            Committed(await self._store.commit_in_room(view.room_id, transition), transition.log_broken_write)
+        )
+        self._run_effects(transition)
+        self._start_and_stop_work(view, transition)
+        await self._commit_in_rooms(transition)
+        for follower in transition.followers:
+            followed = await self._store.standing(view.room_id)
             following = Transition()
             follower(followed, following)
             await self.commit(followed, following, committed)
 
-    def _start_and_stop_work(self, view: RoomView, change: Change) -> None:
-        for key in change.stopped:
+    def _run_effects(self, change: Change) -> None:
+        for effect in change.after_commits:
+            effect()
+
+    async def _commit_in_rooms(self, change: Change) -> None:
+        for room_id, hook in change.in_rooms:
+            await self.change_now(room_id, hook)
+
+    def _start_and_stop_work(self, view: RoomView, transition: Transition) -> None:
+        for key in transition.stopped:
             if key in self._works:
                 self._worker.stop_work(key)
-        for work in change.dispatched:
+        for work in transition.dispatched:
             if work.seat in view.elsewhere:
                 continue
-            room_id = held(view.room_id, "A transition that dispatches work names its room")
-            task = asyncio.create_task(self._work(work, _WorkRoom(self, room_id)), name=work.key)
-            self._works[work.key] = _RunningWork(room_id, task)
+            task = asyncio.create_task(self._work(work, _WorkRoom(self, view.room_id)), name=work.key)
+            self._works[work.key] = _RunningWork(view.room_id, task)
 
     async def _work(self, work: Work, room: _WorkRoom) -> None:
         try:
@@ -657,8 +731,10 @@ class _WorkRoom:
     transitions: FeatureTransitions
     room_id: str
 
-    async def view(self) -> RoomView:
+    async def view(self) -> RoomView | NoRoom:
         return await self.transitions.view(self.room_id)
 
-    async def apply[Outcome](self, hook: Callable[[RoomView, Transition], Outcome]) -> Outcome:
-        return await self.transitions.apply(self.room_id, hook)
+    async def apply[Outcome, Gone](
+        self, hook: Callable[[RoomView, Transition], Outcome], *, gone: Gone
+    ) -> Outcome | Gone:
+        return await self.transitions.apply(self.room_id, hook, gone=gone)

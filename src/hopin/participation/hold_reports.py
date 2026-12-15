@@ -16,7 +16,7 @@ from hopin.participation.stopping import EmptyAudience
 from hopin.participation.vocabulary import HoldOutcome
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping
+    from collections.abc import Callable, Collection
 
     from hopin.participation.participants import DialedAgent
     from hopin.participation.places import Places
@@ -36,7 +36,7 @@ def _finite_non_negative_seconds(value: object) -> float | None:
 
 
 @dataclass(frozen=True)
-class _Report:
+class HoldReport:
     """A seat's report for one hold: the sound it held at or that ended before the hold, the voice and the seconds the
     player had played of it, none for a seat that played none of the hold's sentence."""
 
@@ -45,20 +45,21 @@ class _Report:
     held_at: tuple[str, float] | None
 
 
-def _report_in(data: Mapping[str, object]) -> _Report:
+def report_in(frame: ForeignFrame) -> HoldReport:
     """The report a frame carries; an invalid message when it breaks the grammar: the agent's id, the hold's id, one of
     the outcomes of the hold, and for a sound that was held or ended before it its voice's id and the finite played
     seconds."""
+    data = frame.data
     agent_id, hold_id, voice_id = data.get("agent_id"), data.get("hold_id"), data.get("voice_id")
     outcome = next((outcome for outcome in HoldOutcome if outcome == data.get("outcome")), None)
     played = _finite_non_negative_seconds(data.get("played_seconds"))
     if not isinstance(agent_id, str) or not isinstance(hold_id, str) or outcome is None:
         raise InvalidMessageError("A hold report needs the agent's id, the hold's id and the outcome of the hold")
     if outcome is HoldOutcome.OVERTAKEN:
-        return _Report(agent_id, hold_id, None)
+        return HoldReport(agent_id, hold_id, None)
     if not isinstance(voice_id, str) or played is None:
         raise InvalidMessageError("A played sound's report needs the voice's id and the finite played seconds")
-    return _Report(agent_id, hold_id, (voice_id, played))
+    return HoldReport(agent_id, hold_id, (voice_id, played))
 
 
 @dataclass
@@ -101,7 +102,7 @@ class HoldReports:
         """The agent's hold was told to these seats, which each report once for it."""
         self._reports.setdefault((agent_id, hold_id), _Reports()).told = frozenset(seats)
 
-    def reported(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
+    def reported(self, peer_id: PeerId, report: HoldReport, view: RoomView, transition: Transition) -> None:
         """Keep, once the transition has committed, what the seat reports of the hold on its player; a report that
         breaks the grammar is an invalid message.
         A report is dropped without an answer when the agent is not joined in the seat's room, no hold of it stops or
@@ -109,8 +110,7 @@ class HoldReports:
         whatever its voice; the played time of a sound that was held or ended before the hold counts only for the voice
         the hold keeps, and more than the server's clock says the sentence played is cut down to it. Once every seat
         told and still in the room has reported, a stopping hold is placed."""
-        report = _report_in(frame.data)
-        room_id = view.room_of(peer_id)
+        room_id = view.room_id
         agent = next((place for place in self._places.joined() if place.agent_id == report.agent_id), None)
         if agent is None or agent.room_id != room_id:
             return
@@ -123,7 +123,7 @@ class HoldReports:
         transition.after_commit(partial(self._keep, peer_id, view.members, agent, hold, report))
 
     def _keep(
-        self, peer_id: PeerId, members: tuple[PeerId, ...], agent: DialedAgent, hold: AgentHold, report: _Report
+        self, peer_id: PeerId, members: tuple[PeerId, ...], agent: DialedAgent, hold: AgentHold, report: HoldReport
     ) -> None:
         reports = self._reports.setdefault((agent.agent_id, hold.hold_id), _Reports())
         reports.seats.add(peer_id)

@@ -1,8 +1,11 @@
 """The switches of a joined agent's sponsor: whether the agent hears them and whether it sees them. Only the sponsor
 presses one, and is answered with the server's record of it."""
 
+from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
+
+from agents.member import Sense
 
 from hopin.errors import InvalidMessageError
 from hopin.participation.frames import AgentHearingFrame, AgentRefusedFrame, AgentSeeingFrame
@@ -19,6 +22,25 @@ if TYPE_CHECKING:
     from hopin.signaling.transition import RoomView, Transition
 
 
+@dataclass(frozen=True)
+class SwitchAsked:
+    """A seat's press of a switch of an agent: which sense, the agent it names and whether it turns it on."""
+
+    sense: Sense
+    agent_id: str
+    on: bool
+
+
+def switch_in(frame: ForeignFrame) -> SwitchAsked:
+    """The press the frame carries."""
+    agent_id = frame.data.get("agent_id")
+    on = frame.data.get("on")
+    if not isinstance(agent_id, str) or not isinstance(on, bool):
+        raise InvalidMessageError("A switch needs the agent's id and on or off")
+    sense = Sense.HEARING if frame.signal_type == ParticipationSignal.AGENT_HEARING else Sense.SEEING
+    return SwitchAsked(sense, agent_id, on)
+
+
 class Switches:
     """Applies the sponsor's switch frames, each in the transition of the sponsor's room."""
 
@@ -31,21 +53,18 @@ class Switches:
         self._seeing = seeing
         self._ear_marks = ear_marks
 
-    def on_frame(self, peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
+    def on_frame(self, peer_id: PeerId, asked: SwitchAsked, view: RoomView, transition: Transition) -> None:
         """Apply a switch frame to the agent it names and answer the sponsor with the record; a seat other than the
         agent's sponsor is refused, and so is an agent that is not joined in the seat's room. The switch and what it
         ends follow the transition's commit, and the sponsor is answered with the record the switch left."""
-        agent_id = frame.data.get("agent_id")
-        on = frame.data.get("on")
-        if not isinstance(agent_id, str) or not isinstance(on, bool):
-            raise InvalidMessageError("A switch needs the agent's id and on or off")
-        room_id = view.room_of(peer_id)
-        agent = next((agent for agent in self._places.joined_in(room_id) if agent.agent_id == agent_id), None)
+        on = asked.on
+        room_id = view.room_id
+        agent = next((agent for agent in self._places.joined_in(room_id) if agent.agent_id == asked.agent_id), None)
         if agent is None:
             transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.GONE)).to_json())
         elif agent.sponsor != peer_id:
             transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.NOT_SPONSOR)).to_json())
-        elif frame.signal_type == ParticipationSignal.AGENT_HEARING:
+        elif asked.sense is Sense.HEARING:
             transition.after_commit(
                 partial(self._hearing.switch, agent, on=on),
                 partial(self._ear_marks.forget_unheard, agent.room_id),

@@ -102,7 +102,7 @@ class Leases:
         """End every place of the person, committing every room's transition before any seat hears of it; then signal
         the standing."""
         rooms = [room_id for room_id, _ in self._places.of_person(person)]
-        await self._transitions.apply_each(rooms, partial(self.end_in, person))
+        await self._transitions.apply_each(rooms, partial(self.end_in, person), gone=None)
         self._on_changed(person)
 
     def release(self, account: str) -> tuple[LiveAgent, ...]:
@@ -116,11 +116,10 @@ class Leases:
 
     def end_in(self, person: Person, view: RoomView, transition: Transition) -> None:
         """End the person's place in the view's room once the transition has committed, as a lease end does: nothing
-        for a room that has ended or a place already gone, the tile's end for a joined agent, the deadline's end for an
-        invitation."""
+        for a place already gone, the tile's end for a joined agent, the deadline's end for an invitation."""
         room_id = view.room_id
-        place = None if room_id is None else self._places.get(person, room_id)
-        if room_id is None or place is None:
+        place = self._places.get(person, room_id)
+        if place is None:
             return
         transition.after_commit(partial(self._places.take_out, person, room_id))
         if isinstance(place, DialedAgent):

@@ -53,9 +53,8 @@ class EarMarks:
     def tell(self, view: RoomView, transition: Transition, recipients: Sequence[PeerId]) -> None:
         """Send the recipients the room's heard seats, each with the agents that hear it in the order they joined and
         why it is not heard, if it is not. Nothing is sent while the room cannot show marks."""
-        # The view of a room that has ended has no id: nothing is sent.
         room_id = view.room_id
-        if room_id is None or not self.shows_marks_in(room_id):
+        if not self.shows_marks_in(room_id):
             return
         agents = self._places.joined_in(room_id)
         seats = []
@@ -76,8 +75,7 @@ class EarMarks:
 
     def seat_changed(self, view: RoomView) -> None:
         """Tell every seat of the room its marks again after a seat's park or resume."""
-        if view.room_id is not None:
-            self._tell_room_in_own_turn(view.room_id)
+        self._tell_room_in_own_turn(view.room_id)
 
     def hop_failed(self, handle: HearingHandle, failure: HopFailure) -> None:
         """The seat's hop ended not heard: record why and tell every seat. A hop that is no longer the seat's current
@@ -125,4 +123,6 @@ class EarMarks:
             self._transitions.in_own_turn(self._tell_room(room_id), "ear_marks.failed")
 
     async def _tell_room(self, room_id: str) -> None:
-        await self._transitions.apply(room_id, lambda view, transition: self.tell(view, transition, view.members))
+        await self._transitions.apply(
+            room_id, lambda view, transition: self.tell(view, transition, view.members), gone=None
+        )

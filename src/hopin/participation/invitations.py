@@ -1,7 +1,7 @@
 """How an invitation of an agent ends: its timer, its close in the room's places and the outcome its inviter is told."""
 
 from functools import partial
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final
 
 import structlog
 from agents.calling import BookEntry, CallOutcome, Ended, control_outcome, expired
@@ -62,7 +62,7 @@ class Invitations:
     def close_lapsed(self, view: RoomView, person: Person, now: datetime, transition: Transition) -> Ended | None:
         """End the person's invitation in the room when the wall clock lapsed it, so the call replaces it with a new
         one, once the transition has committed; the end its inviter has yet to hear of, or nothing."""
-        room_id = cast("str", view.room_id)  # the inviter sits in it
+        room_id = view.room_id
         lapsed = expired(self._places.entry(person, room_id), now=now)
         if lapsed is not None:
             transition.after_commit(
@@ -74,7 +74,7 @@ class Invitations:
     def end(self, view: RoomView, person: Person, ended: Ended, transition: Transition) -> None:
         """End the person's invitation, which is open in the view's room, once the transition has committed, and tell
         the seats the final offers and then its inviter the outcome."""
-        transition.after_commit(partial(self._close, person, cast("str", view.room_id), ended))
+        transition.after_commit(partial(self._close, person, view.room_id, ended))
         transition.follow(partial(self._offer_then_tell_outcome, person, ended))
 
     def _offer_then_tell_outcome(self, person: Person, ended: Ended, view: RoomView, transition: Transition) -> None:
@@ -120,14 +120,12 @@ class Invitations:
 
     async def _timer(self, key: str) -> None:
         person, room_id = invitation_of(key)
-        if await self._transitions.apply(room_id, partial(self._ran_out, person)):
+        if await self._transitions.apply(room_id, partial(self._ran_out, person), gone=False):
             await logger.ainfo(INVITATION_CLOSED_EVENT, room_ref=room_reference(room_id), reason="expired")
 
     def _ran_out(self, person: Person, view: RoomView, transition: Transition) -> bool:
         """End the person's invitation in the room when it ran out, and say whether one ended; an invitation the wall
         clock still holds open arms the timer for the rest."""
-        if view.room_id is None:
-            return False
         entry = self._places.entry(person, view.room_id)
         now = self._now()
         ended = expired(entry, now=now)

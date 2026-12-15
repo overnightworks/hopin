@@ -55,6 +55,14 @@ class Scene:
                 if offer["name"] == name:
                     return offer["agent_key"]
 
+    def keys_of_offers_named(self, *names):
+        """The keys of the offers of those names, read from the one next frame that lists them all: an offers frame
+        is sent once, so a later read of another name would wait for a frame that never comes."""
+        while True:
+            keys = {offer["name"]: offer["agent_key"] for offer in self.offered()}
+            if all(name in keys for name in names):
+                return [keys[name] for name in names]
+
     def add(self, key):
         self.member.send({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": key})
 

@@ -50,7 +50,7 @@ class _Request:
 
 
 @dataclass(frozen=True)
-class _Part:
+class LookPart:
     """One part of a picture's base64 text: its place among `count` parts."""
 
     index: int
@@ -58,11 +58,27 @@ class _Part:
     data: str = field(repr=False)
 
 
-def _part_of(frame: ForeignFrame) -> _Part:
+@dataclass(frozen=True)
+class LookAnswer:
+    """A sponsor's browser's answer to a look request: a part of the picture, or none for the word that there is no
+    camera."""
+
+    request_id: str
+    part: LookPart | None
+
+
+def answer_in(frame: ForeignFrame, *, part: bool) -> LookAnswer:
+    """The answer the frame carries, a part of the picture when `part` and else the word that there is none; an invalid
+    message when it breaks the grammar."""
+    request_id = frame.data.get("request_id")
+    if not isinstance(request_id, str):
+        raise InvalidMessageError("A look answer needs the request's id")
+    if not part:
+        return LookAnswer(request_id, None)
     index, count, data = (frame.data.get(name) for name in ("index", "count", "data"))
     if not (isinstance(index, int) and isinstance(count, int) and isinstance(data, str)):
         raise InvalidMessageError("A look part needs its index, the count of parts and its data")
-    return _Part(index, count, data)
+    return LookAnswer(request_id, LookPart(index, count, data))
 
 
 class Looking:
@@ -99,20 +115,16 @@ class Looking:
             await show()
         return picture
 
-    def answered(self, sender: PeerId, frame: ForeignFrame, transition: Transition, *, part: bool) -> None:
+    def answered(self, sender: PeerId, answer: LookAnswer, transition: Transition) -> None:
         """Take a sponsor's answer, a part of the picture or the word that there is none, once the transition has
         committed; an answer to no waiting request, or from a seat that is not the agent's sponsor, is dropped. A part
         that breaks the bounds ends the request as unavailable."""
-        request_id = frame.data.get("request_id")
-        if not isinstance(request_id, str):
-            raise InvalidMessageError("A look answer needs the request's id")
-        taken = _part_of(frame) if part else None
-        request = self._requests.get(request_id)
+        request = self._requests.get(answer.request_id)
         if request is None or request.agent.sponsor != sender:
             return
-        transition.after_commit(partial(self._take, request, taken))
+        transition.after_commit(partial(self._take, request, answer.part))
 
-    def _take(self, request: _Request, taken: _Part | None) -> None:
+    def _take(self, request: _Request, taken: LookPart | None) -> None:
         if taken is None:
             _answer(request, LookRefusal.NO_CAMERA)
         else:
@@ -127,7 +139,7 @@ class Looking:
     async def _stop(self, request_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
         _stop_request(self._requests[request_id], LookRefusal.NO_ANSWER)
 
-    def _take_part(self, request: _Request, taken: _Part) -> None:
+    def _take_part(self, request: _Request, taken: LookPart) -> None:
         if request.count not in (None, taken.count) or not 0 <= taken.index < taken.count <= LOOK_MAX_PARTS:
             _answer(request, LookRefusal.UNAVAILABLE)
             return

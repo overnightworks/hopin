@@ -56,8 +56,9 @@ def test_another_session_secret_offers_another_key(tmp_path):
 def test_agents_of_two_accounts_are_offered_under_two_keys(scene):
     """CALL-323: Each agent's row key is over its own account, so two accounts' agents are offered under two keys."""
     scene.offer_second_agent()
+    first, second = scene.keys_of_offers_named(scene.agent_name, scene.second_agent_name)
 
-    assert scene.key_of_offer_named(scene.agent_name) != scene.key_of_offer_named(scene.second_agent_name)
+    assert first != second
 
 
 def test_a_new_registration_keeps_the_agents_key(scene):
