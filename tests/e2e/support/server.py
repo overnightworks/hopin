@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
     from fastapi import FastAPI
     from webauth.config import WebAuthConfig
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from hopin.app import CallFeatureBuilder
     from hopin.config.settings import ServerSettings

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from pydantic_settings import BaseSettings
 from starlette.websockets import WebSocketDisconnect
 from uvicorn.config import STARTUP_FAILURE
-from webauth_testing import FakeIssuer
+from webauth.testing import FakeIssuer
 
 import hopin
 from hopin.config.constants import POLICY_VIOLATION_CLOSE_CODE, UVICORN_WEBSOCKET_IMPLEMENTATION

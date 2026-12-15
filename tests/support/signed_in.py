@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from pydantic import SecretStr
 from webauth.admission import AppRole
 from webauth.ports import AccountKind
-from webauth_testing import SignedInSession, signed_in_session
+from webauth.testing import SignedInSession, signed_in_session
 
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from webauth.config import WebAuthConfig
-    from webauth_testing.single_process_stores import StoredAccount
+    from webauth.testing.single_process_stores import StoredAccount
 
     from tests.support.stores import InThreadIdentity
 

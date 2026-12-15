@@ -2,8 +2,6 @@ import ipaddress
 import string
 from urllib.parse import urlsplit
 
-from webauth.https_client import is_https_url
-
 _HOST_NAME_CHARACTERS = frozenset(string.ascii_lowercase + string.digits + ".-")
 
 
@@ -18,7 +16,7 @@ def require_https_origin(origin: str) -> str:
     """The origin when it is https, a plain ASCII host (any case) and an optional port, nothing else. A setting that
     names an origin is judged here, so a bad one is refused at the start and not blamed on the party that receives
     it; a setting that needs a stricter form adds its own refusals."""
-    if not is_https_url(origin):
+    if not origin.startswith("https://"):
         raise ValueError("must be an https origin")
     # Case folding maps some non-ASCII characters (the Kelvin sign) to ASCII ones, so the origin is judged before it.
     if not origin.isascii():

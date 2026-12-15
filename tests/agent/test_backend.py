@@ -9,7 +9,7 @@ from agents.agent_file import load_agent
 from agents.turn import FailureCode, Principal, RejectionCode, RunFile
 from logline import Outcome
 from webauth.admission import AppRole
-from webauth_testing import ABSENT
+from webauth.testing import ABSENT
 
 from hopin.agent.backend import QUIZ_AGENT_FILE, VERDICT_TOOL
 from hopin.agent.issuer_error import GROUP_READ_STEP

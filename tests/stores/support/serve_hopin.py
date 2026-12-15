@@ -14,8 +14,8 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+from webauth.testing import FakeIssuer
 from webauth.web_auth import IssuerCalls
-from webauth_testing import FakeIssuer
 
 from hopin.agent.mcp import PLACE_SUBSCRIPTION_WAIT_SECONDS
 from hopin.config.settings import RealmSettings, ServerSettings
