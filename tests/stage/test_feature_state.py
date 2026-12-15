@@ -4,13 +4,9 @@ import structlog.testing
 from hopin.stage.vocabulary import AGE_MAX_MS, STATE_MAX_BYTES, StageSignal
 from tests.signaling.support.browsers import assert_refused_as_invalid_message, clear_sent
 from tests.stage.support.attaching import attach, detach, host_opener_and_guest, post_state, states, tables
-from tests.support.signaling_fakes import account_named, text_frame
+from tests.support.signaling_fakes import account_named, broken_write, text_frame
 
 pytestmark = pytest.mark.integration
-
-
-async def broken_write(_text):
-    raise RuntimeError("a write that broke")
 
 
 async def opened_table(link):
@@ -25,7 +21,7 @@ async def opened_table(link):
 @pytest.mark.asyncio
 class TestRelay:
     async def test_the_opener_s_state_reaches_every_other_seat_unchanged_and_not_its_own(self, link):
-        """ST-32."""
+        """ST-39."""
         host, opener, guest, attachment = await opened_table(link)
 
         await post_state(opener, attachment, "ä{}\n", 1234)
@@ -39,7 +35,7 @@ class TestRelay:
         ids=["youngest", "oldest", "the bound in two-byte letters", "the bound in one-byte letters"],
     )
     async def test_a_state_and_an_age_on_the_bounds_are_relayed(self, link, state, age_ms):
-        """ST-32."""
+        """ST-32, ST-39."""
         host, opener, _guest, attachment = await opened_table(link)
 
         await post_state(opener, attachment, state, age_ms)
@@ -92,7 +88,7 @@ class TestRelay:
     async def test_a_state_that_is_no_one_to_one_thousand_and_twenty_four_utf8_bytes_is_dropped_unanswered(
         self, link, state
     ):
-        """ST-32."""
+        """ST-40."""
         host, opener, guest, attachment = await opened_table(link)
 
         await post_state(opener, attachment, state)
@@ -100,7 +96,7 @@ class TestRelay:
         assert (opener.sockets[-1].sent, states(host), states(guest)) == ([], [], [])
 
     async def test_a_state_of_a_seat_that_did_not_bring_the_table_is_dropped_unanswered(self, link):
-        """ST-32."""
+        """ST-40."""
         host, opener, guest, attachment = await opened_table(link)
 
         await post_state(guest, attachment)
@@ -115,7 +111,7 @@ class TestRelay:
         )
 
     async def test_a_state_for_another_attachment_is_dropped_unanswered(self, link):
-        """ST-32."""
+        """ST-40."""
         host, opener, _guest, attachment = await opened_table(link)
 
         await post_state(opener, attachment + 1)
@@ -123,7 +119,7 @@ class TestRelay:
         assert (states(host), opener.sockets[-1].sent) == ([], [])
 
     async def test_a_state_while_no_table_is_shown_is_dropped_unanswered(self, link):
-        """ST-32."""
+        """ST-40."""
         host, opener, _guest = await host_opener_and_guest(link)
         clear_sent(host, opener)
 
@@ -132,7 +128,7 @@ class TestRelay:
         assert (states(host), opener.sockets[-1].sent) == ([], [])
 
     async def test_a_state_from_a_seat_in_no_call_gets_no_answer(self, link):
-        """ST-32."""
+        """ST-40."""
         socket = await link.open(account_named("stranger"))
 
         socket.push(text_frame({"type": StageSignal.STAGE_STATE.value, "attachment": 1, "state": 1, "seq": 1}))
@@ -143,7 +139,7 @@ class TestRelay:
     async def test_a_follower_whose_write_breaks_does_not_stop_the_state_for_the_rest_and_is_logged_by_error_type(
         self, link
     ):
-        """ST-32."""
+        """ST-39."""
         host, opener, guest, attachment = await opened_table(link)
         guest.socket.send_text = broken_write
 
@@ -162,7 +158,7 @@ class TestRelay:
 @pytest.mark.asyncio
 class TestTheLogKeepsTheNewest:
     async def test_a_seat_that_resumes_is_replayed_the_newest_state_alone(self, link):
-        """ST-32."""
+        """ST-41."""
         _host, opener, guest, attachment = await opened_table(link)
         await guest.drop()
 
@@ -199,7 +195,7 @@ class TestTheRelayEnds:
         assert (states(guest), [frame["state"] for frame in states(host)]) == ([], ["the state"])
 
     async def test_the_opener_leaving_for_good_drops_its_state_from_every_log_and_no_seat_relays_afterwards(self, link):
-        """ST-36."""
+        """ST-36, ST-46."""
         host, opener, guest, attachment = await opened_table(link)
         await guest.drop()
         await post_state(opener, attachment)

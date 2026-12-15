@@ -32,7 +32,6 @@ from tests.game.support.table_world import (
     asked,
     assert_no_driver_failed,
     assert_no_game_frame_after_room_closed,
-    broken_write,
     call_of,
     game_frames,
     hold_writes_from,
@@ -54,7 +53,7 @@ from tests.signaling.support.browsers import Browser, Link
 from tests.signaling.support.flow import without_seq
 from tests.support.call_state import call_store_over
 from tests.support.log_lines import captured_lines
-from tests.support.signaling_fakes import SocketAccountResolver, account_named, text_frame
+from tests.support.signaling_fakes import SocketAccountResolver, account_named, broken_write, text_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 

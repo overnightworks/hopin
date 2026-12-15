@@ -200,10 +200,6 @@ async def open_a_question(call, starter, times=1):
     await sent_to_all(call, answering(starter), times)
 
 
-async def broken_write(_text):
-    raise RuntimeError("a write that broke")
-
-
 def hold_writes_from(browser, frame, entered=None):
     """Hold the browser's writes from the frame on until the returned gate opens.
 
