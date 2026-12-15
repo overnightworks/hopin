@@ -9,20 +9,25 @@ from typing import TYPE_CHECKING
 from agents.calling import (
     AcceptFacts,
     CallFacts,
+    ControlOutcome,
+    ControlRowState,
     Invited,
     InviteRefusal,
     OfferState,
     OpenInvitation,
     OwnerAt,
     SeatedFacts,
+    control_row,
     control_view,
     invite,
     offer,
+    told_outcome,
 )
 
 from hopin.errors import InvalidMessageError
 from hopin.participation.frames import AgentOffersFrame, AgentRefusedFrame, HereRow, Offer
 from hopin.participation.group_reads import GroupReads
+from hopin.participation.invitations import TOLD_FOR
 from hopin.participation.memberships import AGENT_ADDERS_GROUP, Membership, membership_in
 from hopin.participation.participants import DialedAgent
 from hopin.participation.vocabulary import AgentRefusal, control_refusal_of
@@ -117,25 +122,19 @@ class Offers:
         for peer_id in view.members:
             seat = self._seat_views.read(peer_id, view.room_id)
             membership = seat.memberships.get(AGENT_ADDERS_GROUP)
-            called = [
-                (live, self._offer_of_call(view, peer_id, live, membership, now)) for live in agents.by_person.values()
-            ]
+            called = [self._row_of_call(view, peer_id, live, membership, now) for live in agents.by_person.values()]
             seated = [
                 (agent, self._offer_of_seated(view, peer_id, agent, membership, now))
                 for agent in self._places.joined_in(view.room_id)
             ]
             control = control_view(
-                [decided for _, decided in (*called, *seated)],
+                [decided for decided, _ in called] + [decided for _, decided in seated],
                 viewer_present=view.room_of(peer_id) is not None,
                 viewer_is_member=membership is Membership.MEMBER,
                 place_right=view.is_host(peer_id),
                 seat_free=view.has_free_place,
             )
-            offers = tuple(
-                Offer(live.key, live.name, pending=decided.answer is OfferState.INVITING)
-                for live, decided in called
-                if decided.answer in (OfferState.AVAILABLE, OfferState.INVITING)
-            )
+            offers = tuple(row for _, row in called if row is not None)
             here = tuple(
                 sorted(
                     (
@@ -270,13 +269,16 @@ class Offers:
             seat_free=view.has_free_place,
         )
 
-    def _offer_of_call(
+    def _row_of_call(
         self, view: RoomView, peer_id: PeerId, live: LiveAgent, membership: Membership | None, now: datetime
-    ) -> CallingOffer:
+    ) -> tuple[CallingOffer, Offer | None]:
         """What the seat's call of the agent comes to now, on what the seat's last read found, which the display never
-        waits to refresh."""
+        waits to refresh, and the row the calling standard draws for it with the outcome the seat is told, or none."""
+        entry = self._places.entry(live.person, view.room_id)
         facts = self._call_facts(view, peer_id, live, inviter_is_member=membership is Membership.MEMBER)
-        return offer(self._places.entry(live.person, view.room_id), facts, now=now)
+        decided = offer(entry, facts, now=now)
+        told = told_outcome(entry, peer_id, now=now, told_for=TOLD_FOR)
+        return decided, _control_row(live, decided, told)
 
     def _offer_of_seated(
         self, view: RoomView, peer_id: PeerId, agent: DialedAgent, membership: Membership | None, now: datetime
@@ -291,6 +293,21 @@ class Offers:
             place_right=view.is_host(peer_id) or (agent.owner is None and peer_id == agent.sponsor),
         )
         return offer(None, facts, now=now)
+
+
+def _control_row(live: LiveAgent, decided: CallingOffer, told: ControlOutcome | None) -> Offer | None:
+    """The agent's row in the seat's control, with the outcome only on an ended row and whether the agent is called
+    again once the outcome has run out; none when the calling standard lists no row."""
+    state = control_row(decided, told)
+    if state is None:
+        return None
+    return Offer(
+        live.key,
+        live.name,
+        state,
+        told if state is ControlRowState.ENDED else None,
+        calls_again=control_row(decided, None) is ControlRowState.AVAILABLE,
+    )
 
 
 def _owner_at(view: RoomView, owner_subject: str, bound_to: str) -> OwnerAt:

@@ -17,7 +17,7 @@
     } = $props();
 
     // A frame that lists an agent, here ones included, always shows the control, so a control that is not shown has no
-    // rows; an ended row of an agent then waits for the control to show again.
+    // rows.
     const rows = $derived(view.shown ? view.rows : []);
 </script>
 

@@ -1,4 +1,5 @@
 import pytest
+from agents.calling import ControlOutcome, ControlRowState
 
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.frames import AgentOffersFrame, HereRow, Offer
@@ -40,13 +41,24 @@ pytestmark = pytest.mark.imports_adapter
         ),
         pytest.param(
             AgentOffersFrame(
-                shown=True, full=False, offers=[Offer("k", "Bach", pending=True)], here=[HereRow("h", "a1")]
+                shown=True,
+                full=False,
+                offers=[Offer("k", "Bach", ControlRowState.ENDED, ControlOutcome.NO_ANSWER, calls_again=True)],
+                here=[HereRow("h", "a1")],
             ),
             {
                 "type": "agent_offers",
                 "shown": True,
                 "full": False,
-                "offers": [{"agent_key": "k", "name": "Bach", "pending": True}],
+                "offers": [
+                    {
+                        "agent_key": "k",
+                        "name": "Bach",
+                        "state": ControlRowState.ENDED.value,
+                        "outcome": ControlOutcome.NO_ANSWER.value,
+                        "calls_again": True,
+                    }
+                ],
                 "here": [{"agent_key": "h", "agent_id": "a1"}],
             },
             id="a nested record is sent as its own object",

@@ -21,6 +21,7 @@ from tests.participation.support.own_accounts import (
     acceptance_of,
     agent_calls_and_listens,
     busy_decline_of,
+    ended_rows_told_to,
     let_reads_finish,
     let_reads_start,
     offers_sent_to,
@@ -374,7 +375,7 @@ class TestTheAgentStateAnErasureTakesOut:
         assert (await participation.standings_of(AGENT), participation.read_window(AGENT, room_id)) == ((), None)
         assert (texts(participation, host), len(host.frames(ParticipationSignal.AGENT_LEFT))) == ([], 1)
         assert (counted(after), offers_sent_to(owner_where_invited)) == (the_persons_lines(0), [])
-        assert owner_where_invited.frames(ParticipationSignal.AGENT_INVITATION_ENDED) == []
+        assert ended_rows_told_to(owner_where_invited) == []
         assert deadlines_naming_the_agent(deadlines) == set()
 
     async def test_call_251_a_call_that_holds_only_an_epoch_of_the_account_is_counted_and_the_epoch_dropped(
@@ -430,6 +431,19 @@ class TestTheAgentStateAnErasureTakesOut:
             AgentRefusal.STALE_INVITATION,
             True,
         )
+
+    async def test_call_250_an_erasure_ends_the_deadline_that_keeps_a_declined_invitations_outcome(
+        self, handler, participation, deadlines, listening_agent
+    ):
+        """CALL-250: No deadline names an erased account, also the one that keeps an ended call for its inviter."""
+        _, owner = listening_agent
+        declined = await invite(participation, owner)
+        await participation.decline(AGENT, busy_decline_of(room_of(owner), declined.invitation_id, declined.epoch))
+        kept = deadlines_naming_the_agent(deadlines)
+
+        await handler.erase(AGENT.subject)
+
+        assert (DeadlineKind.INVITATION in kept, deadlines_naming_the_agent(deadlines)) == (True, set())
 
     async def test_call_252_a_registration_in_no_call_is_counted_and_ends_with_its_deadlines_and_its_offer(
         self, handler, deadlines, listening_agent
@@ -549,7 +563,6 @@ class TestAnEndThatOverlapsAnother:
         """CALL-277: The registration is gone while its lease end commits; the owner's departure ends the invitation
         and tells nobody."""
         host, owner = listening_agent
-        inviter_frames = len(owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED))
         await invite(participation, owner)
         gate = RoomGate(call_store, monkeypatch, room_of(host), parks=1)
         leasing = asyncio.create_task(scheduler.advance(LEASE_SECONDS))
@@ -560,7 +573,7 @@ class TestAnEndThatOverlapsAnother:
         await leasing
 
         assert await participation.standings_of(AGENT) == ()
-        assert len(owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED)) == inviter_frames
+        assert ended_rows_told_to(owner) == []
 
     async def test_call_52_an_invitation_that_lapses_in_the_window_of_a_lease_end_ends_with_no_tell(
         self, handler, participation, scheduler, call_store, monkeypatch, listening_agent
@@ -578,7 +591,7 @@ class TestAnEndThatOverlapsAnother:
         await leasing
 
         assert await participation.standings_of(AGENT) == ()
-        assert owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED) == []
+        assert ended_rows_told_to(owner) == []
 
 
 @pytest.fixture

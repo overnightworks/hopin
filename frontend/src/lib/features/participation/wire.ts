@@ -24,7 +24,6 @@ export enum PARTICIPATION_SIGNAL {
     AGENT_LOOK_PART = "agent_look_part",
     AGENT_LOOK_NONE = "agent_look_none",
     AGENT_LOOKED = "agent_looked",
-    AGENT_INVITATION_ENDED = "agent_invitation_ended",
     AGENT_FIGURE_ENDED = "agent_figure_ended",
     AGENT_HOLD_PLAYED = "agent_hold_played",
 }
@@ -43,6 +42,13 @@ export enum CONTROL_OUTCOME {
     BUSY = "busy",
     OWNER_ABSENT = "owner-absent",
     NOT_EVERYONE_AGREED = "not-everyone-agreed",
+}
+
+export enum CONTROL_ROW_STATE {
+    AVAILABLE = "available",
+    INVITING = "inviting",
+    HERE = "here",
+    ENDED = "ended",
 }
 
 export enum HEARING_CLOSE {
@@ -114,7 +120,9 @@ export interface HeardSeat {
 export interface Offer {
     agent_key: string;
     name: string;
-    pending: boolean;
+    state: CONTROL_ROW_STATE;
+    outcome: CONTROL_OUTCOME | null;
+    calls_again: boolean;
 }
 
 export interface HereRow {
@@ -223,13 +231,6 @@ export type AgentOffersFrame = {
     here: HereRow[];
 };
 
-export type AgentInvitationEndedFrame = {
-    type: PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED;
-    agent_key: string;
-    name: string;
-    outcome: CONTROL_OUTCOME;
-};
-
 export type AgentLineFrame = {
     type: PARTICIPATION_SIGNAL.AGENT_LINE;
     agent_id: string;
@@ -259,7 +260,6 @@ export type ParticipationFrameByType = {
     [PARTICIPATION_SIGNAL.AGENT_THINKING]: AgentThinkingFrame;
     [PARTICIPATION_SIGNAL.AGENT_TURN_STATE]: AgentTurnStateFrame;
     [PARTICIPATION_SIGNAL.AGENT_OFFERS]: AgentOffersFrame;
-    [PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED]: AgentInvitationEndedFrame;
     [PARTICIPATION_SIGNAL.AGENT_LINE]: AgentLineFrame;
     [PARTICIPATION_SIGNAL.AGENT_REFUSED]: AgentRefusedFrame;
 };

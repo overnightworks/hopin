@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 from typing import ClassVar, Final, Literal
 
-from agents.calling import ControlOutcome, ControlRefusal, InviteRefusal, control_refusal
+from agents.calling import ControlOutcome, ControlRefusal, ControlRowState, InviteRefusal, control_refusal
 
 from hopin.signaling.features import members_by_name
 
@@ -64,7 +64,6 @@ class ParticipationSignal(StrEnum):
     AGENT_LOOK_PART = "agent_look_part"
     AGENT_LOOK_NONE = "agent_look_none"
     AGENT_LOOKED = "agent_looked"
-    AGENT_INVITATION_ENDED = "agent_invitation_ended"
     AGENT_FIGURE_ENDED = "agent_figure_ended"
     AGENT_HOLD_PLAYED = "agent_hold_played"
 
@@ -355,6 +354,7 @@ BROWSER_ENUMS: dict[str, type[StrEnum | IntEnum]] = {
     "PARTICIPATION_SIGNAL": ParticipationSignal,
     "CONTROL_REFUSAL": ControlRefusal,
     "CONTROL_OUTCOME": ControlOutcome,
+    "CONTROL_ROW_STATE": ControlRowState,
     "HEARING_CLOSE": HearingClose,
     "HEARING_FAILURE": HearingFailure,
     "FIGURE_GESTURE": FigureGesture,

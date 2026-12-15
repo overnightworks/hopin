@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, cast
 
-from agents.calling import BookEntry, CallOutcome, Ended, OpenInvitation, expired, owner_left
+from agents.calling import BookEntry, Ended, EndedCall, OpenInvitation, expired, owner_left
 
 from hopin.config.rate import Rate, admitted
 from hopin.participation.chat_window import ChatWindow
@@ -50,18 +50,6 @@ def invitation_key(person: Person, room_id: str) -> str:
 def invitation_of(key: str) -> PlaceKey:
     person_key, room_id = json.loads(key)
     return Person.from_key(person_key), room_id
-
-
-@dataclass(frozen=True)
-class AbandonedInvitation:
-    """An invitation that ended because the owner's seat left: the room, the agent's key and name, the seat that made
-    it and the outcome it is told."""
-
-    room_id: str
-    agent_key: str
-    name: str
-    inviter: PeerId
-    outcome: CallOutcome
 
 
 type Place = OpenInvitation | DialedAgent
@@ -121,6 +109,7 @@ class Places:
     def __init__(self) -> None:
         self._places: dict[PlaceKey, Place] = {}
         self._epochs: dict[PlaceKey, int] = {}
+        self._ended_calls: dict[PlaceKey, EndedCall] = {}
         self._joined: dict[PlaceKey, JoinedPlace] = {}
         self._look_times: dict[PlaceKey, tuple[float, ...]] = {}
 
@@ -131,20 +120,28 @@ class Places:
         return self._epochs.get((person, room_id), 0)
 
     def entry(self, person: Person, room_id: str) -> BookEntry:
-        """The agent's row at the room as the calling standard reads it: the epoch and the open invitation, if any."""
+        """The agent's row at the room as the calling standard reads it: the epoch, and the open invitation or the call
+        that ended without a seat, if any."""
         place = self.get(person, room_id)
         return BookEntry(
-            epoch=self.epoch_of(person, room_id), invitation=place if isinstance(place, OpenInvitation) else None
+            epoch=self.epoch_of(person, room_id),
+            invitation=place if isinstance(place, OpenInvitation) else None,
+            ended_call=self._ended_calls.get((person, room_id)),
         )
 
     def write(self, person: Person, room_id: str, entry: BookEntry) -> None:
-        """Hold the row the calling standard returned: its epoch, and its invitation as the place, or no place when
-        the invitation ended."""
-        self._epochs[(person, room_id)] = entry.epoch
+        """Hold the row the calling standard returned: its epoch, its invitation as the place, or no place when the
+        invitation ended, and its ended call, if any."""
+        key = (person, room_id)
+        self._epochs[key] = entry.epoch
         if entry.invitation is not None:
-            self._places[(person, room_id)] = entry.invitation
+            self._places[key] = entry.invitation
         else:
-            del self._places[(person, room_id)]
+            self._places.pop(key, None)
+        if entry.ended_call is not None:
+            self._ended_calls[key] = entry.ended_call
+        else:
+            self._ended_calls.pop(key, None)
 
     def ended_by_departed_owner(self, person: Person, room_id: str, now: datetime) -> Ended:
         """How the agent's invitation at the room, which is held, ends because its owner's seat left: owner away when
@@ -164,6 +161,7 @@ class Places:
     def put(self, person: Person, room_id: str, agent: DialedAgent) -> None:
         """Hold the joined agent's place, which starts an empty window named by the agent's id."""
         self._places[(person, room_id)] = agent
+        self._ended_calls.pop((person, room_id), None)
         self._joined[(person, room_id)] = JoinedPlace(agent, ChatWindow(agent.agent_id))
         self._look_times[(person, room_id)] = ()
 
@@ -183,12 +181,14 @@ class Places:
         for key in [key for key in {*self._places, *self._epochs} if key[1] == room_id]:
             self._places.pop(key, None)
             self._epochs.pop(key, None)
+            self._ended_calls.pop(key, None)
             self._joined.pop(key, None)
             self._look_times.pop(key, None)
 
     def clear(self) -> None:
         self._places.clear()
         self._epochs.clear()
+        self._ended_calls.clear()
         self._joined.clear()
         self._look_times.clear()
 
@@ -243,6 +243,7 @@ class Places:
         dropped = [key for key in self._epochs if _is_under(key, account, room_id)]
         for key in dropped:
             del self._epochs[key]
+            self._ended_calls.pop(key, None)
         return dropped
 
     def entries(self) -> list[tuple[Person, str, Place]]:

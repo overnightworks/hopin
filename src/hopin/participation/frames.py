@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, get_args
 
-from agents.calling import ControlOutcome, ControlRefusal  # noqa: TC002 - the wire generator reads the field's type at runtime
+from agents.calling import ControlOutcome, ControlRefusal, ControlRowState  # noqa: TC002 - the wire generator reads the field's type at runtime
 
 from hopin.participation.figures import CLIP_FILES, FIGURE_FILES, PERSONA_ROOM_FILES
 from hopin.participation.vocabulary import (
@@ -22,11 +22,15 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Offer(WireRecord):
-    """An agent a seat may add: the agent's key, its name, and whether this seat's invitation of it is open."""
+    """An agent's row in a seat's control, as the calling standard decides it: the agent's key, its name, the state the
+    row is drawn in, how the seat's last call of it ended while the row is ended, and whether the agent is called again
+    once that outcome has run out."""
 
     agent_key: str
     name: str
-    pending: bool
+    state: ControlRowState
+    outcome: ControlOutcome | None
+    calls_again: bool
 
 
 @dataclass(frozen=True)
@@ -182,15 +186,6 @@ class AgentOffersFrame(WireFrame):
 
 
 @dataclass(frozen=True)
-class AgentInvitationEndedFrame(WireFrame):
-    TYPE: ClassVar[ParticipationSignal] = ParticipationSignal.AGENT_INVITATION_ENDED
-
-    agent_key: str
-    name: str
-    outcome: ControlOutcome
-
-
-@dataclass(frozen=True)
 class AgentLineFrame(WireFrame):
     TYPE: ClassVar[ParticipationSignal] = ParticipationSignal.AGENT_LINE
 
@@ -223,7 +218,6 @@ type ParticipationFrame = (
     | AgentThinkingFrame
     | AgentTurnStateFrame
     | AgentOffersFrame
-    | AgentInvitationEndedFrame
     | AgentLineFrame
     | AgentRefusedFrame
 )

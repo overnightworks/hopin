@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from hopin.participation.chat_window import ChatWindow, Saying
     from hopin.participation.figures import Figure
     from hopin.participation.held_hearing import HeldHearing
+    from hopin.participation.invitations import Invitations
     from hopin.participation.leases import Leases
     from hopin.participation.live_agents import LiveAgent
     from hopin.participation.participants import DialedAgent, Person
@@ -69,6 +70,7 @@ class PersonHoldings:
         self,
         places: Places,
         leases: Leases,
+        invitations: Invitations,
         held_hearing: HeldHearing,
         on_window_changed: Callable[[Person, str], None],
         on_changed: Callable[[Person], None],
@@ -76,6 +78,7 @@ class PersonHoldings:
     ) -> None:
         self._places = places
         self._leases = leases
+        self._invitations = invitations
         self._held_hearing = held_hearing
         self._on_window_changed = on_window_changed
         self._on_changed = on_changed
@@ -165,9 +168,10 @@ class PersonHoldings:
         return part
 
     def _forget_agents_of(self, account: str, room_id: str) -> None:
-        """Drop the epochs of the agents held under the account in the room, then take the account's lines out of the
-        room's windows and tell the agent of each window that lost one."""
-        self._places.drop_epochs_of(account, room_id)
+        """Drop the epochs of the agents held under the account in the room, with the deadlines of the calls they kept,
+        then take the account's lines out of the room's windows and tell the agent of each window that lost one."""
+        for person, held_room in self._places.drop_epochs_of(account, room_id):
+            self._invitations.drop(person, held_room)
         for person, window in self._places.windows_in(room_id).items():
             if window.remove_lines_of(account):
                 self._on_window_changed(person, room_id)

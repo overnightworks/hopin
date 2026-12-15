@@ -3,6 +3,7 @@
 import asyncio
 from http import HTTPStatus
 
+from agents.calling import ControlRowState
 from agents.mcp_wire import PROTOCOL_VERSION_HEADER
 from agents.member import (
     AcceptInvitationArguments,
@@ -127,6 +128,23 @@ def offers_sent_to(browser):
     """The offers of the last `agent_offers` frame the browser was sent, or nothing when it got none."""
     frames = browser.frames(ParticipationSignal.AGENT_OFFERS)
     return frames[-1]["offers"] if frames else None
+
+
+def rows_told_to(browser):
+    """The (state, outcome, calls_again) of each offer of the last `agent_offers` frame the browser was sent, which are
+    the rows its control draws for the agents it may call, or nothing when it got none."""
+    offers = offers_sent_to(browser)
+    return None if offers is None else [(each["state"], each["outcome"], each["calls_again"]) for each in offers]
+
+
+def ended_rows_told_to(browser):
+    """Every ended row of every `agent_offers` frame the browser was sent."""
+    return [
+        row
+        for frame in browser.frames(ParticipationSignal.AGENT_OFFERS)
+        for row in frame["offers"]
+        if row["state"] == ControlRowState.ENDED.value
+    ]
 
 
 def here_rows_told_to(browser):

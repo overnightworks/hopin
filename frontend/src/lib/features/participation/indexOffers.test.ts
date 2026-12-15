@@ -3,7 +3,7 @@ import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hereRowsOf, installedParticipation, joined } from "./page.fixture.ts";
 import { outcomeOf, refusalOf } from "./offers.svelte.ts";
-import { CONTROL_OUTCOME, CONTROL_REFUSAL, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
+import { CONTROL_OUTCOME, CONTROL_REFUSAL, CONTROL_ROW_STATE, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
 
 // The real chat module loads the call sounds, which build an audio context when first imported.
 vi.hoisted(() => {
@@ -15,7 +15,21 @@ describe("calling an agent that has an account of its own", () => {
         vi.useRealTimers();
     });
 
-    const offered = (name: string, pending = false, key = "k1") => ({ agent_key: key, name, pending });
+    const offered = (name: string, inviting = false, key = "k1") => ({
+        agent_key: key,
+        name,
+        state: inviting ? CONTROL_ROW_STATE.INVITING : CONTROL_ROW_STATE.AVAILABLE,
+        outcome: null,
+        calls_again: !inviting,
+    });
+    const ended = (name: string, outcome: CONTROL_OUTCOME, callsAgain = true, key = "k1") => ({
+        agent_key: key,
+        name,
+        state: CONTROL_ROW_STATE.ENDED,
+        outcome,
+        calls_again: callsAgain,
+    });
+    const listing = (...offers: object[]) => ({ shown: true, offers, here: [] });
     const names = (page: Awaited<ReturnType<typeof installedParticipation>>) =>
         page.offers().map((row) => row.querySelector(".name")?.textContent);
 
@@ -112,72 +126,91 @@ describe("calling an agent that has an account of its own", () => {
         [CONTROL_OUTCOME.BUSY, "Gerade beschäftigt"],
         [CONTROL_OUTCOME.OWNER_ABSENT, "Sein Besitzer ist nicht hier."],
     ])(
-        "CALL-279: shows an invitation that ended as %s as the kit's row for it, with no call button",
+        "CALL-279: shows an ended row listed as %s as the kit's row for it, with no call button",
         async (outcome, words) => {
             const page = await installedParticipation();
-            page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart", true)], here: [] });
-            page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
 
-            page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, { agent_key: "k1", name: "Mozart", outcome });
+            page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", outcome)));
 
             expect([page.offers()[0]?.textContent, page.buttons()]).toEqual([expect.stringContaining(words), []]);
         },
     );
 
-    it("CALL-279: keeps an agent's no-answer row while the list still offers it unchanged", async () => {
+    it("CALL-279: keeps an ended row's outcome while the frames that follow list it ended", async () => {
         const page = await installedParticipation();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
-            agent_key: "k1",
-            name: "Mozart",
-            outcome: CONTROL_OUTCOME.NO_ANSWER,
-        });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
 
         expect(page.offers()[0]?.textContent).toContain("Keine Antwort");
     });
 
-    it("CALL-279: shows a new call of the agent as inviting again, not as its earlier outcome", async () => {
+    it("CALL-279: shows a new call of the agent as inviting, not as its earlier outcome", async () => {
         const page = await installedParticipation();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
-            agent_key: "k1",
-            name: "Mozart",
-            outcome: CONTROL_OUTCOME.NO_ANSWER,
-        });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart", true)], here: [] });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(offered("Mozart", true)));
 
         expect(page.offers()[0]?.textContent).not.toContain("Keine Antwort");
     });
 
-    it("CALL-280: shows no earlier outcome of an agent that returns to the list after leaving it", async () => {
+    it("CALL-279: shows the outcome of a call that ends after an earlier outcome has run out", async () => {
+        vi.useFakeTimers();
         const page = await installedParticipation();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
-            agent_key: "k1",
-            name: "Mozart",
-            outcome: CONTROL_OUTCOME.NO_ANSWER,
-        });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: [] });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
+        flushSync();
+        vi.advanceTimersByTime(AFTER_THE_OUTCOME_MILLISECONDS);
+        flushSync();
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(offered("Mozart", true)));
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.BUSY)));
 
-        expect(page.offers()[0]?.textContent).not.toContain("Keine Antwort");
+        expect(page.offers()[0]?.textContent).toContain("Gerade beschäftigt");
     });
 
-    it("CALL-281: shows the owner-away row of an agent that is not listed, and keeps it while it stays unlisted", async () => {
+    it("CALL-279: shows the outcome from the agent's return when it leaves the list before the outcome ran out and returns ended", async () => {
+        vi.useFakeTimers();
         const page = await installedParticipation();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart", true)], here: [] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: [] });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing());
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
-            agent_key: "k1",
-            name: "Mozart",
-            outcome: CONTROL_OUTCOME.OWNER_ABSENT,
-        });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Bach", false, "k2")], here: [] });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
+        const onReturn = page.offers()[0]?.textContent;
+        flushSync();
+        vi.advanceTimersByTime(AFTER_THE_OUTCOME_MILLISECONDS);
+        flushSync();
+
+        expect([onReturn, page.buttons().length, page.offers()[0]?.textContent]).toEqual([
+            expect.stringContaining("Keine Antwort"),
+            1,
+            expect.not.stringContaining("Keine Antwort"),
+        ]);
+    });
+
+    it("CALL-280: shows no outcome that has run out again when the agent leaves the list and returns ended", async () => {
+        vi.useFakeTimers();
+        const page = await installedParticipation();
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
+        flushSync();
+        vi.advanceTimersByTime(AFTER_THE_OUTCOME_MILLISECONDS);
+        flushSync();
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing());
+
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
+
+        expect([page.buttons().length, page.offers()[0]?.textContent]).toEqual([
+            1,
+            expect.not.stringContaining("Keine Antwort"),
+        ]);
+    });
+
+    it("CALL-281: shows the owner-away row of an agent that is not called again beside the others", async () => {
+        const page = await installedParticipation();
+
+        page.emit(
+            PARTICIPATION_SIGNAL.AGENT_OFFERS,
+            listing(offered("Bach", false, "k2"), ended("Mozart", CONTROL_OUTCOME.OWNER_ABSENT, false)),
+        );
 
         expect(page.offers().map((row) => row.textContent)).toEqual([
             expect.stringContaining("Bach"),
@@ -185,60 +218,45 @@ describe("calling an agent that has an account of its own", () => {
         ]);
     });
 
-    it("CALL-281: takes the owner-away row away when the agent is listed here under the same key", async () => {
+    it("CALL-281: keeps the owner-away row for the kit's duration when the owner is back meanwhile, then shows the call key", async () => {
+        vi.useFakeTimers();
         const page = await installedParticipation();
-        page.seat(false);
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: [] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
-            agent_key: "row-a1",
-            name: "Claude",
-            outcome: CONTROL_OUTCOME.OWNER_ABSENT,
-        });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.OWNER_ABSENT, false)));
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: hereRowsOf("a1") });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.OWNER_ABSENT)));
+        const whileShown = page.offers()[0]?.textContent;
+        flushSync();
+        vi.advanceTimersByTime(AFTER_THE_OUTCOME_MILLISECONDS);
+        flushSync();
 
-        expect(page.offers().map((row) => row.textContent)).toEqual([expect.stringContaining("Claude")]);
+        expect([whileShown, page.buttons().length, page.offers()[0]?.textContent]).toEqual([
+            expect.stringContaining("Sein Besitzer ist nicht hier."),
+            1,
+            expect.not.stringContaining("Sein Besitzer ist nicht hier."),
+        ]);
     });
 
-    it("CALL-281: takes the owner-away row away once the agent is listed again", async () => {
+    it("CALL-279: takes an ended row away when the person closes More and keeps the other rows, and the frames that follow do not bring it back", async () => {
         const page = await installedParticipation();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: [] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
-            agent_key: "k1",
-            name: "Mozart",
-            outcome: CONTROL_OUTCOME.OWNER_ABSENT,
-        });
-
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
-
-        expect(page.offers()[0]?.textContent).not.toContain("Sein Besitzer ist nicht hier.");
-    });
-
-    it("CALL-279: takes the owner-away row away when the person closes More", async () => {
-        const page = await installedParticipation();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: [] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
-            agent_key: "k1",
-            name: "Mozart",
-            outcome: CONTROL_OUTCOME.OWNER_ABSENT,
-        });
+        const rows = () => listing(ended("Mozart", CONTROL_OUTCOME.OWNER_ABSENT, false), offered("Bach", false, "k2"));
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, rows());
 
         page.offers()[0]?.closest("dialog")?.dispatchEvent(new Event("close"));
+        const closed = names(page);
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, rows());
 
-        expect(page.offers()).toEqual([]);
+        expect([closed, names(page)]).toEqual([["Bach"], ["Bach"]]);
     });
 
     // The kit's outcome lasts a few seconds; any longer wait than that reaches its end.
     const AFTER_THE_OUTCOME_MILLISECONDS = 60_000;
 
     it.each([CONTROL_OUTCOME.NO_ANSWER, CONTROL_OUTCOME.BUSY, CONTROL_OUTCOME.OWNER_ABSENT])(
-        "CALL-280: takes the %s row of an agent that is not offered away when its outcome has run out",
+        "CALL-280: takes the %s row of an agent that is not called again away when its outcome has run out",
         async (outcome) => {
             vi.useFakeTimers();
             const page = await installedParticipation();
-            page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [], here: [] });
-            page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, { agent_key: "k1", name: "Mozart", outcome });
+            page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", outcome, false)));
 
             flushSync();
             vi.advanceTimersByTime(AFTER_THE_OUTCOME_MILLISECONDS);
@@ -248,15 +266,10 @@ describe("calling an agent that has an account of its own", () => {
         },
     );
 
-    it("CALL-280: shows the call key on the row of an agent that is still offered when its outcome has run out", async () => {
+    it("CALL-280: shows the call key on the row of an agent that is called again when its outcome has run out", async () => {
         vi.useFakeTimers();
         const page = await installedParticipation();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
-            agent_key: "k1",
-            name: "Mozart",
-            outcome: CONTROL_OUTCOME.NO_ANSWER,
-        });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
 
         flushSync();
         vi.advanceTimersByTime(AFTER_THE_OUTCOME_MILLISECONDS);
@@ -271,15 +284,10 @@ describe("calling an agent that has an account of its own", () => {
 
     it("CALL-279: takes an outcome away with the control at a fresh join", async () => {
         const page = await installedParticipation();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
-        page.emit(PARTICIPATION_SIGNAL.AGENT_INVITATION_ENDED, {
-            agent_key: "k1",
-            name: "Mozart",
-            outcome: CONTROL_OUTCOME.NO_ANSWER,
-        });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
         page.seat(false);
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(offered("Mozart")));
 
         expect(page.offers()[0]?.textContent).not.toContain("Keine Antwort");
     });

@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 import pytest
 import pytest_asyncio
 import structlog.testing
-from agents.calling import ControlOutcome
+from agents.calling import ControlOutcome, ControlRowState
 from agents.member import INVITATION_SECONDS, LEASE_SECONDS, DeclineInvitationRefusal
 
 from hopin.config.constants import SESSION_RECHECK_SECONDS, SignalType
-from hopin.participation.invitations import INVITATION_CLOSED_EVENT
+from hopin.participation.invitations import INVITATION_CLOSED_EVENT, TOLD_FOR
 from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.participants import DialedAgent
 from hopin.participation.places import PlaceState
@@ -22,11 +22,14 @@ from tests.participation.support.own_accounts import (
     add_the_offered_agent,
     agent_calls,
     agent_calls_and_listens,
+    agent_listens,
     agent_stops_listening,
     busy_decline_of,
+    ended_rows_told_to,
     let_reads_finish,
     offers_sent_to,
     owner_and_member_offered_the_agent,
+    rows_told_to,
 )
 from tests.participation.support.people import person_named
 from tests.signaling.support.browsers import HeldClose, HeldWrite
@@ -155,10 +158,10 @@ class TestAnInvitation:
 
         await changes.settled()
         assert await invited.participation.standings_of(AGENT) == ()
-        assert offers_sent_to(invited.member)[0]["pending"] is False
+        assert rows_told_to(invited.member) == [ended(ControlOutcome.NO_ANSWER)]
         assert len(changes) > told
 
-    async def test_its_expiry_tells_only_the_adder_that_nobody_answered_after_the_offers_list_the_agent_again(
+    async def test_its_expiry_tells_only_the_adder_that_nobody_answered_as_an_ended_row_of_its_offers(
         self, invited, scheduler, participation, listeners
     ):
         """CALL-276, CALL-277: An invitation that runs out tells the seat that made it, and no other, that nobody
@@ -168,51 +171,23 @@ class TestAnInvitation:
         await agent_calls_and_listens(participation, listeners)  # the agent keeps calling, so its lease holds
         await scheduler.advance(1)
 
-        told = invited.member.frames(ParticipationSignal.AGENT_OFFERS, ParticipationSignal.AGENT_INVITATION_ENDED)
+        [row] = offers_sent_to(invited.member)
         assert (
-            [frame["type"] for frame in told[-2:]],
-            told[-1].get("outcome"),
-            told[-1].get("agent_key") == offer["agent_key"],
-            told[-1].get("name") == offer["name"],
-            invited.owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED),
-        ) == (
-            [ParticipationSignal.AGENT_OFFERS.value, ParticipationSignal.AGENT_INVITATION_ENDED.value],
-            ControlOutcome.NO_ANSWER.value,
-            True,
-            True,
-            [],
-        )
-
-    async def test_its_expiry_tells_the_adder_even_when_its_agents_lease_ends_while_the_offers_go_out(
-        self, invited, scheduler, participation
-    ):
-        [offer] = offers_sent_to(invited.member)
-        await scheduler.advance(INVITATION_SECONDS - 1)
-        await agent_calls(participation)  # the lease now outlives the invitation
-        held = HeldWrite(invited.member.socket, first_only=True)
-        expiry = asyncio.create_task(scheduler.advance(1))
-        await held.reached()
-
-        await scheduler.advance(LEASE_SECONDS)
-        held.release.set()
-        await expiry
-
-        [ended] = invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED)
-        assert (ended["outcome"], ended["agent_key"], ended["name"]) == (
-            ControlOutcome.NO_ANSWER.value,
-            offer["agent_key"],
-            offer["name"],
-        )
+            rows_told_to(invited.member),
+            row["agent_key"] == offer["agent_key"],
+            row["name"] == offer["name"],
+            ended_rows_told_to(invited.owner),
+        ) == ([ended(ControlOutcome.NO_ANSWER)], True, True, [])
 
     async def test_it_ends_with_the_lease_of_the_agent_it_was_made_for(self, invited, scheduler):
         """CALL-278: An invitation that a lease end ends tells no seat."""
         await scheduler.advance(LEASE_SECONDS)
 
         assert (await invited.participation.standings_of(AGENT), offers_sent_to(invited.member)) == ((), [])
-        assert invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED) == []
+        assert ended_rows_told_to(invited.member) == []
 
     @pytest.mark.parametrize("ending", ["accepted", "declined"])
-    async def test_an_ended_invitation_leaves_no_deadline_of_its_own(self, invited, scheduler, ending):
+    async def test_an_ended_invitation_stops_the_timer_it_ran_on(self, invited, scheduler, ending):
         timers_before = scheduler.pending_timers()
 
         if ending == "accepted":
@@ -242,25 +217,22 @@ class TestAnInvitation:
         assert len(changes) > told
         assert await invited.accept() is AgentRefusal.STALE_INVITATION
 
-    async def test_its_owner_leaving_tells_only_the_adder_the_owner_is_away_after_the_offers(self, invited):
+    async def test_its_owner_leaving_tells_only_the_adder_the_owner_is_away_as_an_ended_row_of_its_offers(
+        self, invited
+    ):
         """CALL-276, CALL-277: An invitation whose agent's owner leaves before the agent joins ends at once and tells
         the seat that made it, and no other, that the owner is away."""
         [offer] = offers_sent_to(invited.member)
 
         await invited.owner.drop(code=1000)
 
-        told = invited.member.frames(ParticipationSignal.AGENT_OFFERS, ParticipationSignal.AGENT_INVITATION_ENDED)
+        [row] = offers_sent_to(invited.member)
         assert (
-            [frame["type"] for frame in told[-2:]],
-            told[-1].get("outcome"),
-            told[-1].get("agent_key") == offer["agent_key"],
-            told[-1].get("name") == offer["name"],
-        ) == (
-            [ParticipationSignal.AGENT_OFFERS.value, ParticipationSignal.AGENT_INVITATION_ENDED.value],
-            ControlOutcome.OWNER_ABSENT.value,
-            True,
-            True,
-        )
+            rows_told_to(invited.member),
+            row["agent_key"] == offer["agent_key"],
+            row["name"] == offer["name"],
+            ended_rows_told_to(invited.owner),
+        ) == ([ended(ControlOutcome.OWNER_ABSENT, calls_again=False)], True, True, [])
 
     async def test_its_owner_leaving_keeps_the_epoch_and_the_invitation_the_agent_held_is_stale(self, invited, link):
         """CALL-272 (CALLING-6): An owner's leaving ends the invitation without raising the epoch, so the old accept is
@@ -288,16 +260,20 @@ class TestAnInvitation:
         await agent_calls_and_listens(participation, listeners)  # the agent keeps calling, so its lease holds
         await scheduler.advance(1)
         states_at_the_timer = [standing.state for standing in await participation.standings_of(AGENT)]
-        ended_before = invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED)
+        rows_at_the_timer = rows_told_to(invited.member)
         await scheduler.advance(29)
 
         await scheduler.advance(1)
 
-        [ended] = invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED)
-        assert (states_at_the_timer, ended_before, ended["outcome"], await participation.standings_of(AGENT)) == (
+        assert (
+            states_at_the_timer,
+            rows_at_the_timer,
+            rows_told_to(invited.member),
+            await participation.standings_of(AGENT),
+        ) == (
             [PlaceState.INVITED],
-            [],
-            ControlOutcome.NO_ANSWER.value,
+            [(ControlRowState.INVITING.value, None, False)],
+            [ended(ControlOutcome.NO_ANSWER)],
             (),
         )
 
@@ -311,11 +287,11 @@ class TestAnInvitation:
 
         assert standing.invitation.expires_at == invited.invitation.expires_at
 
-    async def test_a_wall_clock_that_steps_forward_lapses_it_for_the_accept_and_the_timer_still_tells_the_adder(
+    async def test_a_wall_clock_that_steps_forward_lapses_it_for_the_accept_and_the_timer_ends_it_past_its_told_window(
         self, invited, scheduler, participation, listeners, wall_clock
     ):
-        """CALL-268 (CALLING-8): An invitation the wall clock has carried past its expiry is stale, and the inviter
-        still hears that nobody answered."""
+        """CALL-268 (CALLING-8): An invitation the wall clock has carried past its expiry is stale, and its timer ends
+        it; the inviter hears no answer for 60 seconds from its expiry, which a wall clock that far ahead has passed."""
         wall_clock.step(INVITATION_SECONDS)
         accepted = await invited.accept()
         await scheduler.advance(INVITATION_SECONDS - 1)
@@ -323,10 +299,9 @@ class TestAnInvitation:
 
         await scheduler.advance(1)
 
-        [ended] = invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED)
-        assert (accepted, ended["outcome"], await participation.standings_of(AGENT)) == (
+        assert (accepted, rows_told_to(invited.member), await participation.standings_of(AGENT)) == (
             AgentRefusal.STALE_INVITATION,
-            ControlOutcome.NO_ANSWER.value,
+            [(ControlRowState.AVAILABLE.value, None, True)],
             (),
         )
 
@@ -339,27 +314,9 @@ class TestAnInvitation:
 
         await invited.owner.drop(code=1000)
 
-        [ended] = invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED)
-        assert (ended["outcome"], await participation.standings_of(AGENT)) == (ControlOutcome.NO_ANSWER.value, ())
-
-    async def test_a_call_by_another_seat_after_the_wall_clock_lapsed_the_invitation_tells_the_adder_no_answer(
-        self, invited, link, groups_of_seat, wall_clock
-    ):
-        """CALL-268 (CALLING-8): An invitation the wall clock lapsed before its timer ran ends with no answer to the
-        seat that made it, even when another seat calls the agent first, and after the offers that follow."""
-        groups_of_seat["second"] = frozenset({AGENT_ADDERS_GROUP})
-        second = await link.join("second", invited.owner.room_id)
-        await let_reads_finish()
-        wall_clock.step(INVITATION_SECONDS)
-        [offer] = offers_sent_to(invited.member)
-
-        await second.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
-        await let_reads_finish()
-
-        told = invited.member.frames(ParticipationSignal.AGENT_OFFERS, ParticipationSignal.AGENT_INVITATION_ENDED)
-        assert (told[-1]["type"], told[-1].get("outcome")) == (
-            ParticipationSignal.AGENT_INVITATION_ENDED.value,
-            ControlOutcome.NO_ANSWER.value,
+        assert (rows_told_to(invited.member), await participation.standings_of(AGENT)) == (
+            [ended(ControlOutcome.NO_ANSWER, calls_again=False)],
+            (),
         )
 
     async def test_a_room_that_ends_while_its_owners_cleanup_is_pending_tells_the_adder_nothing(
@@ -377,25 +334,24 @@ class TestAnInvitation:
         closing.release.set()
         await ending
 
-        assert invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED) == []
+        assert ended_rows_told_to(invited.member) == []
 
     async def test_a_decline_ends_it_as_busy_for_the_adder_alone(self, invited):
         """CALL-274, CALL-277: A standing decline ends the invitation at once, tells the seat that made it, and no
-        other, the outcome, and offers the agent again."""
+        other, the outcome as an ended row of its offers, and lists the agent as called again."""
         [offer] = offers_sent_to(invited.member)
 
         refusal = await invited.decline()
 
-        [ended] = invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED)
+        [row] = offers_sent_to(invited.member)
         assert (
             refusal,
-            ended["outcome"],
-            ended["agent_key"] == offer["agent_key"],
-            ended["name"] == offer["name"],
-            invited.owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED),
+            rows_told_to(invited.member),
+            row["agent_key"] == offer["agent_key"],
+            row["name"] == offer["name"],
+            ended_rows_told_to(invited.owner),
             await invited.participation.standings_of(AGENT),
-            offers_sent_to(invited.member)[0]["pending"],
-        ) == (None, ControlOutcome.BUSY.value, True, True, [], (), False)
+        ) == (None, [ended(ControlOutcome.BUSY)], True, True, [], ())
 
     async def test_a_decline_after_the_room_ended_is_stale(self, invited):
         await invited.owner.link.handler.erase(OWNER)
@@ -459,20 +415,20 @@ class TestAnInvitation:
     ):
         """CALL-270, CALL-271 and CALL-277 (CALLING-7): An accept of a standing invitation that is refused as two_seats,
         sponsor_away or busy ends it as a decline does, tells the seat that made it, and no other, owner away for the
-        first two and busy for the third, and still answers the agent the code."""
+        first two and busy for the third as an ended row of its offers, and still answers the agent the code."""
         [offer] = offers_sent_to(invited.member)
         await arrange(invited, link)
 
         answer = await invited.accept()
 
-        [ended] = invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED)
+        [row] = offers_sent_to(invited.member)
         assert (
             answer,
-            ended["outcome"],
-            ended["agent_key"] == offer["agent_key"],
-            invited.owner.frames(ParticipationSignal.AGENT_INVITATION_ENDED),
+            rows_told_to(invited.member),
+            row["agent_key"] == offer["agent_key"],
+            ended_rows_told_to(invited.owner),
             await invited.participation.standings_of(AGENT),
-        ) == (refusal, outcome.value, True, [], ())
+        ) == (refusal, [ended(outcome, calls_again=False)], True, [], ())
 
     async def test_an_accept_that_is_stale_ends_nothing_and_tells_no_seat(self, invited):
         """CALL-272: A stale accept changes nothing."""
@@ -480,7 +436,7 @@ class TestAnInvitation:
 
         assert (
             answer,
-            invited.member.frames(ParticipationSignal.AGENT_INVITATION_ENDED),
+            ended_rows_told_to(invited.member),
             len(await invited.participation.standings_of(AGENT)),
         ) == (AgentRefusal.STALE_INVITATION, [], 1)
 
@@ -516,6 +472,133 @@ class TestAnInvitation:
     async def test_a_leave_on_an_invited_place_is_gone_and_the_invitation_stays(self, invited):
         assert await invited.participation.leave(AGENT, invited.owner.room_id) is AgentRefusal.GONE
         assert [standing.state for standing in await invited.participation.standings_of(AGENT)] == [PlaceState.INVITED]
+
+
+TOLD_SECONDS = TOLD_FOR.total_seconds()
+
+
+def ended(outcome, *, calls_again=True):
+    """The (state, outcome, calls_again) of an ended row."""
+    return (ControlRowState.ENDED.value, outcome.value, calls_again)
+
+
+async def _stops_listening_then_declined(invited, *, listeners, **_):
+    await agent_stops_listening(invited.participation, listeners)
+    await invited.decline()
+
+
+async def _called_first_by_another_seat(invited, *, link, groups_of_seat, wall_clock, **_):
+    groups_of_seat["second"] = frozenset({AGENT_ADDERS_GROUP})
+    second = await link.join("second", invited.owner.room_id)
+    await let_reads_finish()
+    wall_clock.step(INVITATION_SECONDS)
+    [offer] = offers_sent_to(invited.member)
+    await second.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
+    await let_reads_finish()
+
+
+def _adder_asks_again_once_its_groups_read_as(groups):
+    async def arrange(invited, *, groups_of_seat, **_):
+        await invited.decline()
+        groups_of_seat["guest"] = groups
+        [offer] = offers_sent_to(invited.member)
+        await invited.member.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
+        await let_reads_finish()
+
+    return arrange
+
+
+class TestTheEndedRowOfTheAdder:
+    """What an adder's control shows of an invitation that ended without a seat: the calling standard's row with the
+    outcome and whether the agent is called again, kept in the room for `TOLD_FOR` and told to the adder alone."""
+
+    @pytest.mark.parametrize("arrange", [_no_place_free, _owner_away, _owner_on_two_seats])
+    async def test_it_stays_listed_ended_while_the_offers_that_follow_list_it_so_though_no_call_is_offered(
+        self, invited, link, arrange
+    ):
+        """CALL-279: An ended row stays while offers frames list it ended, also when the agent is not offered a call
+        meanwhile."""
+        await invited.decline()
+
+        await arrange(invited, link)
+
+        expected = [ended(ControlOutcome.BUSY, calls_again=False)]
+        await invited.member.socket.wait_until(lambda: rows_told_to(invited.member) == expected)
+        assert rows_told_to(invited.member) == expected
+
+    async def test_it_is_listed_ended_for_the_told_window_and_then_the_agent_is_available_without_an_outcome(
+        self, invited, scheduler
+    ):
+        """CALL-277: The end is told for 60 seconds."""
+        await invited.decline()
+        await scheduler.advance(TOLD_SECONDS - 1)
+        within = rows_told_to(invited.member)
+
+        await scheduler.advance(1)
+
+        assert (within, rows_told_to(invited.member)) == (
+            [ended(ControlOutcome.BUSY)],
+            [(ControlRowState.AVAILABLE.value, None, True)],
+        )
+
+    async def test_its_deadline_with_the_wall_clock_behind_waits_out_the_rest_of_the_window(
+        self, invited, scheduler, wall_clock
+    ):
+        """CALL-277: A deadline that fires with the wall clock behind arms again for the rest, and the row turns
+        available when the window is over."""
+        await invited.decline()
+        wall_clock.step(-30)
+        await scheduler.advance(TOLD_SECONDS)
+        at_the_deadline = rows_told_to(invited.member)
+
+        await scheduler.advance(30)
+
+        assert (at_the_deadline, rows_told_to(invited.member)) == (
+            [ended(ControlOutcome.BUSY)],
+            [(ControlRowState.AVAILABLE.value, None, True)],
+        )
+
+    @pytest.mark.parametrize(
+        "arrange",
+        [
+            pytest.param(_stops_listening_then_declined, id="the agent does not listen"),
+            pytest.param(_called_first_by_another_seat, id="another seat called first"),
+            pytest.param(_adder_asks_again_once_its_groups_read_as(frozenset()), id="the adder is no longer a member"),
+            pytest.param(_adder_asks_again_once_its_groups_read_as(None), id="the read of the adder's groups failed"),
+        ],
+    )
+    async def test_an_end_lists_no_row_for_the_adder_when(
+        self, invited, link, groups_of_seat, wall_clock, listeners, arrange
+    ):
+        """CALL-277: An end is told only while the agent listens, the seat is a member and no newer invitation has
+        replaced it."""
+        await arrange(invited, link=link, groups_of_seat=groups_of_seat, wall_clock=wall_clock, listeners=listeners)
+
+        assert rows_told_to(invited.member) == []
+
+    async def test_an_agent_that_listens_again_inside_the_told_window_lists_the_end_again(
+        self, invited, participation, listeners
+    ):
+        """CALL-277: The end is told for 60 seconds, also to an agent that listens again meanwhile."""
+        await _stops_listening_then_declined(invited, listeners=listeners)
+
+        await agent_listens(participation, listeners)
+
+        assert rows_told_to(invited.member) == [ended(ControlOutcome.BUSY)]
+
+    async def test_an_owner_away_end_stays_listed_ended_when_the_owner_is_back_meanwhile(self, invited, link):
+        """CALL-281: An owner away row shows also when the owner is back meanwhile, and then the agent is called
+        again."""
+        owner_absent = ControlOutcome.OWNER_ABSENT.value
+        await invited.owner.drop(code=1000)
+        while_away = rows_told_to(invited.member)
+
+        await link.join(OWNER, invited.owner.room_id)
+
+        assert (while_away, rows_told_to(invited.member)) == (
+            [(ControlRowState.ENDED.value, owner_absent, False)],
+            [(ControlRowState.ENDED.value, owner_absent, True)],
+        )
 
 
 class TestAnAgentInTheCall:
