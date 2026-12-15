@@ -638,11 +638,10 @@ class FeatureTransitions:
     async def change(self, view: RoomView | NoRoom, change: Change) -> None:
         """Commit the change in the view's room, or beside any room when it has ended, then run its effects and its
         changes of other rooms; it cannot send, so no seat waits to be woken."""
-        match view:
-            case RoomView(room_id=room_id):
-                await self._store.commit_in_room(room_id, change)
-            case NoRoom():
-                await self._store.commit_beside(change)
+        if isinstance(view, RoomView):
+            await self._store.commit_in_room(view.room_id, change)
+        else:
+            await self._store.commit_beside(change)
         self._run_effects(change)
         await self._commit_in_rooms(change)
 
