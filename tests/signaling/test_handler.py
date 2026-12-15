@@ -27,11 +27,11 @@ from tests.signaling.support.browsers import (
     sent_frames,
 )
 from tests.support.call_state import end_room, host_room, lock_room, seat_in, seat_of
+from tests.support.manual_scheduler import ManualScheduler
 from tests.support.signaling_fakes import (
     ADMITTED_ACCOUNT,
     ROOM_LIMIT,
     FakeSocket,
-    ManualScheduler,
     SocketAccountResolver,
     account_named,
     disconnect_frame,

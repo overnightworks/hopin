@@ -32,7 +32,8 @@ from tests.support.call_state import (
     strip_agent_accounts,
     take_agent_place,
 )
-from tests.support.signaling_fakes import PLACES_TOLD, ManualScheduler, RecordingFeature, SocketAccountResolver
+from tests.support.manual_scheduler import ManualScheduler
+from tests.support.signaling_fakes import PLACES_TOLD, RecordingFeature, SocketAccountResolver
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, ON_FAKEREDIS_AND_REAL_REDIS]
 
