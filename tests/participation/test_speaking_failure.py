@@ -31,6 +31,7 @@ from tests.participation.support.speaking_scene import (
 )
 from tests.support.agent_speak import TEXT, speak
 from tests.support.dialed_call import join_arguments
+from tests.support.log_fields import is_logged
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
@@ -281,6 +282,5 @@ class TestNothingLeaks:
         issuer = joined_agent.call.issuer
         tokens = issuer.issued_access_tokens
 
-        shown = caplog.text + repr(logs.all())
-        leaked = [needle for needle in (TEXT, SOUND.hex(), *tokens) if needle in shown]
+        leaked = [needle for needle in (TEXT, SOUND.hex(), *tokens) if needle in caplog.text or is_logged(logs, needle)]
         assert leaked == []

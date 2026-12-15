@@ -43,6 +43,7 @@ from tests.participation.support.speaking_scene import (
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak, speak_until_it_ends
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, next_token
+from tests.support.log_fields import is_logged
 from tests.support.loopback_origin import http_response
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
@@ -642,7 +643,7 @@ class TestAVoiceSpeechDoesNotName:
             spoken.is_error,
             [spoken_request(request).voice for request in speech_requests(speech_origin)],
             failures_in(logs, UNKNOWN_VOICE_EVENT),
-            UNKNOWN_VOICE in repr(logs.all()),
+            is_logged(logs, UNKNOWN_VOICE),
         ) == (
             False,
             False,
