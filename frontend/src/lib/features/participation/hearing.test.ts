@@ -81,6 +81,18 @@ describe("capturing a person's microphone", () => {
         expect(captures.started).toHaveLength(1);
     });
 
+    it("CALL-59, CALL-422: keeps its capture running while one of two agents stops hearing the person, and stops with the last", () => {
+        const capture = freshCapture();
+        capture.setStream(stream("microphone"));
+        capture.setHearers(2);
+
+        capture.setHearers(1);
+        const afterOneStopped = [live().length, captures.started.length];
+        capture.setHearers(0);
+
+        expect([afterOneStopped, live().length]).toEqual([[1, 1], 0]);
+    });
+
     it("CALL-59, CALL-421: moves to a replaced stream by stopping the first capture", () => {
         const capture = freshCapture();
         capture.setHearers(1);
@@ -128,7 +140,7 @@ describe("a hop that ended", () => {
             { how, end, change: "the switch going off and on", counts: [0, 1] },
             { how, end, change: "one of two agents stopping to hear the person", counts: [2, 1] },
         ]),
-    )("CALL-59: gets a new reopening after $change when the hop ended $how twice", async ({ end, counts }) => {
+    )("CALL-59, CALL-425: gets a new reopening after $change when the hop ended $how twice", async ({ end, counts }) => {
         const capture = freshCapture();
         capture.setStream(stream("microphone"));
         capture.setHearers(1);
@@ -141,7 +153,7 @@ describe("a hop that ended", () => {
         expect([live().length, captures.started.length]).toEqual([1, 4]);
     });
 
-    it("CALL-59, CALL-425, CALL-426: gets no new reopening from a notice that changes neither the switch nor the microphone", async () => {
+    it("CALL-59, CALL-426: gets no new reopening from a notice that changes neither the switch nor the microphone", async () => {
         const capture = freshCapture();
         capture.setStream(stream("microphone"));
         capture.setHearers(1);
@@ -159,7 +171,7 @@ describe("a hop that ended", () => {
         { kind: "hop", close: HopClose.SERVICE_FAILED },
         { kind: "socket", code: HEARING_CLOSE.NO_TOKEN },
         { kind: "local", failure: "worklet-refused" },
-    ] as const)("CALL-59: stays closed after %o until the switch or the microphone changes", async (end) => {
+    ] as const)("CALL-59, CALL-426: stays closed after %o until the switch or the microphone changes", async (end) => {
         const capture = freshCapture();
         capture.setStream(stream("microphone"));
         capture.setHearers(1);

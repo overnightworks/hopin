@@ -370,7 +370,7 @@ describe("a person's microphone capture", () => {
         ]);
     });
 
-    it("CALL-59, CALL-422: keeps a pressed-off switch's capture stopped when another agent leaves before the server answers", async () => {
+    it("CALL-59, CALL-419: keeps a pressed-off switch's capture stopped when another agent leaves before the server answers", async () => {
         const page = await joinedAgent("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
         record(page, true, "a1");
@@ -398,7 +398,7 @@ describe("a person's microphone capture", () => {
         expect([beforeTheAnswer, afterTheAnswer, live().length]).toEqual([0, 1, 0]);
     });
 
-    it("CALL-59, CALL-422: two agents that hear the person share one capture", async () => {
+    it("CALL-59, CALL-417: two agents that hear the person share one capture", async () => {
         const page = await joinedAgent("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
         page.hear(MICROPHONE);
@@ -409,7 +409,7 @@ describe("a person's microphone capture", () => {
         expect(live()).toHaveLength(1);
     });
 
-    it("CALL-59, CALL-421: stops the capture when the agent that hears the person leaves", async () => {
+    it("CALL-59, CALL-412, CALL-421: stops the capture when the agent that hears the person leaves", async () => {
         const page = await joinedAgent();
         record(page, true);
         page.hear(MICROPHONE);
@@ -429,7 +429,7 @@ describe("a person's microphone capture", () => {
         expect(live()).toHaveLength(0);
     });
 
-    it("CALL-59, CALL-421: stops the capture when a new seat is announced, and starts none until that seat's record", async () => {
+    it("CALL-59, CALL-412, CALL-421: stops the capture when a new seat is announced, and starts none until that seat's record", async () => {
         const page = await joinedAgent();
         record(page, true);
         page.hear(MICROPHONE);
