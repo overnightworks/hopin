@@ -447,7 +447,7 @@ class TestWhatTheServiceAnswers:
     def test_call_58_more_sound_than_the_hold_allows_before_the_service_opens_ends_the_hop(
         self, sponsored, fake_speech
     ):
-        """CALL-58, CALL-403: Sound the service has not read is held up to a few frames; one more ends the hop."""
+        """CALL-58, CALL-403, CALL-407: Sound the service has not read is held up to a few frames; one more ends the hop."""
         fake_speech.opening.clear()
         try:
             with hop(sponsored) as socket:
@@ -508,7 +508,7 @@ class TestEveryEndStopsTheHopAtOnce:
     def test_call_58_the_browser_is_closed_in_order_the_service_is_left_and_no_later_frame_reaches_it(
         self, sponsored, fake_speech, end
     ):
-        """CALL-58, CALL-401, CALL-404: Each end of hearing ends the hop at once."""
+        """CALL-58, CALL-401, CALL-404, CALL-407: Each end of hearing ends the hop at once."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
@@ -537,7 +537,7 @@ class TestEveryEndStopsTheHopAtOnce:
         assert (closed, fake_speech.sessions) == (HearingClose.NORMAL, [])
 
     def test_call_58_a_sentence_that_finishes_after_the_end_is_not_appended(self, sponsored, fake_speech):
-        """CALL-58, CALL-405, CALL-407, CALL-428."""
+        """CALL-58, CALL-405, CALL-428."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)
