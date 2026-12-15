@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from agents.backend import HeldAgentBackend
-    from webauth_testing import FakeIssuer
+    from webauth.testing import FakeIssuer
 
     from hopin.agent.speech_settings import SpeechSettings
     from tests.support.sign_in_settings import SignInSettings
