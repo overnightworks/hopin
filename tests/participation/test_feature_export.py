@@ -7,14 +7,12 @@ import pytest
 from agents.member import DECLINE_INVITATION_TOOL, INVITATION_SECONDS, LEASE_SECONDS
 from speech_client.wire import VoiceId
 
-from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import JOIN_CALL, LEAVE_CALL
 from tests.participation.support.figure_scene import FILE, JOINED, ROOM, figure_look, room_of
 from tests.participation.support.figures import SOURCE_PREFIX, figure_url, glb, ok
 from tests.support.dialed_call import decline_arguments, join_arguments
 from tests.support.people_export import ask, erase, exported, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
-from tests.support.speech_origin import AUDIENCE_SCOPE
 
 pytestmark = pytest.mark.integration
 
@@ -190,11 +188,8 @@ class TestTheRegistrations:
         )
 
 
+@pytest.mark.hears_through_unreachable_speech
 class TestTheSecretsAndTheOthersAccounts:
-    @pytest.fixture
-    def hearing_service(self):
-        return SpeechService("http://speech.invalid:8090", VoiceId.THORSTEN, AUDIENCE_SCOPE)
-
     def test_call_322_the_agents_export_withholds_its_token_and_its_owners_and_holds_neither_value(
         self, person_token, joined_agent
     ):
