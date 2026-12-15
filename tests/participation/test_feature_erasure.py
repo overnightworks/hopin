@@ -482,19 +482,22 @@ class TestTheAgentStateAnErasureTakesOut:
         )
 
     async def test_call_252_the_erasure_of_an_owner_ends_the_registration_it_owns_and_its_tile_leaves_with_the_seat(
-        self, handler, participation, owned_agent
+        self, handler, participation, owned_agent, held_hearing
     ):
-        """CALL-252: A registration that names the account as owner is counted as redact and ends."""
+        """CALL-252: A registration that names the account as owner, and its hearing token, are counted as redact and
+        end."""
         host, _ = owned_agent
+        held_hearing.accounts.add(AGENT.subject)
 
         dry = await handler.holdings_of(OWNER)
         await handler.erase(OWNER)
 
-        assert counted(dry) == the_persons_lines(0, owned=1)
-        assert (counted(await handler.holdings_of(OWNER)), participation.is_live_agent(AGENT)) == (
-            the_persons_lines(0),
-            False,
-        )
+        assert counted(dry) == the_persons_lines(0, owned=1, owned_tokens=1)
+        assert (
+            counted(await handler.holdings_of(OWNER)),
+            participation.is_live_agent(AGENT),
+            held_hearing.accounts,
+        ) == (the_persons_lines(0), False, set())
         assert len(host.frames(ParticipationSignal.AGENT_LEFT)) == 1
 
     async def test_call_250_an_add_whose_read_lands_between_the_room_pass_and_forget_ends_in_forget(
