@@ -37,7 +37,7 @@ export class Table {
     #tableId = $state<string | null>(null);
     #app = $state<string | null>(null);
     #keys = $state.raw<SeatKey[]>([]);
-    #seatsSeen = new SvelteSet<string>();
+    readonly #seatsSeen = new SvelteSet<string>();
     #relayed = $state.raw<Relayed | null>(null);
 
     /** `sendState` carries a frame that is sent once and kept by nothing; `now` is a monotonic clock in milliseconds. */
