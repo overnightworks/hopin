@@ -146,7 +146,7 @@ def test_an_invitation_whose_owner_left_before_the_agent_joined_shows_the_adder_
     scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any]
 ) -> None:
     """CALL-281: An invitation whose owner leaves before the agent joins ends at once; the seat that made it sees the
-    kit's owner-away row of that agent while the owner is gone, and the row is gone once the owner is back."""
+    kit's owner-away row of that agent, and once the owner is back the row shows the call key."""
     scene = scene_of(form_factor)
     scene.member_adds(scene.agent)
     scene.owner.click(LEAVE)
@@ -155,7 +155,9 @@ def test_an_invitation_whose_owner_left_before_the_agent_joined_shows_the_adder_
     scene.owner.locator(END_SCREEN).get_by_role("button", name=text("de", "end.rejoinButton")).click()
     press_through_the_prejoin(scene.owner)
 
-    expect(scene.offer_of_agent(scene.member)).to_have_count(1)
+    expect(scene.offer_of_agent(scene.member).get_by_role("button")).to_have_count(
+        1, timeout=OUTCOME_LAPSE_TIMEOUT_MILLISECONDS
+    )
     expect(scene.offer_of_agent(scene.member)).not_to_contain_text(kit_text("de", "agent.ownerAbsent"))
     assert scene.agent.standings() == ()
 
@@ -164,8 +166,8 @@ def test_an_invitation_whose_owner_left_before_the_agent_joined_shows_the_adder_
 def test_an_owner_away_row_of_an_agent_that_is_not_listed_goes_when_its_outcome_has_run_out(
     scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any]
 ) -> None:
-    """CALL-280: After the kit's outcome has run out, the row of an agent the seat is no longer offered shows no call
-    key; the row goes."""
+    """CALL-280: After the kit's outcome has run out, the row of an agent the seat is not called again with shows no
+    call key; the row goes."""
     scene = scene_of(form_factor)
     scene.member_adds(scene.agent)
     scene.owner.click(LEAVE)
