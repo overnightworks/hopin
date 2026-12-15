@@ -646,7 +646,9 @@ describe("the state of a table on the stage", () => {
             page.fromFrame({ ...STATE_FROM_FRAME, state: "x".repeat(STATE_MAX_BYTES + 1) });
             page.fromFrame(STATE_FROM_FRAME);
 
-            expect(page.transientSent).toHaveLength(1);
+            expect(page.transientSent).toEqual([
+                { type: STAGE_SIGNAL.STAGE_STATE, attachment: 2, state: "song 3 playing", age_ms: 0 },
+            ]);
         });
     });
 
