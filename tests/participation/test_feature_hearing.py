@@ -269,7 +269,8 @@ class TestEverySeatsSwitch:
         second_tab = await link.join("guest", room_of(host))
         late = await link.join("late", room_of(host))
 
-        assert (hearing_frames(second_tab), hearing_frames(late)) == ([(agent.agent_id, False)],) * 2
+        assert hearing_frames(second_tab) == [(agent.agent_id, False)]
+        assert hearing_frames(late) == [(agent.agent_id, False)]
         assert hearing_frames(guest) == [(agent.agent_id, True)]
 
     async def test_call_388_a_person_who_rejoins_is_a_new_seat_and_starts_off(self, link, dialed):
