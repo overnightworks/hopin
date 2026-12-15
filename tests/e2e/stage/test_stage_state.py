@@ -99,7 +99,7 @@ def test_the_openers_state_reaches_the_other_seats_frame_with_its_age_and_not_it
 
 
 def test_a_burst_of_states_arrives_as_fewer_ending_with_the_last(table_shown: ConnectedPair) -> None:
-    """ST-31, ST-33."""
+    """ST-31, ST-33, ST-43."""
     host, guest = table_shown.host, table_shown.guest
 
     post_from_frame(host, *(state_of(f"step {step}") for step in range(5)))
@@ -109,7 +109,7 @@ def test_a_burst_of_states_arrives_as_fewer_ending_with_the_last(table_shown: Co
 
 
 def test_refused_forms_reach_no_frame_and_the_accepted_state_after_them_does(table_shown: ConnectedPair) -> None:
-    """ST-30, ST-32."""
+    """ST-30, ST-32, ST-37."""
     host, guest = table_shown.host, table_shown.guest
     largest = "é" * (STATE_MAX_BYTES // 2)
 
@@ -163,7 +163,7 @@ def test_a_frame_that_reloads_is_given_the_state_again_with_a_larger_age(table_s
 def test_the_openers_last_state_arrives_after_its_socket_died_unnoticed_just_after_the_write(
     table_shown: ConnectedPair,
 ) -> None:
-    """ST-31."""
+    """ST-38."""
     host, guest = table_shown.host, table_shown.guest
     host_tap = table_shown.host_tap
     host_tap.swallow_upstream = 1
@@ -199,7 +199,7 @@ def test_a_table_attached_again_starts_without_the_state_of_the_one_before(
 def test_a_frame_is_given_no_state_once_the_seat_that_brought_the_table_has_left(
     connected_pair: ConnectedPair, stub_skat: StubSkat
 ) -> None:
-    """ST-36."""
+    """ST-36, ST-46, ST-47."""
     host, guest = connected_pair.host, connected_pair.guest
     show_table(guest, table_link(stub_skat))
     for person in (host, guest):

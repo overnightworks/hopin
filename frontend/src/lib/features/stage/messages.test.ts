@@ -237,7 +237,7 @@ describe("a state message from the frame", () => {
         ["a text of 1024 bytes in two-byte letters", "é".repeat(STATE_MAX_BYTES / 2)],
         ["a text of 1024 bytes in four-byte letters", "😀".repeat(STATE_MAX_BYTES / 4)],
         ["a JSON text the page never reads", '{"song":3,"playing":true}'],
-    ])("ST-30: is taken with %s", (_name, state) => {
+    ])("ST-30, ST-37: is taken with %s", (_name, state) => {
         expect(stateFor(stateReceived({ data: { ...STATE, state } }), FRAME_ORIGIN, CURRENT, GREETED, true)).toBe(
             state,
         );
@@ -269,7 +269,7 @@ describe("a state message from the frame", () => {
         ["null", { data: null }],
         ["an array", { data: [1, "state", TABLE, "x"] }],
         ["an object with another prototype", { data: Object.assign(Object.create({ inherited: 1 }), STATE) }],
-    ])("ST-30: is ignored for %s", (_name, overrides) => {
+    ])("ST-30, ST-37: is ignored for %s", (_name, overrides) => {
         expect(stateFor(stateReceived(overrides), FRAME_ORIGIN, CURRENT, GREETED, true)).toBeNull();
     });
 
@@ -306,7 +306,7 @@ describe("the messages the table posts about the state", () => {
         ["adds the whole milliseconds held to the age", 1000, 250.9, 1250],
         ["holds nothing for no time", 40, 0, 40],
         ["stops at the oldest age the server takes", AGE_MAX_MS - 5, 1000, AGE_MAX_MS],
-    ])("ST-33: the age %s", (_name, ageMs, heldMs, expected) => {
+    ])("ST-42: the age %s", (_name, ageMs, heldMs, expected) => {
         expect(agedBy(ageMs, heldMs)).toBe(expected);
     });
 });

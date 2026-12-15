@@ -315,7 +315,7 @@ describe("the state the frame of the seat that drives posts", () => {
         ]);
     });
 
-    it("ST-31: goes on again with the age since it was posted when the session turns live", () => {
+    it("ST-31, ST-38: goes on again with the age since it was posted when the session turns live", () => {
         const { table, sentStates } = drivingTable();
         table.drive("posted");
 
@@ -338,7 +338,7 @@ describe("the state the frame of the seat that drives posts", () => {
         expect(ages(sentStates).at(-1)).toEqual(["old", AGE_MAX_MS]);
     });
 
-    it("ST-31: goes on again only once a state was posted", () => {
+    it("ST-38: goes on again only once a state was posted", () => {
         const { table, sentStates } = drivingTable();
 
         table.sessionLive();
@@ -357,7 +357,7 @@ describe("the state the frame of the seat that drives posts", () => {
         expect(sentStates).toEqual([]);
     });
 
-    it("ST-35: is not sent again by a page whose seat is another since a refused resume", () => {
+    it("ST-35, ST-44: is not sent again by a page whose seat is another since a refused resume", () => {
         const { table, sentStates } = drivingTable();
         table.drive("mine");
 
@@ -426,7 +426,7 @@ describe("the state the frame of the seat that drives posts", () => {
                 table.receiveKeys(keysOf(1, "another"));
             },
         ],
-    ])("ST-36: is dropped, with what waits, by %s", (_name, end) => {
+    ])("ST-36, ST-45, ST-46: is dropped, with what waits, by %s", (_name, end) => {
         const page = drivingTable();
         page.table.drive("sent");
         page.table.drive("waiting");
@@ -453,7 +453,7 @@ describe("the state a seat that drives relayed", () => {
         age_ms,
     });
 
-    it("ST-33: is held with the age it came with and the milliseconds it has been held, newest only", () => {
+    it("ST-33, ST-42: is held with the age it came with and the milliseconds it has been held, newest only", () => {
         const { table } = followingTable();
 
         table.receiveState(relayed("old", 10));
@@ -464,7 +464,7 @@ describe("the state a seat that drives relayed", () => {
         expect(held && [held.state, table.ageOf(held)]).toEqual(["new", 750]);
     });
 
-    it("ST-33: saturates its age at the oldest the server takes", () => {
+    it("ST-42: saturates its age at the oldest the server takes", () => {
         const { table } = followingTable();
         table.receiveState(relayed("old", AGE_MAX_MS - 10));
 
@@ -518,7 +518,7 @@ describe("the state a seat that drives relayed", () => {
                 table.receiveKeys(keysOf(1, ME));
             },
         ],
-    ])("ST-36: is dropped by %s", (_name, end) => {
+    ])("ST-36, ST-45, ST-46: is dropped by %s", (_name, end) => {
         const page = followingTable();
         page.table.receiveState(relayed("held", 0));
 
@@ -527,7 +527,7 @@ describe("the state a seat that drives relayed", () => {
         expect(page.table.relayed).toBeNull();
     });
 
-    it("ST-36: stays while the keys still name the opener's seat", () => {
+    it("ST-46: stays while the keys still name the opener's seat", () => {
         const { table } = followingTable();
         table.receiveState(relayed("held", 0));
 
@@ -541,7 +541,7 @@ describe("whether this seat drives", () => {
     it.each([
         ["the opener", ME, true],
         ["another seat", SOMEONE, false],
-    ])("ST-35: is true for %s only while its table is shown", (_name, openerId, drives) => {
+    ])("ST-35, ST-44: is true for %s only while its table is shown", (_name, openerId, drives) => {
         const { table } = seatedTable();
         const before = table.drives;
 
