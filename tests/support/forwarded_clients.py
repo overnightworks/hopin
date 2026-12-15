@@ -1,5 +1,3 @@
-import json
-
 import pytest
 
 TRUSTED_PROXY = "172.31.250.1"
@@ -21,9 +19,3 @@ FORWARDED_CLIENT_CASES = [
 
 def forwarding_headers(forwarded_for: str | None) -> dict[str, str]:
     return {} if forwarded_for is None else {"x-forwarded-for": forwarded_for}
-
-
-def lines_of_event(output: str, event: str) -> list[dict]:
-    """The JSON lines of the output that carry the event."""
-    lines = [json.loads(line) for line in output.splitlines()]
-    return [line for line in lines if line["event"] == event]
