@@ -1,8 +1,0 @@
-claim_id = "c2f03656663f4b638c43a2f19517239e"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "a2f33764034239023a975835b0a112f38178e74b"
-branch = "claude/issue-1562-manual-scheduler-no-adapter"
-scope = ["tests/agent/test_backend_flow.py", "tests/auth/test_sign_in_backchannel_erasure.py", "tests/conftest.py", "tests/game/support/call_world.py", "tests/participation/test_feature_lease_timer.py", "tests/participation/test_feature_video_looks.py", "tests/signaling/test_call_owner.py", "tests/signaling/test_handler.py", "tests/support/dialed_call.py", "tests/support/manual_scheduler.py", "tests/support/signaling_fakes.py"]
-opened_commit = "8c25265796a4d68dcf218db335c9afcb2459b0e0"
-whole_reason = "One fake moves out of a mixed support module: the new module, the old one and every test module that imports the fake change together."
