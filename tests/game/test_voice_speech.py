@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import secrets
 
 import pytest
@@ -19,6 +20,7 @@ from hopin.agent.speech_settings import SpeechService
 from hopin.game.vocabulary import VOICE_DEADLINE_SECONDS, VOICE_MAX_BYTES
 from tests.game.support.world import OFFERING_GERMAN_AND_ENGLISH, build_world
 from tests.support.issuer import grant_types
+from tests.support.log_fields import is_logged
 from tests.support.loopback_origin import ARRIVAL_CAP_SECONDS, Origin
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
@@ -293,7 +295,8 @@ class TestWithoutAVoice:
         secrets_seen = [
             TEXT,
             repr(SPOKEN_WAV),
+            SPOKEN_WAV.hex(),
+            base64.b64encode(SPOKEN_WAV).decode(),
             *world.issuer.issued_access_tokens,
         ]
-        rendered = repr(logs.all())
-        assert [secret for secret in secrets_seen if secret in rendered] == []
+        assert [secret for secret in secrets_seen if is_logged(logs, secret)] == []

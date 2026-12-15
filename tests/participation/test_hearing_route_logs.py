@@ -15,6 +15,7 @@ from hopin.rooms.reference import room_reference
 from tests.participation.support.hearing_scene import hear_one_sentence, switch_off
 from tests.support.fake_speech import WAIT_SECONDS, a_sentence, refused_with
 from tests.support.hearing_socket import SOUND, closed_with, hop
+from tests.support.log_fields import is_logged
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 
@@ -102,7 +103,7 @@ class TestTheTranscriptRelay:
             "heard",
             True,
         )
-        assert (text in lines.text(), sponsored.owner.room_id in lines.text()) == (False, False)
+        assert (is_logged(lines, text), is_logged(lines, sponsored.owner.room_id)) == (False, False)
 
 
 class TestNothingIsLogged:

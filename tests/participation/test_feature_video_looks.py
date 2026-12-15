@@ -42,6 +42,7 @@ from tests.support.fake_turn import (
 )
 from tests.support.fake_video import PICTURE, WAIT_SECONDS, FakeVideo, Refusal, refused_with
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
+from tests.support.log_fields import is_logged
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signaling_fakes import ManualScheduler
 from tests.support.speech_origin import header_of, speech_requests
@@ -692,11 +693,10 @@ class TestNoCredentialLeaksToALog:
         session.wait_until_closed()
         assert lines.wait_for(ENDED_EVENT, timeout=10)
 
-        logged = lines.text()
         assert [
             secret
             for secret in (scene.token, video_token, workload, PROVIDER_CREDENTIAL, PROVIDER_USERNAME)
-            if secret in logged
+            if is_logged(lines, secret)
         ] == []
 
 

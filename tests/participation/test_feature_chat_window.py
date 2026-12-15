@@ -12,6 +12,7 @@ from hopin.rooms.reference import room_reference
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.windows import chat, dial, window_of
 from tests.signaling.support.browsers import HeldWrite, host_and_guest
+from tests.support.log_fields import is_logged
 
 pytestmark = pytest.mark.integration
 
@@ -142,7 +143,7 @@ class TestTheWrittenLineIsLogged:
         assert (
             agent_rows("line.entered", "seq", "kind", "room_ref"),
             agent_rows("pulse.sent", "seq"),
-            "ein geheimer Satz" in lines.text(),
+            is_logged(lines, "ein geheimer Satz"),
         ) == (
             [(agent, 1, "written", room_reference(room_of(host))) for agent in woken],
             [(agent, 1) for agent in woken],
