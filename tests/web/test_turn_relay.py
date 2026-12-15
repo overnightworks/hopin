@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from fastapi.testclient import TestClient
 from logline import Outcome
+from logline.testing import captured
 from webauth.config import installed_web_auth_config
 
 from hopin.app import create_app
@@ -19,11 +20,11 @@ from tests.support.fake_turn import (
     FakeTransport,
     TurnKeys,
     provider_answer,
+    turn_credential_steps,
     turn_on,
 )
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import issuer_calls_at
-from tests.support.log_lines import captured_lines, ended_steps
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signed_in import signed_in_member
@@ -250,19 +251,16 @@ MALFORMED_BODIES = {
 }
 
 
-TURN_CREDENTIALS_EVENT = "turn_credentials.ended"
-
-
 class TestProviderFailures:
     @pytest.mark.parametrize("body", MALFORMED_BODIES.values(), ids=MALFORMED_BODIES.keys())
     def test_a_malformed_answer_gives_stun_only_and_a_malformed_warning(self, turn_settings, body):
         settings = turn_settings()
         client = member_client(settings, FakeTransport(body=body))
-        with captured_lines() as records:
+        with captured("hopin") as records:
             response = client.get(ICE_SERVERS_PATH)
 
         assert (response.status_code, response.json()["iceServers"]) == (200, [{"urls": [settings.stun_server]}])
-        assert ended_steps(records, TURN_CREDENTIALS_EVENT) == [("warning", Outcome.REFUSED, "malformed")]
+        assert turn_credential_steps(records) == [("warning", Outcome.REFUSED, "malformed")]
 
     @pytest.mark.parametrize("status", [200, 201])
     def test_any_2xx_answer_is_served(self, turn_settings, status):
@@ -271,11 +269,11 @@ class TestProviderFailures:
     @pytest.mark.parametrize("status", [302, 401, 403, 404, 429, 500])
     def test_any_other_status_gives_stun_only_and_a_refused_warning(self, turn_settings, status):
         client = member_client(turn_settings(), FakeTransport(status=status))
-        with captured_lines() as records:
+        with captured("hopin") as records:
             response = client.get(ICE_SERVERS_PATH)
 
         assert relay_entry(response) == []
-        assert ended_steps(records, TURN_CREDENTIALS_EVENT) == [("warning", Outcome.REFUSED, "refused")]
+        assert turn_credential_steps(records) == [("warning", Outcome.REFUSED, "refused")]
 
     @pytest.mark.parametrize("reason", [TurnRelayFailure.UNREACHABLE, TurnRelayFailure.TIMED_OUT])
     def test_a_transport_that_cannot_reach_the_provider_gives_stun_only_and_its_reason(self, turn_settings, reason):
@@ -283,11 +281,11 @@ class TestProviderFailures:
             raise TurnRelayUnavailableError(reason)
 
         client = member_client(turn_settings(), unreachable)
-        with captured_lines() as records:
+        with captured("hopin") as records:
             response = client.get(ICE_SERVERS_PATH)
 
         assert relay_entry(response) == []
-        assert ended_steps(records, TURN_CREDENTIALS_EVENT) == [("warning", Outcome.REFUSED, reason)]
+        assert turn_credential_steps(records) == [("warning", Outcome.REFUSED, reason)]
 
 
 class TestSecrets:
@@ -308,11 +306,11 @@ class TestSecrets:
             member_client(settings, transport)
             for transport in [FakeTransport(), FakeTransport(status=403), FakeTransport(body=b"{")]
         ]
-        with captured_lines() as records:
+        with captured("hopin") as records:
             for client in clients:
                 client.get(ICE_SERVERS_PATH)
 
-        shown = repr(records) + "".join(capsys.readouterr())
+        shown = records.text() + "".join(capsys.readouterr())
         assert all(
             value not in shown for value in [keys.key_id, keys.api_token, "provider-user", "provider-credential"]
         )

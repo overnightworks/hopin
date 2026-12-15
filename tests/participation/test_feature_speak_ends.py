@@ -4,13 +4,13 @@ feature and handler, rendered by a fake renderer."""
 import asyncio
 
 import pytest
+from logline.testing import captured
 
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.participation.support.ends import remove_by_the_host
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import SENTENCE_MS, a_sentence, speak, waiting_to_speak
 from tests.signaling.support.browsers import HeldWrite
-from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -154,11 +154,11 @@ class TestAnEndWhileTheSentenceIsAnnounced:
             raise RuntimeError("the failure carries the sentence")
 
         host.socket.send_text = refuse
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await speak(participation, room_id=room_of(host))
 
-        [failure] = [log for log in logs if log["event"] == "agent_announcement.failed"]
-        assert (failure["agent_id"] is not None, "exc_info" in failure, "carries the sentence" in str(failure)) == (
+        [failure] = logs.events("agent_announcement.failed")
+        assert (failure["agent_id"] is not None, "exception" in failure, "carries the sentence" in str(failure)) == (
             True,
             False,
             False,

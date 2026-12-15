@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from logline.testing import parse_lines
+
 from tests.support.game_environment import GAME_ENVIRONMENT
 from tests.support.page_build import FIXTURE_DIRECTORY
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
@@ -18,6 +20,8 @@ from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
+
+    from logline.testing import LogLine
 
 LOCALHOST = "127.0.0.1"
 LAUNCHER = Path(__file__).parent / "serve_hopin.py"
@@ -52,9 +56,10 @@ class Pod:
         finally:
             connection.close()
 
-    def log_lines(self, event: str) -> list[str]:
-        """The lines of the server's log that name the event."""
-        return [line for line in self.log.read_text().splitlines() if event in line]
+    def lines_of(self, event: str) -> list[LogLine]:
+        """The lines of the event the server wrote, as it wrote them; a line that is no JSON, such as a traceback, is
+        skipped."""
+        return [line for line in parse_lines(self.log.read_text(), strict=False) if line.get("event") == event]
 
     def signal_server(self, signal_name: str) -> None:
         """A signal to the server's process, not to the wrapper that caps it."""

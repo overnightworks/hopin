@@ -1,6 +1,6 @@
 import pytest
-import structlog.testing
 from logline import Outcome
+from logline.testing import captured
 
 from hopin.game.quiz import QUIZ_ROUNDS
 from hopin.game.table import Line
@@ -32,7 +32,7 @@ from tests.game.support.table_world import (
     wait_within_cap,
     yield_until,
 )
-from tests.support.log_lines import captured_lines
+from tests.support.log_fields import fields_of
 from tests.support.stores import sound_of
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -238,7 +238,7 @@ class TestAVoiceThatFails:
         host, guest = await call_of(link, "host", "guest")
         voice.answer_next(answer_of_voice)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await host.say(START)
             await sent_to_all([host, guest], answering(host))
             await let_every_task_run()
@@ -255,29 +255,29 @@ class TestAVoiceThatFails:
         host, guest = await call_of(link, "host", "guest")
         voice.answer_next(RuntimeError("the line's text must stay out of the log"))
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await host.say(START)
             await sent_to_all([host, guest], answering(host))
-            await yield_until(lambda: [log for log in logs if log["event"] == "game_voice.failed"])
+            await yield_until(lambda: logs.events("game_voice.failed"))
 
-        assert [log for log in logs if log["event"] == "game_voice.failed"] == [
-            {"event": "game_voice.failed", "log_level": "error", "error_type": "RuntimeError"}
+        assert fields_of(logs.events("game_voice.failed")) == [
+            {"event": "game_voice.failed", "level": "error", "error_type": "RuntimeError"}
         ]
 
     async def test_the_run_and_its_voice_wait_end_once_the_voice_is_sent(self, link, voice):
         host, guest = await call_of(link, "host", "guest")
         held = voice.hold(DEFAULT_QUESTION)
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await host.say(START)
             await sent_to_all([host, guest], answering(host))
             await let_every_task_run()
-            waiting = [log["event"] for log in logs if log["event"] in WAITING_EVENTS]
+            waiting = [log["event"] for log in logs.all() if log["event"] in WAITING_EVENTS]
             held.release.set()
             await voice_sent([host, guest])
             await let_every_task_run()
 
-        ended = [log for log in logs if log["event"] in WAITING_EVENTS]
+        ended = [log for log in logs.all() if log["event"] in WAITING_EVENTS]
         assert (waiting, [log["event"] for log in ended]) == ([], ["voice_wait.ended", "game_master_run.ended"])
         assert {log["room_ref"] for log in ended} == {room_reference(host.socket.sent[0]["room_id"])}
 
@@ -288,15 +288,15 @@ class TestAVoiceThatFails:
         await host.say(START)
         await sent_to_all([host, guest], answering(host))
 
-        with captured_lines() as logs:
+        with captured("hopin") as logs:
             await host.say(REVEAL)
             await let_every_task_run()
-            waiting = [log for log in logs if log["event"] == "run_wait.ended"]
+            waiting = logs.events("run_wait.ended")
             held.release.set()
             await sent_to_all([host, guest], answering(host, 2))
             await let_every_task_run()
 
-        waits = [log for log in logs if log["event"] == "run_wait.ended"]
+        waits = logs.events("run_wait.ended")
         assert waiting == []
         assert waits
         assert {(wait["outcome"], wait["room_ref"]) for wait in waits} == {

@@ -6,6 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from logline import Outcome
+from logline.testing import captured
 
 from hopin.web.ice_servers import (
     IceServer,
@@ -14,7 +15,7 @@ from hopin.web.ice_servers import (
     TurnRelayUnavailableError,
     create_ice_servers_router,
 )
-from tests.support.log_lines import captured_lines, ended_steps
+from tests.support.fake_turn import turn_credential_steps
 
 pytestmark = pytest.mark.integration
 
@@ -79,16 +80,13 @@ def test_with_no_relay_the_route_answers_stun_only():
     assert response.json() == {"iceServers": [{"urls": [STUN_SERVER]}]}
 
 
-TURN_CREDENTIALS_EVENT = "turn_credentials.ended"
-
-
 @pytest.mark.parametrize("reason", list(TurnRelayFailure))
 def test_a_relay_that_is_unavailable_gives_stun_only_and_one_warning_with_its_reason(reason):
     relay = RelayFake(failure=TurnRelayUnavailableError(reason))
-    with captured_lines() as records:
+    with captured("hopin") as records:
         response = client_for(STUN_SERVER, relay).get("/api/ice-servers")
     assert (response.status_code, response.json()) == (200, {"iceServers": [{"urls": [STUN_SERVER]}]})
-    assert ended_steps(records, TURN_CREDENTIALS_EVENT) == [("warning", Outcome.REFUSED, reason)]
+    assert turn_credential_steps(records) == [("warning", Outcome.REFUSED, reason)]
 
 
 def test_page_sources_name_no_ice_server_url():

@@ -12,6 +12,7 @@ from agents.agent_file import load_agent
 from agents.backend.fake_gateway import FakeGateway, Reply, completion
 from agents.backend.gateway import GatewayBackend, GatewayDetail
 from logline import Outcome
+from logline.testing import captured
 
 from hopin.agent.backend import QUIZ_AGENT_FILE, VERDICT_TOOL
 from hopin.game.quiz import QUIZ_TOPICS, question_request
@@ -19,7 +20,7 @@ from hopin.game.vocabulary import GamePhase, GameRefusal
 from tests.game.support.call_world import IDLE, asked, phase, refused, serving_call
 from tests.game.support.world import API_GROUP, agent_settings
 from tests.support.issuer import build_issuer
-from tests.support.log_lines import captured_lines
+from tests.support.log_fields import is_logged
 
 pytestmark = pytest.mark.integration
 
@@ -64,7 +65,7 @@ def refused_frames(reason, starter, *, retry_after_seconds=None):
 
 
 def stops_logged(logs):
-    return [log for log in logs if log["event"] == "game_master_turn.ended" and log["outcome"] == Outcome.REFUSED]
+    return [log for log in logs.events("game_master_turn.ended") if log["outcome"] == Outcome.REFUSED]
 
 
 def first_post_of(gateway):
@@ -161,13 +162,14 @@ def test_the_key_files_line_is_the_bearer_and_stays_out_of_every_log_frame_and_r
     call, gateway = quiz_on_gateway(reply)
     host, _ = call.seat(call.member(groups=(API_GROUP,)))
 
-    with captured_lines() as logs, caplog.at_level(logging.DEBUG):
+    with captured("hopin", level="debug") as logs, caplog.at_level(logging.DEBUG):
         host.start()
         frames = host.frames(3)
 
     post, _ = first_post_of(gateway)
     assert post.headers["authorization"] == f"Bearer {canary}"
-    assert canary not in json.dumps(frames) + repr(logs) + caplog.text
+    assert canary not in json.dumps(frames) + caplog.text
+    assert not is_logged(logs, canary)
 
 
 def test_the_question_is_posted_to_the_chat_completions_path(quiz_on_gateway):
@@ -254,7 +256,7 @@ def test_a_gateway_that_gives_no_answer_reads_as_unavailable_with_its_closed_det
     call, gateway = quiz_on_gateway(reply)
     host, _ = call.seat(call.member(groups=(API_GROUP,)))
 
-    with captured_lines() as logs:
+    with captured("hopin") as logs:
         host.start()
         frames = host.frames(3)
 
@@ -280,7 +282,7 @@ def test_an_unusable_key_file_leaves_the_start_standing_and_makes_the_turn_unava
     call, gateway = quiz_on_gateway()
     host, _ = call.seat(call.member(groups=(API_GROUP,)))
 
-    with captured_lines() as logs:
+    with captured("hopin") as logs:
         host.start()
         frames = host.frames(3)
 

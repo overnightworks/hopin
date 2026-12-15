@@ -59,3 +59,8 @@ def turn_on(directory: Path, keys: TurnKeys | None = None) -> dict[str, str | Pa
         "turn_key_id_file": directory / "turn-key-id",
         "turn_api_token_file": directory / "turn-api-token",
     }
+
+
+def turn_credential_steps(records) -> list[tuple[str, str, str | None]]:
+    """The level, the outcome and the reason of each step line of the TURN credentials, in order."""
+    return [(line["level"], line["outcome"], line.get("reason")) for line in records.events("turn_credentials.ended")]

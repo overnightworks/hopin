@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 from agents.member import ACCEPT_INVITATION_TOOL, LEASE_SECONDS, STANDING_URI
+from logline.testing import captured
 from redis import Redis
 
 from hopin.agent.mcp import PLACE_SIGNAL_FAILED_EVENT
@@ -16,7 +17,6 @@ from tests.stores.support.pod_pair import LOCALHOST, starting_pod
 from tests.stores.support.service_gate import ServiceGate
 from tests.support.dialed_call import RESOURCE_UPDATED, accept_arguments, serving_dialed_call
 from tests.support.issuer import build_issuer
-from tests.support.log_lines import captured_lines
 
 pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 
@@ -99,12 +99,12 @@ class TestAgentPlaceSignals:
         join_the_agent(call, token)
         assert len(call.places_held_by(agent_subject)) == 1
 
-        with captured_lines() as lines:
+        with captured("hopin") as lines:
             redis_gate.close()
             call.pass_time(LEASE_SECONDS)
-            assert lines.wait_for_event(PLACE_SIGNAL_FAILED_EVENT, SIGNAL_WAIT_SECONDS)
+            assert lines.wait_for(PLACE_SIGNAL_FAILED_EVENT, timeout=SIGNAL_WAIT_SECONDS)
 
-        assert [line["event"] for line in lines].count(PLACE_SIGNAL_FAILED_EVENT) == 1
+        assert [line["event"] for line in lines.all()].count(PLACE_SIGNAL_FAILED_EVENT) == 1
         assert call.places_held_by(agent_subject) == ()
 
 
