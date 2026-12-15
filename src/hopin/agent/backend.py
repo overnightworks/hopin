@@ -27,7 +27,7 @@ from webauth.dependencies import session_id_from_request
 from webauth.oidc_login import AccessTokenRefusal, AccessTokenRefusalReason, fresh_access_token
 from webauth.session_groups import SessionGroups
 
-from hopin.agent.issuer_error import grant_refusal_reason
+from hopin.agent.issuer_error import grant_refusal_reason, timed_group_read
 from hopin.config.constants import LINE_LIMITS
 from hopin.game.quiz import Speaker, Turn, Verdict
 from hopin.game.table import BusyRefused, GameOutcome, Line, Refused
@@ -197,10 +197,7 @@ class StarterPerson:
         return session_id
 
     async def _groups_of(self, session_id: str) -> frozenset[str]:
-        async with StepTimer("group_read.ended", _STEPS) as step:
-            groups = await self._groups.of_session(session_id)
-            if isinstance(groups, AccessTokenRefusal):
-                step.refuse(grant_refusal_reason(groups))
+        groups = await timed_group_read(self._groups.of_session(session_id), _STEPS)
         if isinstance(groups, AccessTokenRefusal):
             raise StarterRefusedError(_refusal_of_grant(groups))
         return groups

@@ -119,10 +119,10 @@ export function tileIdOf(key: string) {
     return "container-" + key;
 }
 
-/** Which of an agent tile's chips shrink to their icon: the see chip on a narrow tile and while the tile shows a figure, which leave less room; the hearing chip on a narrow tile and while the tile shows a figure; the listen chip wherever its whole label and the see chip would not fit in one row: on a narrow or figured tile, on a tile too small for its label (`spacious` is false) and beside the see chip, which is whole only on a spacious tile with no figure. Only a sponsor's tile has a see chip, and the hearing chip is there too only while the call lets agents hear. */
+/** Which of an agent tile's chips shrink to their icon: the see chip on a narrow tile and while the tile shows a figure, which leave less room; the hearing chip on a narrow tile, on a tile too small for its label (`spacious` is false) and while the tile shows a figure; the listen chip wherever its whole label and the see chip would not fit in one row: on a narrow or figured tile, on a tile too small for its label (`spacious` is false) and beside the see chip, which is whole only on a spacious tile with no figure. Only a sponsor's tile has a see chip, and the hearing chip is there too only while the call lets agents hear. */
 export function compactChips(tile: { figured: boolean; narrow: boolean; spacious: boolean; seeing: boolean }) {
     return {
-        hearing: tile.narrow || tile.figured,
+        hearing: tile.narrow || tile.figured || !tile.spacious,
         seeing: tile.narrow || tile.figured,
         listening: tile.narrow || tile.figured || tile.seeing || !tile.spacious,
     };

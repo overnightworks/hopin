@@ -47,7 +47,6 @@ from agents.member import (
 )
 from agents.tools import JsonObject, Principal, ToolOutcome
 from fastapi import APIRouter, HTTPException, Response
-from logline import StepTimer
 from starlette.requests import HTTPConnection
 from starlette.routing import Route
 from webauth.middleware import ProtectedResource, resource_person
@@ -58,7 +57,7 @@ from webauth.session_groups import SessionGroups
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.agent.hearing_route import HearingRoute
 from hopin.agent.hearing_token import HearingTokens
-from hopin.agent.issuer_error import grant_refusal_reason
+from hopin.agent.issuer_error import timed_group_read
 from hopin.agent.speaking import SPEAK_DEADLINE_SECONDS, SPEAK_MAX_BYTES, SPEECH_STREAM, AgentVoice, SpeechRenderer
 from hopin.agent.tools import (
     CALL_KIND,
@@ -171,10 +170,7 @@ class _BuiltParticipation:
         )
 
     async def _groups_of(self, connection: HTTPConnection) -> frozenset[str] | None:
-        async with StepTimer("group_read.ended", _STEPS) as step:
-            groups = await self.groups.of_connection(connection)
-            if isinstance(groups, AccessTokenRefusal):
-                step.refuse(grant_refusal_reason(groups))
+        groups = await timed_group_read(self.groups.of_connection(connection), _STEPS)
         return None if isinstance(groups, AccessTokenRefusal) else groups
 
     def _listens_to_standing(self, person: Person) -> bool:
