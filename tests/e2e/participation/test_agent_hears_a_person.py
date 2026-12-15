@@ -20,7 +20,7 @@ from tests.e2e.support.people import FORM_FACTORS
 from tests.support.fake_speech import a_sentence, refused_with
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from tests.e2e.support.participation_scene import Scene
     from tests.support.fake_speech import FakeSpeech, Session
@@ -49,9 +49,12 @@ STOP_THE_CAPTURE_CONTEXT = "(index) => window.captureContexts[index].suspend()"
 
 class Owner:
     """The owner of the agent a member added, whose switch starts off, and the hops the pages of the call open: the
-    owner's, the host's and the member's, whose switch starts on and whose page opens its hop at once."""
+    owner's, the host's and the member's, whose switch starts on and whose page opens its hop at once; a busy service
+    refuses that hop, which the page has then opened and not kept."""
 
-    def __init__(self, scene: Scene, member_of: Callable[[Page], Any], speech: FakeSpeech) -> None:
+    def __init__(
+        self, scene: Scene, member_of: Callable[[Page], Any], speech: FakeSpeech, *, member_is_heard: bool = True
+    ) -> None:
         self.scene = scene
         self.page = scene.owner
         self.agent = scene.agent
@@ -67,7 +70,10 @@ class Owner:
         self.sessions_before = len(speech.sessions)
         scene.member_adds_and_the_agent_accepts()
         self.agent.listen()
-        until(scene.member, lambda: len(self.member_hops.open_ones()) == 1, "the member's hop")
+        if member_is_heard:
+            until(scene.member, lambda: len(self.member_hops.open_ones()) == 1, "the member's hop")
+        else:
+            until(scene.member, lambda: len(self.member_hops.opened) >= 1, "the member's refused hop")
 
     def press_the_switch(self) -> None:
         self.page.locator(SWITCH).click()
@@ -95,6 +101,22 @@ def owner(
     form_factor: dict[str, Any],
 ) -> Owner:
     return Owner(scene_of(form_factor), member_of, fake_speech)
+
+
+@pytest.fixture
+def owner_of_a_busy_service(
+    scene_of: Callable[[dict[str, Any]], Scene],
+    member_of: Callable[[Page], Any],
+    fake_speech: FakeSpeech,
+    form_factor: dict[str, Any],
+) -> Iterator[Owner]:
+    """The owner of an agent a member adds while the service is busy, which refuses the member's hop; the refusal
+    stands until the test clears it."""
+    fake_speech.refusal = refused_with(RefusalCode.BUSY, headers=(("Retry-After", "1"),))
+    try:
+        yield Owner(scene_of(form_factor), member_of, fake_speech, member_is_heard=False)
+    finally:
+        fake_speech.refusal = None
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
@@ -204,3 +226,34 @@ def test_a_busy_service_shows_not_hearing_in_every_seat_and_the_hop_opens_once_m
 
     expect(own).to_have_count(0)
     owner.session(1).wait_for_audio(1)
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+def test_a_member_whose_hop_a_busy_service_refuses_shows_not_hearing_in_every_seat_and_is_heard_after_its_retry_after(
+    owner_of_a_busy_service: Owner, fake_speech: FakeSpeech
+) -> None:
+    """CALL-59, CALL-284, CALL-368, CALL-372: The member who added the agent starts on, and its default-on hop is
+    refused busy: its own switch and mark, and the mark on its tile in every other seat, show the not-hearing look
+    with the busy reason, while the owner's and the host's switches stay off; when the refusal clears, the look goes
+    and the member's page opens the hop once more, which then streams."""
+    owner = owner_of_a_busy_service
+    scene = owner.scene
+    reason = text("de", "tile.notHearingBusy")
+    name = owner.agent.name
+
+    own = ear_mark(scene.member.locator(OWN_TILE), name, reason=reason)
+    expect(own).to_be_visible()
+    expect(scene.member.locator(SWITCH)).to_have_accessible_description(
+        kit_text("de", "hearing.switchNotHearing", reason=reason)
+    )
+    for other in (scene.host, scene.owner):
+        tile = other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
+        expect(ear_mark(tile, name, person_name_on(tile), reason=reason)).to_be_visible()
+    expect(scene.owner.locator(SWITCH)).to_have_attribute("aria-checked", "false")
+
+    fake_speech.refusal = None
+
+    expect(own).to_have_count(0)
+    until(scene.member, lambda: len(owner.member_hops.open_ones()) == 1, "the member's hop after the refusal cleared")
+    owner.speech.sessions.wait_for(owner.sessions_before + 1).wait_for_audio(1)
+    assert owner.hops.opened == []
