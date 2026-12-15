@@ -13,8 +13,9 @@
         type CurrentTable,
         type Received,
     } from "./messages.ts";
-    import { Paced, STATE_PACE_MS } from "./paced.ts";
+    import { Paced } from "./paced.ts";
     import type { Relayed, Table } from "./table.svelte.ts";
+    import { STATE_PACE_MS } from "./wire.ts";
 
     let {
         src,

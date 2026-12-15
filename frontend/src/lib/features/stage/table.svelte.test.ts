@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OutgoingFrame } from "#lib/call/feature-port.ts";
-import { STATE_PACE_MS } from "./paced.ts";
 import { Table } from "./table.svelte.ts";
-import { AGE_MAX_MS, STAGE_SIGNAL, type StageFrameByType } from "./wire.ts";
+import { AGE_MAX_MS, STAGE_SIGNAL, STATE_PACE_MS, type StageFrameByType } from "./wire.ts";
 
 const ME = "me";
 const SOMEONE = "someone";

@@ -12,6 +12,8 @@ CALL_MODE_QUERY = "mode=call"
 # What a table's frame may relay to the other seats: its state is opaque to HopIn, which asks a byte bound of it alone,
 # and no page has held a state for a day.
 STATE_MAX_BYTES = 1024
+# How often a page lets a state go on: at most one in this many milliseconds, the newest first.
+STATE_PACE_MS = 100
 AGE_MAX_MS = 86_400_000
 
 

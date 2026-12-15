@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from hopin.stage.vocabulary import STATE_MAX_BYTES
+from hopin.stage.vocabulary import STATE_MAX_BYTES, STATE_PACE_MS
 from tests.e2e.stage.stage_page import (
     FRAME,
     REMOVE_TABLE,
@@ -27,8 +27,6 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.e2e
 
-# A page's clock is paused, so a test runs it by one pace of the state a round.
-PACE_MS = 100
 SONG = {"type": "state", "state": "song 3 playing"}
 
 
@@ -52,13 +50,13 @@ def run_the_pace_until(people: tuple[Page, ...], person: Page, count: int) -> li
 
     def measure() -> list[dict[str, Any]]:
         for each in people:
-            each.clock.run_for(PACE_MS)
+            each.clock.run_for(STATE_PACE_MS)
         return states_of(person)
 
     poll_until(person, measure, lambda states: len(states) >= count, f"the frame never had {count} states")
     for _ in range(2):
         for each in people:
-            each.clock.run_for(PACE_MS)
+            each.clock.run_for(STATE_PACE_MS)
     return states_of(person)
 
 

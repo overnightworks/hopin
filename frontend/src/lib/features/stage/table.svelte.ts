@@ -1,8 +1,8 @@
 import { SvelteSet } from "svelte/reactivity";
 import type { OutgoingFrame } from "#lib/call/feature-port.ts";
 import { agedBy, type CurrentTable } from "./messages.ts";
-import { Paced, STATE_PACE_MS } from "./paced.ts";
-import { STAGE_SIGNAL, type SeatKey, type StageFrameByType } from "./wire.ts";
+import { Paced } from "./paced.ts";
+import { STAGE_SIGNAL, STATE_PACE_MS, type SeatKey, type StageFrameByType } from "./wire.ts";
 
 export interface TableStage {
     show(src: string, table: Table): void;

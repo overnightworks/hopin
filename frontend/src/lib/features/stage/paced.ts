@@ -1,6 +1,3 @@
-/** How often the page lets a state go on: at most one in this many milliseconds, the newest first. */
-export const STATE_PACE_MS = 100;
-
 interface Boxed<Value> {
     value: Value;
 }

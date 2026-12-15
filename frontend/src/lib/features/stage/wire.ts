@@ -85,3 +85,4 @@ export type StageFrameByType = {
 
 export const STATE_MAX_BYTES = 1024;
 export const AGE_MAX_MS = 86400000;
+export const STATE_PACE_MS = 100;

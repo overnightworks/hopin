@@ -8,8 +8,7 @@ import { words } from "#lib/words.ts";
 import { TOAST_KIND } from "#lib/ui/toast.svelte.ts";
 import { SIGNAL_TYPE } from "#lib/wire.ts";
 import { install } from "./index.ts";
-import { STATE_PACE_MS } from "./paced.ts";
-import { STAGE_REFUSAL, STAGE_SIGNAL, STATE_MAX_BYTES } from "./wire.ts";
+import { STAGE_REFUSAL, STAGE_SIGNAL, STATE_MAX_BYTES, STATE_PACE_MS } from "./wire.ts";
 
 // The real chat module loads the call sounds, which build an audio context when first imported.
 vi.hoisted(() => {
