@@ -1,8 +1,0 @@
-claim_id = "accc438ae12546d1b0af873a33ce4701"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "032f7d3ae0a7fe50582d1ca7bf711f8b943e22ff"
-branch = "claude/issue-1526-stage-relays-state"
-scope = ["docs/person-data.md", "docs/stage.md", "frontend/src/lib/call/feature-port.ts", "frontend/src/lib/features/game/index.test.ts", "frontend/src/lib/features/participation/page.fixture.ts", "frontend/src/lib/features/stage", "frontend/src/routes/(call)/start-up.ts", "scripts/generate_wire.py", "src/hopin/stage", "tests/e2e/stage", "tests/e2e/support/mesh_pair.py", "tests/stage"]
-opened_commit = "289546188d80484282a5d62dc871e97412baaf8f"
-whole_reason = "One relay path end to end: the server half alone is reached only by tests and the port's session-live hook alone is code ahead of its caller, so the stage feature, its page, the port hook, the wire generator, their tests and the two documents land together (plan 2, phase 2)."
