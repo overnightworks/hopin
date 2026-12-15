@@ -454,5 +454,7 @@ class TestPersonDataAcrossProcesses:
         assert counted(erased) == (2, 1)
         assert [seats_held(redis, account) for account in (subject, other_member.account.id)] == [0, 0]
         assert (room_record(redis, host.room_id), seat_record(redis, guest.peer_id)) == (None, None)
+        # Only the other process's own recheck, which resolves the erased account against the shared stores in real
+        # time, ends this seat; test_handler_recheck proves the tick alone, on a fake scheduler and resolver.
         assert parked_elsewhere.close_code(timeout=SESSION_RECHECK_SECONDS + STOP_SECONDS) == SESSION_ENDED_CLOSE_CODE
         assert "seats" not in people_app.export(subject)["data"]
