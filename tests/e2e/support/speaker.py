@@ -108,7 +108,7 @@ def speaking_hopin(
 
 
 class Speaker:
-    """The call of three people whose member added the owner's agent, a recording player on each page, and the agent's
+    """The call of three people whose adder added the owner's agent, a recording player on each page, and the agent's
     sentences."""
 
     def __init__(

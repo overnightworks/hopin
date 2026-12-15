@@ -328,7 +328,7 @@ class TestASeatThatDoesNotSponsorTheAgent:
         with hop(sponsored) as owners:
             owners.send_bytes(SOUND)
             first = fake_speech.sessions.wait_for(1)
-            fake_speech.refusal = refused_with(RefusalCode.BUSY)
+            fake_speech.refusal = refused_with(RefusalCode.BUSY, headers=(("Retry-After", "2"),))
             with a_hop_of_the_member(sponsored) as members:
                 members.send_bytes(SOUND)
                 busy = closed_with(members)

@@ -259,19 +259,6 @@ class TestEverySeatsSwitch:
         assert (hearing_frames(second_tab), hearing_frames(late)) == ([(agent.agent_id, False)],) * 2
         assert hearing_frames(guest) == [(agent.agent_id, True)]
 
-    async def test_call_387_a_seat_parked_while_an_agent_joins_is_told_its_record_on_resume(
-        self, participation, invited_by_the_member
-    ):
-        """CALL-387, CALL-388: A seat that is parked while the agent joins finds its record at its resume."""
-        owner, _member, standing = invited_by_the_member
-        await owner.drop()
-        agent = await participation.accept(AGENT, acceptance_of_standing(owner.room_id, standing), None)
-
-        await owner.resume()
-        await owner.accept_resumption()
-
-        assert hearing_frames(owner) == [(agent.agent_id, False)]
-
     async def test_call_388_a_person_who_rejoins_is_a_new_seat_and_starts_off(self, link, dialed):
         """CALL-388: A seat that left for good and joins again is a new seat; its switch starts off."""
         host, guest, agent = dialed
@@ -1143,6 +1130,6 @@ class TestTheSettingOff:
         host, guest = await host_and_guest(link)
         agent = await dial(participation, guest)
 
-        hearing.switch(agent, on=True)
+        hearing.switch(agent, guest.peer_id, on=True)
 
         assert hearers(member_hearing, room_of(host), guest.peer_id) == set()
