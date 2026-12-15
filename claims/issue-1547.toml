@@ -1,8 +1,0 @@
-claim_id = "57e2df29ef3f4fb29a45caa3ee7c0d09"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
-role = "builder"
-base = "032f7d3ae0a7fe50582d1ca7bf711f8b943e22ff"
-branch = "claude/issue-1547-agent-rows-from-control-row"
-scope = ["docs/call.md", "frontend/src/lib/features/participation", "src/hopin/participation/feature.py", "src/hopin/participation/frames.py", "src/hopin/participation/invitations.py", "src/hopin/participation/offers.py", "src/hopin/participation/person_holdings.py", "src/hopin/participation/places.py", "src/hopin/participation/vocabulary.py", "tests/e2e/participation/test_added_agent.py", "tests/participation", "tests/signaling/test_frames_wire.py", "tests/support/dialed_call.py"]
-opened_commit = "c315aa0f612829ebd8b3030147767484d6c769b7"
-whole_reason = "One decider swap: the server's rows, the wire, the page's drawing and the five reworded call rules change together, because the wire's one consumer ships in the same image and each half alone would draw rows no rule states."
