@@ -571,8 +571,8 @@ class TestNotHearing:
     derived state of CALL-374 and hide the recorded one."""
 
     @pytest.mark.parametrize(
-        ("adder", "heard_by"),
-        [(OWNER, OWNER), ("guest", "guest")],
+        "adder",
+        [OWNER, "guest"],
         ids=["the_sponsor", "a_seat_that_does_not_sponsor_the_agent"],
     )
     @pytest.mark.parametrize(
@@ -585,13 +585,13 @@ class TestNotHearing:
         ids=["failed", "no_access", "busy"],
     )
     async def test_call_371_a_seat_not_heard_is_told_to_every_seat_with_only_its_state_token(
-        self, participation, invitation_of, adder, heard_by, report, state
+        self, participation, invitation_of, adder, report, state
     ):
         """CALL-368, CALL-371, CALL-372: Every seat is told the seat's state as one closed token, and no token, sound
         or text, whether or not the agent is the seat's sponsor."""
         owner, member, agent = await invitation_of(adder)
-        seat = {OWNER: owner, "guest": member}[heard_by]
-        handle = await open_hearing(participation, person_named(heard_by), seat.peer_id)
+        seat = {OWNER: owner, "guest": member}[adder]
+        handle = await open_hearing(participation, person_named(adder), seat.peer_id)
 
         await reported(participation.hop_failed, handle, report)
 
