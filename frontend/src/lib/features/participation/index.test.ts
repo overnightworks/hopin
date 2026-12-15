@@ -289,7 +289,7 @@ describe("a person's hearing switch on an agent's tile", () => {
 
 describe("a person's microphone capture", () => {
     const MICROPHONE = "microphone" as unknown as MediaStream;
-    const sponsorsAgent = async (agentId = "a1") => {
+    const joinedAgent = async (agentId = "a1") => {
         const page = await installedParticipation();
         page.seat(false);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined(agentId));
@@ -303,7 +303,7 @@ describe("a person's microphone capture", () => {
     beforeEach(captures.clear);
 
     it("CALL-59: captures the microphone into the hop of the seat while the record is on and the microphone is held", async () => {
-        const page = await sponsorsAgent();
+        const page = await joinedAgent();
 
         record(page, true);
         page.hear(MICROPHONE);
@@ -324,7 +324,7 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-59: starts no capture while the record is off or the microphone is not held", async () => {
-        const page = await sponsorsAgent();
+        const page = await joinedAgent();
         record(page, false);
         page.hear(MICROPHONE);
         page.hear(null);
@@ -334,7 +334,7 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-59: stops the capture on the person's own press of the switch, before the server answers", async () => {
-        const page = await sponsorsAgent();
+        const page = await joinedAgent();
         record(page, true);
         page.hear(MICROPHONE);
 
@@ -344,7 +344,7 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-59: starts a capture again when the server answers a press of the switch off with the record still on", async () => {
-        const page = await sponsorsAgent();
+        const page = await joinedAgent();
         record(page, true);
         page.hear(MICROPHONE);
         page.tiles.get("agent-a1")?.hearing?.onChange(false);
@@ -355,7 +355,7 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-59: starts no capture on the person's own press of the switch on, only when the server's record says on", async () => {
-        const page = await sponsorsAgent();
+        const page = await joinedAgent();
         record(page, false);
         page.hear(MICROPHONE);
 
@@ -371,7 +371,7 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-59: keeps a pressed-off switch's capture stopped when another agent leaves before the server answers", async () => {
-        const page = await sponsorsAgent("a1");
+        const page = await joinedAgent("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
         record(page, true, "a1");
         page.hear(MICROPHONE);
@@ -383,7 +383,7 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-59: stops the capture on a press of one switch before the server answers and resumes it for the agent that still hears", async () => {
-        const page = await sponsorsAgent("a1");
+        const page = await joinedAgent("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
         record(page, true, "a1");
         record(page, true, "a2");
@@ -399,7 +399,7 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-59: two agents that hear the person share one capture", async () => {
-        const page = await sponsorsAgent("a1");
+        const page = await joinedAgent("a1");
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
         page.hear(MICROPHONE);
 
@@ -410,7 +410,7 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-59: stops the capture when the agent that hears the person leaves", async () => {
-        const page = await sponsorsAgent();
+        const page = await joinedAgent();
         record(page, true);
         page.hear(MICROPHONE);
 
@@ -420,7 +420,7 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-59: stops the capture when the call ends", async () => {
-        const page = await sponsorsAgent();
+        const page = await joinedAgent();
         record(page, true);
         page.hear(MICROPHONE);
 
@@ -430,7 +430,7 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-59: stops the capture when a new seat is announced, and starts none until that seat's record", async () => {
-        const page = await sponsorsAgent();
+        const page = await joinedAgent();
         record(page, true);
         page.hear(MICROPHONE);
 

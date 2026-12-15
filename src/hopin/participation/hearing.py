@@ -151,7 +151,7 @@ class Hearing:
         """The agent's removal, leave or lease end: it hears nothing more, and the sound session of every seat it
         served ends."""
         self._record.member_ended(agent.room_id, agent.person)
-        for seat in [seat for seat, handle in self._handles.items() if handle.room_id == agent.room_id]:
+        for seat in self._seats_with_sound_in(agent.room_id):
             self._end_sound_unless_served(seat)
 
     def seat_ended(self, room_id: str, seat: PeerId) -> None:
@@ -168,8 +168,11 @@ class Hearing:
     def room_ended(self, room_id: str) -> None:
         """The call ended or the process shuts down."""
         self._record.place_ended(room_id)
-        for seat in [seat for seat, handle in self._handles.items() if handle.room_id == room_id]:
+        for seat in self._seats_with_sound_in(room_id):
             self.end_sound(seat)
+
+    def _seats_with_sound_in(self, room_id: str) -> list[PeerId]:
+        return [seat for seat, handle in self._handles.items() if handle.room_id == room_id]
 
     def _end_sound_unless_served(self, seat: PeerId) -> None:
         """End the seat's sound session when the agent that serves it no longer hears the seat."""
