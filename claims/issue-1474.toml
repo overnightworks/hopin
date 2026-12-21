@@ -1,8 +1,0 @@
-claim_id = "489bff52f26b4715a6d83cf744137d00"
-agent = "Claude 99f1bbf6-fc12-4f21-b8c8-7d2427cf80d3"
-role = "builder"
-base = "be2028970200f1fe7d17abcc22bfc1ffecc8d136"
-branch = "claude/issue-1474-scene-owns-opened-hops"
-scope = ["tests/participation/conftest.py", "tests/participation/support/speaking.py", "tests/participation/test_feature_hold_continuing.py", "tests/participation/test_feature_hold_finishing.py", "tests/participation/test_feature_hold_stopping.py", "tests/participation/test_feature_hold_went_on.py", "tests/participation/test_feature_talked_over.py"]
-opened_commit = "4c92d1ec396e5e13787208381006a06fe21058c0"
-whole_reason = "Every caller of hop_of in the participation tests changes with its owner."
