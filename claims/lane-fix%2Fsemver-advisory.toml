@@ -1,0 +1,7 @@
+claim_id = "adbb72553a464f93ac2ff4996eeb9210"
+agent = "Claude 99f1bbf6-fc12-4f21-b8c8-7d2427cf80d3"
+role = "builder"
+base = "1ac30e78db82fa67272f675de5f8c1a6b93a96f8"
+branch = "fix/semver-advisory"
+scope = ["frontend/pnpm-lock.yaml"]
+opened_commit = "c763f29fdfbc04d2b6f331092c0abcd1a0136528"
