@@ -1,5 +1,5 @@
 claim_id = "2d55365a1da14510b47563c931908b87"
-agent = "Claude 1ec5e6cd-c66e-4356-a2b1-b4ea687f4dec"
+agent = "Claude 99f1bbf6-fc12-4f21-b8c8-7d2427cf80d3"
 role = "builder"
 base = "b30108d63ed889a759f7702ec9a0ee2d8b14e2d8"
 branch = "claude/issue-1407-browser-hearing-failure-look"
