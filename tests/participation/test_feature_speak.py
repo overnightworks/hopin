@@ -358,9 +358,9 @@ class TestTheOrder:
 SHORT_WAIT = 10 * SENTENCE_MS / 1000
 OPEN_STATES = [
     pytest.param(queued_behind_a_playing_sentence, id="queued"),
-    pytest.param(waiting_behind_a_hold, id="held"),
+    pytest.param(waiting_behind_a_hold, id="held", marks=pytest.mark.hears),
     pytest.param(rendering_behind_a_playing_sentence, id="rendering"),
-    pytest.param(rendering_while_held, id="rendering_held"),
+    pytest.param(rendering_while_held, id="rendering_held", marks=pytest.mark.hears),
 ]
 END_STATES = [*OPEN_STATES, pytest.param(waiting_continue_over_a_hold, id="continue_waiting", marks=pytest.mark.hears)]
 
@@ -381,12 +381,12 @@ class TestEveryEndDropsTheQueue:
         ],
     )
     async def test_call_60_the_open_speak_answers_not_active_its_sound_is_gone_and_the_next_speak_is_refused(
-        self, participation, call, scheduler, voices, open_speak, end, next_refusal, passes
+        self, participation, hops, call, scheduler, voices, open_speak, end, next_refusal, passes
     ):
         """CALL-60, CALL-153, CALL-154, CALL-260."""
         host, guest, mozart, _ = call
         room_id = room_of(host)
-        open_one = await open_speak(participation, host, guest)
+        open_one = await open_speak(participation, hops, host, guest)
         [playing] = voice_ids(host)
 
         await end(participation, host, guest, mozart)
@@ -404,10 +404,10 @@ class TestEveryEndDropsTheQueue:
         ) == ([playing], None, AgentRefusal.GONE, next_refusal)
 
     @pytest.mark.parametrize("open_speak", OPEN_STATES)
-    async def test_call_60_a_stop_answers_the_open_speak_stopped(self, participation, call, open_speak):
+    async def test_call_60_a_stop_answers_the_open_speak_stopped(self, participation, hops, call, open_speak):
         """CALL-60, CALL-153."""
         host, guest, *_ = call
-        open_one = await open_speak(participation, host, guest)
+        open_one = await open_speak(participation, hops, host, guest)
 
         await participation.stop_speaking(GUEST, room_of(host))
         open_one.release.set()

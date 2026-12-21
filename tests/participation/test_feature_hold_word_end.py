@@ -34,10 +34,10 @@ PLAYING = (None, True)
 HELD_NOT_PLAYING = ("1", False)
 
 
-async def talked_over(participation, call, scheduler, seconds=PLAYED_SECONDS, render=None):
+async def talked_over(participation, hops, call, scheduler, seconds=PLAYED_SECONDS, render=None):
     """The call's room where the agent played `TEXT` for `seconds` when the guest's voice lasted; no seat reported."""
     return await talked_over_at(
-        participation, call, scheduler, seconds, TEXT, marked(WORDS) if render is None else render
+        participation, hops, call, scheduler, seconds, TEXT, marked(WORDS) if render is None else render
     )
 
 
@@ -55,11 +55,11 @@ async def heard_to_after(participation, call, room_id, reported_seconds):
 
 class TestTheServerStopsAtTheNextWordEnd:
     async def test_call_240_241_every_seat_is_told_the_known_ends_and_that_the_sentence_stops(
-        self, participation, call, scheduler
+        self, participation, hops, call, scheduler
     ):
         """CALL-179, CALL-240, CALL-241."""
         host, guest, *_ = call
-        await talked_over(participation, call, scheduler)
+        await talked_over(participation, hops, call, scheduler)
 
         assert [frames_of(seat) for seat in (host, guest)] == [[(False, ENDS_MS)]] * 2
 
@@ -73,18 +73,18 @@ class TestTheServerStopsAtTheNextWordEnd:
         ],
     )
     async def test_call_240_208_the_played_time_stands_at_the_next_word_end_after_the_time_played(
-        self, participation, call, scheduler, reported_seconds, heard_to
+        self, participation, hops, call, scheduler, reported_seconds, heard_to
     ):
         """CALL-208, CALL-240."""
-        room_id = await talked_over(participation, call, scheduler)
+        room_id = await talked_over(participation, hops, call, scheduler)
 
         assert await heard_to_after(participation, call, room_id, reported_seconds) == heard_to
 
     async def test_call_182_240_the_report_bound_counts_from_the_word_end_the_sound_is_due_to_stop(
-        self, participation, call, scheduler
+        self, participation, hops, call, scheduler
     ):
         """CALL-182, CALL-240."""
-        room_id = await talked_over(participation, call, scheduler)
+        room_id = await talked_over(participation, hops, call, scheduler)
         word_end_seconds = 0.8 - PLAYED_SECONDS
         await scheduler.advance(word_end_seconds + HOLD_REPORT_BOUND_SECONDS - 0.1)
         before = standing(participation, room_id)
@@ -94,11 +94,11 @@ class TestTheServerStopsAtTheNextWordEnd:
         assert (before, standing(participation, room_id)) == (PLAYING, HELD_NOT_PLAYING)
 
     async def test_call_240_the_played_time_of_the_hold_line_is_the_word_end(
-        self, participation, call, scheduler, capsys
+        self, participation, hops, call, scheduler, capsys
     ):
         """CALL-240."""
         with configured("hopin"):
-            room_id = await talked_over(participation, call, scheduler)
+            room_id = await talked_over(participation, hops, call, scheduler)
 
             await participation.stop_speaking(GUEST, room_id)
 
@@ -127,20 +127,20 @@ class TestASentenceWithLittleOfItsWordsLeftPlaysToItsEnd:
         ],
     )
     async def test_call_226_240_the_sentence_plays_out_and_every_seat_is_told_no_ends(
-        self, participation, call, scheduler, render, played_seconds
+        self, participation, hops, call, scheduler, render, played_seconds
     ):
         """CALL-226, CALL-240, CALL-241."""
         host, guest, *_ = call
-        await talked_over(participation, call, scheduler, played_seconds, render)
+        await talked_over(participation, hops, call, scheduler, played_seconds, render)
 
         assert [frames_of(seat) for seat in (host, guest)] == [[(True, [])]] * 2
 
     async def test_call_226_a_finished_stream_with_an_unmarked_voice_sentence_stops_at_a_known_end(
-        self, participation, call, scheduler
+        self, participation, hops, call, scheduler
     ):
         """CALL-226, CALL-240."""
         host, *_ = call
-        room_id = await talked_over(participation, call, scheduler, PLAYED_SECONDS, marked(WORDS, word_marks()))
+        room_id = await talked_over(participation, hops, call, scheduler, PLAYED_SECONDS, marked(WORDS, word_marks()))
 
         assert (
             frames_of(host),
@@ -150,7 +150,7 @@ class TestASentenceWithLittleOfItsWordsLeftPlaysToItsEnd:
 
 class TestWhatTheMarksGiveWhileTheStreamIsUnfinishedOrUnmarked:
     async def test_call_240_243_a_stream_that_has_not_finished_stops_at_the_next_end_its_marks_name(
-        self, participation, call, scheduler
+        self, participation, hops, call, scheduler
     ):
         """CALL-240, CALL-243."""
         host, guest, *_ = call
@@ -159,7 +159,7 @@ class TestWhatTheMarksGiveWhileTheStreamIsUnfinishedOrUnmarked:
         await participation.speak(GUEST, room_id, TEXT, streamed.render)
         await streamed.marked(WORDS)
         await scheduler.advance(PLAYED_SECONDS)
-        await talks_over(participation, room_id, guest.peer_id)
+        await talks_over(participation, hops, room_id, guest.peer_id)
 
         assert (
             frames_of(host),
@@ -174,11 +174,11 @@ class TestWhatTheMarksGiveWhileTheStreamIsUnfinishedOrUnmarked:
         ],
     )
     async def test_call_240_243_a_sentence_without_marked_ends_stops_at_once_and_tells_no_ends(
-        self, participation, call, scheduler, render
+        self, participation, hops, call, scheduler, render
     ):
         """CALL-240, CALL-243."""
         host, *_ = call
-        room_id = await talked_over(participation, call, scheduler, PLAYED_SECONDS, render)
+        room_id = await talked_over(participation, hops, call, scheduler, PLAYED_SECONDS, render)
 
         assert (
             frames_of(host),
@@ -187,7 +187,7 @@ class TestWhatTheMarksGiveWhileTheStreamIsUnfinishedOrUnmarked:
         ) == ([(False, [])], None, PLAYING)
 
     async def test_call_240_a_sentence_past_its_last_marked_end_stops_at_once_and_counts_the_bound_from_the_hold(
-        self, participation, call, scheduler, capsys
+        self, participation, hops, call, scheduler, capsys
     ):
         """CALL-182, CALL-240, CALL-243."""
         host, guest, *_ = call
@@ -197,7 +197,7 @@ class TestWhatTheMarksGiveWhileTheStreamIsUnfinishedOrUnmarked:
         await streamed.marked(WORDS)
         await scheduler.advance(1.7)
         with configured("hopin"):
-            await talks_over(participation, room_id, guest.peer_id)
+            await talks_over(participation, hops, room_id, guest.peer_id)
             await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
             held = standing(participation, room_id)
 
