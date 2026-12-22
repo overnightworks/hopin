@@ -1,0 +1,8 @@
+claim_id = "df26547c27324521abc0bceac3a58321"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "1108d95281157668b8d4e41019125b1fb06a8801"
+branch = "claude/issue-1606-take-design-v0-53-0"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/features/participation/AgentOffers.svelte", "frontend/src/lib/features/participation/index.ts", "frontend/src/lib/features/participation/indexOffers.test.ts", "frontend/src/lib/features/participation/offers.svelte.ts", "pyproject.toml", "tests/e2e/test_render_languages.py", "uv.lock"]
+opened_commit = "3abd2e371a035115a63e6e98b27ff6651bc5e1f2"
+whole_reason = "One kit pin move: the pins, their lockfiles and the callers the release reaches go together."
