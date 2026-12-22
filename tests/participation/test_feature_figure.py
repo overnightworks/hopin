@@ -334,11 +334,13 @@ class TestThePersonasClips:
         path = told[0][WAVE]
         assert (path.startswith(f"{CLIP_FILES.path}/"), read_figure(scene, path).content) == (True, CLIP)
 
-    def test_an_accept_without_a_clip_joins_with_no_gestures_on_the_tile(self, scene, figure_origin):
+    def test_call_80_a_figure_look_without_a_clip_or_a_room_joins_with_neither_on_the_tile(self, scene, figure_origin):
         figure_origin.serve(figure_url(), ok(FILE))
         accept_with(scene, looks=[figure_look(figure_url())])
 
-        assert "gestures" not in scene.owner.frame_of_type(JOINED)
+        joined = scene.owner.frame_of_type(JOINED)
+
+        assert ("gestures" in joined, "room" in joined) == (False, False)
 
     def test_a_clip_is_served_as_a_gltf_binary_that_is_kept_privately_for_good(self, scene, figure_origin):
         path = joined_with_clip(scene, figure_origin)

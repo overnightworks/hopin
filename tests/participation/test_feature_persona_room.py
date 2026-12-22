@@ -79,12 +79,6 @@ class TestTheRoomAtAccept:
         )
         assert served.headers["cache-control"] == IMMUTABLE_ASSET_CACHE_CONTROL
 
-    def test_call_80_a_figure_look_without_a_room_is_told_no_room(self, scene, figure_origin):
-        figure_origin.serve(figure_url(), ok(FILE))
-        accept_with(scene, looks=[figure_look(figure_url())])
-
-        assert "room" not in scene.owner.frame_of_type(JOINED)
-
     @pytest.mark.parametrize(
         ("url", "code"),
         [
