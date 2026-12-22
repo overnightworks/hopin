@@ -1,8 +1,0 @@
-claim_id = "409b556c64954b12ad779bc30ac61b0e"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "3b0bcdfc0698b92af0292cfc09234dd844a813c9"
-branch = "claude/issue-1617-agents-0-114-0"
-scope = ["docs/call.md", "pyproject.toml", "src/hopin/agent/tools.py", "tests/e2e/participation/test_agent_figure.py", "tests/e2e/support", "tests/participation", "uv.lock"]
-opened_commit = "46bc02c75e1219f08ba112e970a3790dc66d21b3"
-whole_reason = "the pin removes the old figure field, so its reader and the tests that send it change with it"
