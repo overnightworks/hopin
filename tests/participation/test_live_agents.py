@@ -3,8 +3,6 @@ import pytest
 from hopin.participation.live_agents import LiveAgents
 from hopin.participation.person import Person
 
-pytestmark = pytest.mark.integration
-
 LEASE = 30.0
 PERSON = Person("issuer", "agent-subject")
 KEY = "the-persons-row-key"
