@@ -11,7 +11,7 @@ from hopin.config.constants import (
     SignalType,
 )
 from hopin.game.quiz import Speaker, Turn, question_request
-from hopin.game.table import BusyRefused, Line, Refused
+from hopin.game.table import TABLE, BusyRefused, Line, Refused
 from hopin.game.vocabulary import GAME_RUN_DEADLINE_SECONDS, GameRefusal
 from hopin.rooms.reference import room_reference
 from hopin.signaling.call_store import CallStore
@@ -384,7 +384,7 @@ def assert_phases_in_order(browsers, phases):
 
 class TestDeadline:
     async def test_a_run_past_its_deadline_is_cancelled_unavailable_to_the_starter_and_idle_to_all(
-        self, link, game_master, scheduler
+        self, link, handler, game_master, scheduler
     ):
         """GM-28: A run past its deadline is cancelled unavailable to the starter and idle to all."""
         host, guest = await call_of(link, "host", "guest")
@@ -393,6 +393,8 @@ class TestDeadline:
         await scheduler.advance(GAME_RUN_DEADLINE_SECONDS)
         await sent_to_all([host, guest], IDLE)
 
+        table = (await handler.calls.load(host.room_id)).section(TABLE)
+        assert (table.quiz, [run.quiz.scores for run in table.runs if run.quiz.scores]) == (None, [])
         [call] = game_master.calls
         assert (call.cancelled, call.finished) == (True, True)
         assert game_frames(guest) == [thinking(guest), refused(GameRefusal.UNAVAILABLE), IDLE]
