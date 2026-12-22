@@ -1,8 +1,0 @@
-claim_id = "d180b058525948a5ab52f09c25f8c817"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "ecc5d554f9d4dad6c9fb399761214df9b08fde99"
-branch = "claude/issue-1615-hopin-pins-webauth-v0-61-0-the-session-k"
-scope = ["docs/ARCHITECTURE.md", "docs/person-data.md", "pyproject.toml", "src/hopin/app.py", "src/hopin/people.py", "src/hopin/stores/migrations/versions", "tests/auth/test_sign_in_backchannel_erasure.py", "tests/e2e/test_page_shell.py", "tests/stores", "tests/support", "tests/test_app.py", "tests/test_people.py", "uv.lock"]
-opened_commit = "f681fbed4c1e6251b8943af450d5a9cc46741ad9"
-whole_reason = "webauth 0.61.0 is one breaking release: the pin fails without the column, the export line and the theme line together."
