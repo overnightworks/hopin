@@ -4,7 +4,7 @@ import pytest
 from logline.testing import captured
 
 from hopin.config.constants import RESUME_WINDOW_SECONDS, SESSION_RECHECK_SECONDS, SignalType
-from hopin.game.table import TABLE, Line, Refused
+from hopin.game.table import Line, Refused
 from hopin.game.vocabulary import GAME_RUN_DEADLINE_SECONDS, GameRefusal, GameSignal
 from tests.game.support.fake_game_master import DEFAULT_QUESTION
 from tests.game.support.table_world import (
@@ -22,6 +22,7 @@ from tests.game.support.table_world import (
     ended_by,
     finished_within_cap,
     game_frames,
+    game_of,
     hold_writes_from,
     line,
     open_a_question,
@@ -53,8 +54,41 @@ async def session_ends(browser, scheduler):
     await scheduler.advance(SESSION_RECHECK_SECONDS)
 
 
+async def taps_end(browser, _scheduler):
+    await browser.say(END)
+
+
 def errors_in(logs):
     return [line for line in logs.all() if line["level"] == "error"]
+
+
+class TestTheScoresAfterAnEnd:
+    @pytest.mark.parametrize(
+        ("ending", "ended_from"),
+        [pytest.param(leaves, "guest", id="the starter's leave"), pytest.param(taps_end, "host", id="the host's end")],
+    )
+    async def test_an_end_while_the_next_question_is_asked_leaves_no_score_on_the_table(
+        self, link, handler, game_master, scheduler, ending, ended_from
+    ):
+        """GM-15, GM-28: A quiz ended by the starter's leave or the host's end keeps no score on the table."""
+        host, guest = await call_of(link, "host", "guest")
+        script_two_questions(game_master)
+        await open_a_question([host, guest], guest)
+        await guest.say(answer("Lissabon"))
+        reveal = game_master.hold_next()
+        await guest.say(REVEAL)
+        await wait_within_cap(reveal.started)
+        question_two = game_master.hold_next(hold_cleanup=True)
+        reveal.release.set()
+        await wait_within_cap(question_two.started)
+        [scored_run] = (await game_of(handler, host)).runs
+        assert scored_run.quiz.scores
+
+        await ending({"host": host, "guest": guest}[ended_from], scheduler)
+        await sent(host, IDLE)
+
+        [ended_run] = (await game_of(handler, host)).runs
+        assert ended_run.quiz.scores == ()
 
 
 class TestTheStartersLeave:
@@ -74,8 +108,6 @@ class TestTheStartersLeave:
 
         await ending(guest, scheduler)
         await sent_to_all([host, third], IDLE)
-        table = (await handler.calls.load(host.room_id)).section(TABLE)
-        assert (table.quiz, [run.quiz.scores for run in table.runs if run.quiz.scores]) == (None, [])
         host_frames = [frame["type"] for frame in host.socket.sent]
         assert host_frames.index(SignalType.PARTICIPANT_LEFT.value) < host_frames.index(GameSignal.GAME_ENDED.value)
         await host.say(answer("Porto"))
