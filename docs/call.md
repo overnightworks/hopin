@@ -177,9 +177,12 @@ Ruled by the operator:
   - CALL-370: A hop is `no_access` when HopIn holds no hearing token for the agent that would serve it (CALL-58, CALL-109). It is no fault, and its reason, „kein Zugang zum Sprachdienst“, claims none.
   - CALL-374: A seat heard only by agents without an account of their own, such as persons' own agents, shows `no_access` from the start, before any hop. This wins over any state the seat's hops left.
   - CALL-371: `heard_seats` names each heard seat's state as `not_hearing` (`busy`, `failed`, `no_access` or null), and is told again when it changes. It still carries no token, sound or text.
-  - CALL-372: `busy` clears at the service's Retry-After. The seat's page then opens its capture once more, unlike CALL-59's other ends; a new busy starts a new wait.
+  - CALL-372: `busy` clears at the service's Retry-After. The seat's page then opens its capture once more, unlike CALL-426's ends; a new busy starts a new wait.
   - CALL-373: A hop's `failed` or `no_access` stands until the seat's next hop passes HopIn's token check, or until nobody hears the seat. A park keeps a state and its wait; the seat's leave and the call's end drop both.
   - CALL-375: Only the seat's current hop counts, not one a newer hop replaced or whose session ended.
+  - CALL-381: After a page's report (CALL-380), every seat shows CALL-368's look with „technische Störung“ (`failed`) for that seat, until a capture of that page streams again, a later hop of the seat is refused `busy` (CALL-372) or nobody hears the seat.
+  - CALL-382: A state the server recorded for the seat, or CALL-374's, shows before the page's report; a park keeps the report, and the seat's leave and the call's end drop it.
+  - CALL-383: The server keeps a report only from the reporting seat's own connection and only while an agent hears that seat; with hearing off (CALL-294) the frame is refused as unknown.
 - CALL-58: A person's microphone sound reaches an agent only through HopIn's server, over the hearing socket of that person's own seat (`/ws/hearing/<seat>`); it exists only while the setting that lets agents hear is on, and with it off nobody is called.
   - CALL-391: The socket is admitted as `/ws` is, by a session and an allowed Origin; one without is refused before it is accepted.
   - CALL-392: It gets a hop only for a seat its account holds in a room, which is not parked and which a joined agent hears (CALL-57); otherwise it is closed with the code of its refusal (`no_seat`, `seat_away`, `nobody_hears`).
@@ -216,10 +219,12 @@ Ruled by the operator:
   - CALL-420: Once the server answers, the capture runs again if an agent still hears the person, any other agent included, and a later record of on starts it again.
   - CALL-421: The capture also stops when the microphone goes away or its stream is replaced, when the hearing agent leaves, when a new seat is announced and when the call ends.
   - CALL-422: The capture runs until the last agent that hears the person is off.
-  - CALL-423: A hop that ends past its deadline, over the server's hold of sound (`over_cap`, CALL-58), or in order while an agent still hears the person (the end of the hop's serving agent, CALL-58), is opened once more.
+  - CALL-423: A hop that ends over the server's hold of sound (`over_cap`, CALL-58), or in order while an agent still hears the person (the end of the hop's serving agent, CALL-58), is opened once more.
+  - CALL-376: A capture whose hop ends past its deadline (`past_deadline`) is opened again at once, without spending a reopening.
   - CALL-424: A capture whose audio context leaves running after it streamed (a failed sound device; speech's local end `context-stopped`) is opened once more too.
   - CALL-425: Each change of how many agents hear the person allows one more reopening.
   - CALL-426: Any other end, a refusal included, leaves the capture closed until a change of how many agents hear the person, or of the microphone, starts a new one; a record that leaves that number as it was does not.
+  - CALL-380: The page reports every end that leaves its seat unheard while an agent hears the person and the core holds the microphone, unless the server records that end as the seat's state (CALL-369, CALL-370).
 - CALL-60: An agent with an account of its own that holds an active joined place in the call (its sponsor's seat is connected) says one sentence aloud with `speak(place, text)`, while the setting that lets agents speak is on.
   - CALL-109: `speak` serves both kinds of agent but succeeds only for one HopIn holds an exchanged token for (CALL-58).
   - CALL-110: The speech service renders the sentence in the first voice of the list the agent's accept named (the ones speech's catalogue names, in the accept's order) that the service's health offers ready in the sentence's language.
