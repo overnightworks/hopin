@@ -1,0 +1,8 @@
+claim_id = "b6616f9744054a33958bbcb466a06166"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "b51fdc4bfe66a0dd2dbb02ebfb2b30901da2a5be"
+branch = "dependabot/github_actions/quality-983851ec5d"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml"]
+opened_commit = "5fa738a3ff8505a6c14a70039b7be12829e26932"
+whole_reason = "One gate release is pinned by the same version in every workflow that uses it, so the pins move together."
