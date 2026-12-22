@@ -1,0 +1,7 @@
+claim_id = "954afafcf3664eb29335e86b55c355ca"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "6d3732809d56b213111154888e4291161e64d48d"
+branch = "claude/issue-1624-reopened-speech-session-ends-the-turn"
+scope = ["docs/call.md", "src/hopin/agent/hearing_route.py", "tests/participation/test_hearing_reopening.py"]
+opened_commit = "2a6784b0bcf196371dcf007ef2de8f6af859d970"
