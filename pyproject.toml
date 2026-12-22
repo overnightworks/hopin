@@ -45,7 +45,7 @@ no-binary-package = [
 build-constraint-dependencies = ["setuptools==84.2.1", "wheel==0.48.0"]
 
 [tool.uv.sources]
-overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.110.0" }
+overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.114.0" }
 overnightworks-design = { url = "https://github.com/overnightworks/design/releases/download/v0.51.0/overnightworks_design-0.51.0-py3-none-any.whl" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.22.0" }
 overnightworks-speech-client = { git = "https://github.com/overnightworks/speech", tag = "v0.33.0", subdirectory = "packages/client" }
@@ -355,6 +355,8 @@ source_modules = [
     "hopin.participation.held_hearing",
     "hopin.participation.jpeg",
     "hopin.participation.line_budget",
+    "hopin.participation.live_agents",
+    "hopin.participation.person",
     "hopin.rooms",
     "hopin.signaling.call_format",
     "hopin.signaling.every_step",

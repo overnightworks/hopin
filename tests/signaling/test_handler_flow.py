@@ -20,7 +20,6 @@ from tests.signaling.support.flow import (
     POLICY_VIOLATION_CODE,
     events_named,
     expires_at,
-    lines_of_the_handler,
     without_seq,
 )
 from tests.support.in_thread_stores import in_thread_stores
@@ -597,8 +596,8 @@ class TestCallCap:
         assert_refused_for_too_many_calls(connect("busy"))
 
         member = member_named("busy")
-        secrets_in_logs = [member.account.username, member.account.id, member.session.session_id]
-        assert [set(entry) for entry in events_named(logs, "client.refused")] == [
-            {"event", "reason", "limit", "log_level"}
-        ]
-        assert [secret for secret in secrets_in_logs if secret in str(lines_of_the_handler(logs))] == []
+        assert [set(entry) for entry in events_named(logs, "client.refused")] == [{"event", "reason", "limit", "level"}]
+        for secret in [member.account.username, member.session.session_id]:
+            logs.assert_no_secret(secret)
+        # The socket's session line is logline's and names the admitted account in `sub`, by contract.
+        logs.assert_no_secret(member.account.id, logger_prefix="hopin")

@@ -2,8 +2,8 @@ from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
 import pytest
-import structlog
 from fastapi.testclient import TestClient
+from logline.testing import captured
 from webauth.config import installed_web_auth_config
 
 from hopin.app import create_app
@@ -78,8 +78,8 @@ def tick(client, scheduler) -> Callable[[], None]:
 
 @pytest.fixture
 def logs(client):
-    with structlog.testing.capture_logs() as captured:
-        yield captured
+    with captured("hopin") as stream:
+        yield stream
 
 
 @pytest.fixture

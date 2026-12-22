@@ -70,7 +70,7 @@ if TYPE_CHECKING:
     from webauth.oidc import OidcRelyingParty
 
     from hopin.agent.hearing_token import HearingTokens
-    from hopin.participation.participants import Person
+    from hopin.participation.person import Person
 
 _STEPS: Final = logging.getLogger(__name__)
 
