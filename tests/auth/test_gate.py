@@ -644,7 +644,7 @@ class TestPageBuildAssets:
 
 
 def install_gate(app: FastAPI, sign_in: SignInSettings, configs: SignInConfigs, stores: InThreadIdentity) -> None:
-    _, sign_in_pages = load_pages(fixture_page_build(), APP_LANGUAGES, lambda _request: "de")
+    _, sign_in_pages = load_pages(fixture_page_build(), APP_LANGUAGES, lambda _request: "de", lambda _request: None)
     web_auth = build_web_auth(
         configs,
         WebAuthStores(sign_in=stores.transaction, sessions=session_transaction_of(stores.sessions)),

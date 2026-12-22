@@ -10,7 +10,7 @@ from agents.config import AgentConfig, ChatGateway
 from fastapi import FastAPI
 from starlette.requests import HTTPConnection
 from webauth.admission import AppRole
-from webauth.dependencies import request_language
+from webauth.dependencies import request_language, request_theme
 from webauth.languages import AppLanguages
 from webauth.policies import SecurityHeadersPolicy, default_content_security_policy
 from webauth.ports import AccountKind
@@ -103,7 +103,7 @@ def build_world(sign_in: SignInSettings, languages: AppLanguages = APP_LANGUAGES
     configs = build_sign_in_configs(sign_in.settings, TEST_REALM, (), in_thread_stores().rate_limits, calls)
     stores = single_process_stores()
     sessions = StoreSpy(stores.sessions)
-    _, sign_in_pages = load_pages(fixture_page_build(), languages, request_language)
+    _, sign_in_pages = load_pages(fixture_page_build(), languages, request_language, request_theme)
     auth = build_web_auth(
         configs,
         WebAuthStores(sign_in=stores.transaction, sessions=session_transaction_of(sessions)),

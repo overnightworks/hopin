@@ -4,7 +4,13 @@ from typing import TYPE_CHECKING
 import pytest
 from fastapi import FastAPI, Request
 from webauth.config import web_auth_config
-from webauth.dependencies import ConnectionRefusal, admit_session, request_language, session_id_from_request
+from webauth.dependencies import (
+    ConnectionRefusal,
+    admit_session,
+    request_language,
+    request_theme,
+    session_id_from_request,
+)
 from webauth.policies import SecurityHeadersPolicy, default_content_security_policy
 from webauth.web_auth import WebAuthStores
 
@@ -60,7 +66,7 @@ def make_harness(sign_in_settings) -> Callable[..., SignInHarness]:
         accounts, sessions = stores.accounts, stores.sessions
         app = FastAPI()
         session_transaction = stores.session_transaction
-        _, sign_in_pages = load_pages(fixture_page_build(), languages, request_language)
+        _, sign_in_pages = load_pages(fixture_page_build(), languages, request_language, request_theme)
         web_auth = build_web_auth(
             configs,
             WebAuthStores(sign_in=stores.sign_in_transaction, sessions=session_transaction),
