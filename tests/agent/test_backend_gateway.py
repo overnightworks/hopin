@@ -1,7 +1,6 @@
 """The quiz on the client's real `GatewayBackend`: sockets on `/ws`, a fake issuer and a scripted gateway."""
 
 import json
-import logging
 import re
 import secrets
 from contextlib import ExitStack
@@ -20,7 +19,6 @@ from hopin.game.vocabulary import GamePhase, GameRefusal
 from tests.game.support.call_world import IDLE, asked, phase, refused, serving_call
 from tests.game.support.world import API_GROUP, agent_settings
 from tests.support.issuer import build_issuer
-from tests.support.log_fields import is_logged
 
 pytestmark = pytest.mark.integration
 
@@ -155,21 +153,21 @@ def test_two_accounts_of_one_issuer_post_different_user_values(quiz_on_gateway):
     ],
 )
 def test_the_key_files_line_is_the_bearer_and_stays_out_of_every_log_frame_and_refusal(
-    quiz_on_gateway, key_file, reply, caplog
+    quiz_on_gateway, key_file, reply
 ):
     """GM-42: The key file's line is the bearer and stays out of every log, frame and refusal."""
     canary = key_file.read_text().strip()
     call, gateway = quiz_on_gateway(reply)
     host, _ = call.seat(call.member(groups=(API_GROUP,)))
 
-    with captured("hopin", level="debug") as logs, caplog.at_level(logging.DEBUG):
+    with captured("hopin", level="debug") as logs:
         host.start()
         frames = host.frames(3)
 
     post, _ = first_post_of(gateway)
     assert post.headers["authorization"] == f"Bearer {canary}"
-    assert canary not in json.dumps(frames) + caplog.text
-    assert not is_logged(logs, canary)
+    assert canary not in json.dumps(frames)
+    logs.assert_no_secret(canary)
 
 
 def test_the_question_is_posted_to_the_chat_completions_path(quiz_on_gateway):

@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-import structlog.testing
+from logline.testing import captured
 
 from hopin.config.constants import RESUME_WINDOW_SECONDS, SESSION_RECHECK_SECONDS, SignalType
 from hopin.game.table import Line, Refused
@@ -22,6 +22,7 @@ from tests.game.support.table_world import (
     ended_by,
     finished_within_cap,
     game_frames,
+    game_of,
     hold_writes_from,
     line,
     open_a_question,
@@ -53,8 +54,41 @@ async def session_ends(browser, scheduler):
     await scheduler.advance(SESSION_RECHECK_SECONDS)
 
 
+async def taps_end(browser, _scheduler):
+    await browser.say(END)
+
+
 def errors_in(logs):
-    return [log for log in logs if log["log_level"] == "error"]
+    return [line for line in logs.all() if line["level"] == "error"]
+
+
+class TestTheScoresAfterAnEnd:
+    @pytest.mark.parametrize(
+        ("ending", "ended_from"),
+        [pytest.param(leaves, "guest", id="the starter's leave"), pytest.param(taps_end, "host", id="the host's end")],
+    )
+    async def test_an_end_while_the_next_question_is_asked_leaves_no_score_on_the_table(
+        self, link, handler, game_master, scheduler, ending, ended_from
+    ):
+        """GM-15, GM-28: A quiz ended by the starter's leave or the host's end keeps no score on the table."""
+        host, guest = await call_of(link, "host", "guest")
+        script_two_questions(game_master)
+        await open_a_question([host, guest], guest)
+        await guest.say(answer("Lissabon"))
+        reveal = game_master.hold_next()
+        await guest.say(REVEAL)
+        await wait_within_cap(reveal.started)
+        question_two = game_master.hold_next(hold_cleanup=True)
+        reveal.release.set()
+        await wait_within_cap(question_two.started)
+        [scored_run] = (await game_of(handler, host)).runs
+        assert scored_run.quiz.scores
+
+        await ending({"host": host, "guest": guest}[ended_from], scheduler)
+        await sent(host, IDLE)
+
+        [ended_run] = (await game_of(handler, host)).runs
+        assert ended_run.quiz.scores == ()
 
 
 class TestTheStartersLeave:
@@ -165,7 +199,7 @@ class TestTheStartersLeave:
         session_check = asyncio.create_task(scheduler.advance(SESSION_RECHECK_SECONDS))
         await closing.reached()
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             held.release.set()
             await sent(host, line(DEFAULT_QUESTION))
             closing.release.set()
@@ -174,7 +208,7 @@ class TestTheStartersLeave:
 
         assert game_frames(host)[-3:] == [line(DEFAULT_QUESTION), ended_by("guest"), IDLE]
         assert len(game_master.calls) == 2
-        assert [log for log in logs if log["event"] == "game_driver.failed"] == []
+        assert logs.events("game_driver.failed") == []
 
     async def test_an_ending_established_before_the_notice_wins_and_the_notice_sends_nothing(
         self, link, game_master, scheduler
@@ -191,7 +225,7 @@ class TestTheStartersLeave:
         session_check = asyncio.create_task(scheduler.advance(SESSION_RECHECK_SECONDS))
         await closing.reached()
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             held.release.set()
             await sent(host, IDLE)
             closing.release.set()
@@ -215,7 +249,7 @@ class TestTheStartersLeave:
         entered = asyncio.Event()
         gate = hold_writes_from(fourth, ENDED, entered)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             push_unsettled(host, END)
             await wait_within_cap(entered)
             closing.release.set()
@@ -242,7 +276,7 @@ class TestTheStartersLeave:
         session_check = asyncio.create_task(scheduler.advance(SESSION_RECHECK_SECONDS))
         await closing.reached()
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             await guest.say(answer("Porto"))
             await third.say(answer("Lissabon"))
             assert len(game_master.calls) == 1
