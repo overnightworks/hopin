@@ -106,7 +106,7 @@ class TestContinuingSpeaking:
     async def test_call_70_a_sentence_still_streaming_at_the_hold_ends_when_the_time_it_played_has_run_out(
         self, participation, hops, call, scheduler, streamed_at
     ):
-        """CALL-70, CALL-219."""
+        """CALL-70, CALL-218, CALL-219: the time held between two chunks of the sound is none it has played."""
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
@@ -114,6 +114,9 @@ class TestContinuingSpeaking:
         await scheduler.advance(0.5)
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
         if streamed_at == "during the hold":
+            await streamed.chunk(b"more")
+            await scheduler.advance(100)
+            await streamed.chunk(b"last")
             await streamed.ends_after(SENTENCE_MS)
         await scheduler.advance(100)
         await continues_after_the_talk_over(participation, hops, room_id, guest.peer_id)
