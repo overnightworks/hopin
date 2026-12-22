@@ -456,6 +456,22 @@ describe("a capture when the session turns live", () => {
         ]);
     });
 
+    it("CALL-443: opens once more when the network's drop of its socket arrives after the session turned live, and gives up at the next one", async () => {
+        const capture = heardCapture();
+        capture.sessionLive();
+
+        await captures.started[0]?.end(NETWORK_DROPPED);
+        const afterTheLateDrop = [live().length, captures.started.length, [...closedReports]];
+        await captures.started[1]?.end(NETWORK_DROPPED);
+
+        expect([afterTheLateDrop, live().length, captures.started.length, closedReports]).toEqual([
+            [1, 2, []],
+            0,
+            2,
+            [true],
+        ]);
+    });
+
     it.each([
         { how: "refused because the seat was away", first: SEAT_AWAY, sessionFirst: false },
         { how: "opened after the late refusal", first: SEAT_AWAY, sessionFirst: true },

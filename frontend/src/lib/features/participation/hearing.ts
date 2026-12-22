@@ -16,11 +16,16 @@ const SERVER_RECORDED_ENDS: ReadonlySet<number> = new Set([
 /** The close code of a hop refused because the seat was away, as the number a socket's end carries. */
 const REFUSED_AS_AWAY: number = HEARING_CLOSE.SEAT_AWAY;
 
+/** The WebSocket protocol's close code for a connection that dropped without a close frame. */
+const DROPPED_SOCKET = 1006;
+
 type StartCapture = (options: CaptureOptions) => Capture;
 
-function isReopened(end: CaptureEnd): boolean {
+/** A dropped socket is reopened only when the session turned live since the capture started: the drop's close reached the page late. */
+function isReopened(end: CaptureEnd, turnedLive: boolean): boolean {
     if (end.kind === "hop") return REOPENED_ENDS.has(end.close);
-    return end.kind === "local" && end.failure === "context-stopped";
+    if (end.kind === "socket") return turnedLive && end.code === DROPPED_SOCKET;
+    return end.failure === "context-stopped";
 }
 
 function isRecordedByServer(end: CaptureEnd): boolean {
@@ -34,7 +39,7 @@ type Reaction = "reopen" | "reopen-spending-one" | "give-up" | "stay-closed";
 function reactionTo(end: CaptureEnd, mayReopen: boolean, turnedLive: boolean): Reaction {
     if (end.kind === "socket" && end.code === REFUSED_AS_AWAY) return turnedLive ? "reopen" : "stay-closed";
     if (end.kind === "hop" && end.close === HopClose.PAST_DEADLINE) return "reopen";
-    if (isReopened(end) && mayReopen) return "reopen-spending-one";
+    if (isReopened(end, turnedLive) && mayReopen) return "reopen-spending-one";
     return isRecordedByServer(end) ? "stay-closed" : "give-up";
 }
 
@@ -67,7 +72,7 @@ export interface HearingCapture {
     sessionLive(): void;
 }
 
-/** `hopUrl` is read when a capture starts and `startCapture` starts it; the stream's capture stops the moment either input ends. A hop that ends past its deadline is opened again at once; one that ends over the server's hold of sound or in order, and a capture whose audio context stopped after it streamed, are opened once more. Every other end leaves the capture closed until the next change of the switch or the stream, a busy end until the server frees the service. Each change of the number of agents that hear the person allows one more reopening, and opens a capture that an earlier end left closed while an agent still hears the person. Each time the session turns live allows one more reopening too, and opens a capture that any end but a busy one left closed; a running one is left alone. A hop refused because the seat is away is neither reported nor spends a reopening: it waits for the session, and opens again at once if the session turned live while it ran. `reportClosed(true)` says the page gave up, after any other end the server records no state for, and `reportClosed(false)` that a capture streams again. */
+/** `hopUrl` is read when a capture starts and `startCapture` starts it; the stream's capture stops the moment either input ends. A hop that ends past its deadline is opened again at once; one that ends over the server's hold of sound or in order, and a capture whose audio context stopped after it streamed, are opened once more. Every other end leaves the capture closed until the next change of the switch or the stream, a busy end until the server frees the service. Each change of the number of agents that hear the person allows one more reopening, and opens a capture that an earlier end left closed while an agent still hears the person. Each time the session turns live allows one more reopening too, and opens a capture that any end but a busy one left closed; a running one is left alone. A hop refused because the seat is away is neither reported nor spends a reopening: it waits for the session, and opens again at once if the session turned live while it ran. A socket that dropped with the network is opened once more too if the session turned live while it ran. `reportClosed(true)` says the page gave up, after any other end the server records no state for, and `reportClosed(false)` that a capture streams again. */
 export function createHearingCapture(
     hopUrl: () => string,
     startCapture: StartCapture,
