@@ -2,7 +2,6 @@
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hereRowsOf, installedParticipation, joined } from "./page.fixture.ts";
-import { outcomeOf, refusalOf } from "./offers.svelte.ts";
 import { CONTROL_OUTCOME, CONTROL_REFUSAL, CONTROL_ROW_STATE, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
 
 // The real chat module loads the call sounds, which build an audio context when first imported.
@@ -15,14 +14,16 @@ describe("calling an agent that has an account of its own", () => {
         vi.useRealTimers();
     });
 
-    const offered = (name: string, inviting = false, key = "k1") => ({
+    // The kit remembers for the whole page which outcome a row's key has shown, so each test lists keys of its own.
+    const ownKey = () => expect.getState().currentTestName as string;
+    const offered = (name: string, inviting = false, key = ownKey()) => ({
         agent_key: key,
         name,
         state: inviting ? CONTROL_ROW_STATE.INVITING : CONTROL_ROW_STATE.AVAILABLE,
         outcome: null,
         calls_again: !inviting,
     });
-    const ended = (name: string, outcome: CONTROL_OUTCOME, callsAgain = true, key = "k1") => ({
+    const ended = (name: string, outcome: CONTROL_OUTCOME, callsAgain = true, key = ownKey()) => ({
         agent_key: key,
         name,
         state: CONTROL_ROW_STATE.ENDED,
@@ -38,7 +39,7 @@ describe("calling an agent that has an account of its own", () => {
 
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, {
             shown: true,
-            offers: [offered("Mozart"), offered("Bach", false, "k2")],
+            offers: [offered("Mozart", false, "k1"), offered("Bach", false, "k2")],
             here: [],
         });
         page.buttons()[1]?.click();
@@ -125,8 +126,9 @@ describe("calling an agent that has an account of its own", () => {
         [CONTROL_OUTCOME.NO_ANSWER, "Keine Antwort"],
         [CONTROL_OUTCOME.BUSY, "Gerade beschäftigt"],
         [CONTROL_OUTCOME.OWNER_ABSENT, "Sein Besitzer ist nicht hier."],
+        [CONTROL_OUTCOME.NOT_EVERYONE_AGREED, "Hier hat jemand Nein zu Agenten gesagt."],
     ])(
-        "CALL-279: shows an ended row listed as %s as the kit's row for it, with no call button",
+        "CALL-279, CALL-358: shows an ended row listed as %s as the kit's row for it, with no call button",
         async (outcome, words) => {
             const page = await installedParticipation();
 
@@ -166,25 +168,6 @@ describe("calling an agent that has an account of its own", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.BUSY)));
 
         expect(page.offers()[0]?.textContent).toContain("Gerade beschäftigt");
-    });
-
-    it("CALL-279: shows the outcome from the agent's return when it leaves the list before the outcome ran out and returns ended", async () => {
-        vi.useFakeTimers();
-        const page = await installedParticipation();
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing());
-
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
-        const onReturn = page.offers()[0]?.textContent;
-        flushSync();
-        vi.advanceTimersByTime(AFTER_THE_OUTCOME_MILLISECONDS);
-        flushSync();
-
-        expect([onReturn, page.buttons().length, page.offers()[0]?.textContent]).toEqual([
-            expect.stringContaining("Keine Antwort"),
-            1,
-            expect.not.stringContaining("Keine Antwort"),
-        ]);
     });
 
     it("CALL-280: shows no outcome that has run out again when the agent leaves the list and returns ended", async () => {
@@ -236,18 +219,6 @@ describe("calling an agent that has an account of its own", () => {
         ]);
     });
 
-    it("CALL-279: takes an ended row away when the person closes More and keeps the other rows, and the frames that follow do not bring it back", async () => {
-        const page = await installedParticipation();
-        const rows = () => listing(ended("Mozart", CONTROL_OUTCOME.OWNER_ABSENT, false), offered("Bach", false, "k2"));
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, rows());
-
-        page.offers()[0]?.closest("dialog")?.dispatchEvent(new Event("close"));
-        const closed = names(page);
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, rows());
-
-        expect([closed, names(page)]).toEqual([["Bach"], ["Bach"]]);
-    });
-
     // The kit's outcome lasts a few seconds; any longer wait than that reaches its end.
     const AFTER_THE_OUTCOME_MILLISECONDS = 60_000;
 
@@ -280,6 +251,15 @@ describe("calling an agent that has an account of its own", () => {
             1,
             expect.not.stringContaining("Keine Antwort"),
         ]);
+    });
+
+    it("CALL-279: keeps an ended row's outcome when the person closes More while it shows", async () => {
+        const page = await installedParticipation();
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.OWNER_ABSENT, false)));
+
+        page.offers()[0]?.closest("dialog")?.dispatchEvent(new Event("close"));
+
+        expect(page.offers()[0]?.textContent).toContain("Sein Besitzer ist nicht hier.");
     });
 
     it("CALL-279: takes an outcome away with the control at a fresh join", async () => {
@@ -352,21 +332,14 @@ describe("calling an agent that has an account of its own", () => {
         expect(page.focused()?.id).toBe("agentOffers");
     });
 
-    it("CALL-340, CALL-341: reads the refusal token the kit has no sentence for as a failed try", () => {
-        expect(refusalOf(CONTROL_REFUSAL.NOT_EVERYONE_AGREED)).toBe("try-again");
-    });
-
-    it("CALL-358: reads the outcome token the kit has no row for as no answer", () => {
-        expect(outcomeOf(CONTROL_OUTCOME.NOT_EVERYONE_AGREED)).toBe("no-answer");
-    });
-
     it.each([
         [CONTROL_REFUSAL.NOT_ALLOWED, "Das darfst du bei diesem Agenten nicht."],
         [CONTROL_REFUSAL.OWNER_ABSENT, "Sein Besitzer ist nicht hier."],
         [CONTROL_REFUSAL.PLACE_FULL, "Hier ist kein Platz für einen weiteren Agenten."],
         [CONTROL_REFUSAL.AGENT_UNAVAILABLE, "Der Agent ist gerade nicht erreichbar."],
         [CONTROL_REFUSAL.TRY_AGAIN, "Das hat nicht geklappt. Versuch es noch einmal."],
-    ])("CALL-51: shows a refused add as %s in the control's words", async (reason, words) => {
+        [CONTROL_REFUSAL.NOT_EVERYONE_AGREED, "Hier hat jemand Nein zu Agenten gesagt."],
+    ])("CALL-51, CALL-340: shows a refused add as %s in the control's words", async (reason, words) => {
         const page = await installedParticipation();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, { shown: true, offers: [offered("Mozart")], here: [] });
 
