@@ -34,6 +34,7 @@ SPOKEN = {"spoken": True}
 HELD = ParticipationSignal.AGENT_HELD.value
 STOP = ParticipationSignal.AGENT_STOP.value
 THINKING = ParticipationSignal.AGENT_THINKING.value
+TURN_STATE = ParticipationSignal.AGENT_TURN_STATE.value
 PLAYED_AT_THE_HOLD_SECONDS = 0.5
 
 
@@ -103,19 +104,20 @@ class TestAnotherAgentHasTheFloor:
     def test_call_167_a_speak_is_refused_taken_and_nothing_of_it_sounds_or_is_written(
         self, first_has_the_floor, speech_origin
     ):
-        """CALL-167; rows 1, 11 and 14 of the scenario matrix."""
+        """CALL-167, CALL-432; rows 1, 11 and 14 of the scenario matrix."""
         requests_before = len(speech_requests(speech_origin))
 
         refused = second_speaks(first_has_the_floor)
 
         drained(first_has_the_floor)
         told = frames_about_agents(first_has_the_floor, first_has_the_floor.owner, VOICE, LINE, STOP)
+        windows = [first_has_the_floor.window(), first_has_the_floor.window(first_has_the_floor.second_token)]
         assert (
             refusal_of(refused),
             [about for about in told if about[1] == "second" or about[0] == STOP],
             len(speech_requests(speech_origin)),
-            SECOND_TEXT in [text for text, _ in lines_of(first_has_the_floor.window())],
-        ) == (TAKEN, [], requests_before, False)
+            [SECOND_TEXT in [text for text, _ in lines_of(window)] for window in windows],
+        ) == (TAKEN, [], requests_before, [False, False])
 
     def test_call_167_of_two_speaks_at_once_the_first_handled_is_spoken_and_the_other_refused(
         self, two_agents, speech_origin
@@ -131,19 +133,28 @@ class TestAnotherAgentHasTheFloor:
 
         assert (outcomes, len(speech_requests(speech_origin))) == ((TAKEN, SPOKEN), 1)
 
-    def test_call_432_a_refused_speak_leaves_the_agents_thinking_statement_standing(self, two_agents):
+    @pytest.mark.parametrize(
+        ("stated", "frame_type", "field", "told"),
+        [
+            pytest.param({"thinking": True}, THINKING, "on", [True], id="thinking"),
+            pytest.param({"thinking": False, "stopped": "busy"}, TURN_STATE, "outcome", ["busy"], id="outcome"),
+        ],
+    )
+    def test_call_432_a_refused_speak_leaves_the_agents_stated_turn_standing(
+        self, two_agents, stated, frame_type, field, told
+    ):
         """CALL-432."""
-        call_in(two_agents, tool=SET_TURN_STATE_TOOL, token=two_agents.second_token, thinking=True)
+        call_in(two_agents, tool=SET_TURN_STATE_TOOL, token=two_agents.second_token, **stated)
         speak(two_agents)
 
         second_speaks(two_agents)
 
         drained(two_agents)
         assert [
-            frame["on"]
+            frame[field]
             for frame in two_agents.owner.received
-            if frame["type"] == THINKING and frame["agent_id"] == two_agents.second_agent_id
-        ] == [True]
+            if frame["type"] == frame_type and frame["agent_id"] == two_agents.second_agent_id
+        ] == told
 
     def test_call_167_a_person_talking_over_the_speaker_holds_it_alone(self, two_agents, fake_speech):
         """CALL-167, CALL-69; row 4 of the scenario matrix."""
