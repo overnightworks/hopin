@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from agents.member import STOP_SPEAKING_TOOL
 from playwright.sync_api import Page, expect
-from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId, Word
+from speech_client.wire import SPEECH_PATH, VoiceId, Word
 
 from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import LEAVE_CALL
@@ -25,7 +25,6 @@ from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
     event_stream,
     event_stream_in_two,
-    refusal_answer,
     silent_wav,
     speaking,
 )
@@ -169,8 +168,8 @@ class Speaker:
         return self.scene.agent.speak_unawaited(self.room, text)
 
     def speech_was_asked(self) -> bool:
-        """Whether the server asked speech to render the latest `speak_behind` sentence, so that a stop sent now
-        cannot overtake it."""
+        """Whether the server asked speech to render the sentence of the latest answer speech was given to serve, so
+        that what the test does next cannot overtake that request."""
         return self.speech_origin.received[SPEECH_PATH].wait(REQUEST_SECONDS)
 
     def speech_has_rendered_the_rest(self) -> bool:
@@ -179,10 +178,17 @@ class Speaker:
     def finish_rendering(self) -> None:
         self.speech_origin.resume[SPEECH_PATH].set()
 
-    def speak_with_a_failing_voice(self, text: str) -> SpeakAnswer | SpeakRefusal:
-        """Say a sentence while the speech service is busy; it answers at once, for the sentence is written."""
-        speaking(self.speech_origin, refusal_answer(RefusalCode.BUSY, retry_after_seconds=3))
-        return self.scene.agent.speak(self.room, text)
+    def speak_as_the_voices_go(
+        self, answer: bytes, offer: Callable[..., None], text: str
+    ) -> SpeakAnswer | SpeakRefusal:
+        """Say a sentence that speech answers with `answer` once its health, told by `offer`, offers no voice any
+        more: the sentence still finds its voice, and no later read of health finds one to recover a window with."""
+        self.speech_origin.serve(SPEECH_PATH, answer, held=True)
+        answered = self.scene.agent.speak_unawaited(self.room, text)
+        assert self.speech_was_asked()
+        offer()
+        self.speech_origin.release[SPEECH_PATH].set()
+        return answered.result(REQUEST_SECONDS)
 
     def window(self) -> PlaceWindow:
         return self.scene.agent.window(self.room)
