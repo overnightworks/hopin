@@ -6,16 +6,19 @@ from urllib.parse import urlsplit
 
 import psycopg
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from fastapi.testclient import TestClient
 from logline.testing import LogStream, captured
 from sqlalchemy.exc import DBAPIError
+from webauth.postgres import stored_key
 
+from hopin.auth.sign_in import LoggingAuditSink
 from hopin.config.constants import HEALTH_PATH, MIGRATION_LOCK_KEY
 from hopin.config.settings import DatabaseSettings, ServerSettings
 from hopin.main import main, serve_on_migrated_database
-from hopin.stores.postgres import create_database_engine
+from hopin.stores.postgres import PostgresIdentity, alembic_config, create_database_engine
 from hopin.stores.schema import metadata
 from tests.stores.support.service_gate import ServiceGate
 from tests.support.issuer import issuer_calls_at
@@ -27,6 +30,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from fastapi import FastAPI
+    from sqlalchemy import Engine
 
     from hopin.main import UvicornOptions
 
@@ -37,6 +41,20 @@ LIST_VERSIONS = "SELECT version_num FROM alembic_version"
 INSERT_ROBOT_ACCOUNT = "INSERT INTO accounts (id, username, role, kind) VALUES ('subject', 'name', 'member', 'robot')"
 INSERT_INTO_A_MISSING_TABLE = "INSERT INTO missing_table (id) VALUES (%s)"
 SECRET_PARAMETER = "sentinel-parameter"
+FIRST_REVISION = "0001"
+INSERT_PERSON_ACCOUNT = "INSERT INTO accounts (id, username, role, kind) VALUES ('subject', 'name', 'member', 'person')"
+INSERT_FIRST_SCHEMA_SESSION = (
+    "INSERT INTO sessions (id_hash, account_id, created_at, expires_at)"
+    " VALUES (%s, 'subject', now(), now() + interval '1 hour')"
+)
+
+
+def upgrade_to(engine: Engine, revision: str) -> None:
+    """Bring the database to `revision`, as an image whose newest revision it is left it."""
+    config = alembic_config()
+    with engine.connect() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, revision)
 
 
 class Health(NamedTuple):
@@ -77,6 +95,26 @@ class TestMigrate:
         main(["migrate"])
 
         assert "hopin.stores.schema" not in sys.modules
+
+    def test_keeps_a_session_of_the_first_schema_and_answers_it_without_a_theme(
+        self, empty_database, served_environment
+    ):
+        engine = create_database_engine(DatabaseSettings())
+        try:
+            upgrade_to(engine, FIRST_REVISION)
+            with empty_database.connect() as connection:
+                connection.execute(INSERT_PERSON_ACCOUNT)
+                connection.execute(INSERT_FIRST_SCHEMA_SESSION, [stored_key("held")])
+
+            main(["migrate"])
+
+            with PostgresIdentity(engine, LoggingAuditSink()).session_transaction() as sessions:
+                held = sessions.load("held")
+        finally:
+            engine.dispose()
+
+        assert held is not None
+        assert (held.user.id, held.account_theme) == ("subject", None)
 
     def test_changes_nothing_at_head(self, migrated_database):
         before = (migrated_database.rows(LIST_VERSIONS), migrated_database.rows(LIST_TABLES))

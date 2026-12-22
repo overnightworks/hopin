@@ -327,11 +327,13 @@ class TestExportOfASessionHoldingPerson:
                 "started_at": older_start.isoformat().replace("+00:00", "Z"),
                 "expires_at": older_expiry.isoformat().replace("+00:00", "Z"),
                 "account_language": None,
+                "account_theme": None,
             },
             {
                 "started_at": current.created_at.isoformat().replace("+00:00", "Z"),
                 "expires_at": current.expires_at.isoformat().replace("+00:00", "Z"),
                 "account_language": None,
+                "account_theme": None,
             },
         ]
         assert (withheld["session_id"], withheld["refresh_token"], withheld["id_token"]) == (2, 1, 2)
