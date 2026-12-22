@@ -35,6 +35,8 @@ from agents.member import (
     Invitation,
     MemberStanding,
     PartialSpeech,
+    Party,
+    PartyKind,
     PlaceEntry,
     PlaceRef,
     PlaceWindow,
@@ -367,6 +369,7 @@ def _window_of(window: WindowRead) -> PlaceWindow:
                 cut=line.cut,
                 continues=line.continues,
                 traceparent=line.traceparent,
+                by=None if line.by is None else Party(principal=_principal_of_person(line.by), kind=PartyKind.AGENT),
             )
             for line in window.lines
         ),

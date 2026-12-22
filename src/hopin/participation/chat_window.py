@@ -10,11 +10,14 @@ bounds.
 from collections import deque
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from agents.member import Interrupted, WentOn
 
 from hopin.utf8 import utf8_length
+
+if TYPE_CHECKING:
+    from hopin.participation.participants import Person
 
 LINES_PER_WINDOW: Final = 100
 TEXT_BYTES_PER_WINDOW: Final = 256 * 1024
@@ -36,7 +39,8 @@ class WindowVoice(StrEnum):
 
 @dataclass(frozen=True)
 class WindowLine:
-    """One line of a window; `traceparent` is the trace it entered in, none when it entered outside a trace."""
+    """One line of a window; `traceparent` is the trace it entered in, none when it entered outside a trace, and `by`
+    the agent with an account of its own that said it, none for anyone else's line."""
 
     seq: int
     kind: LineKind
@@ -47,13 +51,15 @@ class WindowLine:
     cut: bool = False
     continues: bool = False
     traceparent: str | None = None
+    by: Person | None = None
 
 
 @dataclass(frozen=True)
 class Saying:
     """One line as it was said, which every window it entered holds a copy of: `account` is the account of the token
-    that said it, `call_id` the call, `kind` and `spoken` as the line has them, and `number` the order in which the
-    process made its sayings. The account never reaches an agent, only the window holds it."""
+    that said it, `call_id` the call, `kind`, `spoken` and `by` as the line has them, and `number` the order in which
+    the process made its sayings. The account reaches an
+    agent only where `by` names it."""
 
     number: int
     account: str
@@ -61,6 +67,7 @@ class Saying:
     text: str
     kind: LineKind
     spoken: bool
+    by: Person | None = None
 
     def is_own_to(self, holder: str) -> bool:
         """Whether the window of the agent held under the account `holder` marks the line own: an agent's line said
@@ -133,7 +140,7 @@ class ChatWindow:
         if size is None or utf8_length(name) is None:
             return False
         line = WindowLine(
-            self._next_seq, saying.kind, name, saying.text, own, saying.spoken, cut, continues, traceparent
+            self._next_seq, saying.kind, name, saying.text, own, saying.spoken, cut, continues, traceparent, saying.by
         )
         self._lines.append((line, size, saying))
         self._next_seq += 1

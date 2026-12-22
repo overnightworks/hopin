@@ -745,7 +745,14 @@ class Participation(TransitionFeature):
 
     async def _write_line(self, agent: DialedAgent, line: str) -> None:
         """Show the agent's written line to every joined agent's window and every seat in its room."""
-        self.speech.line_said(agent.room_id, LineKind.AGENT, agent.name, line, account=agent.person.subject)
+        self.speech.line_said(
+            agent.room_id,
+            LineKind.AGENT,
+            agent.name,
+            line,
+            account=agent.person.subject,
+            by=agent.own_account_person,
+        )
         await self._tell(
             agent.room_id, await self._recipients(agent.room_id), AgentLineFrame(agent.agent_id, agent.name, line)
         )

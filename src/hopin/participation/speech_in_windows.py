@@ -164,18 +164,23 @@ class SpeechInWindows:
     def _keep_budget(self, peer_id: PeerId, room_id: str, budget: LineBudget) -> None:
         self._seat_views.of(peer_id, room_id).line_budget = budget
 
-    def line_said(self, room_id: str, kind: LineKind, name: str, text: str, *, account: str) -> None:
+    def line_said(
+        self, room_id: str, kind: LineKind, name: str, text: str, *, account: str, by: Person | None = None
+    ) -> None:
         """Add a written line said under the account to each joined agent's window in the room and tell the agent; an
-        agent's line is its own in the window of the agent that holds that account."""
-        saying = self._saying(room_id, account, kind, text, spoken=False)
+        agent's line is its own in the window of the agent that holds that account, and `by` names an agent with an
+        account of its own that wrote it."""
+        saying = self._saying(room_id, account, kind, text, spoken=False, by=by)
         for person, window in self._places.windows_in(room_id).items():
             if window.append(saying, name, own=saying.is_own_to(person.subject), traceparent=current_traceparent()):
                 self._line_entered(person, room_id, window, EntryKind.WRITTEN)
                 self._on_window_changed(person, room_id)
                 self._pulse_sent(person, room_id, window)
 
-    def _saying(self, room_id: str, account: str, kind: LineKind, text: str, *, spoken: bool) -> Saying:
-        return Saying(next(self._sayings), account, room_id, text, kind, spoken)
+    def _saying(
+        self, room_id: str, account: str, kind: LineKind, text: str, *, spoken: bool, by: Person | None = None
+    ) -> Saying:
+        return Saying(next(self._sayings), account, room_id, text, kind, spoken, by)
 
     @contextmanager
     def speak_step(self, agent: DialedAgent, text: str) -> Iterator[StepTimer]:
@@ -279,7 +284,9 @@ class SpeechInWindows:
         """A sentence of the agent was said to its end or cut: its `line`, the whole sentence or the part every seat
         heard, enters every window in the room as a spoken line, the agent's own as its own, in one change of each
         window."""
-        saying = self._saying(agent.room_id, agent.person.subject, LineKind.AGENT, line, spoken=True)
+        saying = self._saying(
+            agent.room_id, agent.person.subject, LineKind.AGENT, line, spoken=True, by=agent.own_account_person
+        )
         for person, window in self._places.windows_in(agent.room_id).items():
             changed = window.append(
                 saying,

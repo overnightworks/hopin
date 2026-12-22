@@ -67,9 +67,15 @@ class DialedAgent:
     owner: str | None = None
 
     @property
+    def own_account_person(self) -> Person | None:
+        """Who the token of the agent's own account speaks for, none for a person's own agent, which has none."""
+        return None if self.owner is None else self.person
+
+    @property
     def account(self) -> str | None:
         """The subject of the agent's own account, none for a person's own agent, which has none."""
-        return None if self.owner is None else self.person.subject
+        person = self.own_account_person
+        return None if person is None else person.subject
 
 
 type DialOutcome = DialedAgent | AgentRefusal
