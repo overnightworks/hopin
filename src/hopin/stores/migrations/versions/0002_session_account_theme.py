@@ -1,7 +1,7 @@
 """The session row holds the person's choice of light or dark, as the issuer gave it at sign-in.
 
-Expand only: a nullable column without a default or a backfill, so a process that does not know it keeps working on the
-wider table.
+Expand only: a nullable column without a default or a backfill, so a running process that does not know it keeps working
+on the wider table.
 """
 
 import sqlalchemy as sa
