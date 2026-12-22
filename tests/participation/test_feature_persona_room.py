@@ -51,7 +51,7 @@ def joined_with_room(scene, figure_origin, body=ROOM, answer=None, url=None):
     url = url or room_url()
     figure_origin.serve(figure_url(), ok(FILE))
     figure_origin.serve(url, ok(body) if answer is None else answer)
-    assert not accept_with(scene, None, looks=[figure_look(figure_url(), room=room_of(url, body))]).is_error
+    assert not accept_with(scene, looks=[figure_look(figure_url(), room=room_of(url, body))]).is_error
     return scene.owner.frame_of_type(JOINED)["room"]
 
 
@@ -81,7 +81,7 @@ class TestTheRoomAtAccept:
 
     def test_call_80_a_figure_look_without_a_room_is_told_no_room(self, scene, figure_origin):
         figure_origin.serve(figure_url(), ok(FILE))
-        accept_with(scene, None, looks=[figure_look(figure_url())])
+        accept_with(scene, looks=[figure_look(figure_url())])
 
         assert "room" not in scene.owner.frame_of_type(JOINED)
 
@@ -99,7 +99,7 @@ class TestTheRoomAtAccept:
     ):
         figure_origin.serve(figure_url(), ok(FILE))
         with structlog.testing.capture_logs() as logs:
-            accept_with(scene, None, looks=[figure_look(figure_url(), room=room_of(url))])
+            accept_with(scene, looks=[figure_look(figure_url(), room=room_of(url))])
 
         joined = scene.owner.frame_of_type(JOINED)
         assert ("figure" in joined, "room" in joined) == (True, False)
@@ -117,7 +117,7 @@ class TestTheRoomAtAccept:
     def test_call_80_a_room_of_an_agent_whose_figure_is_refused_is_dropped_with_it(self, scene, figure_origin):
         figure_origin.serve(room_url(), ok(ROOM))
         elsewhere = figure_url().replace("figures.", "other.")
-        accept_with(scene, None, looks=[figure_look(elsewhere, room=room_of(room_url()))])
+        accept_with(scene, looks=[figure_look(elsewhere, room=room_of(room_url()))])
 
         joined = scene.owner.frame_of_type(JOINED)
 

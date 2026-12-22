@@ -1,6 +1,6 @@
 """The scene of an agent that offers a figure: the figure origin behind the transport port, the accept with or without
-one, and the agent joined with a shown figure; the accept goes over the raw wire, so its figure and looks may be what a
-typed client never sends."""
+one, and the agent joined with a shown figure; the accept goes over the raw wire, so its looks may be what a typed
+client never sends."""
 
 from agents.member import ACCEPT_INVITATION_TOOL
 
@@ -16,7 +16,7 @@ REFUSED_EVENT = "agent_figure.refused"
 
 
 def figure_of(url, body=FILE, clips=None):
-    """The accept's figure; `clips` maps a gesture to the URL and the bytes of the clip that replaces it."""
+    """A figure's file and clips; `clips` maps a gesture to the URL and the bytes of the clip that replaces it."""
     gestures = {name: {"url": clip_url, "sha256": digest_of(clip)} for name, (clip_url, clip) in (clips or {}).items()}
     return {"url": url, "sha256": digest_of(body)} | ({"gestures": gestures} if gestures else {})
 
@@ -31,27 +31,26 @@ def figure_look(url, body=FILE, room=None, clips=None):
     return {"kind": "figure"} | figure_of(url, body, clips) | ({} if room is None else {"room": room})
 
 
-def accept_with(scene, figure, *, token=None, name=None, looks=None):
-    """The member adds the agent and it accepts with the figure and the looks, or with none."""
+def accept_with(scene, *, token=None, name=None, looks=None):
+    """The member adds the agent and it accepts with the looks, or with none."""
     if name is None:
         scene.invite()
     else:
         scene.add_awaiting_invitation(scene.key_of_offer_named(name), name=name, token=token)
-    return accept_invitation(scene, figure, token=token, looks=looks)
+    return accept_invitation(scene, token=token, looks=looks)
 
 
-def accept_invitation(scene, figure, *, token=None, looks=None):
-    """The agent accepts the invitation it holds, with the figure and the looks, or with none."""
+def accept_invitation(scene, *, token=None, looks=None):
+    """The agent accepts the invitation it holds, with the looks, or with none."""
     token = token or scene.token
     standing = next(item for item in scene.call.standing(token) if item["state"] == "invited")
-    arguments = accept_arguments(standing) | ({} if figure is None else {"figure": figure})
-    arguments |= {} if looks is None else {"looks": looks}
+    arguments = accept_arguments(standing) | ({} if looks is None else {"looks": looks})
     return scene.call.call(token, ACCEPT_INVITATION_TOOL, arguments)
 
 
 def joined_with(scene, url, body=FILE):
     """The agent accepted with the figure at the URL; the path the owner's seat was told."""
-    assert not accept_with(scene, figure_of(url, body)).is_error
+    assert not accept_with(scene, looks=[figure_look(url, body)]).is_error
     return scene.owner.frame_of_type(JOINED)["figure"]
 
 
