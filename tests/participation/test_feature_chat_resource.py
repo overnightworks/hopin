@@ -82,8 +82,8 @@ class TestReadingAWindow:
         ]
         assert window["starts_at"] == 1
 
-    def test_call_244_a_read_carries_no_account_of_any_speaker(self, dialed_call, own_agent):
-        """CALL-244: A person's own agent reads no account: the window's read names the speakers by their shown names
+    def test_call_430_a_persons_own_agent_reads_no_account_of_any_speaker(self, dialed_call, own_agent):
+        """CALL-430: A person's own agent reads no account: the window's read names the speakers by their shown names
         only."""
         owner, token, seat = own_agent
         other_account, other_login = dialed_call.member()

@@ -58,8 +58,7 @@ class WindowLine:
 class Saying:
     """One line as it was said, which every window it entered holds a copy of: `account` is the account of the token
     that said it, `call_id` the call, `kind`, `spoken` and `by` as the line has them, and `number` the order in which
-    the process made its sayings. The account reaches an
-    agent only where `by` names it."""
+    the process made its sayings. The account reaches an agent only where `by` names it."""
 
     number: int
     account: str
