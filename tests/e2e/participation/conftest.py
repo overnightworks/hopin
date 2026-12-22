@@ -175,7 +175,12 @@ def scene_of(
     grant_adders: Callable[[str], None],
     own_account_agent: OwnAccountAgent,
 ) -> Callable[..., Scene]:
-    def build(form_factor: dict[str, Any], *, owner_adds: bool = False) -> Scene:
+    def build(
+        form_factor: dict[str, Any],
+        *,
+        owner_adds: bool = False,
+        before_owner_joins: Callable[[Page], None] | None = None,
+    ) -> Scene:
         return Scene(
             open_person,
             member_of,
@@ -185,6 +190,7 @@ def scene_of(
             grant_adders,
             own_account_agent,
             owner_adds=owner_adds,
+            before_owner_joins=before_owner_joins,
         )
 
     return build

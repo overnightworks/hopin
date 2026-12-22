@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -16,7 +17,8 @@ from tests.e2e.support.dialed_agent import (
     room_of_link,
 )
 from tests.e2e.support.hearing_hops import Hops, settle, until
-from tests.e2e.support.people import FORM_FACTORS
+from tests.e2e.support.mesh_pair import CLOCK_PAUSE_LEAD, SignalingTap, cut_signaling, resume_signaling
+from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.support.fake_speech import a_sentence, refused_with
 
 if TYPE_CHECKING:
@@ -225,6 +227,61 @@ def test_the_switch_and_the_microphone_each_end_the_sending_at_once_and_only_bot
     until(page, lambda: len(owner.hops.opened) == 3, "a new hop after the microphone went on")
     owner.session(3).wait_for_audio(1)
     expect(page.locator(SWITCH)).to_have_attribute("aria-checked", "true")
+
+
+@pytest.fixture
+def signaling_tap() -> SignalingTap:
+    return SignalingTap()
+
+
+@pytest.fixture
+def owner_on_a_tapped_socket(
+    scene_of: Callable[..., Scene],
+    member_of: Callable[[Page], Any],
+    fake_speech: FakeSpeech,
+    signaling_tap: SignalingTap,
+) -> Owner:
+    """An owner whose signaling socket the test can cut, on a page whose clock stands until the test moves it."""
+
+    def tap(page: Page) -> None:
+        page.route_web_socket("**/ws", signaling_tap.relay)
+
+    owner = Owner(scene_of(DESKTOP, before_owner_joins=tap), member_of, fake_speech)
+    owner.page.clock.pause_at(datetime.now(tz=UTC) + CLOCK_PAUSE_LEAD)
+    return owner
+
+
+def test_a_person_whose_signaling_connection_drops_and_returns_is_heard_again_without_touching_anything(
+    owner_on_a_tapped_socket: Owner, signaling_tap: SignalingTap
+) -> None:
+    """CALL-443, CALL-362: Cutting the signaling connection parks the seat, which ends its hop and refuses the one the
+    page opens in its place, and takes the seat's marks away; once the session is live again the page opens a hop by
+    itself, the speech service hears the person, and every seat's mark shows the person heard."""
+    owner = owner_on_a_tapped_socket
+    page, others = owner.page, (owner.scene.host, owner.scene.member)
+    owner.member_is_heard_no_more()
+    owner.press_the_switch()
+    until(page, lambda: len(owner.hops.opened) == 1, "the owner's hop")  # the tapped socket is relayed as the page is pumped
+    owner.session(1).wait_for_audio(1)
+
+    cut_signaling(signaling_tap, page)
+    until(page, lambda: len(owner.hops.opened) == 2 and not owner.hops.open_ones(), "the refused hop of the parked seat")
+    for other in others:
+        expect(other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")).to_have_count(0)
+    resume_signaling(page)
+
+    until(page, lambda: len(owner.hops.open_ones()) == 1, "a hop after the session turned live")
+    session = owner.session(2)
+    session.wait_for_audio(1)
+    for event in a_sentence(SENTENCE):
+        session.say(event)
+    assert owner.agent.woken_by_window_within(owner.room, WAKE_SECONDS)
+    assert owner.heard() == [("person", owner.name, SENTENCE, True)]
+    expect(ear_mark(page.locator(OWN_TILE), owner.agent.name)).to_be_visible()
+    for other in others:
+        tile = other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
+        expect(ear_mark(tile, owner.agent.name, person_name_on(tile))).to_be_visible()
+    assert len(owner.hops.opened) == 3
 
 
 def test_a_hop_whose_audio_context_stops_twice_leaves_the_seat_showing_not_hearing_until_its_microphone_runs_again(
