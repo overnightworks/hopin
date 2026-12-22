@@ -131,9 +131,12 @@ class _AnnouncedItems:
         self.standing = max(0, self.standing - 1)
         return ends
 
-    def forgotten(self) -> None:
-        """The service's session was reopened: the old session's unfinished items finish no more."""
+    def forgotten(self) -> bool:
+        """The service's session was reopened: the old session's unfinished items finish no more; whether that ended
+        the seat's turn."""
+        stood = self.standing > 0
         self.standing = 0
+        return stood
 
 
 class _SessionRecheck:
@@ -287,7 +290,8 @@ class HearingRoute:
             return asyncio.sleep(0)
 
         def on_reconnected(_: Reconnected) -> Awaitable[None]:
-            items.forgotten()
+            if items.forgotten():
+                self._participation().speech.turn_ended(handle)
             return asyncio.sleep(0)
 
         return HearingCallbacks(

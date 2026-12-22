@@ -144,6 +144,63 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
 
         assert ("talked_over" in window, [entry["text"] for entry in window["entries"]]) == (False, ["Moment bitte"])
 
+    @pytest.mark.parametrize(
+        ("word", "held", "went_on"),
+        [
+            pytest.param("", False, {"id": "1"}, id="no word was said, so the agent goes on"),
+            pytest.param("Moment", True, None, id="a word was said, so the hold stands"),
+        ],
+    )
+    def test_call_441_a_session_reopened_in_mid_turn_ends_that_turn(
+        self, agent_speaking, fake_speech, word, held, went_on
+    ):
+        """CALL-441, CALL-247."""
+        with hop(agent_speaking) as socket:
+            socket.send_bytes(SOUND)
+            first = fake_speech.sessions.wait_for(1)
+            lasts(first)
+            if word:
+                says_a_word(agent_speaking, first, word)
+            seat_stops(agent_speaking)
+            window_when(agent_speaking, lambda read: "interrupted" in read)
+            first.drop()
+            second = fake_speech.sessions.wait_for(2)
+            window = window_when(agent_speaking, lambda read: "talked_over" not in read and (held or "went_on" in read))
+            second.hang_up()
+            closed_with(socket)
+
+        assert ("interrupted" in window, window.get("went_on")) == (held, went_on)
+
+    @pytest.mark.parametrize(
+        "finished_before_the_cut",
+        [pytest.param(False, id="the turn stood"), pytest.param(True, id="no turn stood")],
+    )
+    def test_call_441_a_turn_begun_after_the_reopening_holds_and_ends_as_any_turn_does(
+        self, agent_speaking, fake_speech, finished_before_the_cut
+    ):
+        """CALL-441, CALL-222, CALL-247."""
+        with hop(agent_speaking) as socket:
+            socket.send_bytes(SOUND)
+            first = fake_speech.sessions.wait_for(1)
+            lasts(first)
+            seat_stops(agent_speaking)
+            window_when(agent_speaking, lambda read: "interrupted" in read)
+            if finished_before_the_cut:
+                first.say(completed(""))
+                window_when(agent_speaking, lambda read: "went_on" in read)
+            first.drop()
+            second = fake_speech.sessions.wait_for(2)
+            window_when(agent_speaking, lambda read: "went_on" in read)
+            lasts(second)
+            seat_stops(agent_speaking)
+            held = window_when(agent_speaking, lambda read: "interrupted" in read)
+            second.say(completed(""))
+            went_on = window_when(agent_speaking, lambda read: read.get("went_on") == {"id": "2"})
+            second.hang_up()
+            closed_with(socket)
+
+        assert (held["interrupted"]["id"], "interrupted" in went_on) == ("2", False)
+
     def test_call_54_the_person_whose_voice_lasts_and_the_words_so_far_stand_in_the_agents_window(
         self, agent_speaking, fake_speech
     ):
