@@ -783,13 +783,36 @@ class TestNotHearing:
         drops the state and never the report."""
         owner, member, agent = await invitation_of(OWNER)
         await owner.say(capture_closed(closed=True))
-        await reported(participation.hop_failed, await _opened_for(participation, owner), ServiceBusy(5))
+        await reported(participation.hop_failed, await _opened_for(participation, owner), HearingFailure.NO_ACCESS)
         recorded_state = newest_seats(member)
 
         await reported(participation.hop_opened, await _opened_for(participation, owner))
 
-        assert recorded_state == [a_seat(owner, [agent], HearingFailure.BUSY)]
+        assert recorded_state == [a_seat(owner, [agent], HearingFailure.NO_ACCESS)]
         assert newest_seats(member) == [a_seat(owner, [agent], HearingFailure.FAILED)]
+
+    @pytest.mark.parametrize(
+        ("reports_before", "reports_during_the_wait", "after_the_wait"),
+        [(True, False, None), (True, True, HearingFailure.FAILED), (False, True, HearingFailure.FAILED)],
+        ids=["an_earlier_report_is_dropped", "a_report_after_the_refusal_shows", "a_first_report_in_the_wait_shows"],
+    )
+    async def test_call_372_381_a_busy_refusal_drops_an_earlier_report_and_keeps_a_later_one(
+        self, scheduler, participation, invitation_of, reports_before, reports_during_the_wait, after_the_wait
+    ):
+        """CALL-372, CALL-381: A busy refusal drops the report the seat's page made before it, so the seat shows heard
+        again at the Retry-After; a report made after the refusal shows once the wait is over."""
+        owner, member, agent = await invitation_of(OWNER)
+        if reports_before:
+            await owner.say(capture_closed(closed=True))
+        await reported(participation.hop_failed, await _opened_for(participation, owner), ServiceBusy(5))
+        refused = newest_seats(member)
+        if reports_during_the_wait:
+            await owner.say(capture_closed(closed=True))
+
+        await advanced(scheduler, 5)
+
+        assert refused == [a_seat(owner, [agent], HearingFailure.BUSY)]
+        assert [newest_seats(browser) for browser in (owner, member)] == [[a_seat(owner, [agent], after_the_wait)]] * 2
 
     async def test_call_382_374_the_derived_no_access_shows_before_the_report(self, link, participation, invitation_of):
         """CALL-374, CALL-382: A seat only persons' own agents hear shows `no_access` whatever its page reports."""

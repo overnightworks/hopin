@@ -96,7 +96,8 @@ def capture_report_in(frame: ForeignFrame) -> CaptureReport:
 class EarMarks:
     """Tells each seat the seats `Hearing` says are heard now. It owns why a heard seat is not heard, which the room's
     `NOT_HEARING` section holds, written only here: the state its hop's end left, which `busy` drops at the service's
-    Retry-After, what its page reported of its capture, and the state its hearers' accounts imply."""
+    Retry-After, what its page reported of its capture, which a `busy` end drops, and the state its hearers' accounts
+    imply."""
 
     def __init__(self, places: Places, hearing: Hearing, deadlines: Deadlines) -> None:
         self._places = places
@@ -155,8 +156,8 @@ class EarMarks:
 
     def hop_failed(self, handle: HearingHandle, failure: HopFailure) -> None:
         """The seat's hop ended not heard: record why and tell every seat, as often as hops end. A hop that is no longer
-        the seat's current one when its turn runs changes nothing. A `busy` end drops itself after the service's
-        wait."""
+        the seat's current one when its turn runs changes nothing. A `busy` end drops itself after the service's wait,
+        and drops at once the report held of the seat: the page opens its capture anew once the seat shows heard."""
         self._in_own_turn(handle.room_id, partial(self._record_failure, handle, failure))
 
     def hop_opened(self, handle: HearingHandle) -> None:
@@ -190,15 +191,19 @@ class EarMarks:
     ) -> None:
         if not self._hearing.is_current(handle):
             return
+        held = self._held_in(view)
         state: HopState
         if isinstance(failure, ServiceBusy):
+            # The refused capture is newer than any report held; a report kept would show at the Retry-After, and the
+            # page opens its capture again only for a seat that shows heard.
+            held = held.without_report(handle.seat)
             state = BusyUntil(self._deadlines.now() + failure.retry_after_seconds)
             transition.after_commit(
                 partial(self._deadlines.set, DeadlineKind.HEARING_BUSY, handle.seat, failure.retry_after_seconds)
             )
         else:
             state = failure
-        self._put(view, transition, self._held_in(view).with_hop(handle.seat, state), tells_again=True)
+        self._put(view, transition, held.with_hop(handle.seat, state), tells_again=True)
 
     def _record_opening(self, handle: HearingHandle, view: RoomView, transition: Transition) -> None:
         if self._hearing.is_current(handle):

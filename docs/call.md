@@ -180,7 +180,7 @@ Ruled by the operator:
   - CALL-372: `busy` clears at the service's Retry-After. The seat's page then opens its capture once more, unlike CALL-426's ends; a new busy starts a new wait.
   - CALL-373: A hop's `failed` or `no_access` stands until the seat's next hop passes HopIn's token check, or until nobody hears the seat. A park keeps a state and its wait; the seat's leave and the call's end drop both.
   - CALL-375: Only the seat's current hop counts, not one a newer hop replaced or whose session ended.
-  - CALL-381: After a page's report (CALL-380), every seat shows CALL-368's look on that seat's marks and switches that are on, with „technische Störung“ (`failed`), until a capture of that page streams again or nobody hears the seat.
+  - CALL-381: After a page's report (CALL-380), every seat shows CALL-368's look on that seat's marks and switches that are on, with „technische Störung“ (`failed`), until a capture of that page streams again, a later hop of the seat is refused `busy` (CALL-372) or nobody hears the seat.
   - CALL-382: A state the server recorded for the seat, or CALL-374's, shows before the page's report; a park keeps the report, and the seat's leave and the call's end drop it.
   - CALL-383: The server keeps a report only from the reporting seat's own connection and only while an agent hears that seat; with hearing off (CALL-294) the frame is refused as unknown.
 - CALL-58: A person's microphone sound reaches an agent only through HopIn's server, over the hearing socket of that person's own seat (`/ws/hearing/<seat>`); it exists only while the setting that lets agents hear is on, and with it off nobody is called.

@@ -394,6 +394,21 @@ describe("a capture that streams after the page left one closed", () => {
         expect(closedReports).toEqual([true]);
     });
 
+    it("CALL-372, CALL-380: opens once more after a busy end that followed a give-up, and reports the next one", async () => {
+        const source = holding();
+        const capture = freshCapture(source);
+        capture.setStream(stream("first"));
+        capture.setHearers(1);
+        await source.started[0]?.end({ kind: "local", failure: "no-audio-track" });
+        capture.setStream(stream("second"));
+        await source.started[1]?.end(BUSY);
+
+        capture.serviceFreed();
+        await source.started[2]?.end({ kind: "local", failure: "no-audio-track" });
+
+        expect([source.started.length, closedReports]).toEqual([3, [true, true]]);
+    });
+
     it("CALL-381: reports nothing when no give-up came before", async () => {
         const source = holding();
         const capture = freshCapture(source);
