@@ -808,11 +808,11 @@ class TestNotHearing:
         refused = newest_seats(member)
         if reports_during_the_wait:
             await owner.say(capture_closed(closed=True))
-        still_waiting = newest_seats(member)
+        during_the_wait = [refused, newest_seats(member)]
 
         await advanced(scheduler, 5)
 
-        assert [refused, still_waiting] == [[a_seat(owner, [agent], HearingFailure.BUSY)]] * 2
+        assert during_the_wait == [[a_seat(owner, [agent], HearingFailure.BUSY)]] * 2
         assert [newest_seats(browser) for browser in (owner, member)] == [[a_seat(owner, [agent], after_the_wait)]] * 2
 
     async def test_call_382_374_the_derived_no_access_shows_before_the_report(self, link, participation, invitation_of):
