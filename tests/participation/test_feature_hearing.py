@@ -855,7 +855,8 @@ class TestNotHearing:
         handle.ended.set()
         await announced_since(known)
 
-        assert (heard_seats(owner), heard_seats(member)) == told
+        after = (heard_seats(owner), heard_seats(member))
+        assert after == told
 
     async def test_call_375_a_hop_that_opens_after_its_session_ended_leaves_the_state_standing(
         self, participation, invitation_of
