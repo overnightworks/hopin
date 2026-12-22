@@ -186,8 +186,8 @@ class AgentSpeech:
         self._speaking.end(agent)
 
     def park(self, agent: DialedAgent) -> None:
-        """The agent's sponsor parked: its speaking ends, and the sound of a hold that stood ends in the seats that
-        remain, whose player would stay paused."""
+        """The agent's sponsor parked: its speaking ends, and a sound that stands ends in the seats that remain, whose
+        player would otherwise play on while another agent speaks, or stay paused."""
         if self._speaking.end(agent):
             self._sound_ended(agent)
 
@@ -250,7 +250,7 @@ class AgentSpeech:
         await self._tell_room(agent, AgentStopFrame(agent.agent_id), voices_of(agent))
 
     def _sound_ended(self, agent: DialedAgent) -> None:
-        """The sound of a sentence a hold kept ends in every seat, before any voice the agent's queue announces next."""
+        """The sound of a sentence the agent's queue gave up ends in every seat, before any voice announced next."""
         self._in_own_turn(agent, self._stop_sound(agent))
 
     async def _sentence_started(self, agent: DialedAgent, sentence: QueuedSentence, at_once: bool) -> None:

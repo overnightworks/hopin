@@ -266,7 +266,7 @@ Ruled by the operator:
   - CALL-148: While the agent is held, `speak` and `stop_speaking` follow CALL-69.
   - CALL-149: A stop is no mute: the agent speaks again at its next `speak`.
   - CALL-150: An accept that names a voice speech's catalogue does not name joins, leaves that voice out of its list, and HopIn logs one `voice_list.refused` with `reason` `unknown_voice` and the call's `room_ref` and never the name.
-  - CALL-151: The agent's removal, leave, pause, lease end and the call's end drop its queue and stored sounds at once; the started sentence enters the other windows cut (CALL-198 when held), unless it played out while Stopping (CALL-229).
+  - CALL-151: The agent's removal, leave, pause, lease end and the call's end drop its queue and stored sounds at once; the started sentence enters the other windows cut (CALL-198 when held), unless it played out while Stopping (CALL-229). A pause that cuts a playing sentence gives the seats that remain `agent_stop` before another agent's voice.
   - CALL-152: The same ends drop a sentence still being rendered or announced: the renderer's answer is dropped, a rejoin or resume does not revive it, and no later `agent_voice` follows.
   - CALL-153: Every `speak` still open then answers `not_active` (a stop answers it `stopped`), whether its sentence waits behind a playing one or a hold (CALL-69) or is still being rendered, and the next `speak` is `not_active`.
   - CALL-154: The server's shutdown ends every agent so and answers every open `speak` `not_active` before the process ends.

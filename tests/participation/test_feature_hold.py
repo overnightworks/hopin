@@ -640,14 +640,26 @@ class TestEveryDropAfterAHoldEndsTheSoundBeforeAnyNewVoice:
 
         assert sounds(host) == [VOICE.value, HELD.value, STOP.value]
 
-    async def test_call_70_a_park_with_no_hold_tells_no_stop(self, participation, call):
-        """CALL-70."""
+    @pytest.mark.parametrize(
+        ("passes", "heard"),
+        [
+            pytest.param(0, [VOICE.value, STOP.value], id="its sentence plays"),
+            pytest.param(SENTENCE_MS / 1000, [VOICE.value], id="its sentence has ended"),
+        ],
+    )
+    async def test_call_151_a_park_with_no_hold_tells_a_stop_only_for_a_playing_sentence(
+        self, participation, call, scheduler, passes, heard
+    ):
+        """CALL-151."""
         host, guest, *_ = call
-        await speak(participation, room_id=room_of(host), render=LONG)
+        await speak(participation, room_id=room_of(host))
+        await scheduler.advance(passes)
+        known = asyncio.all_tasks()
 
         await guest.drop()
+        await announced_since(known)
 
-        assert sounds(host) == [VOICE.value]
+        assert sounds(host) == heard
 
 
 class TestASeatThatJoinsDuringAHold:

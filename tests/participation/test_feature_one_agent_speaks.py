@@ -22,6 +22,8 @@ from tests.participation.support.speaking import (
     GUEST,
     HOST,
     LONG,
+    STOP,
+    VOICE,
     rendering,
     speak,
     talks_over,
@@ -55,6 +57,23 @@ class TestTheFloorOfACall:
         await scheduler.advance(passes)
 
         assert await speak(participation, room_id=room_id, who=HOST) is SpeakStarted.SPOKEN
+
+    async def test_call_167_a_pause_mid_sentence_stops_its_sound_before_the_next_agents_voice(
+        self, participation, call
+    ):
+        """CALL-167, CALL-151; row 10 of the scenario matrix."""
+        host, guest, mozart, salieri = call
+        room_id = room_of(host)
+        await speak(participation, room_id=room_id, render=LONG)
+
+        await guest.drop()
+        await speak(participation, room_id=room_id, who=HOST)
+
+        assert [(frame["type"], frame["agent_id"]) for frame in host.frames(VOICE, STOP)] == [
+            (VOICE, mozart.agent_id),
+            (STOP, mozart.agent_id),
+            (VOICE, salieri.agent_id),
+        ]
 
     async def test_call_167_refuses_no_agent_of_another_call(self, participation, link):
         """CALL-167; row 13 of the scenario matrix."""

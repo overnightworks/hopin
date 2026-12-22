@@ -603,11 +603,12 @@ class Speaking:
 
     def end(self, agent: DialedAgent) -> bool:
         """The agent's removal, leave, pause, lease end or call end: drop its queue and its sounds at once, each
-        sentence and each waiting continue answered as no active place; whether a hold stood over it or was stopping its
-        sentence, whose sound the seats still keep paused."""
+        sentence and each waiting continue answered as no active place; whether that leaves a sound standing at the
+        seats, that of a sentence that had started or one a hold keeps paused."""
         queue = self._queues.pop(agent.agent_id, None)
         self._timed_ends.pop(agent.agent_id, None)
         hold_id = None if queue is None else queue.hold_id
+        sound_stands = queue is not None and (hold_id is not None or queue.started is not None)
         if queue is not None:
             self._deadlines.cancel(DeadlineKind.SENTENCE_END, agent.agent_id)
             started = queue.started
@@ -615,7 +616,7 @@ class Speaking:
             entered = self._stopping.settle_finishing(queue)
             self._hold_over(agent, queue, hold_id, HoldEnd.ENDED, started=started is not None or entered)
         self._voices.forget_speaker(agent.room_id, agent.agent_id)
-        return hold_id is not None
+        return sound_stands
 
     def _drop_every_sentence(self, agent: DialedAgent, queue: SpeakingQueue) -> None:
         """The queue's playing sentence ends cut and each waiting sentence and waiting continue is answered as no active
