@@ -1,0 +1,8 @@
+claim_id = "10b41ee2604c460f8dff154bca09844d"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "6d3732809d56b213111154888e4291161e64d48d"
+branch = "claude/issue-1614-one-agent-speaks"
+scope = ["docs/call.md", "frontend/src/lib/features/participation/indexVoice.test.ts", "src/hopin/agent/tools.py", "src/hopin/participation", "tests/e2e/participation/test_agent_speaks.py", "tests/participation"]
+opened_commit = "46708e3203aa4d5700e661b2371c4614ef754bf0"
+whole_reason = "the room's check at speak, what a hold that gives way drops and the call rule only make sense together"
