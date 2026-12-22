@@ -482,8 +482,9 @@ class TestAnAdd:
     async def test_when_several_refusals_hold_the_first_in_the_standards_order_shows(
         self, link, participation, groups_of_seat, listeners, arrange, refusal
     ):
-        """CALL-337 (CALLING-1 to 6): The adder's membership, the agent's listen and the open invitation of another
-        seat come before the owner's seat and a free place."""
+        """CALL-337, CALL-340, CALL-341 (CALLING-1 to 6): The adder's membership, the agent's listen and the open
+        invitation of another seat come before the owner's seat and a free place, and the refused add carries that
+        refusal's token."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
