@@ -118,6 +118,15 @@ type CanBeAsked = Callable[[tuple[str, ...]], bool]
 asking: raises `VoiceRefusedError` when the voices refuse it, and no when no token is held to ask with."""
 
 
+@dataclass(frozen=True)
+class Voicing:
+    """How an agent's sentence gets its sound while speaking is on: `render` makes it, and `can_be_asked` is what is
+    known of it before the floor is taken."""
+
+    render: Renderer
+    can_be_asked: CanBeAsked
+
+
 type VoicesOffered = Callable[[tuple[str, ...]], Awaitable[bool]]
 """Whether the speech service offers one of the voices an agent kept at accept, the configured one for none, ready
 now."""

@@ -45,6 +45,7 @@ from tests.participation.support.speaking import (
     speak,
     still_rendering,
     voice_ids,
+    voicing,
     waiting_behind_a_hold,
     waiting_continue_over_a_hold,
     waiting_to_speak,
@@ -272,7 +273,7 @@ class TestTheAnswerComesWhenTheSentenceStarts:
         """CALL-60."""
         host, *_ = call
         held = HeldWrite(host.socket, first_only=True)
-        speaking = asyncio.create_task(participation.speak(GUEST, room_of(host), "Guten Tag", rendering()))
+        speaking = asyncio.create_task(participation.speak(GUEST, room_of(host), "Guten Tag", voicing(rendering())))
         await held.reached()
 
         answered, _ = await asyncio.wait({speaking}, timeout=SETTLE_TIMEOUT_SECONDS)
@@ -437,7 +438,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
             stopping.append(asyncio.ensure_future(participation.stop_speaking(GUEST, room_id)))
             return a_sentence(b"sound", SENTENCE_MS)
 
-        await participation.speak(GUEST, room_id, "Guten Tag", render_then_stop_next_turn)
+        await participation.speak(GUEST, room_id, "Guten Tag", voicing(render_then_stop_next_turn))
         await asyncio.gather(*stopping)
 
         assert [([frame["text"] for frame in seat.frames(LINE)], seat.frames(VOICE)) for seat in (host, guest)] == [
@@ -486,7 +487,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
         await speak(participation, room_id=room_id, render=LONG)
         entered, release = asyncio.Event(), asyncio.Event()
         rendering_now = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Guten Tag", still_rendering(release, entered))
+            participation.speak(GUEST, room_id, "Guten Tag", voicing(still_rendering(release, entered)))
         )
         await entered.wait()
 
@@ -529,7 +530,7 @@ class TestAStopCutsTheSentenceAndDropsTheQueue:
         room_id = room_of(host)
         entered, release = asyncio.Event(), asyncio.Event()
         rendering_now = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Guten Tag", still_rendering(release, entered))
+            participation.speak(GUEST, room_id, "Guten Tag", voicing(still_rendering(release, entered)))
         )
         await entered.wait()
 
@@ -680,7 +681,7 @@ class TestTheBounds:
             await asyncio.Event().wait()
 
         with captured("hopin") as logs:
-            held = asyncio.create_task(participation.speak(GUEST, room_id, "Guten Tag", render_held))
+            held = asyncio.create_task(participation.speak(GUEST, room_id, "Guten Tag", voicing(render_held)))
             await entered.wait()
             second = await speak(participation, render=LONG, room_id=room_id)
         held.cancel()

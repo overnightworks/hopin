@@ -27,6 +27,7 @@ from tests.participation.support.speaking import (
     rendering,
     speak,
     talks_over,
+    voicing,
 )
 from tests.signaling.support.browsers import HeldWrite, host_and_guest
 from tests.support.call_state import fail_next_commit
@@ -98,7 +99,7 @@ class TestTheFloorOfACall:
         fail_next_commit(call_store, monkeypatch)
 
         with pytest.raises(RedisError):
-            await participation.speak(GUEST, room_id, "Guten Tag", rendering())
+            await participation.speak(GUEST, room_id, "Guten Tag", voicing(rendering()))
 
         assert await speak(participation, room_id=room_id, who=HOST) is SpeakStarted.SPOKEN
 

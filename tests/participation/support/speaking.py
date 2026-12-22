@@ -9,6 +9,7 @@ from agents.member import Sense
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.hearing import HearingHandle
 from hopin.participation.sentence_sound import RenderedSentence, SoundLength, WordEnd, WordMarks
+from hopin.participation.speaking import Voicing
 from hopin.participation.vocabulary import HoldOutcome, NamedHold, ParticipationSignal, VoiceFailure
 from hopin.participation.voice import VoiceStore
 from tests.participation.support.people import person_named, room_of
@@ -132,6 +133,11 @@ def rendering(wav=b"sound", duration_ms=SENTENCE_MS, marks=()):
     return render
 
 
+def voicing(render):
+    """How a sentence gets its sound while speaking is on: `render` makes it, and speech can be asked for it."""
+    return Voicing(render, lambda voices: True)
+
+
 def marked(*voice_sentences, duration_ms=LONG_SENTENCE_MS):
     """A rendering whose voice sentences carry these marks and which ends after `duration_ms`."""
     return rendering(duration_ms=duration_ms, marks=voice_sentences)
@@ -236,7 +242,9 @@ async def speak(
     with `after`, the hop of that person's seat, their turn ends with a word once the call is made."""
     watch = Watch(rendering() if render is None else render)
     named = None if interrupted is None else NamedHold(interrupted)
-    call = participation.speak(who, room_id, text, watch.render, offered, interrupted=named, keeps_queue=keeps_queue)
+    call = participation.speak(
+        who, room_id, text, voicing(watch.render), offered, interrupted=named, keeps_queue=keeps_queue
+    )
     if after is None:
         answer = await call
     else:
@@ -261,7 +269,7 @@ async def waiting_to_speak(participation, text="Guten Tag", render=None, *, who=
     queue reads the sentence's stream, so a render that makes none for a while is left to a test that starts the
     speak itself."""
     watch = Watch(rendering() if render is None else render)
-    answer = asyncio.create_task(participation.speak(who, room_id, text, watch.render))
+    answer = asyncio.create_task(participation.speak(who, room_id, text, voicing(watch.render)))
     await watch.until_settled(answer)
     return answer
 
@@ -477,7 +485,7 @@ async def _open_speak(participation, room_id, *, rendering_it):
         await release.wait()
         return a_sentence()
 
-    answer = asyncio.create_task(participation.speak(GUEST, room_id, "Guten Tag", gated))
+    answer = asyncio.create_task(participation.speak(GUEST, room_id, "Guten Tag", voicing(gated)))
     async with asyncio.timeout(SETTLE_TIMEOUT_SECONDS):
         await entered.wait()
     return OpenSpeak(answer, release)

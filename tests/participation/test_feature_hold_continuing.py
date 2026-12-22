@@ -37,6 +37,7 @@ from tests.participation.support.speaking import (
     talks_over,
     turn_ends,
     voice_ids,
+    voicing,
     window_texts,
 )
 
@@ -109,7 +110,7 @@ class TestContinuingSpeaking:
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
-        await participation.speak(GUEST, room_id, "Eins", streamed.render)
+        await participation.speak(GUEST, room_id, "Eins", voicing(streamed.render))
         await scheduler.advance(0.5)
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
         if streamed_at == "during the hold":
@@ -149,7 +150,7 @@ class TestContinuingSpeaking:
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
         rendering_sentence = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
         )
         await entered.wait()
         known = asyncio.all_tasks()
@@ -176,7 +177,7 @@ class TestContinuingSpeaking:
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
         rendering_sentence = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
         )
         await entered.wait()
         await talks_over(participation, hops, room_id, guest.peer_id)
@@ -228,7 +229,9 @@ class TestContinuingSpeaking:
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
         rendered, entered = asyncio.Event(), asyncio.Event()
         speaking_over = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Zwei", still_rendering(rendered, entered), interrupted=NamedHold("1"))
+            participation.speak(
+                GUEST, room_id, "Zwei", voicing(still_rendering(rendered, entered)), interrupted=NamedHold("1")
+            )
         )
         await entered.wait()
         await continues_after_the_talk_over(participation, hops, room_id, guest.peer_id)

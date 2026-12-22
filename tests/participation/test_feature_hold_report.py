@@ -28,6 +28,7 @@ from tests.participation.support.speaking import (
     still_rendering,
     talks_over,
     voice_ids,
+    voicing,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
@@ -241,7 +242,9 @@ class TestTheServerChecksTheReport:
         host, guest, mozart, _ = call
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
-        pending = asyncio.create_task(participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered)))
+        pending = asyncio.create_task(
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
+        )
         try:
             await entered.wait()
             with configured("hopin"):

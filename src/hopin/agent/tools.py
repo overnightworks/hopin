@@ -64,6 +64,7 @@ from hopin.agent.speaking import LanguageUnavailableError, StyleUnavailableError
 from hopin.config.constants import LINE_LIMITS
 from hopin.participation.figures import Clip, Figure, PersonaRoom
 from hopin.participation.participants import Caller, DialedAgent
+from hopin.participation.speaking import Voicing
 from hopin.participation.text import one_line
 from hopin.participation.vocabulary import (
     AGENT_NAME_MAX_CHARACTERS,
@@ -459,25 +460,24 @@ async def _spoken(
         return _speak_refused(SpeakRefusal.NOT_ACTIVE)
     if len(one_line(request.text)) > SPEAK_MAX_CHARACTERS:
         return _speak_refused(SpeakRefusal.TOO_LONG)
-    render = (
-        None if voice is None else partial(voice.render, caller.person, language=request.language, style=request.style)
-    )
-    can_be_asked = (
+    voicing = (
         None
         if voice is None
-        else partial(voice.can_be_asked, caller.person, language=request.language, style=request.style)
+        else Voicing(
+            partial(voice.render, caller.person, language=request.language, style=request.style),
+            partial(voice.can_be_asked, caller.person, language=request.language, style=request.style),
+        )
     )
     try:
         outcome = await participation.speak(
             caller.person,
             request.place.id,
             request.text,
-            render,
+            voicing,
             None if voice is None else voice.offers,
             None if request.mood is None else FigureMood(request.mood.value),
             None if request.interrupted is None else NamedHold(request.interrupted, request.told_changes),
             keeps_queue=request.keeps_queue,
-            can_be_asked=can_be_asked,
         )
     except LanguageUnavailableError:
         return _speak_refused(SpeakRefusal.LANGUAGE_UNAVAILABLE)
