@@ -355,6 +355,8 @@ source_modules = [
     "hopin.participation.held_hearing",
     "hopin.participation.jpeg",
     "hopin.participation.line_budget",
+    "hopin.participation.live_agents",
+    "hopin.participation.person",
     "hopin.rooms",
     "hopin.signaling.call_format",
     "hopin.signaling.every_step",

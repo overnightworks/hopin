@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from datetime import datetime
 
-    from hopin.participation.participants import Person
+    from hopin.participation.person import Person
     from hopin.participation.places import Places
     from hopin.signaling.scheduler import Deadlines
     from hopin.signaling.transition import Change, FeatureTransitions, RoomView, Transition

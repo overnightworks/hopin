@@ -35,6 +35,8 @@ from agents.member import (
     Invitation,
     MemberStanding,
     PartialSpeech,
+    Party,
+    PartyKind,
     PlaceEntry,
     PlaceRef,
     PlaceWindow,
@@ -81,7 +83,8 @@ from hopin.participation.figures import (
     fetch_figure,
 )
 from hopin.participation.hearing import Hearing
-from hopin.participation.participants import Caller, OwnAccount, Person
+from hopin.participation.participants import Caller, OwnAccount
+from hopin.participation.person import Person
 from hopin.participation.vocabulary import (
     HEARING_PATH,
     VOICE_PATH,
@@ -367,6 +370,7 @@ def _window_of(window: WindowRead) -> PlaceWindow:
                 cut=line.cut,
                 continues=line.continues,
                 traceparent=line.traceparent,
+                by=None if line.by is None else Party(principal=_principal_of_person(line.by), kind=PartyKind.AGENT),
             )
             for line in window.lines
         ),

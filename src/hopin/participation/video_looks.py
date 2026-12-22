@@ -15,7 +15,7 @@ from hopin.participation.participants import DialedAgent
 from hopin.rooms.reference import room_reference
 
 if TYPE_CHECKING:
-    from hopin.participation.participants import Person
+    from hopin.participation.person import Person
     from hopin.participation.places import Places
     from hopin.participation.vocabulary import VideoFailure
 

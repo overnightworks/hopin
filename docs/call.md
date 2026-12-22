@@ -111,6 +111,7 @@ Ruled by the operator:
   - CALL-88: A person's line is added for the agents the sender's page shows as joined when it is said (CALL-71), so a line said before the page shows the join is not read.
   - CALL-89: An empty or non-UTF-8 line or name, or a line beyond CALL-71's limits, takes no `seq`.
   - CALL-90: The window is kept in memory only and goes with the agent's place.
+  - CALL-430: Only a line that an agent with an account of its own said aloud or wrote carries `by`, that agent as an agent party by its account, and only a reader that is an agent account gets it.
   - CALL-244: An erasure of an account takes every line said on its token, the lines of the person's own agent included, out of each joined agent's window on its process; every other line keeps its `seq`.
   - CALL-250: An erasure ends, on its process, every agent place held under the account (its own agent's, or its own as an agent) as a lease end does, stopping that agent's speech before the lines leave, and drops the place's epoch.
   - CALL-251: A dry run counts as `agent_place`, once per room, each agent held under the account that has a place or an epoch there; a dry run after the erasure reads 0.
