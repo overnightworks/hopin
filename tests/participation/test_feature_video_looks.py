@@ -23,7 +23,7 @@ from hopin.agent.mcp import ParticipationFeature
 from hopin.agent.tools import AcceptedVideoLooks
 from hopin.agent.video_settings import VideoService
 from hopin.participation.figures import FIGURE_FILES
-from hopin.participation.participants import Person
+from hopin.participation.person import Person
 from hopin.participation.places import Places
 from hopin.participation.video_looks import VideoLooks
 from hopin.participation.vocabulary import ParticipationSignal, VideoFailure

@@ -8,8 +8,11 @@ from mcp_types import INVALID_PARAMS
 
 from hopin.agent.tools import JOIN_CALL, LEAVE_CALL, SAY
 from hopin.config.constants import SignalType
+from tests.participation.support.hearing_scene import entries_of, hear_one_sentence
 from tests.participation.support.windows import said
+from tests.support.agent_speak import TEXT, speak_until_it_ends
 from tests.support.dialed_call import join_arguments, window_uri
+from tests.support.sign_in_settings import TEST_ISSUER
 
 pytestmark = pytest.mark.integration
 
@@ -79,8 +82,9 @@ class TestReadingAWindow:
         ]
         assert window["starts_at"] == 1
 
-    def test_call_244_a_read_carries_no_account_of_any_speaker(self, dialed_call, own_agent):
-        """CALL-244: No account reaches an agent: the window's read names the speakers by their shown names only."""
+    def test_call_430_a_persons_own_agent_reads_no_account_of_any_speaker(self, dialed_call, own_agent):
+        """CALL-430: A person's own agent reads no account: the window's read names the speakers by their shown names
+        only."""
         owner, token, seat = own_agent
         other_account, other_login = dialed_call.member()
         other = dialed_call.seat(other_login, seat.room_id)
@@ -101,6 +105,58 @@ class TestReadingAWindow:
         window = window_of(dialed_call.window(token, seat.room_id))
 
         assert [(line["seq"], line["text"]) for line in window["entries"]] == [(1, "fine")]
+
+
+def agent_party(subject):
+    """The party a line of the agent account `subject` names."""
+    return {"principal": {"iss": TEST_ISSUER, "sub": subject}, "kind": "agent"}
+
+
+@pytest.fixture
+def talked(sponsored, fake_speech):
+    """A call of the owner and a member with two agents that have accounts of their own, Mozart and Leonardo, and the
+    member's own agent, after everyone has said something: Mozart aloud and in writing, the owner aloud, the member in
+    writing and the member's own agent in writing; `own_token` is the token of that own agent."""
+    call = sponsored.call
+    sponsored.add_second_agent()
+    sponsored.own_token = call.token(sponsored.member_account)
+    call.call(sponsored.own_token, JOIN_CALL, join_arguments(sponsored.member))
+    speak_until_it_ends(sponsored)
+    call.call(sponsored.token, SAY, {"room": sponsored.owner.room_id, "text": "Geschrieben von Mozart"})
+    hear_one_sentence(sponsored, fake_speech, "Guten Tag")
+    said(sponsored.member, sponsored.owner, "Getippt")
+    call.call(sponsored.own_token, SAY, {"room": sponsored.member.room_id, "text": "Vom eigenen Agenten"})
+    return sponsored
+
+
+@pytest.mark.hears_through_fake_speech
+@pytest.mark.speaks_through_speech_origin
+class TestWhoALineNames:
+    @pytest.mark.parametrize("reader", ["token", "second_token"], ids=["the agent itself", "another agent account"])
+    def test_call_430_only_a_line_of_an_agent_with_an_account_of_its_own_names_it(self, talked, reader):
+        """CALL-430: An agent account reads `by` on each spoken and written line of an agent with an account of its own,
+        and on no line of a person or of a person's own agent."""
+        entries = entries_of(talked, getattr(talked, reader))
+
+        mozart = agent_party(talked.agent_subject)
+        assert [(entry["text"], entry["spoken"], entry.get("by")) for entry in entries] == [
+            (TEXT, True, mozart),
+            ("Geschrieben von Mozart", False, mozart),
+            ("Guten Tag", True, None),
+            ("Getippt", False, None),
+            ("Vom eigenen Agenten", False, None),
+        ]
+
+    def test_call_430_a_persons_own_agent_reads_no_line_naming_anyone(self, talked):
+        """CALL-430: A reader that is no agent account reads no party of a line."""
+        entries = entries_of(talked, talked.own_token, talked.member.room_id)
+
+        assert [(entry["text"], "by" in entry) for entry in entries] == [
+            (TEXT, False),
+            ("Geschrieben von Mozart", False),
+            ("Getippt", False),
+            ("Vom eigenen Agenten", False),
+        ]
 
 
 class TestWhatIsNotReadable:

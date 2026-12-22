@@ -41,7 +41,8 @@ if TYPE_CHECKING:
     from hopin.participation.invitations import Invitations
     from hopin.participation.leases import Leases
     from hopin.participation.live_agents import LiveAgent
-    from hopin.participation.participants import DialedAgent, Person
+    from hopin.participation.participants import DialedAgent
+    from hopin.participation.person import Person
     from hopin.participation.places import HeldRow, Place, Places
     from hopin.signaling.frames import PeerId
     from hopin.signaling.transition import NoRoom, Transition

@@ -51,7 +51,7 @@ overnightworks-logline = { git = "https://github.com/overnightworks/logline", ta
 overnightworks-speech-client = { git = "https://github.com/overnightworks/speech", tag = "v0.33.0", subdirectory = "packages/client" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.20.0" }
 overnightworks-video-client = { git = "https://github.com/overnightworks/video", tag = "v0.4.0", subdirectory = "packages/client" }
-overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.60.0" }
+overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.61.0" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/hopin"]
@@ -355,6 +355,8 @@ source_modules = [
     "hopin.participation.held_hearing",
     "hopin.participation.jpeg",
     "hopin.participation.line_budget",
+    "hopin.participation.live_agents",
+    "hopin.participation.person",
     "hopin.rooms",
     "hopin.signaling.call_format",
     "hopin.signaling.every_step",

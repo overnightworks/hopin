@@ -7,7 +7,8 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from hopin.participation.live_agents import LiveAgents
-from hopin.participation.participants import DialedAgent, Person
+from hopin.participation.participants import DialedAgent
+from hopin.participation.person import Person
 from hopin.participation.telling import tell_left
 from hopin.signaling.scheduler import DeadlineKind
 

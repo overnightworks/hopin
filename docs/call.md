@@ -111,6 +111,7 @@ Ruled by the operator:
   - CALL-88: A person's line is added for the agents the sender's page shows as joined when it is said (CALL-71), so a line said before the page shows the join is not read.
   - CALL-89: An empty or non-UTF-8 line or name, or a line beyond CALL-71's limits, takes no `seq`.
   - CALL-90: The window is kept in memory only and goes with the agent's place.
+  - CALL-430: Only a line that an agent with an account of its own said aloud or wrote carries `by`, that agent as an agent party by its account, and only a reader that is an agent account gets it.
   - CALL-244: An erasure of an account takes every line said on its token, the lines of the person's own agent included, out of each joined agent's window on its process; every other line keeps its `seq`.
   - CALL-250: An erasure ends, on its process, every agent place held under the account (its own agent's, or its own as an agent) as a lease end does, stopping that agent's speech before the lines leave, and drops the place's epoch.
   - CALL-251: A dry run counts as `agent_place`, once per room, each agent held under the account that has a place or an epoch there; a dry run after the erasure reads 0.
@@ -379,6 +380,7 @@ Ruled by the operator:
   - CALL-246: While no word was heard, `interrupted` carries `wordless: true`; it leaves in the change that hears the first word and never returns for that id. A word heard while the agent is Stopping leaves it never wordless.
   - CALL-253: A `continue_speaking` or a `speak` naming the standing hold waits while a person of its talk-over (CALL-245) speaks, and plays in the step in which the last of them ends their turn; the hold stands meanwhile.
   - CALL-384: A hearing hop's end ends only the turn that hop began; a turn a newer hop of the seat began stands until that hop ends it, so a waiting continue or speak (CALL-253) keeps waiting.
+  - CALL-441: A hearing session reopened in mid-turn ends that turn as a finished turn does (CALL-384, CALL-247); a reopening with no standing turn changes nothing.
   - CALL-254: From the change that hears the talk-over's first word, `interrupted` carries `worded_changes`, the agents library's count of its people's partials and lines whose words changed; it only rises, and a wordless hold carries none.
   - CALL-255: A `speak`, `stop_speaking` or `continue_speaking` told fewer `worded_changes` than counted is refused `stale` at once and changes nothing, a stop also without `interrupted`; so is a `speak` naming the hold when words changed while it rendered.
   - CALL-256: A person of the talk-over whose turn began after a waiting choice voids it once their voice lasts the bound: the call answers `not_interrupted`, and a new hold stands at the same place under a new id.

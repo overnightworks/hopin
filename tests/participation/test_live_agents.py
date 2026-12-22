@@ -1,9 +1,7 @@
 import pytest
 
 from hopin.participation.live_agents import LiveAgents
-from hopin.participation.participants import Person
-
-pytestmark = pytest.mark.integration
+from hopin.participation.person import Person
 
 LEASE = 30.0
 PERSON = Person("issuer", "agent-subject")

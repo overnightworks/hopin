@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from webauth.middleware import BearerGate, ProtectedResource
     from webauth.oidc import OidcRelyingParty
     from webauth.page_shell import BuiltSignInPages
-    from webauth.ports import SessionTransaction
+    from webauth.ports import AccountTheme, SessionTransaction
 
     from hopin.config.settings import RealmSettings, ServerSettings
     from hopin.signaling.features import TransitionFeature
@@ -319,10 +319,13 @@ def _build_features(
 
 
 def load_pages(
-    page_build: Path, languages: AppLanguages, request_language: Callable[[HTTPConnection], str]
+    page_build: Path,
+    languages: AppLanguages,
+    request_language: Callable[[HTTPConnection], str],
+    request_theme: Callable[[HTTPConnection], AccountTheme | None],
 ) -> tuple[PageShell, BuiltSignInPages]:
     """The build's shell and its sign-in pages, read once; a build the page shell refuses ends the start."""
-    shell = PageShell.load(page_build, languages, language_of=request_language)
+    shell = PageShell.load(page_build, languages, language_of=request_language, theme_of=request_theme)
     return shell, shell.load_sign_in_pages(SignInPageAddresses(signed_out=LOGIN_PATH, no_access=NO_ACCESS_PATH))
 
 
@@ -430,7 +433,7 @@ def create_app(
     wall_clock: Callable[[], float] = time.time,
 ) -> FastAPI:
     turn_relay = build_turn_relay(settings, turn_transport)
-    shell, sign_in_pages = load_pages(page_build, languages, dependencies.request_language)
+    shell, sign_in_pages = load_pages(page_build, languages, dependencies.request_language, dependencies.request_theme)
     sign_in_configs = build_sign_in_configs(
         settings,
         realm,

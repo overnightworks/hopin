@@ -42,7 +42,7 @@ def signaling_handler(call_store):
 
 @pytest.fixture
 def shell():
-    return load_pages(fixture_page_build(), APP_LANGUAGES, lambda _request: "de")[0]
+    return load_pages(fixture_page_build(), APP_LANGUAGES, lambda _request: "de", lambda _request: None)[0]
 
 
 @pytest.fixture
