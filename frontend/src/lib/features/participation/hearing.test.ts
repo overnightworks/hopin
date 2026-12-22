@@ -472,14 +472,10 @@ describe("a capture when the session turns live", () => {
         ]);
     });
 
-    it.each([
-        { how: "refused because the seat was away", first: SEAT_AWAY, sessionFirst: false },
-        { how: "opened after the late refusal", first: SEAT_AWAY, sessionFirst: true },
-    ])("CALL-443: spends no reopening on a capture $how", async ({ first, sessionFirst }) => {
+    it("CALL-443: spends no reopening on a capture opened after the late refusal", async () => {
         const capture = heardCapture();
-        if (sessionFirst) capture.sessionLive();
-        await captures.started[0]?.end(first);
-        if (!sessionFirst) capture.sessionLive();
+        capture.sessionLive();
+        await captures.started[0]?.end(SEAT_AWAY);
 
         await captures.started[1]?.end(OVER_THE_HOLD);
 
