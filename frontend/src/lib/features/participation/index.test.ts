@@ -8,7 +8,14 @@ import { HopClose, type CaptureOptions } from "overnightworks-speech-browser";
 import { fakeCaptures } from "./capture.fixture.ts";
 import { install } from "./index.ts";
 import { ME, hereRowsOf, installedParticipation, joined, tileActivities } from "./page.fixture.ts";
-import { FIGURE_END, HEARING_FAILURE, HEARING_PATH, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
+import {
+    FIGURE_END,
+    HEARING_CLOSE,
+    HEARING_FAILURE,
+    HEARING_PATH,
+    PARTICIPATION_SIGNAL,
+    TURN_OUTCOME,
+} from "./wire.ts";
 
 type Page = Awaited<ReturnType<typeof installedParticipation>>;
 
@@ -341,6 +348,40 @@ describe("a person's microphone capture", () => {
         await captures.started[0]?.end({ kind: "local", failure: "no-audio-track" });
         page.hear(null);
         page.hear(MICROPHONE);
+        await captures.started[1]?.stream();
+
+        expect(page.sent).toEqual([
+            { type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed: true },
+            { type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed: false },
+        ]);
+    });
+
+    it("CALL-443: opens the hop again when the session turns live after one refused as away, and reports nothing", async () => {
+        const page = await installedParticipation();
+        page.seat(false);
+        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
+        page.emit(PARTICIPATION_SIGNAL.AGENT_HEARING, { agent_id: "a1", on: true });
+        page.hear(MICROPHONE);
+        await captures.started[0]?.end({ kind: "socket", code: HEARING_CLOSE.SEAT_AWAY });
+
+        page.turnLive();
+
+        expect([live().map((capture) => capture.options.hopUrl), page.sent]).toEqual([
+            [captures.started[0]?.options.hopUrl],
+            [],
+        ]);
+        expect(captures.started).toHaveLength(2);
+    });
+
+    it("CALL-380, CALL-443: tells the server that its capture streams again once the session turned live", async () => {
+        const page = await installedParticipation();
+        page.seat(false);
+        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
+        page.emit(PARTICIPATION_SIGNAL.AGENT_HEARING, { agent_id: "a1", on: true });
+        page.hear(MICROPHONE);
+        await captures.started[0]?.end({ kind: "socket", code: 1006 });
+
+        page.turnLive();
         await captures.started[1]?.stream();
 
         expect(page.sent).toEqual([

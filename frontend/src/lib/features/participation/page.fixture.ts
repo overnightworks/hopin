@@ -69,6 +69,7 @@ export async function installedParticipation(installOn?: typeof install) {
     let lineReaders: AgentLink = { names: [], frameType: "", send: vi.fn() };
     const moreItems: Element[] = [];
     const callEndedHooks: (() => void)[] = [];
+    const sessionLiveHooks: (() => void)[] = [];
     const figureEndedHooks: ((key: string, reason: string) => void)[] = [];
     // What the camera gives: a picture's base64 text, none or an error it fails with; the bounds each request named.
     let picture: string | Error | null | Promise<string | null> = null;
@@ -138,6 +139,9 @@ export async function installedParticipation(installOn?: typeof install) {
         onCallEnded: (hook) => {
             callEndedHooks.push(hook);
         },
+        onSessionLive: (hook) => {
+            sessionLiveHooks.push(hook);
+        },
         startLink: null,
     };
     await (installOn ?? ((on) => installWith(on, players.createPlayer)))(core);
@@ -167,6 +171,11 @@ export async function installedParticipation(installOn?: typeof install) {
         endFigure: (key: string, reason: string) => {
             figureEndedHooks.forEach((hook) => {
                 hook(key, reason);
+            });
+        },
+        turnLive: () => {
+            sessionLiveHooks.forEach((hook) => {
+                hook();
             });
         },
         endCall: () => {

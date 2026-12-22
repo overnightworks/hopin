@@ -407,6 +407,9 @@ export async function installWith(
     core.onMicrophone((stream) => {
         capture.setStream(stream);
     });
+    core.onSessionLive(() => {
+        capture.sessionLive();
+    });
     core.onCallEnded(() => {
         looks.end();
         for (const agentId of shown.keys()) hide(agentId);
