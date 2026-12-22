@@ -1,6 +1,6 @@
 """Which ear marks show on each seat of a room, and why a seat is not heard, told to every seat."""
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING
@@ -52,13 +52,15 @@ class NotHearing:
         return NotHearing(MappingProxyType({**self.hops, seat: state}), self.reported)
 
     def without_hop(self, seat: PeerId) -> NotHearing:
-        return NotHearing(MappingProxyType({held: state for held, state in self.hops.items() if held != seat}), self.reported)
+        return NotHearing(
+            MappingProxyType({held: state for held, state in self.hops.items() if held != seat}), self.reported
+        )
 
     def with_report(self, seat: PeerId) -> NotHearing:
         return NotHearing(self.hops, self.reported | {seat})
 
     def without_report(self, seat: PeerId) -> NotHearing:
-        return replace(self, reported=self.reported - {seat})
+        return NotHearing(self.hops, self.reported - {seat})
 
     def without(self, seat: PeerId) -> NotHearing:
         return self.without_hop(seat).without_report(seat)
