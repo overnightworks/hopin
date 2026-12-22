@@ -1,7 +1,7 @@
 import pytest
 
 from hopin.participation.live_agents import LiveAgents
-from hopin.participation.participants import Person
+from hopin.participation.person import Person
 
 pytestmark = pytest.mark.integration
 

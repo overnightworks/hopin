@@ -17,7 +17,7 @@ from agents.member import Interrupted, WentOn
 from hopin.utf8 import utf8_length
 
 if TYPE_CHECKING:
-    from hopin.participation.participants import Person
+    from hopin.participation.person import Person
 
 LINES_PER_WINDOW: Final = 100
 TEXT_BYTES_PER_WINDOW: Final = 256 * 1024

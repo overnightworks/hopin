@@ -58,7 +58,7 @@ if TYPE_CHECKING:
     from hopin.participation.hearing import Hearing, HearingHandle
     from hopin.participation.line_budget import LineBudget
     from hopin.participation.memberships import SeatViews
-    from hopin.participation.participants import Person
+    from hopin.participation.person import Person
     from hopin.participation.places import Places
     from hopin.participation.sentence_sound import RenderedSentence
     from hopin.participation.speaking import Renderer, VoicesOffered

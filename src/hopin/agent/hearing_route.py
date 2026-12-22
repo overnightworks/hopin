@@ -53,7 +53,7 @@ from webauth.oidc import OidcRefusal
 
 from hopin.agent.workload_token import workload_token
 from hopin.config.constants import POLICY_VIOLATION_CLOSE_CODE, SESSION_RECHECK_SECONDS
-from hopin.participation.participants import Person
+from hopin.participation.person import Person
 from hopin.participation.vocabulary import HearingClose, HearingFailure, HearingRefusal, ServiceBusy
 from hopin.rooms.reference import room_reference
 from hopin.signaling.frames import PeerId

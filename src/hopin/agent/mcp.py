@@ -83,7 +83,8 @@ from hopin.participation.figures import (
     fetch_figure,
 )
 from hopin.participation.hearing import Hearing
-from hopin.participation.participants import Caller, OwnAccount, Person
+from hopin.participation.participants import Caller, OwnAccount
+from hopin.participation.person import Person
 from hopin.participation.vocabulary import (
     HEARING_PATH,
     VOICE_PATH,

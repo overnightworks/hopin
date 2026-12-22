@@ -29,7 +29,7 @@ from hopin.participation.leases import Leases
 from hopin.participation.looking import answer_in
 from hopin.participation.memberships import Membership, SeatViews
 from hopin.participation.offers import AddAsked, Offers, SendAwayAsked, add_in, send_away_in
-from hopin.participation.participants import DialedAgent, DialOutcome, OwnAccount, Person
+from hopin.participation.participants import DialedAgent, DialOutcome, OwnAccount
 from hopin.participation.person_holdings import PersonHoldings
 from hopin.participation.places import (
     InvitationStanding,
@@ -74,6 +74,7 @@ if TYPE_CHECKING:
     from hopin.participation.held_hearing import HeldHearing
     from hopin.participation.live_agents import LiveAgent
     from hopin.participation.looking import LookAnswer, Picture
+    from hopin.participation.person import Person
     from hopin.participation.places import Place
     from hopin.participation.speaking import Renderer, StopResult, VoicesOffered
     from hopin.participation.speaking_queue import ContinueResult, SpeakResult
