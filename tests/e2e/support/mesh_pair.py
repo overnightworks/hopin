@@ -198,7 +198,7 @@ class ConnectedPair:
         cut_signaling(self.tap_of(person), person)
 
     def reconnect(self, person: Page) -> None:
-        person.clock.run_for(RECONNECT_DELAYS_MS[0])
+        run_first_reconnect_delay(person)
 
     def resume(self, person: Page) -> None:
         resume_signaling(person)
@@ -216,9 +216,13 @@ def cut_signaling(tap: SignalingTap, person: Page) -> None:
     wait_for_status(person, _reconnecting_status(RECONNECT_DELAYS_MS[0]))
 
 
+def run_first_reconnect_delay(person: Page) -> None:
+    person.clock.run_for(RECONNECT_DELAYS_MS[0])
+
+
 def resume_signaling(person: Page) -> None:
     """Let the cut page's first reconnect delay pass and wait until it is in the call again."""
-    person.clock.run_for(RECONNECT_DELAYS_MS[0])
+    run_first_reconnect_delay(person)
     wait_for_status(person, IN_CALL)
 
 
