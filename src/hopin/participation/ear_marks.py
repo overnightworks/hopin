@@ -55,7 +55,7 @@ class NotHearing:
         return NotHearing(MappingProxyType({held: state for held, state in self.hops.items() if held != seat}), self.reported)
 
     def with_report(self, seat: PeerId) -> NotHearing:
-        return replace(self, reported=self.reported | {seat})
+        return NotHearing(self.hops, self.reported | {seat})
 
     def without_report(self, seat: PeerId) -> NotHearing:
         return replace(self, reported=self.reported - {seat})
