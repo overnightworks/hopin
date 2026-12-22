@@ -9,7 +9,7 @@ from hopin.config.constants import (
     ErrorReason,
     SignalType,
 )
-from tests.signaling.support.flow import POLICY_VIOLATION_CODE, events_named, expires_at, lines_of_the_handler
+from tests.signaling.support.flow import POLICY_VIOLATION_CODE, events_named, expires_at
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 from tests.support.signed_in import handshake_headers
 
@@ -41,10 +41,11 @@ class TestConnect:
         code = refused_with_code(client, handshake_headers(None), "/ws?id=someone")
 
         assert code == POLICY_VIOLATION_CODE
-        assert {entry["event"] for entry in logs} == {"handshake.refused", WEBSOCKET_EVENT}
-        assert [entry for entry in logs if entry.get("sub") is not None or "someone" in str(entry)] == []
+        assert {line["event"] for line in logs.all()} == {"handshake.refused", WEBSOCKET_EVENT}
+        assert [line for line in logs.all() if line.get("sub") is not None] == []
+        logs.assert_no_secret("someone")
         assert events_named(logs, "handshake.refused") == [
-            {"event": "handshake.refused", "reason": "no-session", "log_level": "info"}
+            {"event": "handshake.refused", "reason": "no-session", "level": "info"}
         ]
 
     def test_connect_after_the_session_ended_is_refused(self, client, stores, seed, logs):
@@ -115,10 +116,11 @@ class TestConnect:
 
         cookie_values = list(member.session.cookies.values())
         secrets_in_logs = [member.account.username, member.session.session_id, member.session.cookie_header]
-        assert [secret for secret in [*secrets_in_logs, *cookie_values] if secret in str(logs)] == []
+        for secret in [*secrets_in_logs, *cookie_values]:
+            logs.assert_no_secret(secret)
         permitted_fields = {
-            "refused": ("handshake.refused", {"event", "reason", "log_level"}),
-            "admitted": ("client.connected", {"event", "peer_id", "log_level"}),
+            "refused": ("handshake.refused", {"event", "reason", "level"}),
+            "admitted": ("client.connected", {"event", "peer_id", "level"}),
         }
         event, fields = permitted_fields[scenario]
         assert [set(entry) for entry in events_named(logs, event)] == [fields]
@@ -136,8 +138,9 @@ class TestConnect:
                 ws.receive_json()
 
         cookie_values = list(member.session.cookies.values())
-        secrets_in_logs = [member.account.username, member.account.id, member.session.session_id]
-        written = str(lines_of_the_handler(logs))
-        assert [secret for secret in [*secrets_in_logs, *cookie_values] if secret in written] == []
-        assert [set(entry) for entry in events_named(logs, "handshake.refused")] == [{"event", "reason", "log_level"}]
-        assert [set(entry) for entry in events_named(logs, "session.expired")] == [{"event", "peer_id", "log_level"}]
+        for secret in [member.account.username, member.session.session_id, *cookie_values]:
+            logs.assert_no_secret(secret)
+        # The socket's session line is logline's and names the admitted account in `sub`, by contract.
+        logs.assert_no_secret(member.account.id, logger_prefix="hopin")
+        assert [set(entry) for entry in events_named(logs, "handshake.refused")] == [{"event", "reason", "level"}]
+        assert [set(entry) for entry in events_named(logs, "session.expired")] == [{"event", "peer_id", "level"}]

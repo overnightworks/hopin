@@ -1,7 +1,7 @@
 import json
 
 import pytest
-import structlog.testing
+from logline.testing import captured
 
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.game.quiz import Judgement, Verdict
@@ -453,11 +453,10 @@ async def test_no_log_event_carries_an_answer_or_a_name(link, game_master):
     script_two_questions(game_master)
     await open_a_question([host, guest], host)
 
-    with structlog.testing.capture_logs() as logs:
+    with captured("hopin") as logs:
         await guest.say(answer(PRIVATE_ANSWER))
         await host.say(answer(PRIVATE_ANSWER))
         await sent_to_all([host, guest], answering(host, 2))
 
-    logged = json.dumps(logs, default=str)
-    assert PRIVATE_ANSWER not in logged
-    assert "guest" not in logged
+    logs.assert_no_secret(PRIVATE_ANSWER)
+    logs.assert_no_secret("guest")

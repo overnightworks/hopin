@@ -1,5 +1,3 @@
-import json
-import logging
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
@@ -12,6 +10,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from fastapi.testclient import TestClient
+from logline.testing import LogStream, captured
 from sqlalchemy.exc import DBAPIError
 from webauth.postgres import stored_key
 
@@ -169,17 +168,21 @@ class TestMigrate:
         with migrated_database.connect() as connection, pytest.raises(psycopg.errors.CheckViolation):
             connection.execute(INSERT_ROBOT_ACCOUNT)
 
-    def test_logs_no_statement_and_no_parameter_of_the_database(self, migrated_database, caplog):
-        caplog.set_level(logging.DEBUG)
+    def test_logs_no_statement_and_no_parameter_of_the_database(self, migrated_database):
         engine = create_database_engine(DatabaseSettings())
         try:
-            with pytest.raises(DBAPIError) as failure, engine.begin() as connection:
+            with (
+                captured("hopin", level="debug") as logs,
+                pytest.raises(DBAPIError) as failure,
+                engine.begin() as connection,
+            ):
                 connection.exec_driver_sql(INSERT_INTO_A_MISSING_TABLE, (SECRET_PARAMETER,))
         finally:
             engine.dispose()
 
-        assert SECRET_PARAMETER not in caplog.text + str(failure.value)
-        assert [record for record in caplog.records if record.name.startswith("sqlalchemy.engine")] == []
+        assert SECRET_PARAMETER not in str(failure.value)
+        logs.assert_no_secret(SECRET_PARAMETER)
+        assert logs.all(logger_prefix="sqlalchemy.engine") == []
 
 
 class TestServe:
@@ -213,8 +216,7 @@ class TestServe:
 
         assert [answer.status for answer in answers] == [HTTPStatus.OK, HTTPStatus.SERVICE_UNAVAILABLE]
         output = capsys.readouterr()
-        records = [json.loads(line) for line in output.out.splitlines() if line.startswith("{")]
-        (refusal,) = (record for record in records if record["event"] == "database.refused")
+        (refusal,) = LogStream(output.out, strict=False).events("database.refused")
         assert refusal["reason"] == "not_answering"
         assert urlsplit(gate.url).hostname not in output.out + output.err
         # The password may equal the user, and in CI both are "postgres", which the logger's own name

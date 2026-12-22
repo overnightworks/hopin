@@ -3,7 +3,7 @@
 import pytest
 from redis.exceptions import RedisError
 
-from hopin.game.table import TABLE, Line
+from hopin.game.table import Line
 from hopin.game.voice import GAME_SPEAKER
 from tests.game.support.table_world import (
     ENDED,
@@ -14,6 +14,7 @@ from tests.game.support.table_world import (
     asked,
     call_of,
     game_frames,
+    game_of,
     let_every_task_run,
     open_a_question,
     script_two_questions,
@@ -31,10 +32,6 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 def withheld_of(holdings):
     """The quiz transcripts the export withholds, by count."""
     return {entry.kind: entry.count for entry in holdings.features.withheld}
-
-
-async def game_of(handler, browser):
-    return (await handler.calls.load(browser.room_id)).section(TABLE)
 
 
 async def in_round_two_with_a_point(link, game_master, *names):

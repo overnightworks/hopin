@@ -6,7 +6,7 @@ import json
 
 from hopin.config.constants import SignalType
 from hopin.game.quiz import QUIZ_ROUNDS, Speaker, Turn, question_request
-from hopin.game.table import Line
+from hopin.game.table import TABLE, Line
 from hopin.game.vocabulary import GamePhase, GameSignal
 from tests.game.support.fake_game_master import DEFAULT_QUESTION
 from tests.game.support.quiz_texts import TOPICS, answers_in_reveal
@@ -180,6 +180,11 @@ async def let_every_task_run():
     """Let the other tasks run to their next wait; for the absence of a step that no frame announces."""
     for _ in range(YIELD_CAP):
         await asyncio.sleep(0)
+
+
+async def game_of(handler, browser):
+    """The game's section of the browser's room as stored."""
+    return (await handler.calls.load(browser.room_id)).section(TABLE)
 
 
 async def call_of(link, *names):
