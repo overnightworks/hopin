@@ -18,7 +18,8 @@ from tests.e2e.support.dialed_agent import AGENT_TILE, OWN_TILE, room_of_link
 from tests.e2e.support.media import LOUD, SILENCE, SPEAK_ON_DEMAND
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker
-from tests.participation.support.figures import Answer, FigureOrigin, digest_of, figure_url, glb, ok
+from tests.participation.support.figure_scene import figure_look, figure_of
+from tests.participation.support.figures import Answer, FigureOrigin, figure_url, glb, ok
 from tests.support.speech_origin import event_stream, silent_wav, speaking
 
 if TYPE_CHECKING:
@@ -159,15 +160,11 @@ def figure_chunk_urls(base_url: str) -> set[str]:
     return {f"{base_url}{url}" for url in urls_of_the_chunks_of(FIGURE_MODULE)}
 
 
-def figure_of(url: str, body: bytes) -> dict[str, str]:
-    return {"url": url, "sha256": digest_of(body)}
-
-
 @pytest.mark.parametrize(
     "figure",
     [
-        pytest.param(figure_of(UNDRAWABLE_URL, UNDRAWABLE), id="a file the figure cannot draw"),
-        pytest.param(figure_of(MISSING_URL, b""), id="a file the source does not hold"),
+        pytest.param(figure_look(UNDRAWABLE_URL, UNDRAWABLE), id="a file the figure cannot draw"),
+        pytest.param(figure_look(MISSING_URL, b""), id="a file the source does not hold"),
     ],
 )
 def test_a_failed_figure_leaves_the_symbol_and_no_canvas(
@@ -176,7 +173,7 @@ def test_a_failed_figure_leaves_the_symbol_and_no_canvas(
     """CALL-56: A figure that cannot be drawn or fetched ends, and the tile shows its symbol with no canvas."""
     scene = scene_of(DESKTOP)
 
-    scene.member_adds_and_the_agent_accepts(figure)
+    scene.member_adds_and_the_agent_accepts(looks=[figure])
 
     for person in scene.everyone:
         tile = person.locator(AGENT_TILE)
@@ -193,7 +190,7 @@ def test_with_figures_off_no_file_that_holds_the_figure_code_is_requested(
     """CALL-56: Without a figure source the page never requests the figure chunk, whoever has a figure to name."""
     scene = scene_of(DESKTOP)
 
-    scene.member_adds_and_the_agent_accepts(figure_of(UNDRAWABLE_URL, UNDRAWABLE))
+    scene.member_adds_and_the_agent_accepts(looks=[figure_look(UNDRAWABLE_URL, UNDRAWABLE)])
 
     figure_chunks = figure_chunk_urls(e2e_server.base_url)
     assert figure_chunks
@@ -324,8 +321,8 @@ def tops_of_one_wave(person: Page, at_rest: float, gesture: Callable[[], object]
 def everyone_with_the_figure_drawn(scene: Scene, clip: dict[str, str]) -> dict[Page, float]:
     """The persona's figure with `clip` as its wave is accepted and a late joiner is in: each browser of the call with
     its page clock held and the arm's top at rest."""
-    figure = figure_of(DRAWABLE_URL, DRAWABLE) | {"gestures": {WAVE: clip}}
-    scene.member_adds_and_the_agent_accepts(figure)
+    figure = figure_look(DRAWABLE_URL, DRAWABLE) | {"gestures": {WAVE: clip}}
+    scene.member_adds_and_the_agent_accepts(looks=[figure])
     for person in scene.everyone:
         held_once_drawn(person)
     late = scene.person_joins_late()
@@ -389,7 +386,7 @@ def test_the_figure_turns_toward_the_tile_of_whoever_speaks_on_every_page_and_to
     """CALL-66: While a person speaks, the figure on each seat's page listens to that person's tile, the own tile on
     the speaker's page, and to nobody once they are silent."""
     scene = scene_of(DESKTOP)
-    scene.member_adds_and_the_agent_accepts(figure_of(DRAWABLE_URL, DRAWABLE))
+    scene.member_adds_and_the_agent_accepts(looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
     listeners = [scene.host, scene.member]
@@ -418,7 +415,7 @@ def test_the_figure_speaks_an_agents_sentence_with_its_voice_and_mood_on_every_p
     """CALL-67: While an agent's sentence plays, its figure on every seat's page is handed the sound's audio node and
     the mood the agent named, and once the sentence ended, no sentence."""
     scene = scene_of(DESKTOP)
-    scene.member_adds_and_the_agent_accepts(figure_of(DRAWABLE_URL, DRAWABLE))
+    scene.member_adds_and_the_agent_accepts(looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
     speaking(speech_origin, event_stream(silent_wav(SENTENCE_SECONDS)))
@@ -486,7 +483,7 @@ def test_an_agent_that_states_thinking_while_its_sentence_sounds_keeps_speaking_
     ends as too slow, and the sound outlasts the test's looking, which ends it by stopping the agent."""
     expected_request_failures.append(f"{e2e_server.base_url}{VOICE_PATH}/")
     scene = scene_of(form_factor)
-    speaker = Speaker(scene, speech_origin, figure=figure_of(DRAWABLE_URL, DRAWABLE))
+    speaker = Speaker(scene, speech_origin, looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
     for person in scene.everyone:
         held_once_drawn(person)
     rest = {person: arm_top_at_rest(person) for person in scene.everyone}
@@ -523,7 +520,7 @@ def test_a_framing_the_agent_sets_reaches_every_figure_and_a_late_joiners_mounts
     joins later mounts its figure in the current one, and a framing at a place the agent does not hold is refused as
     not_active."""
     scene = scene_of(DESKTOP)
-    scene.member_adds_and_the_agent_accepts(figure_of(DRAWABLE_URL, DRAWABLE))
+    scene.member_adds_and_the_agent_accepts(looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
 

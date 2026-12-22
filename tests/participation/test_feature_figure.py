@@ -30,7 +30,7 @@ from tests.participation.support.figure_scene import (
     REFUSED_EVENT,
     accept_invitation,
     accept_with,
-    figure_of,
+    figure_look,
     joined_with,
     offered_tools,
     read_figure,
@@ -77,7 +77,7 @@ def joined_with_clip(scene, figure_origin, clip=CLIP, answer=None):
     own bytes when none); the path the owner's seat was told for the clip."""
     figure_origin.serve(figure_url(), ok(FILE))
     figure_origin.serve(clip_of_wave(), ok(clip) if answer is None else answer)
-    assert not accept_with(scene, figure_of(figure_url(), clips={WAVE: (clip_of_wave(), clip)})).is_error
+    assert not accept_with(scene, looks=[figure_look(figure_url(), clips={WAVE: (clip_of_wave(), clip)})]).is_error
     return scene.owner.frame_of_type(JOINED)["gestures"][WAVE]
 
 
@@ -102,7 +102,7 @@ class TestTheFigureModule:
 
 class TestTheFigureAtAccept:
     def test_an_accept_without_a_figure_joins_with_no_figure_on_the_tile(self, scene):
-        accept_with(scene, None)
+        accept_with(scene)
 
         assert "figure" not in scene.owner.frame_of_type(JOINED)
 
@@ -110,7 +110,7 @@ class TestTheFigureAtAccept:
         self, scene, figure_origin
     ):
         figure_origin.serve(figure_url(), ok(FILE))
-        accept_with(scene, figure_of(figure_url()))
+        accept_with(scene, looks=[figure_look(figure_url())])
         told = [seat.frame_of_type(JOINED).get("figure") for seat in (scene.owner, scene.member)]
         _, later_login = scene.call.member()
         later = scene.call.seat(later_login, scene.owner.room_id)
@@ -121,7 +121,7 @@ class TestTheFigureAtAccept:
     @pytest.mark.parametrize("sources", [[]])
     def test_with_no_source_allowed_the_agent_joins_with_no_figure_and_the_code_is_logged(self, scene):
         with structlog.testing.capture_logs() as logs:
-            accept_with(scene, figure_of(figure_url()))
+            accept_with(scene, looks=[figure_look(figure_url())])
 
         assert "figure" not in scene.owner.frame_of_type(JOINED)
         assert [entry["reason"] for entry in refusals_in(logs)] == [FigureRefusal.NO_SOURCE.value]
@@ -151,7 +151,7 @@ class TestTheFigureAtAccept:
         self, scene, figure_origin, url, code
     ):
         with structlog.testing.capture_logs() as logs:
-            accepted = accept_with(scene, figure_of(url))
+            accepted = accept_with(scene, looks=[figure_look(url)])
 
         assert accepted.outcome == {"room": scene.owner.room_id, "name": scene.agent_name}
         assert "figure" not in scene.owner.frame_of_type(JOINED)
@@ -190,19 +190,19 @@ class TestTheFigureAtAccept:
     @pytest.mark.parametrize(
         "figure",
         [
-            pytest.param(figure_of(figure_url().replace("https:", "http:")), id="http"),
-            pytest.param(figure_of(f"{figure_url()}?v=1"), id="a query"),
+            pytest.param(figure_look(figure_url().replace("https:", "http:")), id="http"),
+            pytest.param(figure_look(f"{figure_url()}?v=1"), id="a query"),
             pytest.param(
-                figure_of(figure_url(), clips={WAVE: (f"{clip_of_wave()}?v=1", CLIP)}), id="a clip with a query"
+                figure_look(figure_url(), clips={WAVE: (f"{clip_of_wave()}?v=1", CLIP)}), id="a clip with a query"
             ),
-            pytest.param({"url": figure_url(), "sha256": digest_of(FILE).upper()}, id="an uppercase digest"),
+            pytest.param(figure_look(figure_url()) | {"sha256": digest_of(FILE).upper()}, id="an uppercase digest"),
         ],
     )
     def test_a_figure_the_accept_record_refuses_is_a_tool_error_naming_the_figure(self, scene, figure):
-        accepted = accept_with(scene, figure)
+        accepted = accept_with(scene, looks=[figure])
 
         assert (accepted.is_error, accepted.outcome) == (True, None)
-        assert accepted.text.partition(": ")[2].startswith("figure")
+        assert accepted.text.partition(": ")[2].startswith("looks.0.figure.")
         assert [item["state"] for item in scene.standings()] == ["invited"]
 
 
@@ -314,7 +314,7 @@ class TestTheRoute:
         second = scene.call.agent_token(owner=SECOND_OWNER, subject="second-agent", agent_name="Haydn")
         scene.call.standing(second)
         scene.call.listen(second, [STANDING_URI])
-        assert not accept_with(scene, figure_of(second_url), token=second, name="Haydn").is_error
+        assert not accept_with(scene, looks=[figure_look(second_url)], token=second, name="Haydn").is_error
 
         assert read_figure(scene, path).content == FILE
 
@@ -325,7 +325,7 @@ class TestThePersonasClips:
     ):
         figure_origin.serve(figure_url(), ok(FILE))
         figure_origin.serve(clip_of_wave(), ok(CLIP))
-        accept_with(scene, figure_of(figure_url(), clips={WAVE: (clip_of_wave(), CLIP)}))
+        accept_with(scene, looks=[figure_look(figure_url(), clips={WAVE: (clip_of_wave(), CLIP)})])
         told = [seat.frame_of_type(JOINED).get("gestures") for seat in (scene.owner, scene.member)]
         _, later_login = scene.call.member()
         later = scene.call.seat(later_login, scene.owner.room_id)
@@ -334,11 +334,13 @@ class TestThePersonasClips:
         path = told[0][WAVE]
         assert (path.startswith(f"{CLIP_FILES.path}/"), read_figure(scene, path).content) == (True, CLIP)
 
-    def test_an_accept_without_a_clip_joins_with_no_gestures_on_the_tile(self, scene, figure_origin):
+    def test_call_80_a_figure_look_without_a_clip_or_a_room_joins_with_neither_on_the_tile(self, scene, figure_origin):
         figure_origin.serve(figure_url(), ok(FILE))
-        accept_with(scene, figure_of(figure_url()))
+        accept_with(scene, looks=[figure_look(figure_url())])
 
-        assert "gestures" not in scene.owner.frame_of_type(JOINED)
+        joined = scene.owner.frame_of_type(JOINED)
+
+        assert ("gestures" in joined, "room" in joined) == (False, False)
 
     def test_a_clip_is_served_as_a_gltf_binary_that_is_kept_privately_for_good(self, scene, figure_origin):
         path = joined_with_clip(scene, figure_origin)
@@ -369,7 +371,7 @@ class TestThePersonasClips:
     ):
         figure_origin.serve(figure_url(), ok(FILE))
         with structlog.testing.capture_logs() as logs:
-            accept_with(scene, figure_of(figure_url(), clips={WAVE: (url, CLIP)}))
+            accept_with(scene, looks=[figure_look(figure_url(), clips={WAVE: (url, CLIP)})])
 
         joined = scene.owner.frame_of_type(JOINED)
         assert ("figure" in joined, "gestures" in joined) == (True, False)
@@ -386,7 +388,7 @@ class TestThePersonasClips:
 
     def test_a_clip_of_an_agent_whose_figure_is_refused_is_dropped_with_it(self, scene, figure_origin):
         other_host = figure_url().replace("figures.", "other.")
-        accept_with(scene, figure_of(other_host, clips={WAVE: (clip_of_wave(), CLIP)}))
+        accept_with(scene, looks=[figure_look(other_host, clips={WAVE: (clip_of_wave(), CLIP)})])
 
         joined = scene.owner.frame_of_type(JOINED)
 
@@ -454,12 +456,12 @@ class TestTheGestureTool:
         assert GESTURE_TOOL in offered_tools(gesturing)
 
     def test_call_64_an_agent_whose_figure_was_refused_is_not_offered_it(self, scene):
-        accept_with(scene, figure_of(figure_url().replace("figures.", "other.")))
+        accept_with(scene, looks=[figure_look(figure_url().replace("figures.", "other."))])
 
         assert GESTURE_TOOL not in offered_tools(scene)
 
     def test_call_64_an_agent_without_a_figure_is_not_offered_it(self, scene):
-        accept_with(scene, None)
+        accept_with(scene)
 
         assert GESTURE_TOOL not in offered_tools(scene)
 
@@ -467,7 +469,10 @@ class TestTheGestureTool:
         ("joined_before", "change", "gained"),
         [
             pytest.param(
-                False, lambda scene: accept_invitation(scene, figure_of(figure_url())), True, id="a figure shown"
+                False,
+                lambda scene: accept_invitation(scene, looks=[figure_look(figure_url())]),
+                True,
+                id="a figure shown",
             ),
             pytest.param(
                 True,
@@ -483,7 +488,7 @@ class TestTheGestureTool:
         figure_origin.serve(figure_url(), ok(FILE))
         scene.invite()
         if joined_before:
-            accept_invitation(scene, figure_of(figure_url()))
+            accept_invitation(scene, looks=[figure_look(figure_url())])
         before = GESTURE_TOOL in offered_tools(scene)
         with scene.call.open_listen(scene.token, [STANDING_URI], tools=True) as stream:
             change(scene)
