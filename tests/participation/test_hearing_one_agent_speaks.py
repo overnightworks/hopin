@@ -404,7 +404,8 @@ class TestASoundThatRanDry:
     def test_call_167_the_floor_is_kept_until_a_late_rest_has_had_its_time_to_play(
         self, two_agents, speech_origin, fake_speech, meanwhile
     ):
-        """CALL-160, CALL-442, CALL-167: the second half arrives after the first played out, and sounds from then."""
+        """CALL-160, CALL-442, CALL-167, CALL-118, CALL-218: the second half arrives after the first played out, and
+        sounds from then."""
         half = SENTENCE_SECONDS / 2
         head, rest = event_stream_in_two(SOUND)
         speech_origin.serve(SPEECH_PATH, head, later=rest)
