@@ -1,7 +1,0 @@
-claim_id = "5db9cfef96f944cea128705b3c4f5b35"
-agent = "Claude 99f1bbf6-fc12-4f21-b8c8-7d2427cf80d3"
-role = "builder"
-base = "813f8952af0a794b9d5154a5ff7636051754667f"
-branch = "fix/failing-voice-test-outage"
-scope = ["tests/e2e/participation/test_agent_speaks.py", "tests/e2e/support/speaker.py"]
-opened_commit = "aebdd0f7324ec745ff0b00b95fc3be07e256deda"
