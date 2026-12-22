@@ -230,7 +230,7 @@ Ruled by the operator:
   - CALL-115: `speak` answers `Spoken(spoken)` at the moment its sentence starts (HEARING-15 of the agents' contract), not when it is queued and not when its sound is whole.
   - CALL-116: The speech client streams the WAV with each voice sentence's word marks after its audio (`speak_stream_with_preference`, `stream_format` `sse`); HopIn keeps each chunk and the marks as they arrive, and the sentence starts at its first chunk.
   - CALL-117: The sentence's length is the exact one the stream tells at its end, counted from the sound's PCM bytes, so a streaming WAV that declares no size is as long as the frames it holds.
-  - CALL-118: The sentence ends when that length has run out on the server's clock since it started, so a call that waits behind the agent's earlier sentences answers when the previous one has ended and a refusal answers at once.
+  - CALL-118: The sentence ends when that length has been played on the server's clock since it started, the time its sound had run dry not counted (CALL-442), so a call that waits behind the agent's earlier sentences answers when the previous one has ended and a refusal answers at once.
   - CALL-119: The agents library's floor (`agents.floor`) orders each agent's sentences, in memory only: HopIn enters a sentence at its first chunk and the floor starts the sentences in the order they were entered (HEARING-14 of the agents' contract).
   - CALL-167: In one call one agent speaks at a time: while another has the floor there, a `speak` is refused `taken` and nothing of it sounds (HEARING-160 to HEARING-184 of the agents' contract).
   - CALL-432: A `speak` refused `taken` enters no window, writes no chat line and leaves the agent's stated thinking and outcome standing.
@@ -396,7 +396,7 @@ Ruled by the operator:
   - CALL-215: A `continue_speaking` is refused `not_interrupted` when no hold or another one stands, also while the agent only stops its sentence (CALL-69), and changes nothing.
   - CALL-216: A `continue_speaking` for an agent with no active place there is refused `not_active`.
   - CALL-217: Every seat is told `agent_continued` with the agent's id, which resumes the agent's player and shows its tile speaking again, unless the held sentence plays again from its start (CALL-238).
-  - CALL-218: The queue keeps the time its playing sentence has played, counted on the scheduler's clock while no hold stands, so a continued held sentence ends when its rest has run out, its whole length after a replay (CALL-238).
+  - CALL-218: The queue keeps the time its playing sentence has played, counted on the scheduler's clock while no hold stands and its sound has not run dry (CALL-442), so a continued held sentence ends when its rest has run out, its whole length after a replay (CALL-238).
   - CALL-219: A held sentence whose sound was still streaming at the hold ends the same way.
   - CALL-220: When the held sentence had not started, the queue's first sentence starts when the continue plays.
   - CALL-221: After a choice played, a person whose voice then lasts the bound holds the agent again under a new id, also one who began while the agent spoke or was held, below the bound when it played.
