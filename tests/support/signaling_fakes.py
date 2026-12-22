@@ -7,6 +7,7 @@ from types import MappingProxyType, SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock
 
+import structlog
 from fastapi import APIRouter
 from starlette.websockets import WebSocketState
 
@@ -15,11 +16,13 @@ from hopin.errors import InvalidMessageError
 from hopin.rooms.models import Account
 from hopin.signaling.features import PersonPart, TransitionFeature
 from hopin.signaling.scheduler import InMemoryDeadlines
-from hopin.signaling.transition import RoomView, Section, Work
+from hopin.signaling.transition import RoomView, Section, Work, failure_fields
 from tests.support.manual_scheduler import ARRIVAL_CAP_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 ROOM_LIMIT = 5
 
@@ -373,7 +376,9 @@ class WorkingFeature(TransitionFeature):
         if frame.signal_type == "work":
             transition.dispatch(Work(key, frame.data.get("seat", peer_id)))
         elif frame.signal_type == "step":
-            self._transitions.in_own_turn(self._step(key), "working_step.failed")
+            self._transitions.in_own_turn(
+                self._step(key), lambda error: logger.error("working_step.failed", **failure_fields(error))
+            )
         else:
             transition.stop(key)
         return True

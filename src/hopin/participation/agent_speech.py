@@ -6,6 +6,7 @@ told to every seat at once and placed when the seats report their sound stopped 
 from functools import partial
 from typing import TYPE_CHECKING
 
+import structlog
 from agents.member import Interrupted, StopSpeakingRefusal
 
 from hopin.participation.frames import (
@@ -21,6 +22,7 @@ from hopin.participation.speaking import HoldChange, Speaking, StopResult, Turn
 from hopin.participation.telling import send_in_room, voices_of
 from hopin.participation.text import clean_line, one_line
 from hopin.participation.vocabulary import NamedHold, SpeakFailure
+from hopin.signaling.transition import failure_fields
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
@@ -39,6 +41,8 @@ if TYPE_CHECKING:
     from hopin.signaling.replay import Supersedes
     from hopin.signaling.scheduler import Deadlines
     from hopin.signaling.transition import FeatureTransitions, RoomView, Transition
+
+logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
 def _tell_voice(agent: DialedAgent, sentence: QueuedSentence, view: RoomView, transition: Transition) -> None:
@@ -294,4 +298,7 @@ class AgentSpeech:
         return self._speaking.is_speaking(agent) or self._is_held(agent)
 
     def _in_own_turn(self, agent: DialedAgent, step: Coroutine[None, None, None]) -> None:
-        self._transitions.in_own_turn(step, "agent_announcement.failed", agent_id=agent.agent_id)
+        self._transitions.in_own_turn(
+            step,
+            lambda error: logger.error("agent_announcement.failed", agent_id=agent.agent_id, **failure_fields(error)),
+        )

@@ -35,7 +35,7 @@ from hopin.signaling.frames import (
 )
 from hopin.signaling.routing import RoomRouting
 from hopin.signaling.seats import Connection, SeatSnapshot
-from hopin.signaling.transition import Calls, Committed, CoreTransition
+from hopin.signaling.transition import Calls, Committed, CoreTransition, failure_fields
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Sequence
@@ -129,9 +129,7 @@ class SignalingHandler:
     async def _every_feature(self, steps: Iterable[Callable[[], Awaitable[None]]]) -> None:
         """Run the step of every feature, so a feature's failure never skips the features after it, and raise the first
         failure once the last has run."""
-        await run_every_step(
-            steps, lambda failure: logger.warning("feature_hook.failed", error_type=type(failure).__name__)
-        )
+        await run_every_step(steps, lambda failure: logger.warning("feature_hook.failed", **failure_fields(failure)))
 
     async def shut_down(self) -> None:
         """Shut the call's features down in order and wait until each has cleaned up; the calls' feature state ends with
@@ -234,7 +232,7 @@ class SignalingHandler:
     async def _fail_seat(self, connection: Connection, failure: Exception) -> None:
         """A commit this process cannot make, because it lost its lease, a store did not answer or a frame was refused,
         closes the acting socket; the page reconnects and resumes the seat if this process still holds it."""
-        await logger.aerror("call_commit.failed", peer_id=connection.peer_id, error_type=type(failure).__name__)
+        await logger.aerror("call_commit.failed", peer_id=connection.peer_id, **failure_fields(failure))
         connection.dropped = True
         await self._seats.close_socket(connection.websocket, SERVER_ERROR_CLOSE_CODE)
 
@@ -301,7 +299,7 @@ class SignalingHandler:
                     await self._routing.handle_disconnect(connection.peer_id)
             except COMMIT_FAILURES as failure:
                 # The seat stays in the store for the lapse or the sweep of this process to free.
-                await logger.aerror("call_end.failed", peer_id=connection.peer_id, error_type=type(failure).__name__)
+                await logger.aerror("call_end.failed", peer_id=connection.peer_id, **failure_fields(failure))
 
     async def _handle_message(self, connection: Connection, raw_data: str) -> None:
         peer_id = connection.peer_id

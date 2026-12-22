@@ -8,7 +8,7 @@ from hopin.errors import InvalidMessageError
 from hopin.rooms.reference import room_reference
 from hopin.signaling.features import TransitionFeature
 from hopin.signaling.replay import Supersedes
-from hopin.signaling.transition import Section
+from hopin.signaling.transition import Section, failure_fields
 from hopin.stage.frames import (
     AgentKey,
     AppEntry,
@@ -212,7 +212,7 @@ class StageTransitions(TransitionFeature):
             return
         # A follower's broken write must not fail the opener's frame, which a state every tenth of a second would make
         # likely; the log carries the error's type alone.
-        transition.log_broken_writes_as("stage_state.failed")
+        transition.log_broken_writes_with(lambda error: logger.error("stage_state.failed", **failure_fields(error)))
         relayed = StateFrame(attachment, state, age_ms).to_json()
         for member in view.members:
             if member != peer_id:
