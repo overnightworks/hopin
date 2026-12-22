@@ -1,0 +1,8 @@
+claim_id = "c049ee79f78840aa9ce12aa366771a07"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "3b0bcdfc0698b92af0292cfc09234dd844a813c9"
+branch = "claude/issue-1618-by-on-agents-lines"
+scope = ["docs/agent-endpoint.md", "docs/call.md", "src/hopin/agent/mcp.py", "src/hopin/participation", "tests/participation"]
+opened_commit = "4ce6bd5ae4629e8923e1d80c20a78dd3f7093a29"
+whole_reason = "one fact travels from the line's writer through the window to its reader"
