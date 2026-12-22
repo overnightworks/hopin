@@ -799,8 +799,8 @@ class TestNotHearing:
     async def test_call_372_381_a_busy_refusal_drops_an_earlier_report_and_keeps_a_later_one(
         self, scheduler, participation, invitation_of, reports_before, reports_during_the_wait, after_the_wait
     ):
-        """CALL-372, CALL-381: A busy refusal drops the report the seat's page made before it, so the seat shows heard
-        again at the Retry-After; a report made after the refusal shows once the wait is over."""
+        """CALL-372, CALL-381, CALL-382: A busy refusal drops the report the seat's page made before it, so the seat
+        shows heard again at the Retry-After; a report made after the refusal shows only once the wait is over."""
         owner, member, agent = await invitation_of(OWNER)
         if reports_before:
             await owner.say(capture_closed(closed=True))
@@ -808,10 +808,11 @@ class TestNotHearing:
         refused = newest_seats(member)
         if reports_during_the_wait:
             await owner.say(capture_closed(closed=True))
+        still_waiting = newest_seats(member)
 
         await advanced(scheduler, 5)
 
-        assert refused == [a_seat(owner, [agent], HearingFailure.BUSY)]
+        assert [refused, still_waiting] == [[a_seat(owner, [agent], HearingFailure.BUSY)]] * 2
         assert [newest_seats(browser) for browser in (owner, member)] == [[a_seat(owner, [agent], after_the_wait)]] * 2
 
     async def test_call_382_374_the_derived_no_access_shows_before_the_report(self, link, participation, invitation_of):
