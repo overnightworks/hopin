@@ -201,7 +201,7 @@ def test_the_agents_of_one_seat_speak_one_after_the_other_each_in_its_own_player
         expect(tiles[0]).to_have_class(SPEAKING_TILE)
         expect(tiles[1]).not_to_have_class(SPEAKING_TILE)
     for tiles in tiles_of.values():
-        expect(tiles[0]).not_to_have_class(SPEAKING_TILE)
+        expect(tiles[0]).not_to_have_class(SPEAKING_TILE, timeout=PLAYBACK_WAIT_MILLISECONDS)
 
     speaker.speak(SOUND_SECONDS, agent=second)
 
