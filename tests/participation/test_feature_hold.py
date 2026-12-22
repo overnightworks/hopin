@@ -198,16 +198,15 @@ class TestAPersonStartsSpeaking:
 
         assert (standing(participation, room_id), stops(host)) == ((None, None), [])
 
-    async def test_call_69_only_the_agent_that_hears_the_person_is_held(self, participation, hops, call):
+    async def test_call_69_an_agent_that_does_not_hear_the_person_is_not_held(self, participation, hops, call):
         """CALL-69."""
         host, guest, *_ = call
         room_id = room_of(host)
-        await speak(participation, room_id=room_id, render=LONG)
         await speak(participation, room_id=room_id, render=LONG, who=HOST)
 
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
 
-        assert [standing(participation, room_id, person) for person in (GUEST, HOST)] == [("1", False), (None, None)]
+        assert (standing(participation, room_id, HOST), stops(host), holds(host)) == ((None, None), [], [])
 
     async def test_call_69_a_person_starting_while_the_agent_is_held_opens_no_second_hold_and_tells_no_second_frame(
         self, participation, hops, call

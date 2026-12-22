@@ -231,6 +231,9 @@ Ruled by the operator:
   - CALL-117: The sentence's length is the exact one the stream tells at its end, counted from the sound's PCM bytes, so a streaming WAV that declares no size is as long as the frames it holds.
   - CALL-118: The sentence ends when that length has run out on the server's clock since it started, so a call that waits behind the agent's earlier sentences answers when the previous one has ended and a refusal answers at once.
   - CALL-119: The agents library's floor (`agents.floor`) orders each agent's sentences, in memory only: HopIn enters a sentence at its first chunk and the floor starts the sentences in the order they were entered (HEARING-14 of the agents' contract).
+  - CALL-167: In one call one agent speaks at a time: while another has the floor there, a `speak` is refused `taken` and nothing of it sounds (HEARING-160 to HEARING-184 of the agents' contract).
+  - CALL-432: A `speak` refused `taken` enters no window, writes no chat line and leaves the agent's stated thinking and outcome standing.
+  - CALL-433: A held agent that gives way ends as at its own `stop_speaking`: its waiting `speak` calls answer `stopped`, the cut line enters every window, its window drops `interrupted` with no `went_on`, and every seat gets `agent_stop`.
   - CALL-120: An agent has at most 10 sentences waiting behind the one that plays, those still being rendered and not dropped counted among the waiting.
   - CALL-121: A sentence starts when the previous one has ended, never earlier, also when the speech service still renders that one.
   - CALL-122: When a sentence starts it stands in the call's chat once as the agent's line, as `say` writes one.
@@ -281,7 +284,6 @@ Ruled by the operator:
   - CALL-242: A seat holds at once a sound not started there or played past the last word end named; until a word-end hold settles the tile shows `speaking`, and one a stop or mute overtook sets no pause.
   - CALL-165: The browser plays nothing for an agent the stage does not show.
   - CALL-166: The agent's tile (CALL-50) shows `speaking` from the start of one of its sounds to the end of its last, and `present` otherwise.
-  - CALL-167: Two agents' sounds overlap, each in its own player and its own tile.
   - CALL-168: The agent's leave, a new seat's announcement and the call's end close its player, so no later sound plays.
   - CALL-169: A sound the browser's autoplay rule refuses shows no error, for the sentence stands in the chat.
   - CALL-170: HopIn's workload token is the same one the hearing hops use (CALL-58): sentences within its lifetime post one grant and a refused fetch is not kept.

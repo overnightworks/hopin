@@ -177,35 +177,40 @@ def test_an_agent_that_leaves_takes_its_tile_and_the_sound_it_plays_from_every_b
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
-def test_both_agents_of_one_seat_speak_each_through_its_own_player_and_its_own_tile(
+def test_the_agents_of_one_seat_speak_one_after_the_other_each_in_its_own_player_and_tile(
     scene_of: Callable[[dict[str, Any]], Scene],
     speech_origin: Origin,
     second_own_account_agent: OwnAccountAgent,
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-60, CALL-167: Two agents of one seat speak at once: each sound plays in its own player in every browser, and
-    each
-    tile shows speaking apart from the other's. The players start together, so the order of their starts is open."""
+    """CALL-60, CALL-157, CALL-167: While one agent of a seat speaks the other's `speak` is refused `taken`; once the
+    first has ended, the other speaks in its own player in every browser and only its tile shows speaking."""
     speaker = Speaker(scene_of(form_factor), speech_origin, other=second_own_account_agent)
     first, second = speaker.scene.agent, second_own_account_agent
-
-    speaker.speak(LONGER_SOUND_SECONDS, agent=first)
-    speaker.speak(SOUND_SECONDS, agent=second)
-
     everyone = speaker.scene.everyone
     tiles_of = {
         person: [person.locator(AGENT_TILE).filter(has_text=agent.name) for agent in (first, second)]
         for person in everyone
     }
+
+    speaker.speak(LONGER_SOUND_SECONDS, agent=first)
+    refused = speaker.speak_behind(SOUND_SECONDS, agent=second).result(REQUEST_SECONDS)
+
+    assert refused.refused == SpeakRefusal.TAKEN
     for tiles in tiles_of.values():
         expect(tiles[0]).to_have_class(SPEAKING_TILE)
-        expect(tiles[1]).to_have_class(SPEAKING_TILE)
-    for tiles in tiles_of.values():
         expect(tiles[1]).not_to_have_class(SPEAKING_TILE)
-        expect(tiles[0]).to_have_class(SPEAKING_TILE)
-    for person, tiles in tiles_of.items():
+    for tiles in tiles_of.values():
         expect(tiles[0]).not_to_have_class(SPEAKING_TILE)
-        assert sorted(speaker.started(person)) == [SOUND_SECONDS, LONGER_SOUND_SECONDS]
+
+    speaker.speak(SOUND_SECONDS, agent=second)
+
+    for tiles in tiles_of.values():
+        expect(tiles[1]).to_have_class(SPEAKING_TILE)
+        expect(tiles[0]).not_to_have_class(SPEAKING_TILE)
+    for person, tiles in tiles_of.items():
+        expect(tiles[1]).not_to_have_class(SPEAKING_TILE)
+        assert speaker.started(person) == [LONGER_SOUND_SECONDS, SOUND_SECONDS]
 
 
 def test_the_recording_counts_the_chunks_of_one_player_as_one_sound_whatever_another_player_starts_between(

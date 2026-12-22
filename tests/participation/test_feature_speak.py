@@ -345,15 +345,6 @@ class TestTheOrder:
 
         assert voices.get(voice_id) is None
 
-    async def test_call_60_each_agent_has_a_queue_of_its_own(self, participation, call):
-        """CALL-60, CALL-119."""
-        host, _, mozart, salieri = call
-
-        await speak(participation, room_id=room_of(host), who=GUEST)
-        await speak(participation, room_id=room_of(host), who=HOST)
-
-        assert [frame["agent_id"] for frame in host.frames(VOICE)] == [mozart.agent_id, salieri.agent_id]
-
 
 SHORT_WAIT = 10 * SENTENCE_MS / 1000
 OPEN_STATES = [

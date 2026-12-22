@@ -29,11 +29,12 @@ if TYPE_CHECKING:
     from hopin.participation.hearing import HearingHandle
     from hopin.participation.participants import DialedAgent
     from hopin.participation.places import Places
+    from hopin.participation.sentence_sound import RenderedSentence
     from hopin.participation.shown_figures import ShownFigures
     from hopin.participation.speaking import AgentHold, EndedHold, Renderer, VoicesOffered
     from hopin.participation.speaking_queue import ContinueResult, QueuedSentence, SpeakResult
     from hopin.participation.speech_in_windows import SpeechInWindows
-    from hopin.participation.vocabulary import FigureMood
+    from hopin.participation.vocabulary import AgentRefusal, FigureMood, VoiceFailure
     from hopin.participation.voice import VoiceStore
     from hopin.signaling.frames import PeerId
     from hopin.signaling.replay import Supersedes
@@ -101,29 +102,36 @@ class AgentSpeech:
     ) -> SpeakResult:
         """Queue the agent's sentence, which plays with `mood`, behind its earlier ones once `render` made its sound,
         and answer that it plays when the sentence starts, not when it is queued; the refusal when the sentence cannot
-        be spoken: no text, no renderer, past the agent's waiting queue, or an end of its speaking meanwhile; a sound
+        be spoken: no text, no renderer, past the agent's waiting queue, another agent of the room that has the floor,
+        which changes nothing, or an end of its speaking meanwhile; a sound
         that could not be made is written as a line instead, and `offered` then says when the voice is back, which
         turns the window's voice available without a sentence. A held agent speaks only a sentence that names its hold
         as `interrupted`, and plays once no person of the hold's talk-over speaks. Any other speak ends the agent's
         thinking and its stated outcome."""
         if (refusal := self._speaking.speak_refusal(agent, interrupted)) is not None:
             return refusal
-        await self._figures.end_turn_state(agent)
         sentence = clean_line(one_line(text))
         if sentence is None or render is None:
-            return self._speech.speak_refused(
-                agent, text, SpeakFailure.NO_TEXT if sentence is None else SpeakFailure.SPEAKING_OFF
-            )
+            failure = SpeakFailure.NO_TEXT if sentence is None else SpeakFailure.SPEAKING_OFF
+            return await self._refuse_unspoken(agent, text, failure)
         if interrupted is None and self._speaking.is_full(agent):
-            return self._speech.speak_refused(agent, text, SpeakFailure.QUEUE_FULL)
+            return await self._refuse_unspoken(agent, text, SpeakFailure.QUEUE_FULL)
+        watched = self._speech.watching_voice(agent, render, offered)
+
+        async def render_after_the_turn_state(
+            text: str, voices: tuple[str, ...]
+        ) -> RenderedSentence | VoiceFailure | None:
+            await self._figures.end_turn_state(agent)
+            return await watched(text, voices)
+
         return await self._speaking.speak(
-            agent,
-            sentence,
-            self._speech.watching_voice(agent, render, offered),
-            mood,
-            interrupted,
-            keeps_queue=keeps_queue,
+            agent, sentence, render_after_the_turn_state, mood, interrupted, keeps_queue=keeps_queue
         )
+
+    async def _refuse_unspoken(self, agent: DialedAgent, text: str, failure: SpeakFailure) -> AgentRefusal:
+        """End the agent's thinking and its stated outcome, and answer that the sentence is never rendered."""
+        await self._figures.end_turn_state(agent)
+        return self._speech.speak_refused(agent, text, failure)
 
     async def stop(self, agent: DialedAgent, interrupted: str | None, told_changes: int | None) -> StopResult:
         """Cut the sentence the agent plays or holds in every seat and drop its others, which ends its hold and tells
