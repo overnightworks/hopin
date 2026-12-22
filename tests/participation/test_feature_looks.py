@@ -33,6 +33,7 @@ class TestTheLooksOfAnAccept:
         assert offered_tools(scene).isdisjoint({GESTURE_TOOL, SET_FRAMING_TOOL})
 
     def test_calling_41_the_first_figure_look_after_a_video_look_is_shown_with_its_room(self, scene, figure_origin):
+        """CALL-431."""
         figure_origin.serve(figure_url(), ok(FILE))
         room = room_of(figure_url("room.glb"))
         accept_with(scene, looks=[VIDEO_LOOK, figure_look(figure_url(), room=room)])
