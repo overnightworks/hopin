@@ -316,13 +316,26 @@ class AgentVoice:
         of the voices speaks and for a style none of them takes; speech's own refusal of the style raises the latter
         too."""
         preference = self._preference(voices)
-        spoken_language = spoken_language_of(language, preference)
-        if style is not None and not any(VOICES[voice].takes_instructions for voice in preference):
-            raise StyleUnavailableError
+        spoken_language = self._spoken_language(preference, language, style)
         token = self._tokens.held(agent)
         if token is None:
             return None
         return await self._renderer.stream(text, token.get_secret_value(), spoken_language, preference, style)
+
+    def can_be_asked(
+        self, agent: Person, voices: tuple[str, ...], *, language: str | None = None, style: str | None = None
+    ) -> bool:
+        """What `render` checks before it asks speech, without asking it: the same refusals of the language and the
+        style are raised, and no when no token is held for the agent."""
+        self._spoken_language(self._preference(voices), language, style)
+        return self._tokens.held(agent) is not None
+
+    def _spoken_language(self, preference: tuple[VoiceId, ...], language: str | None, style: str | None) -> Language:
+        """The language the voices of `preference` speak a sentence in, unless one of them cannot: see `render`."""
+        spoken_language = spoken_language_of(language, preference)
+        if style is not None and not any(VOICES[voice].takes_instructions for voice in preference):
+            raise StyleUnavailableError
+        return spoken_language
 
     async def offers(self, voices: tuple[str, ...]) -> bool:
         """Whether speech's health offers one of the agent's `voices`, the configured voice for none, ready now; no

@@ -75,7 +75,7 @@ if TYPE_CHECKING:
     from hopin.participation.live_agents import LiveAgent
     from hopin.participation.looking import LookAnswer, Picture
     from hopin.participation.places import Place
-    from hopin.participation.speaking import Renderer, StopResult, VoicesOffered
+    from hopin.participation.speaking import CanBeAsked, Renderer, StopResult, VoicesOffered
     from hopin.participation.speaking_queue import ContinueResult, SpeakResult
     from hopin.participation.vocabulary import HopFailure
     from hopin.participation.voice import VoiceStore
@@ -313,12 +313,15 @@ class Participation(TransitionFeature):
         interrupted: NamedHold | None = None,
         *,
         keeps_queue: bool = False,
+        can_be_asked: CanBeAsked | None = None,
     ) -> SpeakResult:
         """Queue the person's agent's sentence (`AgentSpeech.speak`); the refusal when it holds no active place."""
         agent = await self._active_agent(person, room_id)
         if isinstance(agent, AgentRefusal):
             return agent
-        return await self._agent_speech.speak(agent, text, render, offered, mood, interrupted, keeps_queue=keeps_queue)
+        return await self._agent_speech.speak(
+            agent, text, render, offered, mood, interrupted, keeps_queue=keeps_queue, can_be_asked=can_be_asked
+        )
 
     async def stop_speaking(
         self, person: Person, room_id: str, interrupted: str | None = None, told_changes: int | None = None

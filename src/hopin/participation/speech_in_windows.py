@@ -61,7 +61,7 @@ if TYPE_CHECKING:
     from hopin.participation.participants import Person
     from hopin.participation.places import Places
     from hopin.participation.sentence_sound import RenderedSentence
-    from hopin.participation.speaking import Renderer, VoicesOffered
+    from hopin.participation.speaking import CanBeAsked, Renderer, VoicesOffered
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.scheduler import Deadlines
     from hopin.signaling.transition import NoRoom, RoomView, Transition
@@ -212,9 +212,24 @@ class SpeechInWindows:
 
     def speak_refused(self, agent: DialedAgent, text: str, failure: SpeakFailure) -> AgentRefusal:
         """Answer `unavailable` for a sentence never rendered, its closed cause on its speak line and nothing else."""
-        with self.speak_step(agent, text) as step:
-            step.refuse(failure.value)
+        self._log_refused_speak(agent, text, failure.value)
         return AgentRefusal.UNAVAILABLE
+
+    def voice_can_be_asked(self, agent: DialedAgent, text: str, can_be_asked: CanBeAsked) -> bool:
+        """Whether speech can be asked for the agent's sentence; a refusal known now writes the speak line the
+        rendering would write."""
+        try:
+            asked = can_be_asked(agent.voices)
+        except VoiceRefusedError as refusal:
+            self._log_refused_speak(agent, text, refusal.reason)
+            raise
+        if not asked:
+            self._log_refused_speak(agent, text, NO_VOICE_REASON)
+        return asked
+
+    def _log_refused_speak(self, agent: DialedAgent, text: str, reason: str) -> None:
+        with self.speak_step(agent, text) as step:
+            step.refuse(reason)
 
     def stop_recovery(self) -> None:
         """Stop asking whether a voice is back."""

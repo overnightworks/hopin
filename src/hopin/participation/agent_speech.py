@@ -20,7 +20,7 @@ from hopin.participation.sentence_sound import milliseconds
 from hopin.participation.speaking import HoldChange, Speaking, StopResult, Turn
 from hopin.participation.telling import send_in_room, voices_of
 from hopin.participation.text import clean_line, one_line
-from hopin.participation.vocabulary import NamedHold, SpeakFailure
+from hopin.participation.vocabulary import AgentRefusal, NamedHold, SpeakFailure, VoiceRefusedError
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
@@ -31,10 +31,10 @@ if TYPE_CHECKING:
     from hopin.participation.places import Places
     from hopin.participation.sentence_sound import RenderedSentence
     from hopin.participation.shown_figures import ShownFigures
-    from hopin.participation.speaking import AgentHold, EndedHold, Renderer, VoicesOffered
+    from hopin.participation.speaking import AgentHold, CanBeAsked, EndedHold, Renderer, VoicesOffered
     from hopin.participation.speaking_queue import ContinueResult, QueuedSentence, SpeakResult
     from hopin.participation.speech_in_windows import SpeechInWindows
-    from hopin.participation.vocabulary import AgentRefusal, FigureMood, VoiceFailure
+    from hopin.participation.vocabulary import FigureMood, VoiceFailure
     from hopin.participation.voice import VoiceStore
     from hopin.signaling.frames import PeerId
     from hopin.signaling.replay import Supersedes
@@ -99,11 +99,12 @@ class AgentSpeech:
         interrupted: NamedHold | None,
         *,
         keeps_queue: bool,
+        can_be_asked: CanBeAsked | None,
     ) -> SpeakResult:
         """Queue the agent's sentence, which plays with `mood`, behind its earlier ones once `render` made its sound,
         and answer that it plays when the sentence starts, not when it is queued; the refusal when the sentence cannot
-        be spoken: no text, no renderer, past the agent's waiting queue, another agent of the room that has the floor,
-        which changes nothing, or an end of its speaking meanwhile; a sound
+        be spoken: no text, no renderer, past the agent's waiting queue, no token to ask speech with, another agent of
+        the room that has the floor, which changes nothing, or an end of its speaking meanwhile; a sound
         that could not be made is written as a line instead, and `offered` then says when the voice is back, which
         turns the window's voice available without a sentence. A held agent speaks only a sentence that names its hold
         as `interrupted`, and plays once no person of the hold's talk-over speaks. Any other speak ends the agent's
@@ -116,6 +117,15 @@ class AgentSpeech:
             return await self._refuse_unspoken(agent, text, failure)
         if interrupted is None and self._speaking.is_full(agent):
             return await self._refuse_unspoken(agent, text, SpeakFailure.QUEUE_FULL)
+        if can_be_asked is not None:
+            try:
+                asked = self._speech.voice_can_be_asked(agent, text, can_be_asked)
+            except VoiceRefusedError:
+                await self._figures.end_turn_state(agent)
+                raise
+            if not asked:
+                await self._figures.end_turn_state(agent)
+                return AgentRefusal.UNAVAILABLE
         watched = self._speech.watching_voice(agent, render, offered)
 
         async def render_after_the_turn_state(

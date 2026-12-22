@@ -459,6 +459,11 @@ async def _spoken(
     render = (
         None if voice is None else partial(voice.render, caller.person, language=request.language, style=request.style)
     )
+    can_be_asked = (
+        None
+        if voice is None
+        else partial(voice.can_be_asked, caller.person, language=request.language, style=request.style)
+    )
     try:
         outcome = await participation.speak(
             caller.person,
@@ -469,6 +474,7 @@ async def _spoken(
             None if request.mood is None else FigureMood(request.mood.value),
             None if request.interrupted is None else NamedHold(request.interrupted, request.told_changes),
             keeps_queue=request.keeps_queue,
+            can_be_asked=can_be_asked,
         )
     except LanguageUnavailableError:
         return _speak_refused(SpeakRefusal.LANGUAGE_UNAVAILABLE)

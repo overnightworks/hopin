@@ -6,7 +6,7 @@ from functools import partial
 
 import pytest
 from agents.member import CONTINUE_SPEAKING_TOOL, SET_TURN_STATE_TOOL, STOP_SPEAKING_TOOL
-from speech_client.wire import SPEECH_PATH, RefusalCode
+from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId
 
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.hearing_scene import lasts, talks_over_until_held
@@ -218,36 +218,69 @@ class TestAHeldAgentThatGivesWay:
         )
 
     @pytest.mark.parametrize(
-        ("answer", "named", "outcome"),
+        ("accepted", "answer", "named", "outcome"),
         [
             pytest.param(
+                {"voices": [VoiceId.RYAN]},
                 refusal_answer(RefusalCode.INVALID_REQUEST, "instructions"),
                 {"style": "whispering"},
                 {"refused": "style_unavailable"},
                 id="speech refuses its style",
             ),
-            pytest.param(http_response("500 Internal Server Error", b""), {}, {"written": True}, id="no sound comes"),
+            pytest.param(
+                {}, http_response("500 Internal Server Error", b""), {}, {"written": True}, id="no sound comes"
+            ),
         ],
     )
     def test_call_433_the_floor_is_free_when_the_speak_it_gave_way_to_makes_no_sound(
-        self, two_agents, fake_speech, speaking_behind, speech_origin, answer, named, outcome
+        self, joined_agent, fake_speech, speaking_behind, speech_origin, accepted, answer, named, outcome
     ):
         """CALL-433; row 9 of the scenario matrix."""
-        speak(two_agents)
+        joined_agent.add_second_agent(**accepted)
+        speak(joined_agent)
         waiting = speaking_behind()
-        talks_over_until_held(two_agents, fake_speech, PLAYED_AT_THE_HOLD_SECONDS)
+        talks_over_until_held(joined_agent, fake_speech, PLAYED_AT_THE_HOLD_SECONDS)
         speaking(speech_origin, answer)
 
-        unspoken = second_speaks(two_agents, **named)
+        unspoken = second_speaks(joined_agent, **named)
 
         speaking(speech_origin, event_stream(SOUND))
-        again = speak(two_agents)
+        again = speak(joined_agent)
         assert (
             unspoken.outcome,
             again.outcome,
             refusal_of(waiting.result(ANSWER_SECONDS)),
-            "interrupted" in two_agents.window(),
+            "interrupted" in joined_agent.window(),
         ) == (outcome, SPOKEN, (True, {"refused": "stopped"}), False)
+
+
+class TestARefusalKnownAtTheCall:
+    @pytest.mark.parametrize(
+        ("holds_a_token", "named", "refusal"),
+        [
+            pytest.param(True, {"language": "xx"}, "language_unavailable", id="a language speech does not know"),
+            pytest.param(True, {"style": "louder"}, "style_unavailable", id="a style no voice of its takes"),
+            pytest.param(False, {}, "unavailable", id="no token held"),
+        ],
+    )
+    def test_call_434_comes_before_the_floor_is_taken(
+        self, joined_agent, fake_speech, speaking_behind, holds_a_token, named, refusal
+    ):
+        """CALL-434."""
+        joined_agent.call.issuer.standard_token_exchange_enabled = holds_a_token
+        joined_agent.add_second_agent()
+        speak(joined_agent)
+        waiting = speaking_behind()
+
+        while_it_plays = second_speaks(joined_agent, **named)
+        talks_over_until_held(joined_agent, fake_speech, PLAYED_AT_THE_HOLD_SECONDS)
+        while_it_is_held = second_speaks(joined_agent, **named)
+
+        assert (
+            [refusal_of(dialed) for dialed in (while_it_plays, while_it_is_held)],
+            "interrupted" in joined_agent.window(),
+            still_waiting(joined_agent, waiting),
+        ) == ([(True, {"refused": refusal})] * 2, True, True)
 
 
 def its_last_sentence_ends(scene, speech_origin):

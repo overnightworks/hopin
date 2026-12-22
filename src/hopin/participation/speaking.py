@@ -113,6 +113,11 @@ type Renderer = Callable[[str, tuple[str, ...]], Awaitable[RenderedSentence | Vo
 when the agent may not speak, which no failure of the voice explains."""
 
 
+type CanBeAsked = Callable[[tuple[str, ...]], bool]
+"""Whether speech can be asked for a sentence in the voices its agent kept at accept, as far as it is known without
+asking: raises `VoiceRefusedError` when the voices refuse it, and no when no token is held to ask with."""
+
+
 type VoicesOffered = Callable[[tuple[str, ...]], Awaitable[bool]]
 """Whether the speech service offers one of the voices an agent kept at accept, the configured one for none, ready
 now."""
