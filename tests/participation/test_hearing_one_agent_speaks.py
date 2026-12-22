@@ -27,7 +27,13 @@ from tests.support.call_state import carrying
 from tests.support.hearing_socket import SOUND as HEARD_SOUND
 from tests.support.hearing_socket import closed_with, hop
 from tests.support.loopback_origin import http_response
-from tests.support.speech_origin import event_stream, refusal_answer, speaking, speech_requests
+from tests.support.speech_origin import (
+    event_stream,
+    event_stream_in_two,
+    refusal_answer,
+    speaking,
+    speech_requests,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_speech_origin]
 
@@ -381,6 +387,42 @@ def lapses_the_token_as_the_thinking_ends(monkeypatch, scene):
         return await commit(store, committed)
 
     monkeypatch.setattr(CallStore, "commit", commit_after_the_lapse)
+
+
+def plays_on(_scene, _fake_speech):
+    """Nobody talks over the sentence while its sound runs dry."""
+
+
+def is_held_and_goes_on(scene, fake_speech):
+    """A person talks over the sentence while its sound has run dry, and its agent goes on."""
+    talks_over_until_held(scene, fake_speech, PLAYED_AT_THE_HOLD_SECONDS)
+    call_in(scene, tool=CONTINUE_SPEAKING_TOOL, interrupted="1")
+
+
+class TestASoundThatRanDry:
+    @pytest.mark.parametrize("meanwhile", [plays_on, is_held_and_goes_on], ids=lambda case: case.__name__)
+    def test_call_167_the_floor_is_kept_until_a_late_rest_has_had_its_time_to_play(
+        self, two_agents, speech_origin, fake_speech, meanwhile
+    ):
+        """CALL-160, CALL-442, CALL-167: the second half arrives after the first played out, and sounds from then."""
+        half = SENTENCE_SECONDS / 2
+        head, rest = event_stream_in_two(SOUND)
+        speech_origin.serve(SPEECH_PATH, head, later=rest)
+        speak(two_agents, seconds=None)
+        two_agents.call.pass_time(SENTENCE_SECONDS)
+        meanwhile(two_agents, fake_speech)
+        speech_origin.resume[SPEECH_PATH].set()
+        assert speech_origin.resumed[SPEECH_PATH].wait(ANSWER_SECONDS)
+        assert two_agents.call.scheduler.wait_for_timer(half)
+
+        two_agents.call.pass_time(half / 2)
+        while_the_rest_plays = second_speaks(two_agents, seconds=None)
+        two_agents.call.pass_time(half / 2)
+        drained(two_agents)
+        speaking(speech_origin, event_stream(SOUND))
+        after_it = second_speaks(two_agents)
+
+        assert (refusal_of(while_the_rest_plays), after_it.outcome) == (TAKEN, SPOKEN)
 
 
 class TestTheFloorIsFree:

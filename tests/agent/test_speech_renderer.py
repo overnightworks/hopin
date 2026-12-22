@@ -13,7 +13,7 @@ from speech_client.wire import SPEECH_PATH, Language, StreamFormat, VoiceId, Wor
 
 from hopin.agent.speaking import SPEECH_STREAM, SpeechRenderer
 from hopin.agent.speech_settings import SpeechService
-from hopin.participation.sentence_sound import SoundLength, WordEnd, WordMarks
+from hopin.participation.sentence_sound import SoundChunk, SoundLength, WordEnd, WordMarks
 from hopin.participation.vocabulary import VoiceFailure
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import SPOKEN_WAV, event_stream, offering, speech_requests, spoken_request
@@ -66,7 +66,7 @@ async def test_call_61_a_stream_that_crashes_after_the_first_chunk_ends_the_piec
 
     with pytest.raises(RuntimeError, match="the crash"):
         await anext(rendered.rest)
-    assert rendered.first == b"first"
+    assert rendered.first.audio == b"first"
 
 
 @pytest.mark.integration
@@ -115,6 +115,25 @@ async def test_call_116_the_sentence_is_asked_with_its_marks_which_arrive_after_
 
     assert (spoken_request(request).stream_format, rendered.first, pieces) == (
         StreamFormat.SSE,
-        SPOKEN_WAV,
+        SoundChunk(SPOKEN_WAV, 0.1),
         [marks, SoundLength(100)],
     )
+
+
+@pytest.mark.integration
+async def test_call_160_each_chunk_says_how_long_it_plays_also_when_the_header_is_split():
+    """CALL-442."""
+    half = len(SPOKEN_WAV) - 800
+    parts = (SPOKEN_WAV[:20], SPOKEN_WAV[20:half], SPOKEN_WAV[half:])
+    origin = Origin()
+    try:
+        offering(origin, VoiceId.THORSTEN)
+        origin.serve(SPEECH_PATH, event_stream(*parts))
+        renderer = renderer_of(SPEECH_STREAM, origin.base_url, deadline_seconds=5, cap_bytes=len(SPOKEN_WAV))
+
+        rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
+        chunks = [rendered.first] + [piece async for piece in rendered.rest if isinstance(piece, SoundChunk)]
+    finally:
+        origin.close()
+
+    assert [(chunk.audio, chunk.seconds) for chunk in chunks] == list(zip(parts, (0.0, 0.05, 0.05), strict=True))

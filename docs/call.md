@@ -278,6 +278,7 @@ Ruled by the operator:
   - CALL-158: The player takes the sound from the route's URL on the page's origin, sending no token and no header; the route admits the seat by its session.
   - CALL-159: The player plays the route's body as it arrives, so a sentence sounds while speech still renders it and a body that breaks off ends the sound where it broke.
   - CALL-160: A rest that arrives after the part before it has played out goes on as the same sentence: it sounds when it arrives, after a gap, and the tile shows `speaking` through the gap until the end of the rest.
+  - CALL-442: HopIn counts that gap as no time the sentence has played, so the sentence ends, and another agent gets the room (CALL-167), only once the rest has had its time to play.
   - CALL-161: `agent_stop` calls `stop()` on that agent's player, which ends its playing sound with a short fade, as speech's player ramps on stop, and drops its waiting ones.
   - CALL-162: `agent_stop` then calls `resume()`, because a stop leaves a pause standing and a later sound would wait behind it; the agent's tile shows `present` again.
   - CALL-163: `agent_held` (CALL-69) with `plays_out` false holds the player through `pauseAt` on the named voice's playback, at the first word end the frame names after its played position, or at once without one, or calls `pause()` without that playback.

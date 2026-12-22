@@ -2,10 +2,11 @@
 orders them and holds them. Only one agent of a room speaks at a time, which the library's `begin_sentence` decides over
 the floors of the room's agents. A sentence starts when the previous one has ended, its speaker is answered then, and
 its sound is kept only while it waits or plays. A sentence's sound grows as its renderer streams it, so a sentence plays
-while it is rendered; it ends when its length has run out on the scheduler's clock, counted from its start, or when its
-stream fails, which cuts it. A sentence whose voice failed before any sound takes its turn in the same order and is
-written as a chat line instead. A stop cuts the playing sentence and drops every other one of the agent, those still
-being rendered included. A hold keeps the playing sentence, if one plays, and the ones behind it from going on: no end
+while it is rendered; it ends when its length has run out on the scheduler's clock, counted from its start without the
+time its sound had run dry before a chunk, or when its stream fails, which cuts it. A sentence whose voice failed before
+any sound takes its turn in the same order and is written as a chat line instead. A stop cuts the playing sentence and
+drops every other one of the agent, those still being rendered included. A hold keeps the playing sentence, if one
+plays, and the ones behind it from going on: no end
 is timed and no sentence starts until a continue lets them go on, or a stop or a sentence that names the hold's id drops
 them. While a sentence plays the hold arises Stopping and is placed once the seats report that their sound stopped or
 their report bound passed, which is when the floor holds the agent and states where. The queue keeps the time its
@@ -42,6 +43,7 @@ from agents.member import (
 from logline import StepTimer
 
 from hopin.participation.sentence_sound import (
+    ArrivedSound,
     RenderedSentence,
     SoundMarks,
     fill,
@@ -259,7 +261,7 @@ class Speaking:
             return dropped
         answer: asyncio.Future[SpeakResult] = asyncio.get_running_loop().create_future()
         if interrupted is None:
-            sentence = self._sentence(agent, text, mood, rendered, answer)
+            sentence = self._sentence(queue, text, mood, rendered, answer)
             starts_at_once = _nothing_stands(floor)
             floor.enter(sentence, reply=False)
             return await self._started_or_waiting(agent, queue, sentence, starts_at_once=starts_at_once)
@@ -269,7 +271,7 @@ class Speaking:
             await _close(rendered)
             return SpeakRefusal.STALE
         self._void_waiting_call(queue)
-        sentence = self._sentence(agent, text, mood, rendered, answer)
+        sentence = self._sentence(queue, text, mood, rendered, answer)
         if floor.choice_waits:
             queue.waiting_call = WaitingSpeak(interrupted.id, ending, sentence)
             floor.enter(sentence, reply=True)
@@ -333,7 +335,7 @@ class Speaking:
 
     def _sentence(
         self,
-        agent: DialedAgent,
+        queue: SpeakingQueue,
         text: str,
         mood: FigureMood | None,
         rendered: RenderedSentence | VoiceFailure,
@@ -342,23 +344,33 @@ class Speaking:
         return (
             WrittenSentence(text, answer)
             if isinstance(rendered, VoiceFailure)
-            else self._queued(agent, text, mood, rendered, answer)
+            else self._queued(queue, text, mood, rendered, answer)
         )
 
     def _queued(
         self,
-        agent: DialedAgent,
+        queue: SpeakingQueue,
         text: str,
         mood: FigureMood | None,
         rendered: RenderedSentence,
         answer: asyncio.Future[SpeakResult],
     ) -> QueuedSentence:
-        voice = self._voices.open(agent.room_id, agent.agent_id)
-        voice.append(rendered.first)
+        voice = self._voices.open(queue.agent.room_id, queue.agent.agent_id)
+        voice.append(rendered.first.audio)
+        sound = ArrivedSound(rendered.first.seconds)
         ended: asyncio.Future[int | VoiceFailure] = asyncio.get_running_loop().create_future()
         marks = SoundMarks()
-        filling = asyncio.ensure_future(fill(voice, ended, marks, rendered.rest))
-        return QueuedSentence(text, mood, voice, marks, ended, filling, answer)
+        filling = asyncio.ensure_future(
+            fill(
+                voice,
+                ended,
+                marks,
+                rendered.rest,
+                lambda seconds: queue.sound_arrived(sentence, seconds, self._deadlines.now()),
+            )
+        )
+        sentence = QueuedSentence(text, mood, voice, sound, marks, ended, filling, answer)
+        return sentence
 
     def stop(self, agent: DialedAgent, interrupted: str | None = None, told_changes: int | None = None) -> StopResult:
         """Cut the sentence the agent plays, or the held one that had started, and drop every other sentence of it,
