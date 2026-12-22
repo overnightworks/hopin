@@ -168,8 +168,8 @@ class Speaker:
         return self.scene.agent.speak_unawaited(self.room, text)
 
     def speech_was_asked(self) -> bool:
-        """Whether the server asked speech to render the latest `speak_behind` sentence, so that a stop sent now
-        cannot overtake it."""
+        """Whether the server asked speech to render the sentence of the latest answer speech was given to serve, so
+        that what the test does next cannot overtake that request."""
         return self.speech_origin.received[SPEECH_PATH].wait(REQUEST_SECONDS)
 
     def speech_has_rendered_the_rest(self) -> bool:
@@ -179,7 +179,7 @@ class Speaker:
         self.speech_origin.resume[SPEECH_PATH].set()
 
     def speak_as_the_voices_go(
-        self, answer: bytes, offer: Callable[..., None], text: str = "Guten Tag"
+        self, answer: bytes, offer: Callable[..., None], text: str
     ) -> SpeakAnswer | SpeakRefusal:
         """Say a sentence that speech answers with `answer` once its health, told by `offer`, offers no voice any
         more: the sentence still finds its voice, and no later read of health finds one to recover a window with."""

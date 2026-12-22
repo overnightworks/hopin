@@ -286,7 +286,7 @@ def test_a_sentence_whose_voice_fails_is_written_in_every_chat_and_the_window_st
         person.click("#chatBtn")
 
     answered = speaker.speak_as_the_voices_go(
-        refusal_answer(RefusalCode.BUSY, retry_after_seconds=3), voices_of_the_service
+        refusal_answer(RefusalCode.BUSY, retry_after_seconds=3), voices_of_the_service, "Guten Tag"
     )
 
     assert answered == Written(written=True)
@@ -302,7 +302,7 @@ def test_a_sentence_whose_voice_fails_is_written_in_every_chat_and_the_window_st
     )
 
     voices_of_the_service(*VoiceId)
-    speaker.speak_as_the_voices_go(event_stream(silent_wav(SOUND_SECONDS)), voices_of_the_service)
+    speaker.speak_as_the_voices_go(event_stream(silent_wav(SOUND_SECONDS)), voices_of_the_service, "Guten Tag")
 
     for person in everyone:
         person.wait_for_function("() => window.soundsStarted.length === 1", timeout=PLAYBACK_WAIT_MILLISECONDS)
