@@ -49,7 +49,7 @@ class NotHearing:
     reported: frozenset[PeerId] = frozenset()
 
     def with_hop(self, seat: PeerId, state: HopState) -> NotHearing:
-        return replace(self, hops=MappingProxyType({**self.hops, seat: state}))
+        return NotHearing(MappingProxyType({**self.hops, seat: state}), self.reported)
 
     def without_hop(self, seat: PeerId) -> NotHearing:
         return replace(self, hops=MappingProxyType({held: state for held, state in self.hops.items() if held != seat}))
