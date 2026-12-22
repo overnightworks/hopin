@@ -1,0 +1,7 @@
+claim_id = "1b93281f5cf4447d8397fa20067185c7"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "8ce6fd47a31ea04f4a8bf05539530ddc5a9fa6cc"
+branch = "fix/postcss-selector-parser-advisory"
+scope = ["frontend/pnpm-lock.yaml"]
+opened_commit = "dec878d715b77c058fa2b92f7b7c760c30f55630"
