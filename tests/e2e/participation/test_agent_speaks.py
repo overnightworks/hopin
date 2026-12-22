@@ -6,14 +6,17 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from agents.member import SpeakRefusal, Spoken, VoiceState, Written
 from playwright.sync_api import Page, expect
-from speech_client.wire import VoiceId
+from speech_client.wire import RefusalCode, VoiceId
 
 from hopin.participation.vocabulary import VOICE_PATH, AgentRefusal
 from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS
 from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.speaker import RECORD_PLAYBACK, SPEAKING_TILE, Speaker
 from tests.support.speech_origin import (
+    event_stream,
     offering,
+    refusal_answer,
+    silent_wav,
     speech_requests,
     spoken_request,
 )
@@ -262,9 +265,16 @@ def test_a_stop_cuts_the_sentence_and_drops_the_queue_in_every_browser_and_the_a
         assert speaker.started(person)[1] == SOUND_SECONDS
 
 
+@pytest.fixture
+def voices_of_the_service(speech_origin: Origin) -> Iterator[Callable[..., None]]:
+    """What the speech service's health offers from now on; every voice again once the test is over."""
+    yield partial(offering, speech_origin)
+    offering(speech_origin, *VoiceId)
+
+
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_a_sentence_whose_voice_fails_is_written_in_every_chat_and_the_window_states_the_voice(
-    speaker: Speaker,
+    speaker: Speaker, voices_of_the_service: Callable[..., None]
 ) -> None:
     """CALL-61: When the speech service cannot voice a sentence, `speak` answers written, every seat reads the sentence
     as the agent's line and hears nothing, its tile never shows speaking, the agent's window holds it as an unspoken
@@ -275,7 +285,9 @@ def test_a_sentence_whose_voice_fails_is_written_in_every_chat_and_the_window_st
             person.keyboard.press("Escape")
         person.click("#chatBtn")
 
-    answered = speaker.speak_with_a_failing_voice("Guten Tag")
+    answered = speaker.speak_as_the_voices_go(
+        refusal_answer(RefusalCode.BUSY, retry_after_seconds=3), voices_of_the_service
+    )
 
     assert answered == Written(written=True)
     for person in everyone:
@@ -289,18 +301,12 @@ def test_a_sentence_whose_voice_fails_is_written_in_every_chat_and_the_window_st
         [("Guten Tag", False)],
     )
 
-    speaker.speak(SOUND_SECONDS)
+    voices_of_the_service(*VoiceId)
+    speaker.speak_as_the_voices_go(event_stream(silent_wav(SOUND_SECONDS)), voices_of_the_service)
 
     for person in everyone:
         person.wait_for_function("() => window.soundsStarted.length === 1", timeout=PLAYBACK_WAIT_MILLISECONDS)
     assert speaker.window().voice_state == VoiceState.AVAILABLE
-
-
-@pytest.fixture
-def voices_of_the_service(speech_origin: Origin) -> Iterator[Callable[..., None]]:
-    """What the speech service's health offers from now on; every voice again once the test is over."""
-    yield partial(offering, speech_origin)
-    offering(speech_origin, *VoiceId)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS[:1])
