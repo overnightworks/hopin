@@ -41,8 +41,6 @@ LIST_VERSIONS = "SELECT version_num FROM alembic_version"
 INSERT_ROBOT_ACCOUNT = "INSERT INTO accounts (id, username, role, kind) VALUES ('subject', 'name', 'member', 'robot')"
 INSERT_INTO_A_MISSING_TABLE = "INSERT INTO missing_table (id) VALUES (%s)"
 SECRET_PARAMETER = "sentinel-parameter"
-
-
 FIRST_REVISION = "0001"
 INSERT_PERSON_ACCOUNT = "INSERT INTO accounts (id, username, role, kind) VALUES ('subject', 'name', 'member', 'person')"
 INSERT_FIRST_SCHEMA_SESSION = (
