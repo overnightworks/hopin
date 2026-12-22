@@ -8,8 +8,9 @@ import pytest
 from agents.member import CONTINUE_SPEAKING_TOOL, SET_TURN_STATE_TOOL, STOP_SPEAKING_TOOL
 from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId
 
+from hopin.agent.tools import SPEAK_MAX_CHARACTERS
 from hopin.participation.vocabulary import ParticipationSignal
-from tests.participation.support.hearing_scene import lasts, talks_over_until_held
+from tests.participation.support.hearing_scene import lasts, says_a_word, talks_over_until_held
 from tests.participation.support.speaking_scene import (
     ANSWER_SECONDS,
     LINE,
@@ -133,29 +134,6 @@ class TestAnotherAgentHasTheFloor:
 
         assert (outcomes, len(speech_requests(speech_origin))) == ((TAKEN, SPOKEN), 1)
 
-    @pytest.mark.parametrize(
-        ("stated", "frame_type", "field", "told"),
-        [
-            pytest.param({"thinking": True}, THINKING, "on", [True], id="thinking"),
-            pytest.param({"thinking": False, "stopped": "busy"}, TURN_STATE, "outcome", ["busy"], id="outcome"),
-        ],
-    )
-    def test_call_432_a_refused_speak_leaves_the_agents_stated_turn_standing(
-        self, two_agents, stated, frame_type, field, told
-    ):
-        """CALL-432, CALL-436."""
-        call_in(two_agents, tool=SET_TURN_STATE_TOOL, token=two_agents.second_token, **stated)
-        speak(two_agents)
-
-        second_speaks(two_agents)
-
-        drained(two_agents)
-        assert [
-            frame[field]
-            for frame in two_agents.owner.received
-            if frame["type"] == frame_type and frame["agent_id"] == two_agents.second_agent_id
-        ] == told
-
     def test_call_167_a_person_talking_over_the_speaker_holds_it_alone(self, two_agents, fake_speech):
         """CALL-167, CALL-69; row 4 of the scenario matrix."""
         speak(two_agents)
@@ -273,7 +251,72 @@ class TestAHeldAgentThatGivesWay:
         ) == (outcome, SPOKEN, (True, {"refused": "stopped"}), False)
 
 
+def it_is_silent(scene, fake_speech):
+    """The first agent, which has said nothing. Its token and its id."""
+    return scene.token, scene.agent_id
+
+
+def another_has_the_floor(scene, fake_speech):
+    """The second agent while the first one's sentence plays. Its token and its id."""
+    speak(scene)
+    return scene.second_token, scene.second_agent_id
+
+
+def it_is_held(scene, fake_speech):
+    """The first agent, held over its playing sentence after a person's word. Its token and its id."""
+    speak(scene)
+    talks_over_until_held(scene, fake_speech, PLAYED_AT_THE_HOLD_SECONDS)
+    return scene.token, scene.agent_id
+
+
+def it_is_held_after_two_words(scene, fake_speech):
+    """The held first agent after the person's next turn said another word. Its token and its id."""
+    token, agent_id = it_is_held(scene, fake_speech)
+    with hop(scene) as socket:
+        socket.send_bytes(HEARD_SOUND)
+        session = fake_speech.sessions.wait_for(2)
+        lasts(session)
+        says_a_word(scene, session, "Halt")
+        session.hang_up()
+        closed_with(socket)
+    return token, agent_id
+
+
 class TestARefusalKnownAtTheCall:
+    @pytest.mark.parametrize(
+        ("stated", "frame_type", "field", "told"),
+        [
+            pytest.param({"thinking": True}, THINKING, "on", [True], id="thinking"),
+            pytest.param({"thinking": False, "stopped": "busy"}, TURN_STATE, "outcome", ["busy"], id="outcome"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("arranged", "named", "refusal"),
+        [
+            pytest.param(another_has_the_floor, {}, "taken", id="taken"),
+            pytest.param(it_is_held, {}, "held", id="held"),
+            pytest.param(it_is_held, {"interrupted": "9"}, "not_interrupted", id="not_interrupted"),
+            pytest.param(it_is_held_after_two_words, {"interrupted": "1", "told_changes": 1}, "stale", id="stale"),
+            pytest.param(it_is_silent, {"text": "x" * (SPEAK_MAX_CHARACTERS + 1)}, "too_long", id="too_long"),
+        ],
+    )
+    def test_call_436_a_refused_speak_leaves_the_agents_stated_turn_standing(
+        self, two_agents, fake_speech, arranged, named, refusal, stated, frame_type, field, told
+    ):
+        """CALL-432, CALL-436."""
+        token, agent_id = arranged(two_agents, fake_speech)
+        call_in(two_agents, tool=SET_TURN_STATE_TOOL, token=token, **stated)
+
+        refused = speak(two_agents, token=token, **named)
+
+        drained(two_agents)
+        standing = [
+            frame[field]
+            for frame in two_agents.owner.received
+            if frame["type"] == frame_type and frame["agent_id"] == agent_id
+        ]
+        assert (refusal_of(refused), standing) == ((True, {"refused": refusal}), told)
+
     @pytest.mark.parametrize(
         ("holds_a_token", "named", "refusal"),
         [

@@ -37,7 +37,7 @@ async def a_hold_over_a_thinking_agent(participation, hops, call):
 
 class TestAThinkingAgentWhileHeld:
     async def test_call_68_a_speak_refused_held_leaves_the_thinking_standing(self, participation, hops, call):
-        """CALL-68."""
+        """CALL-68, CALL-436."""
         host, guest, *_ = call
 
         await a_hold_over_a_thinking_agent(participation, hops, call)
