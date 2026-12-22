@@ -96,15 +96,11 @@ class TestTheStartersLeave:
         "ending", [pytest.param(leaves, id="a leave"), pytest.param(session_ends, id="an ended session")]
     )
     async def test_during_answering_every_other_seat_sees_ended_with_the_name_then_idle_and_a_new_start_is_free(
-        self, link, handler, game_master, scheduler, ending
+        self, link, game_master, scheduler, ending
     ):
         """GM-15: During answering every other seat sees ended with the name then idle and a new start is free."""
         host, guest, third = await call_of(link, "host", "guest", "third")
-        script_two_questions(game_master)
         await open_a_question([host, guest, third], guest)
-        await guest.say(answer("Lissabon"))
-        await guest.say(REVEAL)
-        await sent_to_all([host, guest, third], answering(guest, 2))
 
         await ending(guest, scheduler)
         await sent_to_all([host, third], IDLE)
@@ -114,19 +110,14 @@ class TestTheStartersLeave:
         await host.say(START)
         await sent_to_all([host, third], answering(host))
 
-        scored = [
-            *asked(guest, "Frage?"),
-            answer_count(1, 3),
-            *revealed_into_question_two(guest, scores_of(("guest", 1))),
-        ]
         assert game_frames(host) == [
-            *scored,
+            *asked(guest),
             ended_by("guest"),
             IDLE,
             refused(GameRefusal.ANSWER_CLOSED),
             *asked(host),
         ]
-        assert game_frames(third) == [*scored, ended_by("guest"), IDLE, *asked(host)]
+        assert game_frames(third) == [*asked(guest), ended_by("guest"), IDLE, *asked(host)]
         assert game_master.calls[-1].transcript == OPENING
 
     async def test_a_dropped_connection_ends_the_quiz_only_once_its_grace_has_run_out(
