@@ -143,7 +143,7 @@ class TestAnotherAgentHasTheFloor:
     def test_call_432_a_refused_speak_leaves_the_agents_stated_turn_standing(
         self, two_agents, stated, frame_type, field, told
     ):
-        """CALL-432."""
+        """CALL-432, CALL-436."""
         call_in(two_agents, tool=SET_TURN_STATE_TOOL, token=two_agents.second_token, **stated)
         speak(two_agents)
 

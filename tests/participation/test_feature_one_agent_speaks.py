@@ -55,10 +55,10 @@ class TestTheFloorOfACall:
 
         assert await speak(participation, room_id=room_id, who=HOST) is SpeakStarted.SPOKEN
 
-    async def test_call_167_a_pause_mid_sentence_stops_its_sound_before_the_next_agents_voice(
+    async def test_call_435_a_pause_mid_sentence_stops_its_sound_before_the_next_agents_voice(
         self, participation, call
     ):
-        """CALL-167, CALL-151; row 10 of the scenario matrix."""
+        """CALL-167, CALL-435; row 10 of the scenario matrix."""
         host, guest, mozart, salieri = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)

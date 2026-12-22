@@ -724,7 +724,7 @@ class TestEveryDropAfterAHoldEndsTheSoundBeforeAnyNewVoice:
     async def test_call_151_a_park_with_no_hold_tells_a_stop_only_for_a_playing_sentence(
         self, participation, call, scheduler, passes, heard
     ):
-        """CALL-151."""
+        """CALL-151, CALL-435."""
         host, guest, *_ = call
         await speak(participation, room_id=room_of(host))
         await scheduler.advance(passes)
