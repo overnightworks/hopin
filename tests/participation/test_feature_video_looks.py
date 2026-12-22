@@ -120,7 +120,7 @@ def scene(person_token, scene):
 def accepted(scene, looks):
     """The member adds the agent and it accepts with the looks; the open starts when the app's scheduler runs. The
     access token the exchange for the video audience is answered with."""
-    assert not accept_with(scene, None, looks=looks).is_error
+    assert not accept_with(scene, looks=looks).is_error
     scene.joined = scene.owner.frame_of_type(JOINED)
     video_token = next_token(scene.call.issuer.exchange_answer_members)
     scene.call.pass_time(0)
@@ -548,14 +548,14 @@ class TestThePlaceEnds:
         """CALL-81."""
         fake_video.opening.clear()
         opening = threading.Thread(target=scene.call.pass_time, args=(0,))
-        accepted_without_opening = accept_with(scene, None, looks=with_a_figure_after)
+        accepted_without_opening = accept_with(scene, looks=with_a_figure_after)
         assert not accepted_without_opening.is_error
         opening.start()
         assert fake_video.upgrade_asked.wait(10)
 
         leaves(scene)
         if agent_joins_again:
-            assert not accept_with(scene, None).is_error
+            assert not accept_with(scene).is_error
         fake_video.opening.set()
         opening.join(10)
 
@@ -644,7 +644,7 @@ class TestTheVoiceAndTheAcceptNeverWaitOnVideo:
     ):
         """CALL-81."""
         release, asked = held_back(gate, scene.call, fake_video, turn_gate)
-        assert not accept_with(scene, None, looks=with_a_figure_after).is_error
+        assert not accept_with(scene, looks=with_a_figure_after).is_error
         opening = threading.Thread(target=scene.call.pass_time, args=(0,))
         opening.start()
         try:

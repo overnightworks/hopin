@@ -309,8 +309,8 @@ class OwnAccountAgent(DialedMember):
         return invited
 
     def accept(self, standing: Standing, **named: Any) -> None:
-        """Accept the invitation, naming the `figure` (`url` and `sha256`) its tile shows if it has one, the `voices`
-        it would speak with, first choice first, and its `looks`."""
+        """Accept the invitation, naming the `voices` it would speak with, first choice first, and its `looks`, the
+        figure its tile shows among them."""
         refusal = self.accept_refusal(standing, **named)
         assert refusal is None, refusal
 
