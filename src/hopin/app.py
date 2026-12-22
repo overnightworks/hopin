@@ -322,7 +322,7 @@ def load_pages(
     page_build: Path, languages: AppLanguages, request_language: Callable[[HTTPConnection], str]
 ) -> tuple[PageShell, BuiltSignInPages]:
     """The build's shell and its sign-in pages, read once; a build the page shell refuses ends the start."""
-    shell = PageShell.load(page_build, languages, language_of=request_language)
+    shell = PageShell.load(page_build, languages, language_of=request_language, theme_of=dependencies.request_theme)
     return shell, shell.load_sign_in_pages(SignInPageAddresses(signed_out=LOGIN_PATH, no_access=NO_ACCESS_PATH))
 
 

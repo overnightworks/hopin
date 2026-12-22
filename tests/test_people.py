@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import AppRole
 from webauth.config import installed_web_auth_config
-from webauth.ports import AccountKind
+from webauth.ports import AccountKind, AccountTheme
 
 from hopin.agent.tools import JOIN_CALL
 from hopin.app import create_app
@@ -244,7 +244,14 @@ def scene(client, stores, config, person):
     """Anna hosts a call with ben in it and has two sessions, one of them with a refresh token."""
     anna = person("anna")
     ben = person("ben")
-    older = an_older_session(stores, config, anna, refresh_token=secrets.token_urlsafe(), account_language="de")
+    older = an_older_session(
+        stores,
+        config,
+        anna,
+        refresh_token=secrets.token_urlsafe(),
+        account_language="de",
+        account_theme=AccountTheme.DARK,
+    )
     current = stores.sessions.load(anna.session.session_id)
     with ExitStack() as open_sockets:
         anna_socket = open_sockets.enter_context(
@@ -288,11 +295,13 @@ class TestExportOfAPerson:
         assert export["data"]["account"] == {"name": "anna", "role": AppRole.USER}
         assert export["data"]["seats"] == [{"call_id": scene["room_id"], "host": True}]
         assert [
-            (entry["started_at"], entry["expires_at"], entry["account_language"])
+            (entry["started_at"], entry["expires_at"], entry["account_language"], entry["account_theme"])
             for entry in export["data"]["sessions"]
         ] == [
-            (rfc3339(started), rfc3339(expires), language)
-            for (started, expires), language in zip(scene["sessions"], ["de", None], strict=True)
+            (rfc3339(started), rfc3339(expires), language, theme)
+            for (started, expires), (language, theme) in zip(
+                scene["sessions"], [("de", AccountTheme.DARK), (None, None)], strict=True
+            )
         ]
         assert export["withheld"] == [
             {"kind": "resume_token", "count": 1, "reason": "secret"},

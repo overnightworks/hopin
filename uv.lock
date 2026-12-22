@@ -508,7 +508,7 @@ requires-dist = [
     { name = "overnightworks-speech-client", git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&tag=v0.33.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.20.0" },
     { name = "overnightworks-video-client", git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.4.0" },
-    { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?tag=v0.60.0" },
+    { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?tag=v0.61.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.10" },
     { name = "pydantic-settings", specifier = ">=2.7" },
@@ -1017,8 +1017,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-webauth"
-version = "0.60.0"
-source = { git = "https://github.com/overnightworks/webauth?tag=v0.60.0#8a20835945a6b18cf5e16e35b4a17b098c57cc95" }
+version = "0.61.0"
+source = { git = "https://github.com/overnightworks/webauth?tag=v0.61.0#5e4c35f7d482c7750fe0592b0eb03442900468a9" }
 dependencies = [
     { name = "anyio" },
     { name = "cryptography" },

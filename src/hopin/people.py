@@ -69,7 +69,7 @@ class HopinHoldings(PersonHoldings):
         account_data: dict[str, ExportValue] = (
             {} if account is None else {ACCOUNT_DATA_KEY: {"name": account.username, "role": account.role}}
         )
-        return HeldExport(data={**account_data, **listed.data}, withheld=listed.withheld)
+        return HeldExport(data={**account_data, **listed.data}, withheld=listed.withheld, files=())
 
     def census(self, subject: str) -> PersonCounts:
         account = self._identity.account_of(subject)
