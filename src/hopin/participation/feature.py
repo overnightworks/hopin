@@ -19,7 +19,7 @@ from agents.member import DeclineInvitationRefusal
 
 from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
-from hopin.participation.ear_marks import EarMarks
+from hopin.participation.ear_marks import EarMarks, capture_report_in
 from hopin.participation.figures import Figure, FigureSource, judge_figure
 from hopin.participation.frames import AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
@@ -206,7 +206,10 @@ class Participation(TransitionFeature):
             ParticipationSignal.AGENT_LOOK_PART: _frame_row(partial(answer_in, part=True), self._on_look_answer),
             ParticipationSignal.AGENT_LOOK_NONE: _frame_row(partial(answer_in, part=False), self._on_look_answer),
         }
-        return {**rows, ParticipationSignal.AGENT_HEARING: switch} if hearing_enabled else rows
+        if not hearing_enabled:
+            return rows
+        capture = _frame_row(capture_report_in, self._ear_marks.capture_reported)
+        return {**rows, ParticipationSignal.AGENT_HEARING: switch, ParticipationSignal.HEARING_CAPTURE: capture}
 
     @property
     def name(self) -> str:
@@ -264,6 +267,8 @@ class Participation(TransitionFeature):
     def _seat(self, view: RoomView, agent: DialedAgent, transition: Transition, *, bringer: PeerId | None) -> None:
         """Give the agent its place and tile once the transition has committed, and tell each seat its own switches;
         the bringer is the seat whose hearing switch starts on, none when it has left."""
+        if bringer is not None:
+            self._ear_marks.hearer_gained(view, transition, bringer)
         transition.take_agent_place(agent.agent_id, agent.account)
         transition.after_commit(
             partial(self._places.put, agent.person, agent.room_id, agent),
@@ -528,7 +533,7 @@ class Participation(TransitionFeature):
         self._offer(view, transition)
 
     def seat_changed(self, view: RoomView | NoRoom, peer_id: PeerId, change: Change) -> None:
-        """A seat that left its room ends its sound session and its unheard state at once and takes its places out in a
+        """A seat that left its room ends its sound session and its busy wait at once and takes its places out in a
         change of that room, which holds its agents for `seat_left`; a seat that parked or resumed ends or lets its
         agents go on at once and tells the agents it sponsors."""
         bound = self._places.bound_to(peer_id)
@@ -536,7 +541,7 @@ class Participation(TransitionFeature):
         if seat_room is not None:
             self._seat_views.left(peer_id)
             self._hearing.seat_ended(seat_room, peer_id)
-            self._ear_marks.forget_unheard(seat_room)
+            self._ear_marks.stop_wait(peer_id)
             change.in_room(seat_room, partial(self._take_out_places_of_departed, peer_id, bound))
             return
         if view.is_parked(peer_id):
@@ -611,7 +616,6 @@ class Participation(TransitionFeature):
         self._forget_seats_of_ended_room(room_id)
         holders = {person for person, held_room, _ in self._places.entries() if held_room == room_id}
         self._hearing.room_ended(room_id)
-        self._ear_marks.forget_unheard(room_id)
         ended = self._places.joined_in(room_id)
         self._places.drop_room(room_id)
         for agent in ended:
@@ -622,19 +626,20 @@ class Participation(TransitionFeature):
     def _forget_seats_of_ended_room(self, room_id: str) -> None:
         for sponsor in [sponsor for sponsor, gone in self._departed.items() if gone[0].room_id == room_id]:
             del self._departed[sponsor]
-        self._seat_views.room_ended(room_id)
+        for seat in self._seat_views.room_ended(room_id):
+            self._ear_marks.stop_wait(seat)
 
     async def shut_down(self) -> None:  # NOSONAR(S7503) the call core awaits a feature's shutdown
         for room_id in {agent.room_id for agent in self._places.joined()}:
             self._hearing.room_ended(room_id)
-            self._ear_marks.forget_unheard(room_id)
         ended = self._places.joined()
         self._places.clear()
         self.speech.stop_recovery()
         for agent in ended:
             self._end_looks_and_voice(agent)
         self._departed.clear()
-        self._seat_views.clear()
+        for seat in self._seat_views.clear():
+            self._ear_marks.stop_wait(seat)
         self._leases.clear()
 
     async def run_work(self, work: Work, live_seats: LiveSeats, room: WorkRoom) -> None:
@@ -771,7 +776,6 @@ class Participation(TransitionFeature):
         change.release_agent_place(agent.agent_id)
         change.after_commit(
             partial(self._hearing.agent_ended, agent),
-            partial(self._ear_marks.forget_unheard, agent.room_id),
             partial(self._end_looks_and_voice, agent),
         )
 

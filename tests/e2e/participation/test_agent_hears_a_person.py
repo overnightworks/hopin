@@ -22,7 +22,7 @@ from tests.support.fake_speech import a_sentence, refused_with
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-    from playwright.sync_api import Locator
+    from playwright.sync_api import Locator, WebSocketRoute
 
     from tests.e2e.support.participation_scene import Scene
     from tests.support.fake_speech import FakeSpeech, Session
@@ -31,6 +31,8 @@ pytestmark = [pytest.mark.e2e, pytest.mark.page_clock, pytest.mark.speaking]
 
 SWITCH = AGENT_HEARING_SWITCH
 MUTE = "#muteBtn"
+BUSY = "tile.notHearingBusy"
+FAILED = "tile.notHearingFailed"
 SENTENCE = "Guten Tag"
 WAKE_SECONDS = 20
 # The capture builds its audio context inside speech's package; the worklet node it streams through names it.
@@ -47,6 +49,17 @@ RECORD_CAPTURE_CONTEXTS = """
 }
 """
 STOP_THE_CAPTURE_CONTEXT = "(index) => window.captureContexts[index].suspend()"
+# A browser that cannot make an audio context: the capture's own refusal, before it opens any socket.
+REFUSE_THE_CAPTURE_CONTEXT = """
+() => {
+    window.AudioContext = class {
+        constructor() {
+            throw new Error("no sound device");
+        }
+    };
+}
+"""
+SOCKET_CLOSED_BY_THE_SERVER_ERROR = 1011
 
 
 class Owner:
@@ -87,10 +100,10 @@ class Owner:
         until(self.scene.member, lambda: self.member_hops.opened[0].closed, "the member's hop to close")
         self.speech.sessions.wait_for(self.sessions_before + 1).wait_until_closed()
 
-    def shows_not_hearing_busy(self, unheard: Page, others: tuple[Page, ...]) -> Locator:
+    def shows_not_hearing(self, unheard: Page, others: tuple[Page, ...], reason_key: str) -> Locator:
         """The unheard seat's mark and switch, and its tile's mark in each of the other seats, show the not-hearing look
-        with the busy reason; the seat's own mark, which goes when the refusal clears."""
-        reason = text("de", "tile.notHearingBusy")
+        with the reason the catalog key names; the seat's own mark, which goes when the look does."""
+        reason = text("de", reason_key)
         own = ear_mark(unheard.locator(OWN_TILE), self.agent.name, reason=reason)
         expect(own).to_be_visible()
         expect(unheard.locator(SWITCH)).to_have_accessible_description(
@@ -214,12 +227,15 @@ def test_the_switch_and_the_microphone_each_end_the_sending_at_once_and_only_bot
     expect(page.locator(SWITCH)).to_have_attribute("aria-checked", "true")
 
 
-def test_a_hop_whose_audio_context_stops_is_opened_once_more_and_a_second_stop_leaves_it_closed(
+def test_a_hop_whose_audio_context_stops_twice_leaves_the_seat_showing_not_hearing_until_its_microphone_runs_again(
     owner: Owner,
 ) -> None:
-    """CALL-59, CALL-424: A capture whose audio context stops after it streamed, as a failed sound device stops it,
-    closes its hop and opens a new one that streams; when that one's context stops too, no third hop opens."""
+    """CALL-424, CALL-380, CALL-381: A capture whose audio context stops after it streamed, as a failed sound device
+    stops it, closes its hop and opens a new one that streams; when that one's context stops too, no third hop opens
+    and the owner's marks and switch, and its tile's mark in every other seat, show the not-hearing look; turning the
+    microphone off and on opens a capture that streams, and the look goes."""
     page = owner.page
+    owner.member_is_heard_no_more()
     page.evaluate(RECORD_CAPTURE_CONTEXTS)
     owner.press_the_switch()
     owner.session(1).wait_for_audio(1)
@@ -231,8 +247,15 @@ def test_a_hop_whose_audio_context_stops_is_opened_once_more_and_a_second_stop_l
 
     page.evaluate(STOP_THE_CAPTURE_CONTEXT, 1)
     until(page, lambda: owner.hops.opened[1].closed, "the new hop's close after its audio context stopped")
-    settle(page)
+    own = owner.shows_not_hearing(page, (owner.scene.host, owner.scene.member), FAILED)
     assert len(owner.hops.opened) == 2
+
+    page.click(MUTE)
+    page.click(MUTE)
+
+    expect(own).to_have_count(0)
+    until(page, lambda: len(owner.hops.opened) == 3, "a third hop after the microphone went off and on")
+    owner.session(3).wait_for_audio(1)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
@@ -247,7 +270,7 @@ def test_a_busy_service_shows_not_hearing_in_every_seat_and_the_hop_opens_once_m
     busy_service.refuse()
     owner.press_the_switch()
 
-    own = owner.shows_not_hearing_busy(owner.page, (owner.scene.host, owner.scene.member))
+    own = owner.shows_not_hearing(owner.page, (owner.scene.host, owner.scene.member), BUSY)
     busy_service.clear()
 
     expect(own).to_have_count(0)
@@ -265,7 +288,7 @@ def test_a_member_whose_hop_a_busy_service_refuses_shows_not_hearing_in_every_se
     owner = owner_of_a_busy_service
     scene = owner.scene
 
-    own = owner.shows_not_hearing_busy(scene.member, (scene.host, scene.owner))
+    own = owner.shows_not_hearing(scene.member, (scene.host, scene.owner), BUSY)
     expect(scene.owner.locator(SWITCH)).to_have_attribute("aria-checked", "false")
     expect(scene.host.locator(SWITCH)).to_have_attribute("aria-checked", "false")
 
@@ -275,3 +298,39 @@ def test_a_member_whose_hop_a_busy_service_refuses_shows_not_hearing_in_every_se
     until(scene.member, lambda: len(owner.member_hops.open_ones()) == 1, "the member's hop after the refusal cleared")
     owner.session(0).wait_for_audio(1)
     assert (owner.hops.opened, owner.host_hops.opened) == ([], [])
+
+
+def the_sound_device_fails(owner: Owner) -> None:
+    owner.page.evaluate(REFUSE_THE_CAPTURE_CONTEXT)
+    owner.press_the_switch()
+
+
+def the_hearing_socket_never_reaches_the_server(owner: Owner) -> None:
+    sockets: list[WebSocketRoute] = []
+    owner.page.route_web_socket("**/ws/hearing/**", lambda socket: sockets.append(socket))
+    owner.press_the_switch()
+    until(owner.page, lambda: len(sockets) == 1, "the page's hearing socket")
+    sockets[0].close(code=SOCKET_CLOSED_BY_THE_SERVER_ERROR)
+
+
+@pytest.mark.parametrize(
+    "fail_the_capture",
+    [
+        pytest.param(the_sound_device_fails, id="the_sound_device_fails"),
+        pytest.param(the_hearing_socket_never_reaches_the_server, id="the_hearing_socket_never_reaches_the_server"),
+    ],
+)
+def test_a_capture_that_fails_in_the_browser_shows_not_hearing_in_every_seat(
+    owner: Owner, fail_the_capture: Callable[[Owner], None]
+) -> None:
+    """CALL-380, CALL-381: A capture the browser cannot run, because it has no audio context or its hearing socket
+    never reaches the server, reaches no hop of the speech service, and the owner's marks and switch, and its tile's
+    mark in every other seat, show the not-hearing look."""
+    page = owner.page
+    owner.member_is_heard_no_more()
+    sessions_before = len(owner.speech.sessions)
+
+    fail_the_capture(owner)
+
+    owner.shows_not_hearing(page, (owner.scene.host, owner.scene.member), FAILED)
+    assert len(owner.speech.sessions) == sessions_before

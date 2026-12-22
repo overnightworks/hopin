@@ -1,46 +1,109 @@
 """Which ear marks show on each seat of a room, and why a seat is not heard, told to every seat."""
 
-import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import partial
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from hopin.errors import InvalidMessageError
 from hopin.participation.frames import HeardSeat, HeardSeatsFrame
 from hopin.participation.telling import send_in_room
-from hopin.participation.vocabulary import HearingFailure, ParticipationSignal, ServiceBusy
+from hopin.participation.vocabulary import FEATURE_NAME, HearingFailure, ParticipationSignal, ServiceBusy
 from hopin.signaling.frames import PeerId
 from hopin.signaling.replay import Supersedes
 from hopin.signaling.scheduler import DeadlineKind
+from hopin.signaling.transition import RoomView, Section
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from hopin.participation.hearing import Hearing, HearingHandle
     from hopin.participation.participants import DialedAgent
     from hopin.participation.places import Places
     from hopin.participation.vocabulary import HopFailure
+    from hopin.signaling.frames import ForeignFrame
     from hopin.signaling.scheduler import Deadlines
-    from hopin.signaling.transition import FeatureTransitions, RoomView, Transition
+    from hopin.signaling.transition import FeatureTransitions, Transition
 
 
 NEWEST_SNAPSHOT = Supersedes(frozenset({ParticipationSignal.HEARD_SEATS}))
+FAILED_EVENT = "ear_marks.failed"
 
 
 @dataclass(frozen=True)
-class _SeatState:
-    room_id: str
-    failure: HearingFailure
+class BusyUntil:
+    """A hop's `busy` end: the service's Retry-After runs out at `clears_at` on the deadlines' clock."""
+
+    clears_at: float
+
+
+type HopState = HearingFailure | BusyUntil
+
+
+@dataclass(frozen=True)
+class NotHearing:
+    """Why the seats of a room are not heard: the state each seat's last hop left, and the seats whose page reported
+    its hearing capture closed. No snapshot lists a seat nobody hears, so what is held for it is never shown."""
+
+    hops: Mapping[PeerId, HopState] = field(default_factory=lambda: MappingProxyType({}))
+    reported: frozenset[PeerId] = frozenset()
+
+    def with_hop(self, seat: PeerId, state: HopState) -> NotHearing:
+        return NotHearing(MappingProxyType({**self.hops, seat: state}), self.reported)
+
+    def without_hop(self, seat: PeerId) -> NotHearing:
+        return NotHearing(
+            MappingProxyType({held: state for held, state in self.hops.items() if held != seat}), self.reported
+        )
+
+    def with_report(self, seat: PeerId) -> NotHearing:
+        return NotHearing(self.hops, self.reported | {seat})
+
+    def without_report(self, seat: PeerId) -> NotHearing:
+        return NotHearing(self.hops, self.reported - {seat})
+
+    def without(self, seat: PeerId) -> NotHearing:
+        return self.without_hop(seat).without_report(seat)
+
+    def shown(self, seat: PeerId) -> HearingFailure | None:
+        """What the seat shows of what is held for it: the state its hop left, else a report as `failed`."""
+        hop = self.hops.get(seat)
+        if isinstance(hop, BusyUntil):
+            return HearingFailure.BUSY
+        if hop is not None:
+            return hop
+        return HearingFailure.FAILED if seat in self.reported else None
+
+
+NOT_HEARING = Section[NotHearing](FEATURE_NAME)
+
+
+@dataclass(frozen=True)
+class CaptureReport:
+    """What a seat's page says of its hearing capture: that it stays closed, or runs again."""
+
+    closed: bool
+
+
+def capture_report_in(frame: ForeignFrame) -> CaptureReport:
+    """The report the frame carries; an invalid message when it names no boolean."""
+    closed = frame.data.get("closed")
+    if not isinstance(closed, bool):
+        raise InvalidMessageError("A capture report says closed or open as a boolean")
+    return CaptureReport(closed)
 
 
 class EarMarks:
-    """Tells each seat the seats `Hearing` says are heard now. It owns why a heard seat is not heard: the state its
-    hop's end left, which `busy` clears at the service's Retry-After, and the state its hearers' accounts imply."""
+    """Tells each seat the seats `Hearing` says are heard now. It owns why a heard seat is not heard, which the room's
+    `NOT_HEARING` section holds, written only here: the state its hop's end left, which `busy` drops at the service's
+    Retry-After, what its page reported of its capture, which a `busy` end drops, and the state its hearers' accounts
+    imply."""
 
     def __init__(self, places: Places, hearing: Hearing, deadlines: Deadlines) -> None:
         self._places = places
         self._hearing = hearing
         self._deadlines = deadlines
         self._transitions: FeatureTransitions
-        self._states: dict[PeerId, _SeatState] = {}
         deadlines.register(DeadlineKind.HEARING_BUSY, self._busy_wait_over)
 
     def attach(self, transitions: FeatureTransitions) -> None:
@@ -53,76 +116,128 @@ class EarMarks:
     def tell(self, view: RoomView, transition: Transition, recipients: Sequence[PeerId]) -> None:
         """Send the recipients the room's heard seats, each with the agents that hear it in the order they joined and
         why it is not heard, if it is not. Nothing is sent while the room cannot show marks."""
+        if self.shows_marks_in(view.room_id):
+            self._send(view, transition, recipients, self._marks(view, self._held_in(view)))
+
+    @staticmethod
+    def _held_in(view: RoomView) -> NotHearing:
+        return view.section(NOT_HEARING) or NotHearing()
+
+    def _marks(self, view: RoomView, held: NotHearing) -> list[HeardSeat]:
+        """The room's heard seats as `held` would show them."""
         room_id = view.room_id
-        if not self.shows_marks_in(room_id):
-            return
         agents = self._places.joined_in(room_id)
         seats = []
         for seat in view.members:
             if self._hearing.heard_now(view, room_id, seat):
                 hearers = self._hearing.hearers(room_id, seat)
                 heard_by = [agent for agent in agents if agent.person in hearers]
-                seats.append(HeardSeat(seat, [agent.agent_id for agent in heard_by], self._not_hearing(seat, heard_by)))
+                seats.append(
+                    HeardSeat(seat, [agent.agent_id for agent in heard_by], self._not_hearing(held, seat, heard_by))
+                )
+        return seats
+
+    @staticmethod
+    def _send(view: RoomView, transition: Transition, recipients: Sequence[PeerId], seats: list[HeardSeat]) -> None:
         send_in_room(view, transition, recipients, HeardSeatsFrame(seats), NEWEST_SNAPSHOT)
 
-    def _not_hearing(self, seat: PeerId, heard_by: Sequence[DialedAgent]) -> HearingFailure | None:
+    @staticmethod
+    def _not_hearing(held: NotHearing, seat: PeerId, heard_by: Sequence[DialedAgent]) -> HearingFailure | None:
         # The agent layer exchanges hearing tokens only for agents with an account of their own, so no hop of this seat
         # is served.
         if all(agent.account is None for agent in heard_by):
             return HearingFailure.NO_ACCESS
-        state = self._states.get(seat)
-        return None if state is None else state.failure
+        return held.shown(seat)
 
     def seat_changed(self, view: RoomView) -> None:
         """Tell every seat of the room its marks again after a seat's park or resume."""
-        self._tell_room_in_own_turn(view.room_id)
+        if self.shows_marks_in(view.room_id):
+            self._in_own_turn(view.room_id, self._tell_everyone)
 
     def hop_failed(self, handle: HearingHandle, failure: HopFailure) -> None:
-        """The seat's hop ended not heard: record why and tell every seat. A hop that is no longer the seat's current
-        one changes nothing. A `busy` end clears itself after the service's wait; any other state cancels a wait."""
-        if not self._hearing.is_current(handle):
-            return
-        if isinstance(failure, ServiceBusy):
-            self._deadlines.set(DeadlineKind.HEARING_BUSY, handle.seat, failure.retry_after_seconds)
-            state = HearingFailure.BUSY
-        else:
-            self._deadlines.cancel(DeadlineKind.HEARING_BUSY, handle.seat)
-            state = failure
-        self._states[handle.seat] = _SeatState(handle.room_id, state)
-        self._tell_room_in_own_turn(handle.room_id)
+        """The seat's hop ended not heard: record why and tell every seat, as often as hops end. A hop that is no longer
+        the seat's current one when its turn runs changes nothing. A `busy` end drops itself after the service's wait,
+        and drops at once the report held of the seat: the page opens its capture anew once the seat shows heard."""
+        self._in_own_turn(handle.room_id, partial(self._record_failure, handle, failure))
 
     def hop_opened(self, handle: HearingHandle) -> None:
         """The seat's hop passed HopIn's token check and went to the service: the seat is no longer unheard for what
-        an earlier hop left."""
-        if self._states.pop(handle.seat, None) is not None:
-            self._deadlines.cancel(DeadlineKind.HEARING_BUSY, handle.seat)
-            self._tell_room_in_own_turn(handle.room_id)
+        an earlier hop left. What its page reported stays, for the page says when its capture runs again."""
+        self._in_own_turn(handle.room_id, partial(self._record_opening, handle))
 
-    def forget_unheard(self, room_id: str) -> None:
-        """Drop the state of each seat of the room that no joined agent hears, with its wait, so a later hearer does not
-        meet it. It tells nothing: the caller's own telling carries the seats."""
-        unheard = [
-            seat
-            for seat, state in self._states.items()
-            if state.room_id == room_id and not self._hearing.hearers(room_id, seat)
-        ]
-        for seat in unheard:
-            del self._states[seat]
-            self._deadlines.cancel(DeadlineKind.HEARING_BUSY, seat)
+    def capture_reported(self, peer_id: PeerId, report: CaptureReport, view: RoomView, transition: Transition) -> None:
+        """Keep the report of the seat's own page that its hearing capture stays closed, while an agent hears the seat,
+        or drop it when the page says its capture runs again; tell every seat what changes."""
+        held = self._held_in(view)
+        if not report.closed:
+            self._put(view, transition, held.without_report(peer_id))
+        elif self._hearing.hearers(view.room_id, peer_id):
+            self._put(view, transition, held.with_report(peer_id))
 
-    def _busy_wait_over(self, seat: str) -> Awaitable[None]:
-        # Every end of the state cancels its wait, and a cancelled wait never reaches here, so the state is there.
-        state = self._states.pop(PeerId(seat))
-        self._tell_room_in_own_turn(state.room_id)
-        return asyncio.sleep(0)
+    def hearer_gained(self, view: RoomView, transition: Transition, seat: PeerId) -> None:
+        """A seat nobody hears is about to get its first hearer: it starts with no state and no report, which the
+        caller's own telling carries."""
+        held = self._held_in(view)
+        clean = held.without(seat)
+        if clean != held and not self._hearing.hearers(view.room_id, seat):
+            self._put(view, transition, clean)
 
-    def _tell_room_in_own_turn(self, room_id: str) -> None:
-        """Tell every seat of the room its marks in a turn of its own: the room's marks are read when that turn runs,
-        once the change has been made."""
-        if self.shows_marks_in(room_id):
-            self._transitions.in_own_turn(self._tell_room(room_id), "ear_marks.failed")
+    def stop_wait(self, seat: PeerId) -> None:
+        """The seat has left, or its room has ended: its `busy` wait has nothing to clear."""
+        self._deadlines.cancel(DeadlineKind.HEARING_BUSY, seat)
 
-    async def _tell_room(self, room_id: str) -> None:
-        await self._transitions.apply(
-            room_id, lambda view, transition: self.tell(view, transition, view.members), gone=None
-        )
+    def _record_failure(
+        self, handle: HearingHandle, failure: HopFailure, view: RoomView, transition: Transition
+    ) -> None:
+        if not self._hearing.is_current(handle):
+            return
+        held = self._held_in(view)
+        state: HopState
+        if isinstance(failure, ServiceBusy):
+            # The refused capture is newer than any report held; a report kept would show at the Retry-After, and the
+            # page opens its capture again only for a seat that shows heard.
+            held = held.without_report(handle.seat)
+            state = BusyUntil(self._deadlines.now() + failure.retry_after_seconds)
+            transition.after_commit(
+                partial(self._deadlines.set, DeadlineKind.HEARING_BUSY, handle.seat, failure.retry_after_seconds)
+            )
+        else:
+            state = failure
+        self._put(view, transition, held.with_hop(handle.seat, state), tells_again=True)
+
+    def _record_opening(self, handle: HearingHandle, view: RoomView, transition: Transition) -> None:
+        if self._hearing.is_current(handle):
+            self._put(view, transition, self._held_in(view).without_hop(handle.seat))
+
+    async def _busy_wait_over(self, seat: str) -> None:
+        """Drop the seat's `busy` once its `clears_at` is reached; a wait of any other age finds none, or one still to
+        run, and does nothing."""
+        peer_id = PeerId(seat)
+        view = await self._transitions.seat_view(peer_id)
+        if isinstance(view, RoomView):
+            await self._transitions.apply(view.room_id, partial(self._clear_busy, peer_id), gone=None)
+
+    def _clear_busy(self, seat: PeerId, view: RoomView, transition: Transition) -> None:
+        held = self._held_in(view)
+        busy = held.hops.get(seat)
+        if isinstance(busy, BusyUntil) and self._deadlines.now() >= busy.clears_at:
+            self._put(view, transition, held.without_hop(seat))
+
+    def _put(self, view: RoomView, transition: Transition, held: NotHearing, *, tells_again: bool = False) -> None:
+        """Write the room's held state when it changes and tell every seat when a heard seat shows differently now, or
+        always with `tells_again`."""
+        current = self._held_in(view)
+        if held != current:
+            transition.put(NOT_HEARING, held)
+        if self.shows_marks_in(view.room_id):
+            seats = self._marks(view, held)
+            if tells_again or seats != self._marks(view, current):
+                self._send(view, transition, view.members, seats)
+
+    def _tell_everyone(self, view: RoomView, transition: Transition) -> None:
+        self.tell(view, transition, view.members)
+
+    def _in_own_turn(self, room_id: str, hook: Callable[[RoomView, Transition], None]) -> None:
+        """Run the hook as a transition of the room in a turn of its own: the room's seats are woken when it has
+        committed, and the caller never waits on a seat's write."""
+        self._transitions.in_own_turn(self._transitions.apply(room_id, hook, gone=None), FAILED_EVENT)

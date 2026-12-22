@@ -61,12 +61,18 @@ class SeatViews:
         """The seat's view in the room, kept from now on when it had none, for a write."""
         return self._seats.setdefault(peer_id, SeatView(room_id))
 
-    def room_ended(self, room_id: str) -> None:
-        for peer_id in [peer_id for peer_id, seat in self._seats.items() if seat.room_id == room_id]:
+    def room_ended(self, room_id: str) -> list[PeerId]:
+        """Forget the room's seats and name them."""
+        ended = [peer_id for peer_id, seat in self._seats.items() if seat.room_id == room_id]
+        for peer_id in ended:
             del self._seats[peer_id]
+        return ended
 
-    def clear(self) -> None:
+    def clear(self) -> list[PeerId]:
+        """Forget every seat and name them."""
+        forgotten = list(self._seats)
         self._seats.clear()
+        return forgotten
 
     def rooms(self) -> list[str]:
         """The rooms with a seat, in a stable order."""

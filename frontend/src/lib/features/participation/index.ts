@@ -87,6 +87,17 @@ function hearingSwitch(
     return { on, onChange, ...(notHearingReason !== undefined && { notHearingReason }) };
 }
 
+function hearingUrlOf(seatId: string): string {
+    return `${location.protocol.replace("http", "ws")}//${location.host}${HEARING_PATH}/${seatId}`;
+}
+
+/** What the page tells the server of its microphone capture: that it gave up, and that one streams again. */
+function captureClosedReporter(core: FeatureCore): (closed: boolean) => void {
+    return (closed) => {
+        core.send({ type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed });
+    };
+}
+
 export function install(core: FeatureCore<ParticipationFrameByType>): Promise<void> {
     return installWith(core, createSpeechPlayer);
 }
@@ -101,10 +112,7 @@ export async function installWith(
     const shown = new Map<string, ShownAgent>();
     // The agents the last offers frame says this seat may send away, by id, each under the row key the frame gave it.
     let hereRows = new Map<string, HereRow>();
-    const capture = createHearingCapture(
-        () => `${location.protocol.replace("http", "ws")}//${location.host}${HEARING_PATH}/${seatId}`,
-        startCapture,
-    );
+    const capture = createHearingCapture(() => hearingUrlOf(seatId), startCapture, captureClosedReporter(core));
     const looks = createLooks(
         (bounds) => core.takePicture(bounds),
         (frame, options) => {

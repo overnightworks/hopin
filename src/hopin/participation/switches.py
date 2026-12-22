@@ -64,9 +64,10 @@ class Switches:
         if agent is None:
             transition.send(peer_id, AgentRefusedFrame(control_refusal_of(AgentRefusal.GONE)).to_json())
         elif asked.sense is Sense.HEARING:
+            if on:
+                self._ear_marks.hearer_gained(view, transition, peer_id)
             transition.after_commit(
                 partial(self._hearing.switch, agent, peer_id, on=on),
-                partial(self._ear_marks.forget_unheard, agent.room_id),
                 partial(self._speech.hearing_switched, agent, peer_id, on=on),
             )
             transition.follow(partial(self._tell_after_a_press, agent, peer_id))

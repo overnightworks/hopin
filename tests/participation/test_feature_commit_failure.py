@@ -259,6 +259,22 @@ class TestAnAgentsPlace:
 
 
 class TestTheEarMarksOfAFailedCommit:
+    async def test_a_busy_end_whose_commit_fails_leaves_no_busy_and_no_wait(
+        self, link, participation, joined, call_store, monkeypatch, deadlines
+    ):
+        """CALL-372: A busy and its wait commit together, so a commit that fails leaves neither."""
+        owner, _member, _agent = joined
+        handle = await participation.open_hearing(person_named(owner.name), owner.peer_id, lambda agent: True)
+        fail_next_commit(call_store, monkeypatch, when=carrying(HEARD_SEATS.value))
+        known = asyncio.all_tasks()
+
+        with structlog.testing.capture_logs():
+            participation.hop_failed(handle, ServiceBusy(BUSY_WAIT_SECONDS))
+            await announced_since(known)
+        third = await link.join("third", owner.room_id)
+
+        assert (not_hearing_told_to(third), busy_wait_pending(deadlines, owner)) == ([None], False)
+
     async def test_a_leave_whose_commit_fails_keeps_the_seats_busy_reason_and_its_wait(
         self, link, participation, joined, call_store, monkeypatch, deadlines
     ):

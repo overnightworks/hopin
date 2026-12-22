@@ -333,6 +333,22 @@ describe("a person's microphone capture", () => {
         expect(captures.started).toHaveLength(0);
     });
 
+    it("CALL-380, CALL-381: tells the server that its capture gave up, and that the next one streams", async () => {
+        const page = await joinedAgent();
+        record(page, true);
+        page.hear(MICROPHONE);
+
+        await captures.started[0]?.end({ kind: "local", failure: "no-audio-track" });
+        page.hear(null);
+        page.hear(MICROPHONE);
+        await captures.started[1]?.stream();
+
+        expect(page.sent).toEqual([
+            { type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed: true },
+            { type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed: false },
+        ]);
+    });
+
     it("CALL-59, CALL-419: stops the capture on the person's own press of the switch, before the server answers", async () => {
         const page = await joinedAgent();
         record(page, true);
