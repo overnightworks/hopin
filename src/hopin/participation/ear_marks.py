@@ -5,6 +5,8 @@ from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+import structlog
+
 from hopin.errors import InvalidMessageError
 from hopin.participation.frames import HeardSeat, HeardSeatsFrame
 from hopin.participation.telling import send_in_room
@@ -12,7 +14,7 @@ from hopin.participation.vocabulary import FEATURE_NAME, HearingFailure, Partici
 from hopin.signaling.frames import PeerId
 from hopin.signaling.replay import Supersedes
 from hopin.signaling.scheduler import DeadlineKind
-from hopin.signaling.transition import RoomView, Section
+from hopin.signaling.transition import RoomView, Section, failure_fields
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -25,9 +27,9 @@ if TYPE_CHECKING:
     from hopin.signaling.scheduler import Deadlines
     from hopin.signaling.transition import FeatureTransitions, Transition
 
+logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 NEWEST_SNAPSHOT = Supersedes(frozenset({ParticipationSignal.HEARD_SEATS}))
-FAILED_EVENT = "ear_marks.failed"
 
 
 @dataclass(frozen=True)
@@ -240,4 +242,7 @@ class EarMarks:
     def _in_own_turn(self, room_id: str, hook: Callable[[RoomView, Transition], None]) -> None:
         """Run the hook as a transition of the room in a turn of its own: the room's seats are woken when it has
         committed, and the caller never waits on a seat's write."""
-        self._transitions.in_own_turn(self._transitions.apply(room_id, hook, gone=None), FAILED_EVENT)
+        self._transitions.in_own_turn(
+            self._transitions.apply(room_id, hook, gone=None),
+            lambda error: logger.error("ear_marks.failed", **failure_fields(error)),
+        )
