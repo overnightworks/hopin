@@ -60,7 +60,7 @@ from hopin.participation.vocabulary import (
 from hopin.rooms.reference import room_reference
 from hopin.signaling.features import TransitionFeature
 from hopin.signaling.frames import PeerId
-from hopin.signaling.transition import NoRoom, RoomView
+from hopin.signaling.transition import NoRoom, RoomView, failure_fields
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
@@ -552,7 +552,10 @@ class Participation(TransitionFeature):
                     self._seeing.ended(place)
         if isinstance(view, RoomView):
             self._ear_marks.seat_changed(view)
-            self._transitions.in_own_turn(self._update_offers(view.room_id), OFFERS_FAILED_EVENT)
+            self._transitions.in_own_turn(
+                self._update_offers(view.room_id),
+                lambda error: logger.error(OFFERS_FAILED_EVENT, **failure_fields(error)),
+            )
         self._tell_sponsors(bound)
 
     def _tell_sponsors(self, bound: list[tuple[Person, str, Place]]) -> None:

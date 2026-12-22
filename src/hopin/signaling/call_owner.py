@@ -24,7 +24,7 @@ from hopin.config.constants import (
     SESSION_RECHECK_SECONDS,
 )
 from hopin.signaling.every_step import run_every_step
-from hopin.signaling.transition import Change
+from hopin.signaling.transition import Change, failure_fields
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -191,7 +191,7 @@ class CallOwner:
         seats = await self._handler.calls.store.seats_of_generation(generation)
         await run_every_step(
             (partial(self._leave_by_lapse, peer_id) for peer_id, _ in seats),
-            lambda failure: logger.warning("call_owner.lapse_leave_failed", error_type=type(failure).__name__),
+            lambda failure: logger.warning("call_owner.lapse_leave_failed", **failure_fields(failure)),
         )
 
     async def _leave_by_lapse(self, peer_id: PeerId) -> None:

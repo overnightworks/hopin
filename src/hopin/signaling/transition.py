@@ -36,7 +36,6 @@ writing its logged frames in the order of their seq.
 
 import asyncio
 from dataclasses import dataclass, field, replace
-from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -78,8 +77,9 @@ if TYPE_CHECKING:
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 
-def _log_failure(event: str, error: BaseException, **fields: str) -> None:
-    logger.error(event, **fields, error_type=type(error).__name__)
+def failure_fields(error: BaseException) -> dict[str, str]:
+    """What a failure's log line carries of its error: the type alone, never its message or what the work carried."""
+    return {"error_type": type(error).__name__}
 
 
 @dataclass(frozen=True)
@@ -184,10 +184,10 @@ class SendingChange(StoreChange):
         one; a frame whose write has begun is written all the same."""
         self.frames.append(Outbound(peer_id, frame, supersedes))
 
-    def log_broken_writes_as(self, event: str) -> None:
-        """Log a seat's broken write of this change's frames as `event`, by the error's type alone and never a
-        frame's text, instead of raising it; every other seat has its frames either way."""
-        self.log_broken_write = partial(_log_failure, event)
+    def log_broken_writes_with(self, log_failure: Callable[[BaseException], None]) -> None:
+        """Hand a seat's broken write of this change's frames to `log_failure`, which logs it with `failure_fields`
+        and never a frame's text, instead of raising it; every other seat has its frames either way."""
+        self.log_broken_write = log_failure
 
     def outbound(self) -> Sequence[Outbound]:
         return self.frames
@@ -694,16 +694,15 @@ class FeatureTransitions:
         try:
             await self._worker.run_work(work, self._live_seats, room)
         except Exception as error:
-            # Only the type is logged, never what the work carried.
-            _log_failure("feature_work.failed", error, feature=self._worker.name)
+            logger.error("feature_work.failed", feature=self._worker.name, **failure_fields(error))
         finally:
             del self._works[work.key]
 
-    def in_own_turn(self, step: Coroutine[None, None, None], failed_event: str, **fields: str) -> None:
+    def in_own_turn(self, step: Coroutine[None, None, None], log_failure: Callable[[BaseException], None]) -> None:
         """Run a step of the feature, such as a transition whose seats are woken, in a turn of its own, so its caller
-        never waits on a seat's write; a step that fails is logged as `failed_event` with `fields` and the error's
-        type alone, and the shutdown cancels a step that still runs."""
-        self._steps.start(step, lambda error: _log_failure(failed_event, error, **fields))
+        never waits on a seat's write; `log_failure` logs a step that fails, with `failure_fields`, and the shutdown
+        cancels a step that still runs."""
+        self._steps.start(step, log_failure)
 
     def cancel(self, key: str) -> None:
         """Cancel the work of that key, which runs, for a worker whose work ends only so."""
