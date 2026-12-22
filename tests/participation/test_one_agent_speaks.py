@@ -194,6 +194,14 @@ class TestAHeldAgentThatGivesWay:
             [[(VOICE, "first"), (HELD, "first"), (STOP, "first"), (VOICE, "second")]] * 2,
         )
 
+    def test_call_167_the_new_speaker_is_not_refused_its_next_sentence(self, first_gave_way, speaking_behind):
+        """CALL-167, CALL-433: the floor hears at once that the dropped sentence ended."""
+        scene, *_ = first_gave_way
+
+        behind = speaking_behind(token=scene.second_token)
+
+        assert still_waiting(scene, behind)
+
     @pytest.mark.parametrize(
         ("decides", "refusal"),
         [
