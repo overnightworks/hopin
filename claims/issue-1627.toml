@@ -1,0 +1,8 @@
+claim_id = "e5d015a5f9ec4456830970637d8f0485"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "1108d95281157668b8d4e41019125b1fb06a8801"
+branch = "claude/issue-1627-heard-again-after-a-drop"
+scope = ["docs/call.md", "frontend/src/lib/features/participation", "tests/e2e/participation/test_agent_hears_a_person.py"]
+opened_commit = "01896ff4d7176573c4339dc20db35dbf8d428d49"
+whole_reason = "One owner, the page's hearing capture, with its caller, its tests and its rule."
