@@ -357,10 +357,8 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-443: opens the hop again when the session turns live after one refused as away, and reports nothing", async () => {
-        const page = await installedParticipation();
-        page.seat(false);
-        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
-        page.emit(PARTICIPATION_SIGNAL.AGENT_HEARING, { agent_id: "a1", on: true });
+        const page = await joinedAgent();
+        record(page, true);
         page.hear(MICROPHONE);
         await captures.started[0]?.end({ kind: "socket", code: HEARING_CLOSE.SEAT_AWAY });
 
@@ -374,10 +372,8 @@ describe("a person's microphone capture", () => {
     });
 
     it("CALL-380, CALL-443: tells the server that its capture streams again once the session turned live", async () => {
-        const page = await installedParticipation();
-        page.seat(false);
-        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
-        page.emit(PARTICIPATION_SIGNAL.AGENT_HEARING, { agent_id: "a1", on: true });
+        const page = await joinedAgent();
+        record(page, true);
         page.hear(MICROPHONE);
         await captures.started[0]?.end({ kind: "socket", code: 1006 });
 
