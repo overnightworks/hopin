@@ -265,11 +265,11 @@ describe("calling an agent that has an account of its own", () => {
     it("CALL-279: takes an outcome away with the control at a fresh join", async () => {
         const page = await installedParticipation();
         page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
+
         page.seat(false);
+        flushSync();
 
-        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(offered("Mozart")));
-
-        expect(page.offers()[0]?.textContent).not.toContain("Keine Antwort");
+        expect(page.offers()).toHaveLength(0);
     });
 
     it("CALL-51: keeps the control with its one sentence while no agent is listed, and shows none when it is not shown", async () => {
