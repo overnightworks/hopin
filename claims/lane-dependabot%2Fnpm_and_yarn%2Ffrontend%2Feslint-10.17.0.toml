@@ -1,0 +1,7 @@
+claim_id = "83353dab39f24691bf17639cbe188f28"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "9a4e9c1770cbb33226d4ebe5080a6d267b5959db"
+branch = "dependabot/npm_and_yarn/frontend/eslint-10.17.0"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml"]
+opened_commit = "504869ad7bddd7a5e83eaa54d9953dd2cfa2fb40"
