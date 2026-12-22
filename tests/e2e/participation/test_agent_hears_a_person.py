@@ -261,11 +261,11 @@ def test_a_person_whose_signaling_connection_drops_and_returns_is_heard_again_wi
     page, others = owner.page, (owner.scene.host, owner.scene.member)
     owner.member_is_heard_no_more()
     owner.press_the_switch()
-    until(page, lambda: len(owner.hops.opened) == 1, "the owner's hop")  # the tapped socket is relayed as the page is pumped
+    until(page, lambda: len(owner.hops.opened) == 1, "the owner's hop")  # pumping the page relays its tapped socket
     owner.session(1).wait_for_audio(1)
 
     cut_signaling(signaling_tap, page)
-    until(page, lambda: len(owner.hops.opened) == 2 and not owner.hops.open_ones(), "the refused hop of the parked seat")
+    until(page, lambda: len(owner.hops.opened) == 2 and not owner.hops.open_ones(), "the parked seat's refused hop")
     for other in others:
         expect(other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")).to_have_count(0)
     resume_signaling(page)
