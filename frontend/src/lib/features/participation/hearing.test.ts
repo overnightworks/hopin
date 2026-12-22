@@ -456,13 +456,13 @@ describe("a capture when the session turns live", () => {
         ]);
     });
 
-    it("CALL-443: opens once more when the network's drop of its socket arrives after the session turned live, and gives up at the next one", async () => {
+    it("CALL-443: opens once more when the network's drop of its socket arrives after the session turned live, which spends the reopening that turn allowed", async () => {
         const capture = heardCapture();
         capture.sessionLive();
 
         await captures.started[0]?.end(NETWORK_DROPPED);
         const afterTheLateDrop = [live().length, captures.started.length, [...closedReports]];
-        await captures.started[1]?.end(NETWORK_DROPPED);
+        await captures.started[1]?.end(OVER_THE_HOLD);
 
         expect([afterTheLateDrop, live().length, captures.started.length, closedReports]).toEqual([
             [1, 2, []],
