@@ -3,6 +3,6 @@ agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
 role = "builder"
 base = "1ac30e78db82fa67272f675de5f8c1a6b93a96f8"
 branch = "claude/issue-1542-logline-testing-readers"
-scope = ["quality/baseline.toml", "tests/agent/test_backend_gateway.py", "tests/auth/test_gate.py", "tests/auth/test_sign_in_routes.py", "tests/game/test_table_answers.py", "tests/game/test_table_leave.py", "tests/signaling", "tests/stage/test_feature.py", "tests/stage/test_feature_state.py", "tests/stores/test_postgres.py", "tests/stores/test_redis_down.py", "tests/test_app.py", "tests/test_main_logging.py", "tests/test_people.py"]
+scope = ["quality/baseline.toml", "tests/agent/test_backend_gateway.py", "tests/auth/test_gate.py", "tests/auth/test_gate_bearer.py", "tests/auth/test_sign_in_routes.py", "tests/game/test_table.py", "tests/game/test_table_answers.py", "tests/game/test_table_leave.py", "tests/signaling", "tests/stage/test_feature.py", "tests/stage/test_feature_state.py", "tests/stores/test_postgres.py", "tests/stores/test_redis_down.py", "tests/support/forwarded_clients.py", "tests/test_app.py", "tests/test_main_logging.py", "tests/test_people.py"]
 opened_commit = "c737a8f51dd0bfdf5059d328ac1d25fc0820c169"
 whole_reason = "One reading way: every test outside the participation directory moves onto logline.testing's capture together, so no directory keeps a second way."
