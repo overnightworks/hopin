@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from hopin.participation.group_reads import GroupsRead
     from hopin.participation.live_agents import LiveAgent, LiveAgents
     from hopin.participation.memberships import SeatViews
-    from hopin.participation.participants import Person
+    from hopin.participation.person import Person
     from hopin.participation.places import Places
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.transition import RoomView, Transition

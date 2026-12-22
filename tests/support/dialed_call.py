@@ -26,7 +26,7 @@ from hopin.agent.mcp import ParticipationFeature
 from hopin.agent.tools import CALL_KIND
 from hopin.app import create_app
 from hopin.config.constants import WEBSOCKET_PATH, SignalType
-from hopin.participation.participants import Person
+from hopin.participation.person import Person
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import agent_access_token, grant_groups, issuer_calls, refresh_token_for

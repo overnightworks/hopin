@@ -18,7 +18,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from hopin.participation.chat_window import LineKind
-    from hopin.participation.participants import DialedAgent, Person
+    from hopin.participation.participants import DialedAgent
+    from hopin.participation.person import Person
     from hopin.signaling.frames import PeerId
     from hopin.signaling.transition import RoomView
 

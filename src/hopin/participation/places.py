@@ -22,7 +22,7 @@ from agents.calling import BookEntry, Ended, EndedCall, OpenInvitation, expired,
 from hopin.config.rate import Rate, admitted
 from hopin.participation.chat_window import ChatWindow
 from hopin.participation.look_rate import LOOK_RATE
-from hopin.participation.participants import Person
+from hopin.participation.person import Person
 
 if TYPE_CHECKING:
     from datetime import datetime
