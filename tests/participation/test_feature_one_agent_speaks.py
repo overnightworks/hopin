@@ -49,15 +49,12 @@ class TestTheFloorOfACall:
         host, guest, mozart, _ = call
         room_id = room_of(host)
         await speak(participation, room_id=room_id, render=LONG)
-        refused = await speak(participation, room_id=room_id, who=HOST)
+        assert await speak(participation, room_id=room_id, who=HOST) is SpeakRefusal.TAKEN
 
         await end(participation, host, guest, mozart)
         await scheduler.advance(passes)
 
-        assert (refused, await speak(participation, room_id=room_id, who=HOST)) == (
-            SpeakRefusal.TAKEN,
-            SpeakStarted.SPOKEN,
-        )
+        assert await speak(participation, room_id=room_id, who=HOST) is SpeakStarted.SPOKEN
 
     async def test_call_167_refuses_no_agent_of_another_call(self, participation, link):
         """CALL-167; row 13 of the scenario matrix."""
