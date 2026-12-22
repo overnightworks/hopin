@@ -5,11 +5,12 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from functools import partial
 
 import pytest
-from agents.member import CONTINUE_SPEAKING_TOOL, SET_TURN_STATE_TOOL, STOP_SPEAKING_TOOL
+from agents.member import CONTINUE_SPEAKING_TOOL, LEASE_SECONDS, SET_TURN_STATE_TOOL, STOP_SPEAKING_TOOL
 from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId
 
 from hopin.agent.tools import SPEAK_MAX_CHARACTERS
 from hopin.participation.vocabulary import ParticipationSignal
+from hopin.signaling.call_store import CallStore
 from tests.participation.support.hearing_scene import lasts, says_a_word, talks_over_until_held
 from tests.participation.support.speaking_scene import (
     ANSWER_SECONDS,
@@ -22,6 +23,7 @@ from tests.participation.support.speaking_scene import (
 )
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
+from tests.support.call_state import carrying
 from tests.support.hearing_socket import SOUND as HEARD_SOUND
 from tests.support.hearing_socket import closed_with, hop
 from tests.support.loopback_origin import http_response
@@ -37,6 +39,7 @@ STOP = ParticipationSignal.AGENT_STOP.value
 THINKING = ParticipationSignal.AGENT_THINKING.value
 TURN_STATE = ParticipationSignal.AGENT_TURN_STATE.value
 PLAYED_AT_THE_HOLD_SECONDS = 0.5
+BRIEF_TOKEN_SECONDS = LEASE_SECONDS // 2
 
 
 @pytest.fixture
@@ -361,6 +364,25 @@ def its_voice_fails(scene, speech_origin):
     speaking(speech_origin, event_stream(SOUND))
 
 
+@pytest.fixture
+def tokens_lapse_within_a_lease(adding_call):
+    """The issuer grants every agent a token that lapses while its place still stands."""
+    adding_call.issuer.exchange_answer_members["expires_in"] = BRIEF_TOKEN_SECONDS
+
+
+def lapses_the_token_as_the_thinking_ends(monkeypatch, scene):
+    """The clock passes the brief tokens' life while the seats are told that an agent no longer thinks."""
+    commit = CallStore.commit
+    tells_thinking = carrying(THINKING)
+
+    async def commit_after_the_lapse(store, committed):
+        if tells_thinking(committed):
+            scene.call.scheduler.skip(BRIEF_TOKEN_SECONDS)
+        return await commit(store, committed)
+
+    monkeypatch.setattr(CallStore, "commit", commit_after_the_lapse)
+
+
 class TestTheFloorIsFree:
     @pytest.mark.parametrize(
         "falls_silent",
@@ -396,3 +418,20 @@ class TestTheFloorIsFree:
             waits = still_waiting(two_agents, next_one)
             speech_origin.release[SPEECH_PATH].set()
             assert (refusal_of(refused), waits, next_one.result(ANSWER_SECONDS).outcome) == (TAKEN, True, SPOKEN)
+
+    @pytest.mark.usefixtures("tokens_lapse_within_a_lease")
+    def test_call_167_when_the_speakers_token_lapses_after_it_took_the_floor(
+        self, two_agents, speech_origin, monkeypatch
+    ):
+        """CALL-167, CALL-133: speech is never asked on a token that lapsed since the take."""
+        call_in(two_agents, tool=SET_TURN_STATE_TOOL, thinking=True)
+        lapses_the_token_as_the_thinking_ends(monkeypatch, two_agents)
+
+        refused = speak(two_agents)
+
+        asked = len(speech_requests(speech_origin))
+        assert (refusal_of(refused), asked, second_speaks(two_agents).outcome) == (
+            (True, {"refused": "unavailable"}),
+            0,
+            SPOKEN,
+        )
