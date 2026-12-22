@@ -329,7 +329,7 @@ class TestEverySeatsSwitch:
         assert all("a secret sentence" not in "".join(map(str, sent_frames(browser))) for browser in (host, guest))
 
     async def test_call_105_a_seat_that_does_not_sponsor_the_agent_takes_its_own_partial_away_by_its_switch(
-        self, participation, call
+        self, participation, hops, call
     ):
         """CALL-57, CALL-105: A seat's words go with its turn when it switches the agent's hearing off, whoever
         sponsors the agent, and another seat's turn is not touched."""
@@ -338,7 +338,7 @@ class TestEverySeatsSwitch:
         await host.say(switch(mozart.agent_id, on=True))
         await speak(participation, room_id=room_id, render=LONG)
         for seat, words in ((guest, "from the guest"), (host, "from the host")):
-            await talks_over(participation, room_id, seat.peer_id)
+            await talks_over(participation, hops, room_id, seat.peer_id)
             participation.speech.words_heard(room_id, seat.peer_id, words)
         before = partial_words(participation, room_id)
 

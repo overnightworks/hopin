@@ -3,12 +3,11 @@
 import asyncio
 import json
 from dataclasses import dataclass
-from weakref import WeakKeyDictionary
 
 from agents.member import Sense
 
 from hopin.agent.hearing import MemberHearingRecord
-from hopin.participation.hearing import HearingHandle, HearingRefusal
+from hopin.participation.hearing import HearingHandle
 from hopin.participation.sentence_sound import RenderedSentence, SoundLength, WordEnd, WordMarks
 from hopin.participation.vocabulary import HoldOutcome, NamedHold, ParticipationSignal, VoiceFailure
 from hopin.participation.voice import VoiceStore
@@ -234,7 +233,7 @@ async def speak(
 ):
     """The agent's answer once the sentence started and the announcement of it that follows the answer was sent;
     `interrupted` names the hold the sentence answers, which waits while a person of the hold's talk-over speaks:
-    with `after`, the seat of that person, their turn ends with a word once the call is made."""
+    with `after`, the hop of that person's seat, their turn ends with a word once the call is made."""
     watch = Watch(rendering() if render is None else render)
     named = None if interrupted is None else NamedHold(interrupted)
     call = participation.speak(who, room_id, text, watch.render, offered, interrupted=named, keeps_queue=keeps_queue)
@@ -243,12 +242,18 @@ async def speak(
     else:
         pending = asyncio.create_task(call)
         await settled()
-        await ends_a_turn_with_a_word(participation, room_id, after)
+        says_a_word_and_ends_the_turn(participation, after)
         answer = await pending
     await watch.until_settled()
     # A stream still being read is no announcement.
     await announced_since(watch.known)
     return answer
+
+
+async def speak_naming_the_hold(participation, hops, room_id, seat):
+    """The agent's `speak` that names the hold, which waits while the person at `seat` talks over it and starts once
+    their turn ends with a word."""
+    return await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=await hops.of(seat))
 
 
 async def waiting_to_speak(participation, text="Guten Tag", render=None, *, who=GUEST, room_id):
@@ -349,25 +354,22 @@ async def seats_stop(*seats, played_seconds=0.0):
             await seat.say(report)
 
 
-_OPENED_HOPS: WeakKeyDictionary = WeakKeyDictionary()
+class OpenedHops:
+    """The sound sessions a scene opens for its seats, each opened as the route opens it the first time a test asks and
+    the same one after, so the turn a hop began is the turn that hop ends. The scene names the account that holds each
+    seat."""
 
+    def __init__(self, participation, accounts):
+        self._participation = participation
+        self._accounts = accounts
+        self._opened = {}
 
-async def hop_of(participation, room_id, seat):
-    """The seat's sound session, opened as the route opens it the first time a test asks and the same one after, so the
-    turn a hop began is the turn that hop ends. Where no agent hears the seat no session opens: the hop is one whose
-    hearing already ended."""
-    hops = _OPENED_HOPS.setdefault(participation, {})
-    if seat not in hops:
-        for account in (HOST, GUEST):
-            opened = await participation.open_hearing(account, seat, lambda agent: True)
-            if opened is not HearingRefusal.NO_SEAT:
-                break
-        if opened is HearingRefusal.NOBODY_HEARS:
-            opened = HearingHandle(account, account, seat, room_id)
-            opened.ended.set()
-        assert isinstance(opened, HearingHandle), opened
-        hops[seat] = opened
-    return hops[seat]
+    async def of(self, seat):
+        if seat not in self._opened:
+            opened = await self._participation.open_hearing(self._accounts[seat], seat, lambda agent: True)
+            assert isinstance(opened, HearingHandle), opened
+            self._opened[seat] = opened
+        return self._opened[seat]
 
 
 def hears_the_host(member_hearing, call):
@@ -376,22 +378,22 @@ def hears_the_host(member_hearing, call):
     MemberHearingRecord(member_hearing).allow(room_of(host), host.peer_id, GUEST, Sense.HEARING, allowed=True)
 
 
-async def talks_over(participation, room_id, seat, *, seats=()):
+async def talks_over(participation, hops, room_id, seat, *, seats=()):
     """A person starts speaking and their voice lasts the bound: the call's agents that speak are stopping and the seats
     are told, and the `seats` then report that their sound stopped, which places the hold."""
-    participation.person_started(await hop_of(participation, room_id, seat))
+    participation.person_started(await hops.of(seat))
     await participation.voice_lasted(room_id, seat)
     await seats_stop(*seats)
 
 
-async def talked_over_at(participation, call, scheduler, seconds, text, render):
+async def talked_over_at(participation, hops, call, scheduler, seconds, text, render):
     """The call's room where the agent played `text` rendered by `render` for `seconds` when the guest's voice lasted;
     no seat reported."""
     host, guest, *_ = call
     room_id = room_of(host)
     await speak(participation, text, room_id=room_id, render=render)
     await scheduler.advance(seconds)
-    await talks_over(participation, room_id, guest.peer_id)
+    await talks_over(participation, hops, room_id, guest.peer_id)
     return room_id
 
 
@@ -401,24 +403,29 @@ async def settled():
         await asyncio.sleep(0)
 
 
-async def turn_ends(participation, room_id, seat):
+async def turn_ends(participation, hops, seat):
     """The person's turn ends with no word heard in it, and the steps it started have run."""
-    participation.speech.turn_ended(await hop_of(participation, room_id, seat))
+    participation.speech.turn_ended(await hops.of(seat))
     await settled()
 
 
-async def ends_a_turn_with_a_word(participation, room_id, seat):
+async def ends_a_turn_with_a_word(participation, hops, seat):
     """The person says a word, then their turn ends: a hold their talk-over stands in goes on only by a decision."""
-    participation.speech.words_heard(room_id, seat, "Moment")
-    participation.speech.turn_ended(await hop_of(participation, room_id, seat))
+    says_a_word_and_ends_the_turn(participation, await hops.of(seat))
 
 
-async def continues_after_the_talk_over(participation, room_id, seat, hold="1", *, finish=False):
+def says_a_word_and_ends_the_turn(participation, hop):
+    """The person on `hop` says a word, then their turn ends."""
+    participation.speech.words_heard(hop.room_id, hop.seat, "Moment")
+    participation.speech.turn_ended(hop)
+
+
+async def continues_after_the_talk_over(participation, hops, room_id, seat, hold="1", *, finish=False):
     """The agent's `continue_speaking` of the hold `hold` while the person at `seat` still talks over it: the call
     waits, then the person says a word and their turn ends, which plays the choice, answers it and tells the seats."""
     answer = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold(hold), finish=finish))
     await settled()
-    await ends_a_turn_with_a_word(participation, room_id, seat)
+    await ends_a_turn_with_a_word(participation, hops, seat)
     answered = await answer
     await settled()
     return answered
@@ -430,15 +437,15 @@ def hold_lines(capsys):
     return [line for line in lines if line["event"] == HOLD_ENDED_EVENT]
 
 
-async def hold_of_a_playing_sentence(participation, call, text="Guten Tag", *, seats=None):
+async def hold_of_a_playing_sentence(participation, hops, call, text="Guten Tag", *, seats=None):
     """The call's room, where the guest's agent plays `text` and the guest has started speaking: its hold, which the
     `seats` stopped for (the host's and the guest's when none are named; `()` leaves the agent Stopping)."""
-    room_id, _ = await hold_with_a_sentence_waiting(participation, call, text, (), seats=seats)
+    room_id, _ = await hold_with_a_sentence_waiting(participation, hops, call, text, (), seats=seats)
     return room_id
 
 
 async def hold_with_a_sentence_waiting(
-    participation, call, text="Guten Tag", waiting_texts=("Zwei",), render=LONG, *, seats=None
+    participation, hops, call, text="Guten Tag", waiting_texts=("Zwei",), render=LONG, *, seats=None
 ):
     """The room of `hold_of_a_playing_sentence` and the answers of the sentences that waited behind `text` when the
     hold arose."""
@@ -446,7 +453,7 @@ async def hold_with_a_sentence_waiting(
     room_id = room_of(host)
     await speak(participation, text, room_id=room_id, render=render)
     waiting = [await waiting_to_speak(participation, waiting_text, room_id=room_id) for waiting_text in waiting_texts]
-    await talks_over(participation, room_id, guest.peer_id, seats=(host, guest) if seats is None else seats)
+    await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest) if seats is None else seats)
     return room_id, waiting
 
 
@@ -476,33 +483,33 @@ async def _open_speak(participation, room_id, *, rendering_it):
     return OpenSpeak(answer, release)
 
 
-async def queued_behind_a_playing_sentence(participation, host, guest):
+async def queued_behind_a_playing_sentence(participation, hops, host, guest):
     await speak(participation, room_id=room_of(host), render=LONG)
     return await _open_speak(participation, room_of(host), rendering_it=False)
 
 
-async def waiting_behind_a_hold(participation, host, guest):
-    waiting = await queued_behind_a_playing_sentence(participation, host, guest)
-    await talks_over(participation, room_of(host), guest.peer_id, seats=(host, guest))
+async def waiting_behind_a_hold(participation, hops, host, guest):
+    waiting = await queued_behind_a_playing_sentence(participation, hops, host, guest)
+    await talks_over(participation, hops, room_of(host), guest.peer_id, seats=(host, guest))
     return waiting
 
 
-async def waiting_continue_over_a_hold(participation, host, guest):
+async def waiting_continue_over_a_hold(participation, hops, host, guest):
     """A `continue_speaking` of the hold that waits while the guest talks over it."""
-    room_id = await hold_of_a_playing_sentence(participation, (host, guest))
+    room_id = await hold_of_a_playing_sentence(participation, hops, (host, guest))
     answer = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
     await settled()
     return OpenSpeak(answer, asyncio.Event())
 
 
-async def rendering_behind_a_playing_sentence(participation, host, guest):
+async def rendering_behind_a_playing_sentence(participation, hops, host, guest):
     await speak(participation, room_id=room_of(host), render=LONG)
     return await _open_speak(participation, room_of(host), rendering_it=True)
 
 
-async def rendering_while_held(participation, host, guest):
-    rendering_one = await rendering_behind_a_playing_sentence(participation, host, guest)
-    await talks_over(participation, room_of(host), guest.peer_id, seats=(host, guest))
+async def rendering_while_held(participation, hops, host, guest):
+    rendering_one = await rendering_behind_a_playing_sentence(participation, hops, host, guest)
+    await talks_over(participation, hops, room_of(host), guest.peer_id, seats=(host, guest))
     return rendering_one
 
 
@@ -552,18 +559,18 @@ def standing(participation, room_id, person=GUEST):
     return hold_id(window), None if record is None else record.playing
 
 
-async def a_record_that_outlives_the_talk_over(participation, call, member_hearing):
+async def a_record_that_outlives_the_talk_over(participation, hops, call, member_hearing):
     """The room where Eins plays an hour, the host began speaking before it and the guest has held the agent: the host's
     voice lasting joins the record, but only the guest's turn holds, so the record stands when a choice plays."""
     host, guest, *_ = call
     hears_the_host(member_hearing, call)
     room_id = room_of(host)
-    participation.person_started(await hop_of(participation, room_id, host.peer_id))
+    participation.person_started(await hops.of(host.peer_id))
     await speak(participation, "Eins", room_id=room_id, render=LONG)
-    await talks_over(participation, room_id, guest.peer_id, seats=(host, guest))
+    await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
     await participation.voice_lasted(room_id, host.peer_id)
     return room_id
 
 
-async def plays_zwei_when_the_guests_turn_ends(participation, call, room_id):
-    return await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=call[1].peer_id)
+async def plays_zwei_when_the_guests_turn_ends(participation, hops, call, room_id):
+    return await speak(participation, "Zwei", room_id=room_id, interrupted="1", after=await hops.of(call[1].peer_id))
