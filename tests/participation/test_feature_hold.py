@@ -721,10 +721,10 @@ class TestEveryDropAfterAHoldEndsTheSoundBeforeAnyNewVoice:
             pytest.param(SENTENCE_MS / 1000, [VOICE.value], id="its sentence has ended"),
         ],
     )
-    async def test_call_151_a_park_with_no_hold_tells_a_stop_only_for_a_playing_sentence(
+    async def test_call_435_a_park_with_no_hold_tells_a_stop_only_for_a_playing_sentence(
         self, participation, call, scheduler, passes, heard
     ):
-        """CALL-151, CALL-435."""
+        """CALL-435."""
         host, guest, *_ = call
         await speak(participation, room_id=room_of(host))
         await scheduler.advance(passes)
