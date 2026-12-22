@@ -1,10 +1,7 @@
 """The floor two agents of a call share, at participation's real feature: it is free once its holder is gone, whichever
 way its presence ends, and agents of two calls have one each."""
 
-import asyncio
-
 import pytest
-import pytest_asyncio
 from agents.member import LEASE_SECONDS, SpeakRefusal
 from redis.exceptions import RedisError
 
@@ -26,10 +23,9 @@ from tests.participation.support.speaking import (
     VOICE,
     rendering,
     speak,
-    talks_over,
     voicing,
 )
-from tests.signaling.support.browsers import HeldWrite, host_and_guest
+from tests.signaling.support.browsers import host_and_guest
 from tests.support.call_state import fail_next_commit
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
@@ -102,30 +98,3 @@ class TestTheFloorOfACall:
             await participation.speak(GUEST, room_id, "Guten Tag", voicing(rendering()))
 
         assert await speak(participation, room_id=room_id, who=HOST) is SpeakStarted.SPOKEN
-
-
-class TestAHoldBeingToldAsItsAgentIsPaused:
-    @pytest_asyncio.fixture
-    async def held_while_the_host_seat_blocks(self, participation, hops, call):
-        """The room, the blocked write and the guest's voice lasting, which waits on that write."""
-        host, guest, *_ = call
-        room_id = room_of(host)
-        await speak(participation, room_id=room_id, render=LONG)
-        held = HeldWrite(host.socket, first_only=True)
-        starting = asyncio.create_task(talks_over(participation, hops, room_id, guest.peer_id))
-        await held.reached()
-        yield room_id, held, starting
-        held.release.set()
-        await asyncio.gather(starting, return_exceptions=True)
-
-    async def test_call_69_the_agent_is_not_held_afterwards(self, participation, call, held_while_the_host_seat_blocks):
-        """CALL-69."""
-        _, guest, *_ = call
-        room_id, held, starting = held_while_the_host_seat_blocks
-
-        await guest.drop()
-        held.release.set()
-        started = await asyncio.gather(starting, return_exceptions=True)
-
-        window = participation.read_window(GUEST, room_id)
-        assert (window.interrupted, started) == (None, [None])

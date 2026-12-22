@@ -234,7 +234,7 @@ Ruled by the operator:
   - CALL-167: In one call one agent speaks at a time: while another has the floor there, a `speak` is refused `taken` and nothing of it sounds (HEARING-160 to HEARING-184 of the agents' contract).
   - CALL-432: A `speak` refused `taken` enters no window, writes no chat line and leaves the agent's stated thinking and outcome standing.
   - CALL-433: A held agent that gives way ends as at its own `stop_speaking`: its waiting `speak` calls answer `stopped`, the cut line enters every window, its window drops `interrupted` with no `went_on`, and every seat gets `agent_stop`.
-  - CALL-434: A `speak` that HopIn can refuse at the call, for its language, its style or a missing token, is refused so rather than `taken` and takes no floor; speech's own refusal comes after (HEARING-182, HEARING-183).
+  - CALL-434: A `speak` that HopIn can refuse at the call, for its language, a style none of its voices takes or a missing token, is refused so rather than `taken` and takes no floor; speech's own refusal comes after (HEARING-182, HEARING-183).
   - CALL-120: An agent has at most 10 sentences waiting behind the one that plays, those still being rendered and not dropped counted among the waiting.
   - CALL-121: A sentence starts when the previous one has ended, never earlier, also when the speech service still renders that one.
   - CALL-122: When a sentence starts it stands in the call's chat once as the agent's line, as `say` writes one.
