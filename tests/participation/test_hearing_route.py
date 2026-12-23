@@ -1,28 +1,42 @@
 """The hearing route at HopIn's real `/ws` composition, with a fake speech service on a loopback port, a fake
 issuer, and the agent's window read through the real `/mcp`."""
 
+import asyncio
+import dataclasses
 import json
 import logging
+import random
+import threading
 
 import pytest
+import websockets.asyncio.client
 from logline.testing import configured
+from speech_client import hearing
 from speech_client.hearing import OPENING_SECONDS
 from speech_client.realtime_wire import SessionInput, SessionUpdate, SustainedSpeech
-from speech_client.relay import HOP_FRAME_SAMPLES, HopClose
-from speech_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Language, RefusalCode
-from starlette.websockets import WebSocketDisconnect
+from speech_client.relay import HOP_FRAME_BYTES, HOP_FRAME_SAMPLES, HopClose
+from speech_client.testing import Close, FakeSpeechService, RefusalAnswer, Say, SessionAnswer, wait_until
+from speech_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Language, RefusalCode, refusal
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from hopin.agent import hearing_route
 from hopin.agent.tools import JOIN_CALL
 from hopin.config.constants import POLICY_VIOLATION_CLOSE_CODE, SESSION_RECHECK_SECONDS, SignalType
 from hopin.participation.feature import Participation
-from hopin.participation.vocabulary import HearingClose, HearingFailure, HearingRefusal, ParticipationSignal
+from hopin.participation.vocabulary import (
+    HEARING_PATH,
+    HearingClose,
+    HearingFailure,
+    HearingRefusal,
+    ParticipationSignal,
+)
 from tests.participation.support.hearing_scene import (
     ENDS_NOT_HEARD,
     REFUSED,
     a_hop_the_service_answers_with,
     a_hop_whose_token_is_lost,
     entries_of,
+    frames_taken_by_the_client,
     header_of,
     hear_one_sentence,
     lose_the_held_token,
@@ -35,7 +49,7 @@ from tests.participation.support.hearing_scene import (
 from tests.participation.support.scene_ends import lease_ends, leaves, sent_away, shuts_down
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
 from tests.support.dialed_call import join_arguments
-from tests.support.fake_speech import a_sentence, completed, refused_with
+from tests.support.fake_speech import AUDIO_APPEND_TYPE, WAIT_SECONDS, a_sentence, completed, refused_with
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 
@@ -43,6 +57,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 
 
 OFFERS = ParticipationSignal.AGENT_OFFERS.value
+# Far more sound than the sockets towards a service that reads nothing take, so most of it stays held by the client.
+BURST_FRAMES = 2000
 
 
 @pytest.fixture
@@ -447,7 +463,7 @@ class TestWhatTheServiceAnswers:
     def test_call_58_more_sound_than_the_hold_allows_before_the_service_opens_ends_the_hop(
         self, sponsored, fake_speech
     ):
-        """CALL-58, CALL-403, CALL-407: Sound the service has not read is held up to a few frames; one more ends it."""
+        """CALL-58, CALL-403: Sound the service has not read is held up to the hold; one frame more ends the hop."""
         fake_speech.opening.clear()
         try:
             with hop(sponsored) as socket:
@@ -484,6 +500,136 @@ class TestWhatTheServiceAnswers:
         assert (closed, entry["text"]) == (HearingClose.NORMAL, "Guten Tag")
 
 
+def _send_a_burst(socket):
+    """Sound that does not compress, sent faster than it is spoken."""
+    noise = random.Random(0)
+    for _ in range(BURST_FRAMES):
+        socket.send_bytes(noise.randbytes(HOP_FRAME_BYTES))
+
+
+def _appends(session):
+    return sum(AUDIO_APPEND_TYPE in frame for frame in session.frames)
+
+
+def _wait_for(condition):
+    wait_until(condition, timeout_seconds=WAIT_SECONDS)
+
+
+def _stop_reading(fake_speech):
+    """The hop's session, opened and from here on reading nothing."""
+    _wait_for(lambda: fake_speech.sessions and fake_speech.sessions[0].frames)
+    [session] = fake_speech.sessions
+    session.hold_close_reply()
+    return session
+
+
+class TestAServiceThatStopsReading:
+    """The speech client's own fake, whose session stops reading while its close reply is held."""
+
+    @pytest.fixture
+    def fake_speech(self):
+        with FakeSpeechService() as service:
+            yield service
+
+    @pytest.fixture(autouse=True)
+    def bounds_the_burst_stays_within(self, monkeypatch):
+        """A burst is far more sound than a person speaks while a socket stalls, and a loaded machine takes a while
+        over it; the client's write bound is its own constant and only the test of a longer stall shortens it."""
+        monkeypatch.setattr(hearing_route, "HELD_LIMIT_BYTES", BURST_FRAMES * HOP_FRAME_BYTES)
+        monkeypatch.setattr(hearing, "WRITE_SECONDS", 6 * WAIT_SECONDS)
+
+    @pytest.fixture
+    def service_connections(self, monkeypatch):
+        """The client's connections to the service, to see when a socket takes no more."""
+        opened = []
+
+        class Tapped(websockets.asyncio.client.ClientConnection):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                opened.append(self)
+
+        monkeypatch.setattr(websockets.asyncio.client, "ClientConnection", Tapped)
+        return opened
+
+    @pytest.fixture
+    def stall(self, fake_speech, service_connections, monkeypatch):
+        """Stop the hop's session reading and send it a burst, returning once the socket takes no more and the client
+        has the whole burst; the session, which reads again once its close reply is released."""
+        taken = frames_taken_by_the_client(monkeypatch)
+
+        def stall_the_hop(socket):
+            session = _stop_reading(fake_speech)
+            _send_a_burst(socket)
+            _wait_for(lambda: len(taken) == BURST_FRAMES and service_connections[0].paused)
+            return session
+
+        return stall_the_hop
+
+    def test_call_396_a_stall_past_the_write_bound_ends_the_hearing_failed_and_tells_every_seat(
+        self, sponsored, fake_speech, monkeypatch
+    ):
+        """CALL-369, CALL-396, CALL-409: The client takes no bound for a write or a reconnect from its caller, so its
+        constants are shortened here."""
+        monkeypatch.setattr(hearing, "WRITE_SECONDS", 0.2)
+        monkeypatch.setattr(
+            hearing, "RECONNECT_BOUND", dataclasses.replace(hearing.RECONNECT_BOUND, attempts=2, pause_seconds=0)
+        )
+        fake_speech.answer_upgrades(SessionAnswer(), RefusalAnswer(refusal(RefusalCode.UNAVAILABLE)))
+
+        with told_before_a_hop_is_left(sponsored.owner, sponsored.member) as told, hop(sponsored) as socket:
+            _stop_reading(fake_speech)
+            _send_a_burst(socket)
+            # A second upgrade says the client cut the stalled session itself.
+            _wait_for(lambda: len(fake_speech.upgrades) > 1)
+            closed = closed_with(socket)
+
+        assert (closed, told) == (HearingClose.SERVICE_FAILED, [HearingFailure.FAILED] * 2)
+
+    def test_call_409_a_stall_shorter_than_the_write_bound_loses_no_sound_and_the_person_stays_heard(
+        self, sponsored, fake_speech, stall
+    ):
+        """CALL-58, CALL-409."""
+        with hop(sponsored) as socket:
+            session = stall(socket)
+            session.hold_close_reply(held=False)
+            _wait_for(lambda: _appends(session) == BURST_FRAMES)
+            session.play(Say(*a_sentence("Guten Tag")), Close())
+            closed = closed_with(socket)
+
+        [entry] = entries_of(sponsored)
+        assert (closed, entry["text"], len(fake_speech.upgrades)) == (HearingClose.NORMAL, "Guten Tag", 1)
+
+    @pytest.fixture
+    def browser_close_returns(self, monkeypatch):
+        """The server's close of the hearing socket sends its code and then hangs until this event is set."""
+        returns = threading.Event()
+        close = WebSocket.close
+
+        async def hanging_close(websocket, code=1000, reason=None):
+            await close(websocket, code, reason)
+            if websocket.url.path.startswith(HEARING_PATH):
+                await asyncio.to_thread(returns.wait, WAIT_SECONDS)
+
+        monkeypatch.setattr(WebSocket, "close", hanging_close)
+        return returns
+
+    def test_call_407_sound_still_held_when_the_switch_goes_off_is_not_sent_afterwards(
+        self, sponsored, stall, browser_close_returns
+    ):
+        """CALL-58, CALL-407: The service reads again while the browser's close still hangs."""
+        with hop(sponsored) as socket:
+            session = stall(socket)
+            switch_off(sponsored)
+            closed = closed_with(socket)
+            session.hold_close_reply(held=False)
+            _wait_for(lambda: session.closed or _appends(session) == BURST_FRAMES)
+            sent = _appends(session)
+            browser_close_returns.set()
+
+        assert closed == HearingClose.NORMAL
+        assert sent < BURST_FRAMES
+
+
 def _seat_parks(scene):
     scene.owner.drop()
 
@@ -508,7 +654,7 @@ class TestEveryEndStopsTheHopAtOnce:
     def test_call_58_the_browser_is_closed_in_order_the_service_is_left_and_no_later_frame_reaches_it(
         self, sponsored, fake_speech, end
     ):
-        """CALL-58, CALL-401, CALL-404, CALL-407: Each end of hearing ends the hop at once."""
+        """CALL-58, CALL-401, CALL-404: Each end of hearing ends the hop at once."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
             session = fake_speech.sessions.wait_for(1)

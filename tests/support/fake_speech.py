@@ -243,6 +243,7 @@ class FakeSpeech:
         self.hangs_up = False
         self.opening = threading.Event()
         self.opening.set()
+        self.upgrade_held = threading.Event()
         self._server: Server | None = None
 
     @property
@@ -272,6 +273,8 @@ class FakeSpeech:
 
     def _maybe_refuse(self, connection: ServerConnection, request: Request) -> Response | None:
         assert request.path.startswith(REALTIME_PATH)
+        if not self.opening.is_set():
+            self.upgrade_held.set()
         assert self.opening.wait(WAIT_SECONDS), "an upgrade was held for good"
         if self.hangs_up:
             connection.socket.close()

@@ -8,6 +8,7 @@ from http import HTTPStatus
 
 import pytest
 from agents.member import LEASE_SECONDS
+from speech_client.hearing import HearingSession
 from speech_client.wire import RefusalCode
 
 from hopin.participation.vocabulary import HearingClose, HearingFailure, ParticipationSignal
@@ -22,6 +23,19 @@ async def heard(participation, seat, text, began_at=0.0, *, ends_turn=True):
     of the seat stands."""
     item_id = f"item_{secrets.token_hex(4)}"
     await participation.heard(seat, text, began_at=began_at, item_id=item_id, ends_turn=ends_turn)
+
+
+def frames_taken_by_the_client(monkeypatch):
+    """The sound frames the route hands the speech client from here on, each listed once the client took it."""
+    taken = []
+    send = HearingSession.send
+
+    def take(session, pcm):
+        send(session, pcm)
+        taken.append(pcm)
+
+    monkeypatch.setattr(HearingSession, "send", take)
+    return taken
 
 
 def entries_of(scene, token=None, room_id=None):
