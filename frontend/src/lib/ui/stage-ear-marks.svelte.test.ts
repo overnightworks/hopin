@@ -31,36 +31,36 @@ describe("ear marks", () => {
     const sized = (width: number | undefined, height: number | undefined) => ({ width, height, placed: false });
 
     it.each([
-        ["a tile not yet measured shows the pill", sized(undefined, undefined), [wordy], false],
-        ["a tile too narrow for the pill shows the ear", sized(96, 300), [mark], true],
-        ["a tile wide enough for the pill shows it", sized(97, 300), [mark], false],
-        ["a tile at a chair shows the ear", { ...sized(400, 300), placed: true }, [mark], true],
-        ["a short narrow tile shows the ear even without a reason", sized(183, 103), [mark], true],
-        ["a tall narrow tile holds the longest reason", sized(184, 168), [wordy], false],
-        ["two reasons outgrow the same tile", sized(184, 168), [wordy, wordy], true],
-        ["three bare marks fit a tall enough tile", sized(184, 174), [mark, mark, mark], false],
-        ["three bare marks outgrow a shorter one", sized(184, 173), [mark, mark, mark], true],
-        ["a narrower tile wraps the reason over more lines", sized(149, 200), [wordy], true],
-        ["a tile as wide as the icon needs keeps its pill however short", sized(200, 103), [wordy], false],
-    ])("CALL-365: %s", async (_case, tile, marks, compact) => {
-        const { isCompactEarMark } = await freshStage();
+        ["a tile not yet measured has the column", sized(undefined, undefined), [wordy], "column"],
+        ["a tile too narrow for the pill shows the ear", sized(96, 300), [mark], "ears"],
+        ["a tile wide enough for the pill begins it below the icon", sized(97, 300), [mark], "below-icon"],
+        ["a tile at a chair shows the ear", { ...sized(400, 300), placed: true }, [mark], "ears"],
+        ["a short narrow tile shows a row of ears even without a reason", sized(183, 103), [mark], "ear-row"],
+        ["a tall narrow tile holds the longest reason", sized(184, 168), [wordy], "below-icon"],
+        ["two reasons outgrow the same tile", sized(184, 168), [wordy, wordy], "ear-row"],
+        ["three bare marks fit a tall enough tile", sized(184, 174), [mark, mark, mark], "below-icon"],
+        ["three bare marks outgrow a shorter one", sized(184, 173), [mark, mark, mark], "ear-row"],
+        ["a narrower tile wraps the reason over more lines", sized(149, 200), [wordy], "ear-row"],
+        ["a tile as wide as the icon needs keeps its column however short", sized(200, 103), [wordy], "column"],
+    ] as const)("CALL-365: %s", async (_case, tile, marks, form) => {
+        const { earMarkForm } = await freshStage();
 
-        expect(isCompactEarMark(tile, marks, true)).toBe(compact);
+        expect(earMarkForm(tile, marks, true)).toBe(form);
     });
 
     it("CALL-365: a tile without the icon gives the column the room above it", async () => {
-        const { isCompactEarMark } = await freshStage();
+        const { earMarkForm } = await freshStage();
 
-        expect([true, false].map((underIcon) => isCompactEarMark(sized(183, 120), [wordy], underIcon))).toEqual([
-            true,
-            false,
+        expect([true, false].map((underIcon) => earMarkForm(sized(183, 120), [wordy], underIcon))).toEqual([
+            "ear-row",
+            "below-icon",
         ]);
     });
 
     it("CALL-365: a strip tile, which shows no name pill, keeps its pill however short", async () => {
-        const { isCompactEarMark, showStage } = await freshStage();
+        const { earMarkForm, showStage } = await freshStage();
         showStage((() => undefined) as unknown as Parameters<typeof showStage>[0]);
 
-        expect(isCompactEarMark(sized(140, 88), [mark], true)).toBe(false);
+        expect(earMarkForm(sized(140, 88), [mark], true)).toBe("below-icon");
     });
 });
