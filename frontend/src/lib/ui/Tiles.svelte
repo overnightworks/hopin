@@ -34,11 +34,31 @@
     let agentTileWidths = $state<Record<string, number>>({});
     let agentTileHeights = $state<Record<string, number>>({});
     let agentCaptionHeights = $state<Record<string, number>>({});
+    // How far down an agent tile's switches reach stacked, for the tile and the switches that `shape` names; a row cannot tell it.
+    let agentStacks = $state<Record<string, { shape: string; reach: number }>>({});
     let remoteTileWidths = $state<Record<string, number>>({});
     let remoteTileHeights = $state<Record<string, number>>({});
 
-    function onlyShown(sizes: Record<string, number>, shown: { has(key: string): boolean }) {
+    function onlyShown<Size>(sizes: Record<string, Size>, shown: { has(key: string): boolean }) {
         return Object.fromEntries(Object.entries(sizes).filter(([key]) => shown.has(key)));
+    }
+
+    function measureStack(key: string, shape: string, inOneRow: boolean) {
+        return (switches: HTMLElement) => {
+            if (inOneRow) return;
+            const observer = new ResizeObserver(() => {
+                const top = (switches.parentElement as HTMLElement).getBoundingClientRect().top;
+                const bottoms = Array.from(
+                    switches.querySelectorAll('[role="switch"]'),
+                    (each) => each.getBoundingClientRect().bottom,
+                );
+                agentStacks[key] = { shape, reach: Math.max(...bottoms) - top };
+            });
+            observer.observe(switches);
+            return () => {
+                observer.disconnect();
+            };
+        };
     }
 
     // A record of sizes keeps only the tiles still shown; the effect follows the tiles, not the sizes it prunes.
@@ -51,6 +71,7 @@
             agentTileWidths = onlyShown(agentTileWidths, shownAgents);
             agentTileHeights = onlyShown(agentTileHeights, shownAgents);
             agentCaptionHeights = onlyShown(agentCaptionHeights, shownAgents);
+            agentStacks = onlyShown(agentStacks, shownAgents);
         });
     });
     onMount(async () => {
@@ -117,10 +138,22 @@
     {@const tileLabel = ACTIVITY_LABEL[agent.activity]({ name: agent.name })}
     {@const narrow = isNarrowTile(agentTileWidths[key])}
     {@const keeps = agent.keepDays === undefined ? undefined : kitWords?.["aiMark.keeps"](agent.keepDays)}
+    {@const stackShape = [
+        agentTileWidths[key],
+        agentTileHeights[key],
+        agent.hearing !== undefined,
+        agent.listening !== undefined,
+        agent.seeing !== undefined,
+        agent.figure !== undefined,
+    ].join()}
     {@const inOneRow =
         keeps !== undefined &&
         !narrow &&
-        chipsGoInOneRow({ height: agentTileHeights[key], captionHeight: agentCaptionHeights[key] })}
+        chipsGoInOneRow({
+            height: agentTileHeights[key],
+            captionHeight: agentCaptionHeights[key],
+            stackReach: agentStacks[key]?.shape === stackShape ? agentStacks[key].reach : undefined,
+        })}
     {@const chips = compactChips({
         figured: agent.figure !== undefined,
         narrow,
@@ -168,7 +201,7 @@
             <span class="agent-activity" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
         {#if kitWords !== undefined && (agent.hearing !== undefined || agent.listening !== undefined || agent.seeing !== undefined)}
-            <div class="hear-set" class:narrow>
+            <div class="hear-set" class:narrow {@attach measureStack(key, stackShape, inOneRow)}>
                 {#if agent.hearing !== undefined}
                     <HearingSwitch
                         kind="hear"

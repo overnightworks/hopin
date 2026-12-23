@@ -171,15 +171,19 @@ export function tileIdOf(key: string) {
     return "container-" + key;
 }
 
-// What a tile must leave above its caption, the caption's inset from the bottom edge included. The stacked chips reach 84px down under a coarse pointer (two chips of 28px with their 44px targets) and the inset is 10px; one row of them reaches 36px, and the lowest tiles inset the caption by 4px.
-const STACKED_CHIPS_ROOM = 94;
+// The caption's inset from the tile's bottom edge, 4px on the lowest tiles, and what one row of chips takes at the top.
+const CAPTION_INSET = 10;
 const CHIP_ROW_ROOM = 40;
 
-/** Whether an agent tile's chips stand in one row: its caption reaches up under the stacked ones and leaves room for the row. A tile not yet measured has no height, and one that draws no caption has a caption of none: neither takes a row. */
-export function chipsGoInOneRow(tile: { height: number | undefined; captionHeight: number | undefined }) {
+/** Whether an agent tile's chips stand in one row: its caption reaches up under the stacked ones, whose lowest edge is `stackReach`, and leaves room for the row. A tile not yet measured has no height and no reach, and one that draws no caption has a caption of none: neither takes a row. */
+export function chipsGoInOneRow(tile: {
+    height: number | undefined;
+    captionHeight: number | undefined;
+    stackReach: number | undefined;
+}) {
     const captionHeight = Number(tile.captionHeight);
     const room = Number(tile.height) - captionHeight;
-    return captionHeight > 0 && room >= CHIP_ROW_ROOM && room < STACKED_CHIPS_ROOM;
+    return captionHeight > 0 && room >= CHIP_ROW_ROOM && room < Number(tile.stackReach) + CAPTION_INSET;
 }
 
 /** Which of an agent tile's chips shrink to their icon: the see chip on a narrow tile and while the tile shows a figure, which leave less room; the hearing chip on a narrow tile, on a tile too small for its label (`spacious` is false) and while the tile shows a figure; the listen chip wherever its whole label and the see chip would not fit in one row: on a narrow or figured tile, on a tile too small for its label (`spacious` is false) and beside the see chip, which is whole only on a spacious tile with no figure. Only a sponsor's tile has a see chip; the hearing chip is on every agent's tile, while the call lets agents hear. All of them shrink where they stand in one row. */
