@@ -142,6 +142,8 @@ class TestWhoIsOfferedTheAgent:
     async def test_call_329_the_control_shows_to_the_host_and_a_holder_of_any_owners_group_with_no_agent_listed(
         self, link, groups_of_seat, groups, shown
     ):
+        """CALL-329: The call's host and a holder of any owner's callers group are shown the control with no agent
+        listed."""
         groups_of_seat["guest"] = groups
         host = await link.join("host")
         guest = await link.join("guest", host.room_id)
