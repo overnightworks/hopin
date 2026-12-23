@@ -1,4 +1,5 @@
 import pytest
+from agents.calling import callers_group
 from fastapi.testclient import TestClient
 from logline import REQUEST_EVENT
 from logline.testing import captured
@@ -123,9 +124,21 @@ class TestWhoIsLetIn:
 
         assert (document.status_code, document.json()["scopes_supported"]) == (200, [TEST_REALM.mcp_scope])
 
-    def test_the_agents_token_opens_neither_the_pages_api_nor_the_socket(self, dialed_call):
+    @pytest.mark.parametrize(
+        "token_of",
+        [
+            pytest.param(lambda call, account: call.token(account), id="a_persons_own_agent"),
+            pytest.param(
+                lambda call, account: call.agent_token(owner=account.id, groups=(callers_group(account.id),)),
+                id="an_agent_account_in_its_owners_callers_group",
+            ),
+        ],
+    )
+    def test_the_agents_token_opens_neither_the_pages_api_nor_the_socket(self, dialed_call, token_of):
+        """CALL-448: The token of an agent opens no person route."""
         account, _, _ = dialed_call.seated()
-        token = dialed_call.token(account)
+        token = token_of(dialed_call, account)
+        dialed_call.listed(token)  # the endpoint admits the token, which creates an agent account's account
 
         refused_api = dialed_call.client.get(CALL_FEATURES_PATH, headers={"authorization": f"Bearer {token}"})
         with (

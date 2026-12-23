@@ -31,8 +31,8 @@ const CONTEXT_STOPPED = { kind: "local", failure: "context-stopped" } as const;
 const SEAT_AWAY = { kind: "socket", code: HEARING_CLOSE.SEAT_AWAY } as const;
 const NETWORK_DROPPED = { kind: "socket", code: 1006 } as const;
 const ENDS_THAT_REOPEN = [
-    { how: HopClose.NORMAL, end: ENDED_IN_ORDER },
-    { how: HopClose.OVER_CAP, end: OVER_THE_HOLD },
+    { how: "in order", end: ENDED_IN_ORDER },
+    { how: "over the hold", end: OVER_THE_HOLD },
     { how: "with its audio context stopped", end: CONTEXT_STOPPED },
 ] as const;
 
@@ -124,22 +124,22 @@ describe("capturing a person's microphone", () => {
 });
 
 describe("a hop that ended", () => {
-    it("CALL-59, CALL-423: is opened again once when it ended in any way that reopens while an agent still hears the person", async () => {
-        for (const { how, end } of ENDS_THAT_REOPEN) {
-            captures.clear();
+    it.each(ENDS_THAT_REOPEN)(
+        "CALL-59, CALL-423: is opened again once when it ended $how while an agent still hears the person",
+        async ({ end }) => {
             const capture = freshCapture();
             capture.setStream(stream("microphone"));
             capture.setHearers(1);
 
             await captures.started[0]?.end(end);
 
-            expect([live().length, captures.started.length], String(how)).toEqual([1, 2]);
-        }
-    });
+            expect([live().length, captures.started.length]).toEqual([1, 2]);
+        },
+    );
 
-    it("CALL-59, CALL-423: is not opened a second time when the reopened hop ends the same way", async () => {
-        for (const { how, end } of ENDS_THAT_REOPEN) {
-            captures.clear();
+    it.each(ENDS_THAT_REOPEN)(
+        "CALL-59, CALL-423: is not opened a second time when the reopened hop ended $how again",
+        async ({ end }) => {
             const capture = freshCapture();
             capture.setStream(stream("microphone"));
             capture.setHearers(1);
@@ -147,30 +147,28 @@ describe("a hop that ended", () => {
             await captures.started[0]?.end(end);
             await captures.started[1]?.end(end);
 
-            expect([live().length, captures.started.length], String(how)).toEqual([0, 2]);
-        }
-    });
+            expect([live().length, captures.started.length]).toEqual([0, 2]);
+        },
+    );
 
-    it("CALL-59, CALL-425: gets a new reopening after the switch going off and on, or after one of two agents stopping to hear the person", async () => {
-        const changes = [
-            { change: "the switch going off and on", counts: [0, 1] },
-            { change: "one of two agents stopping to hear the person", counts: [2, 1] },
-        ];
-        for (const { how, end } of ENDS_THAT_REOPEN) {
-            for (const { change, counts } of changes) {
-                captures.clear();
-                const capture = freshCapture();
-                capture.setStream(stream("microphone"));
-                capture.setHearers(1);
-                await captures.started[0]?.end(end);
-                await captures.started[1]?.end(end);
+    it.each(
+        ENDS_THAT_REOPEN.flatMap((reopening) =>
+            [
+                { change: "the switch going off and on", counts: [0, 1] },
+                { change: "one of two agents stops hearing them", counts: [2, 1] },
+            ].map((change) => ({ ...reopening, ...change })),
+        ),
+    )("CALL-59, CALL-425: gets a new reopening after $change when the hop ended $how", async ({ end, counts }) => {
+        const capture = freshCapture();
+        capture.setStream(stream("microphone"));
+        capture.setHearers(1);
+        await captures.started[0]?.end(end);
+        await captures.started[1]?.end(end);
 
-                for (const count of counts) capture.setHearers(count);
-                await captures.started[2]?.end(end);
+        for (const count of counts) capture.setHearers(count);
+        await captures.started[2]?.end(end);
 
-                expect([live().length, captures.started.length], `${String(how)} after ${change}`).toEqual([1, 4]);
-            }
-        }
+        expect([live().length, captures.started.length]).toEqual([1, 4]);
     });
 
     it("CALL-59, CALL-426: gets no new reopening from a notice that changes neither the switch nor the microphone", async () => {

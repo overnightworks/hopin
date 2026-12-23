@@ -9,7 +9,6 @@ import pytest
 import pytest_asyncio
 from agents.member import LEASE_SECONDS, DeclineInvitationRefusal
 
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.participants import DialedAgent
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from hopin.signaling.scheduler import DeadlineKind
@@ -39,7 +38,6 @@ from tests.support.signaling_fakes import RoomGate, StagingFeature, WitnessFeatu
 pytestmark = [pytest.mark.integration, pytest.mark.hears]
 
 OWNER = "olga"
-ADD_ADDER = {OWNER: frozenset({AGENT_ADDERS_GROUP})}
 
 
 def texts(participation, browser):
@@ -71,11 +69,6 @@ def the_persons_lines(count, windows=0, *, places=0, registrations=0, tokens=0, 
 
 def deadlines_naming_the_agent(deadlines):
     return {kind for kind, key in deadlines.pending_keys if AGENT.subject in key}
-
-
-@pytest.fixture(autouse=True)
-def members(groups_of_seat):
-    groups_of_seat.update(ADD_ADDER)
 
 
 @pytest.mark.asyncio

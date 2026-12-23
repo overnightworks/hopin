@@ -110,6 +110,7 @@ class Places:
         self._places: dict[PlaceKey, Place] = {}
         self._epochs: dict[PlaceKey, int] = {}
         self._ended_calls: dict[PlaceKey, EndedCall] = {}
+        self._calling_seats: dict[PlaceKey, PeerId] = {}
         self._joined: dict[PlaceKey, JoinedPlace] = {}
         self._look_times: dict[PlaceKey, tuple[float, ...]] = {}
 
@@ -129,6 +130,16 @@ class Places:
             ended_call=self._ended_calls.get((person, room_id)),
         )
 
+    def open(self, person: Person, room_id: str, entry: BookEntry, calling_seat: PeerId) -> None:
+        """Hold the row of an invitation the calling standard opened, with the seat that made the call: the row names
+        the person who called, who may hold several seats."""
+        self.write(person, room_id, entry)
+        self._calling_seats[(person, room_id)] = calling_seat
+
+    def calling_seat(self, person: Person, room_id: str) -> PeerId:
+        """The seat that made the agent's open invitation at the room, which is held; it may have left since."""
+        return self._calling_seats[(person, room_id)]
+
     def write(self, person: Person, room_id: str, entry: BookEntry) -> None:
         """Hold the row the calling standard returned: its epoch, its invitation as the place, or no place when the
         invitation ended, and its ended call, if any."""
@@ -138,6 +149,7 @@ class Places:
             self._places[key] = entry.invitation
         else:
             self._places.pop(key, None)
+            self._calling_seats.pop(key, None)
         if entry.ended_call is not None:
             self._ended_calls[key] = entry.ended_call
         else:
@@ -182,6 +194,7 @@ class Places:
             self._places.pop(key, None)
             self._epochs.pop(key, None)
             self._ended_calls.pop(key, None)
+            self._calling_seats.pop(key, None)
             self._joined.pop(key, None)
             self._look_times.pop(key, None)
 
@@ -189,6 +202,7 @@ class Places:
         self._places.clear()
         self._epochs.clear()
         self._ended_calls.clear()
+        self._calling_seats.clear()
         self._joined.clear()
         self._look_times.clear()
 

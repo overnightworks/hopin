@@ -1,11 +1,10 @@
 import asyncio
 
 import pytest
-from agents.calling import ControlRefusal, ControlRowState
+from agents.calling import ControlRefusal, ControlRowState, callers_group
 from agents.member import INVITATION_SECONDS
 
 from hopin.config.constants import ErrorReason, SignalType
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.own_accounts import (
     AGENT,
@@ -24,6 +23,7 @@ from tests.participation.support.own_accounts import (
 from tests.participation.support.people import person_named
 from tests.participation.support.speaking import announced_since
 from tests.signaling.support.browsers import clear_sent
+from tests.support.callers import callers_of
 from tests.support.signaling_fakes import ROOM_LIMIT
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -31,13 +31,13 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 @pytest.fixture
 def members(groups_of_seat):
-    """The seat of `guest` belongs to the adders group, the seat of `stranger` does not."""
-    groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
+    """The seat of `guest` belongs to the owner's callers group, the seat of `stranger` does not."""
+    groups_of_seat["guest"] = callers_of(OWNER)
     groups_of_seat["stranger"] = frozenset({"/apps/hopin"})
 
 
 async def owner_and_member(link):
-    """The owner hosts a call that a member of the adders group has joined."""
+    """The owner hosts a call that a member of the owner's callers group has joined."""
     owner = await link.join(OWNER)
     member = await link.join("guest", owner.room_id)
     return owner, member
@@ -59,9 +59,10 @@ async def add(browser, key):
 
 class TestWhoIsOfferedTheAgent:
     @pytest.mark.usefixtures("members")
-    async def test_a_member_of_the_adders_group_is_offered_the_agent_while_its_owner_sits_in_the_call(
+    async def test_a_member_of_the_owners_callers_group_is_offered_the_agent_while_its_owner_sits_in_the_call(
         self, link, participation, listeners
     ):
+        """CALL-332: A seat of someone who may call the agent lists it as available while its owner sits in the call."""
         _owner, member = await owner_and_member(link)
 
         await agent_calls(participation)
@@ -86,7 +87,7 @@ class TestWhoIsOfferedTheAgent:
         self, link, participation, listeners, groups_of_seat
     ):
         """CALL-51: A listen that ends without a next one drops the offer on every seat that showed it."""
-        groups_of_seat["second"] = frozenset({AGENT_ADDERS_GROUP})
+        groups_of_seat["second"] = callers_of(OWNER)
         owner = await link.join(OWNER)
         first = await link.join("guest", owner.room_id)
         second = await link.join("second", owner.room_id)
@@ -101,7 +102,8 @@ class TestWhoIsOfferedTheAgent:
         assert (offers_sent_to(first), offers_sent_to(second)) == ([], [])
 
     @pytest.mark.usefixtures("members")
-    async def test_a_seat_outside_the_adders_group_is_offered_nothing(self, link, participation, listeners):
+    async def test_a_seat_outside_the_owners_callers_group_is_offered_nothing(self, link, participation, listeners):
+        """CALL-332: A seat of someone who may not call the agent lists it nowhere."""
         owner = await link.join(OWNER)
         stranger = await link.join("stranger", owner.room_id)
 
@@ -129,16 +131,28 @@ class TestWhoIsOfferedTheAgent:
 
         assert offers_sent_to(member) == []
 
-    @pytest.mark.usefixtures("members")
-    async def test_a_member_of_the_adders_group_and_the_host_are_shown_the_control_while_no_agent_is_listed(self, link):
-        """CALL-329: A member of the adders group and the call's host are shown the control with no agent listed."""
-        owner = await link.join("host")
-        member = await link.join("guest", owner.room_id)
-        stranger = await link.join("stranger", owner.room_id)
+    @pytest.mark.parametrize(
+        ("groups", "shown"),
+        [
+            pytest.param(callers_of(OWNER), True, id="a_holder_of_the_owners_group"),
+            pytest.param(callers_of("another-owner"), True, id="a_holder_of_another_owners_group"),
+            pytest.param(frozenset({callers_group(OWNER).rpartition("/")[0]}), None, id="the_parent_group_alone"),
+            pytest.param(frozenset({f"{callers_group(OWNER)}/sub"}), None, id="a_subgroup_alone"),
+            pytest.param(frozenset(), None, id="no_group"),
+        ],
+    )
+    async def test_call_329_the_control_shows_to_the_host_and_a_holder_of_any_owners_group_with_no_agent_listed(
+        self, link, groups_of_seat, groups, shown
+    ):
+        """CALL-329: The call's host and a holder of any owner's callers group are shown the control with no agent
+        listed."""
+        groups_of_seat["guest"] = groups
+        host = await link.join("host")
+        guest = await link.join("guest", host.room_id)
         await let_reads_finish()
 
-        assert [control_shown_to(seat) for seat in (owner, member, stranger)] == [True, True, None]
-        assert [offers_sent_to(seat) for seat in (owner, member)] == [[], []]
+        assert (control_shown_to(host), control_shown_to(guest)) == (True, shown)
+        assert offers_sent_to(host) == []
 
     @pytest.mark.usefixtures("members")
     async def test_a_group_read_that_fails_offers_nothing_and_asks_again_at_the_next_offer_trigger(
@@ -151,7 +165,7 @@ class TestWhoIsOfferedTheAgent:
         reads_before = group_reads.count("guest")
         offers_before = offers_sent_to(member)
 
-        groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
+        groups_of_seat["guest"] = callers_of(OWNER)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
 
@@ -174,7 +188,7 @@ async def arrange_not_listening_with_place_full(link, owner, member, participati
 async def arrange_other_invitation_with_owner_parked(
     link, owner, member, participation, listeners, groups_of_seat, offer
 ):
-    groups_of_seat["second"] = frozenset({AGENT_ADDERS_GROUP})
+    groups_of_seat["second"] = callers_of(OWNER)
     second = await link.join("second", owner.room_id)
     await add(second, offer["agent_key"])
     await owner.drop()
@@ -205,7 +219,7 @@ class TestAnAdd:
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
         [offer] = offers_sent_to(member)
-        groups_of_seat["stranger"] = frozenset({AGENT_ADDERS_GROUP})
+        groups_of_seat["stranger"] = callers_of(OWNER)
 
         await add(stranger, offer["agent_key"])
 
@@ -232,7 +246,9 @@ class TestAnAdd:
     async def test_an_add_opens_an_invitation_the_adder_sees_pending_and_no_other_member_is_offered(
         self, link, participation, groups_of_seat, listeners
     ):
-        groups_of_seat["second"] = frozenset({AGENT_ADDERS_GROUP})
+        """CALL-339 (CALLING-5): The caller's row shows the agent as inviting, and no other person is offered it
+        meanwhile."""
+        groups_of_seat["second"] = callers_of(OWNER)
         owner, member = await owner_and_member(link)
         second = await link.join("second", owner.room_id)
         await agent_calls_and_listens(participation, listeners)
@@ -248,7 +264,7 @@ class TestAnAdd:
     async def test_a_repeated_add_by_the_inviting_seat_returns_its_invitation_with_its_id_and_timer_and_no_refusal(
         self, link, participation, listeners, scheduler
     ):
-        """CALL-338 (CALLING-6): A repeated add by the seat that made the open invitation returns that invitation and
+        """CALL-338 (CALLING-6): A repeated add by the person who made the open invitation returns that invitation and
         changes nothing."""
         _owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
@@ -304,11 +320,11 @@ class TestAnAdd:
 
         assert refusals_sent_to(member) == [ControlRefusal.AGENT_UNAVAILABLE.value]
 
-    async def test_an_add_by_another_seat_while_an_invitation_is_open_is_refused_invited_by_another(
+    async def test_an_add_by_another_person_while_an_invitation_is_open_is_refused_invited_by_another(
         self, link, participation, groups_of_seat, listeners
     ):
-        """CALL-51 (CALLING-5): An add while another seat's invitation is open is refused, and the invitation stays."""
-        groups_of_seat["second"] = frozenset({AGENT_ADDERS_GROUP})
+        """CALL-51 (CALLING-5): An add while another person's invitation is open is refused, and it stays."""
+        groups_of_seat["second"] = callers_of(OWNER)
         owner, member = await owner_and_member(link)
         second = await link.join("second", owner.room_id)
         await agent_calls_and_listens(participation, listeners)
@@ -324,21 +340,26 @@ class TestAnAdd:
             (standing,),
         )
 
-    async def test_the_owners_second_seat_adding_while_the_first_seats_invitation_is_open_is_invited_by_another(
-        self, link, participation, groups_of_seat, listeners
+    async def test_the_callers_second_seat_adding_while_their_invitation_is_open_shares_it(
+        self, link, participation, listeners
     ):
-        """CALL-51 (CALLING-5): The owner's other seat is another seat: its add meets the open invitation first."""
-        groups_of_seat[OWNER] = frozenset({AGENT_ADDERS_GROUP})
+        """CALL-338, CALL-339 (CALLING-5): The person who called is the caller at each of their seats: a second seat's
+        add meets their own invitation and changes nothing, and the row shows the agent as inviting at both."""
         owner = await link.join(OWNER)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
         [offer] = offers_sent_to(owner)
         await add(owner, offer["agent_key"])
+        [standing] = await participation.standings_of(AGENT)
         second_seat = await link.join(OWNER, owner.room_id)
+        await let_reads_finish()
 
         await add(second_seat, offer["agent_key"])
 
-        assert refusals_sent_to(second_seat) == [ControlRefusal.AGENT_UNAVAILABLE.value]
+        assert (refusals_sent_to(second_seat), await participation.standings_of(AGENT)) == ([], (standing,))
+        assert [offers_sent_to(seat)[0]["state"] for seat in (owner, second_seat)] == [
+            ControlRowState.INVITING.value
+        ] * 2
 
     async def test_an_add_while_the_owners_seat_sponsors_another_agent_opens_an_invitation(
         self, link, participation, listeners
@@ -436,8 +457,8 @@ class TestAnAdd:
     async def test_the_inviters_row_stays_inviting_when_the_owner_takes_a_second_seat(
         self, link, participation, listeners
     ):
-        """CALL-325 (CALLING-5): The row of the seat whose invitation is open stays inviting, whatever the owner's
-        seats."""
+        """CALL-325 (CALLING-5): The row of the person whose invitation is open stays inviting at each of their seats,
+        whatever seats the owner holds."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
@@ -505,7 +526,7 @@ class TestAnAdd:
     async def test_an_add_while_the_groups_cannot_be_read_is_unavailable_to_the_adder_alone(
         self, link, participation, groups_of_seat, listeners
     ):
-        """CALL-341: An add while the adder's groups cannot be read is refused try again, to the adder alone."""
+        """CALL-341, CALL-450: An add while the adder's groups cannot be read tells the adder alone to try again."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
