@@ -38,6 +38,12 @@ describe("ear marks", () => {
         ["a short narrow tile shows a row of ears even without a reason", sized(183, 103), [mark], "ear-row"],
         ["a tall narrow tile holds the longest reason", sized(184, 168), [wordy], "below-icon"],
         ["two reasons outgrow the same tile", sized(184, 168), [wordy, wordy], "ear-row"],
+        [
+            "a short reason is judged as the longest",
+            sized(130, 140),
+            [{ ...mark, notHearingReason: "technische Störung" }],
+            "ear-row",
+        ],
         ["three bare marks fit a tall enough tile", sized(184, 174), [mark, mark, mark], "below-icon"],
         ["three bare marks outgrow a shorter one", sized(184, 173), [mark, mark, mark], "ear-row"],
         ["a narrower tile wraps the reason over more lines", sized(149, 200), [wordy], "ear-row"],
