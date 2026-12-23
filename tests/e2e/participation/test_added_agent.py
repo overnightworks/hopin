@@ -124,11 +124,11 @@ def test_the_agent_leaves_when_its_owner_leaves_for_good(scene_of: Callable[[dic
     assert scene.agent.standings() == ()
 
 
-def test_an_agent_that_declines_as_busy_shows_the_adder_the_busy_row_and_the_owner_none(
+def test_an_agent_that_declines_as_busy_shows_the_busy_row_to_its_caller_and_not_to_the_owner(
     scene_of: Callable[[dict[str, Any]], Scene],
 ) -> None:
-    """CALL-274, CALL-279: A decline ends the invitation at once and only the seat that made it sees the kit's busy
-    row."""
+    """CALL-274, CALL-279: A decline ends the invitation at once and only the person who made it sees the kit's busy
+    row; the owner's row offers the call."""
     scene = scene_of(DESKTOP)
     scene.member_adds(scene.agent)
     open_more(scene.owner)
@@ -137,7 +137,9 @@ def test_an_agent_that_declines_as_busy_shows_the_adder_the_busy_row_and_the_own
 
     expect(scene.offer_of_agent(scene.member)).to_contain_text(kit_text("de", "agent.busy"))
     expect(scene.offer_of_agent(scene.member).get_by_role("button")).to_have_count(0)
-    expect(scene.offers_on(scene.owner)).to_have_count(0)
+    owners_row = scene.offer_of_agent(scene.owner)
+    expect(owners_row.get_by_role("button")).to_have_count(1)
+    expect(owners_row).not_to_contain_text(kit_text("de", "agent.busy"))
     assert scene.agent.standings() == ()
 
 

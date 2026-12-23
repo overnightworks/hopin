@@ -11,6 +11,7 @@ from tests.e2e.support.dialed_agent import (
     AGENT_NAME,
     OWNER_SUBJECT,
     SECOND_AGENT_NAME,
+    SECOND_OWNER_SUBJECT,
     OwnAccountAgent,
     OwnAgent,
 )
@@ -98,6 +99,14 @@ def own_account_agent(e2e_server: RunningServer) -> Iterator[OwnAccountAgent]:
 def second_own_account_agent(e2e_server: RunningServer) -> Iterator[OwnAccountAgent]:
     """Another scripted agent of `OWNER_SUBJECT`, so the owner has two to bring into one call."""
     agent = OwnAccountAgent(e2e_server, OWNER_SUBJECT, f"{SECOND_AGENT_NAME}-{secrets.token_hex(3)}")
+    yield agent
+    agent.close()
+
+
+@pytest.fixture
+def second_owners_agent(e2e_server: RunningServer) -> Iterator[OwnAccountAgent]:
+    """A scripted agent of a second owner, `SECOND_OWNER_SUBJECT`."""
+    agent = OwnAccountAgent(e2e_server, SECOND_OWNER_SUBJECT, f"{SECOND_AGENT_NAME}-{secrets.token_hex(3)}")
     yield agent
     agent.close()
 

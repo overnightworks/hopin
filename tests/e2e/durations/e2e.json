@@ -86,7 +86,7 @@
     "tests/e2e/participation/test_added_agent.py::test_a_refusal_after_the_callers_right_was_revoked_shows_alone_and_leaves_when_more_is_closed[chromium-desktop]": 3.9493086199999823,
     "tests/e2e/participation/test_added_agent.py::test_a_refusal_after_the_callers_right_was_revoked_shows_alone_and_leaves_when_more_is_closed[chromium-phone]": 3.6636024029999987,
     "tests/e2e/participation/test_added_agent.py::test_a_refusal_leaves_when_the_offers_change_after_it[chromium]": 4.466953964000027,
-    "tests/e2e/participation/test_added_agent.py::test_an_agent_that_declines_as_busy_shows_the_adder_the_busy_row_and_the_owner_none[chromium]": 3.66605505199999,
+    "tests/e2e/participation/test_added_agent.py::test_an_agent_that_declines_as_busy_shows_the_busy_row_to_its_caller_and_not_to_the_owner[chromium]": 3.66605505199999,
     "tests/e2e/participation/test_added_agent.py::test_an_invitation_whose_owner_left_before_the_agent_joined_shows_the_adder_the_owner_away_row[chromium-desktop]": 6.302311950000018,
     "tests/e2e/participation/test_added_agent.py::test_an_invitation_whose_owner_left_before_the_agent_joined_shows_the_adder_the_owner_away_row[chromium-phone]": 5.694757669000012,
     "tests/e2e/participation/test_added_agent.py::test_an_owner_away_row_of_an_agent_that_is_not_listed_goes_when_its_outcome_has_run_out[chromium-desktop]": 8.987233541000023,
