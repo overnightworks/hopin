@@ -37,6 +37,7 @@ from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
     NOT_A_WAV,
     event_stream,
+    event_stream_past_its_done,
     failures_in,
     not_chunked_answer,
     refusal_answer,
@@ -65,15 +66,16 @@ SPEECH_FAILS = [
     pytest.param(refusal_answer(RefusalCode.FORBIDDEN), "refused", id="refused"),
     pytest.param(refusal_answer(RefusalCode.BUSY, retry_after_seconds=3), "busy", id="busy"),
     pytest.param(not_chunked_answer(), "malformed", id="malformed"),
+    pytest.param(event_stream(NOT_A_WAV), "malformed", id="unreadable-sound"),
+    pytest.param(event_stream(with_sample_rate(SOUND, 0)), "malformed", id="zero-sample-rate"),
 ]
 """A speech service that fails before any sound."""
 
 STREAM_BREAKS = [
     pytest.param(event_stream(SOUND, terminated=False), "cut", id="cut"),
     pytest.param(event_stream(SOUND, bytes(SPEAK_MAX_BYTES)), "over_cap", id="over-cap"),
-    pytest.param(event_stream(NOT_A_WAV), "malformed", id="unreadable-sound"),
-    pytest.param(event_stream(with_sample_rate(SOUND, 0)), "malformed", id="zero-sample-rate"),
     pytest.param(event_stream(silent_wav(0)), UNREADABLE, id="no-sound-at-all"),
+    pytest.param(event_stream_past_its_done(SOUND), "malformed", id="wire-break"),
 ]
 """A speech service whose stream breaks off after the sound began."""
 
@@ -137,10 +139,10 @@ class TestWhenTheVoiceFails:
         assert [len(frames_of(seat, LINE)) for seat in (joined_agent.owner, joined_agent.member)] == [1, 1]
 
     @pytest.mark.parametrize(("answer", "logged"), STREAM_BREAKS)
-    def test_call_61_a_stream_that_breaks_off_after_the_sound_began_cuts_the_sentence_with_one_closed_code_logged(
+    def test_call_462_a_stream_that_breaks_off_after_the_sound_began_cuts_the_sentence_with_one_closed_code_logged(
         self, joined_agent, speech_origin, answer, logged
     ):
-        """CALL-61."""
+        """CALL-462."""
         speaking(speech_origin, answer)
 
         with captured("hopin") as logs:

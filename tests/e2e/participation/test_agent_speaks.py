@@ -103,7 +103,7 @@ def test_an_agents_sentence_sounds_in_every_browser_while_speech_is_still_render
 def test_a_stream_that_breaks_after_its_first_chunk_cuts_the_sentence_and_logs_only_the_aborted_voice(
     speaker: Speaker, e2e_server: RunningServer, expected_request_failures: list[str], page_errors: list[str]
 ) -> None:
-    """CALL-61: A stream that breaks after its first chunk ends the sentence that already sounds: every browser's voice
+    """CALL-462: A stream that breaks after its first chunk ends the sentence that already sounds: every browser's voice
     response aborts, which is the one error its console logs, the tile shows present again, the agent's window holds
     the sentence as a cut line, the agent's next sentence plays, and a seat that loads the cut voice later gets 404
     with no page error."""
