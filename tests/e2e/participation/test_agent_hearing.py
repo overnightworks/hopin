@@ -279,7 +279,13 @@ def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on
         # Four tiles in this window are too short for the reason between the icon and the name pill.
         pytest.param({"viewport": {"width": 667, "height": 375}}, (AGENT_NAME,), True, True, id="short-window"),
         # Stacked in a column, the ears of several marks would reach the name pill of a tile this short.
-        pytest.param({"viewport": {"width": 667, "height": 375}}, (AGENT_NAME, "Mozart"), True, True, id="short-window-two-agents"),
+        pytest.param(
+            {"viewport": {"width": 667, "height": 375}},
+            (AGENT_NAME, "Mozart"),
+            True,
+            True,
+            id="short-window-two-agents",
+        ),
     ],
 )
 def test_the_ear_mark_shares_no_area_with_the_quality_icon_or_the_name_pill(
