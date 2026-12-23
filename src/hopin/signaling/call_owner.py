@@ -150,8 +150,8 @@ class CallOwner:
         await self._lease.leases.serve_lapses(self.serve_lapse, every=timedelta(seconds=CALL_LAPSE_SWEEP_SECONDS))
 
     async def serve_lapse(self, lapse: Lapse) -> None:
-        """Free a lapsed generation. This process's own waits until its renewal has started the next one: only then do
-        its leaves commit, so no old socket closes before a page can be served again."""
+        """Free a lapsed generation. This process's own waits until its lease holds a new one: only then do its leaves
+        commit, so the sockets this lapse closes do not close before a page can be served again."""
         if lapse.holder == self._lease.holder:
             await self._lease.moved_past(lapse.generation)
         await self.free(lapse.generation)
