@@ -125,7 +125,8 @@ def _response(connection: HTTPSConnection, request_uri: str, deadline: _Deadline
 def _chunks(response: urllib3.BaseHTTPResponse, deadline: _Deadline) -> Iterator[bytes]:
     try:
         yield from response.stream(CHUNK_BYTES, decode_content=False)
-    except FETCH_ERRORS as error:
+    # urllib3 lets a negative chunk size out as the ValueError of the read it asks for.
+    except (*FETCH_ERRORS, ValueError) as error:
         raise _fetch_error(error, deadline) from None
     # A body without a length, cut off at the deadline, reads as a complete one.
     deadline.raise_if_passed()
