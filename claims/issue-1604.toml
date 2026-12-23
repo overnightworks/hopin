@@ -1,8 +1,0 @@
-claim_id = "827b44fc2d3945ea9e4b3fd604136ebb"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "7c010d43f0ceb4cecfecbd7a273f66c150585da2"
-branch = "claude/issue-1604-silent-speech-loss-is-told"
-scope = ["docs/call.md", "frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "src/hopin/agent/hearing_route.py", "tests/participation/test_hearing_reopening.py", "tests/participation/test_hearing_route.py", "uv.lock"]
-opened_commit = "e331b2a84f1ef952a0f0a0e4e7d90ea0315063ee"
-whole_reason = "One pin move: the pins, their lockfiles, the rules the client's new behaviour changes and their tests."
