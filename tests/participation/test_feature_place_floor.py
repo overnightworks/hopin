@@ -10,7 +10,13 @@ from logline.testing import captured
 from redis.exceptions import RedisError
 
 from hopin.participation.participants import DialedAgent
-from hopin.participation.vocabulary import AgentRefusal, HoldOutcome, SpeakFallback, SpeakStarted
+from hopin.participation.vocabulary import (
+    HOLD_STOP_BOUND_SECONDS,
+    AgentRefusal,
+    HoldOutcome,
+    SpeakFallback,
+    SpeakStarted,
+)
 from tests.participation.support.ends import (
     lease_runs_out,
     leave_by_the_agent,
@@ -29,6 +35,7 @@ from tests.participation.support.own_accounts import (
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     GUEST,
+    HELD,
     HOST,
     LONG,
     SENTENCE_MS,
@@ -400,6 +407,43 @@ def silences(logs):
     return [(line["outcome"], line.get("reason")) for line in logs.events(SILENCE_EVENT)]
 
 
+async def speaks_again_after_a_stop(participation, hops, call, scheduler):
+    room_id = room_of(call[0])
+    await speak(participation, room_id=room_id, render=LONG)
+    await participation.stop_speaking(GUEST, room_id)
+    await speak(participation, room_id=room_id)
+
+
+async def speaks_again_while_the_next_sentence_waits(participation, hops, call, scheduler):
+    room_id = room_of(call[0])
+    await speak(participation, "Eins", room_id=room_id)
+    await waiting_to_speak(participation, "Zwei", render=LONG, room_id=room_id)
+    await scheduler.advance(SENTENCE_SECONDS)
+    await waiting_to_speak(participation, "Drei", room_id=room_id)
+
+
+async def speaks_again_while_the_next_sentence_renders(participation, hops, call, scheduler):
+    room_id = room_of(call[0])
+    await speak(participation, "Eins", room_id=room_id)
+    await speaking_while_it_renders(participation, room_id, text="Zwei")
+    await scheduler.advance(SENTENCE_SECONDS)
+    await speak(participation, "Drei", room_id=room_id)
+
+
+async def speaks_again_after_a_sentence_played_out_under_a_hold(participation, hops, call, scheduler):
+    """The guest talks over the sentence's last moment, so it plays to its end under the hold; a stop ends that."""
+    host, guest, *_ = call
+    room_id = room_of(host)
+    left_at_the_hold = HOLD_STOP_BOUND_SECONDS / 2
+    await speak(participation, room_id=room_id)
+    await scheduler.advance(SENTENCE_SECONDS - left_at_the_hold)
+    await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
+    await scheduler.advance(left_at_the_hold)
+    assert [frame["plays_out"] for frame in host.frames(HELD)] == [True]
+    await participation.stop_speaking(GUEST, room_id)
+    await speak(participation, room_id=room_id)
+
+
 class TestTheSilenceOfAnAgent:
     @pytest.mark.parametrize("falls_silent", [is_silent_after_a_sentence, is_silent_after_a_written_sentence])
     async def test_call_461_ends_at_the_agents_next_speak_without_its_words(
@@ -450,27 +494,20 @@ class TestTheSilenceOfAnAgent:
 
         assert (refused, before, silences(logs)) == (AgentRefusal.UNAVAILABLE, [], [("ok", None)])
 
-    async def test_call_461_none_starts_at_a_stop(self, participation, call):
+    @pytest.mark.parametrize(
+        "speaks_again",
+        [
+            speaks_again_after_a_stop,
+            speaks_again_while_the_next_sentence_waits,
+            speaks_again_while_the_next_sentence_renders,
+            speaks_again_after_a_sentence_played_out_under_a_hold,
+        ],
+    )
+    async def test_call_461_none_starts_unless_the_agent_fell_silent_by_itself(
+        self, participation, hops, call, scheduler, speaks_again
+    ):
         """CALL-461."""
-        host, *_ = call
-        room_id = room_of(host)
-
         with captured("hopin") as logs:
-            await speak(participation, room_id=room_id, render=LONG)
-            await participation.stop_speaking(GUEST, room_id)
-            await speak(participation, room_id=room_id)
-
-        assert silences(logs) == []
-
-    async def test_call_461_none_starts_while_the_next_sentence_already_waits(self, participation, call, scheduler):
-        """CALL-461."""
-        host, *_ = call
-        room_id = room_of(host)
-
-        with captured("hopin") as logs:
-            await speak(participation, "Eins", room_id=room_id)
-            await waiting_to_speak(participation, "Zwei", render=LONG, room_id=room_id)
-            await scheduler.advance(SENTENCE_SECONDS)
-            await waiting_to_speak(participation, "Drei", room_id=room_id)
+            await speaks_again(participation, hops, call, scheduler)
 
         assert silences(logs) == []
