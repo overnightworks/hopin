@@ -71,7 +71,7 @@ Ruled by the operator:
   - CALL-329: A holder of any owner's callers group (CALL-444) and the call's host are shown the control, and anyone for whom it lists an agent or a here row; with no agent to list it shows its sentence.
   - CALL-330: The display rests on one read of the person's groups per seat and never waits on a fresh one: the add reads fresh, and a person a stale display shows the control is refused as not allowed.
   - CALL-331: The add is decided on the call as the fresh read leaves it.
-  - CALL-332: While the owner holds exactly one live seat in the call (CALL-324), the control lists the agent as available on each seat of the owner and of a holder of the owner's callers group and on no other, and an add request from any other seat is refused.
+  - CALL-332: While the owner holds exactly one live seat (CALL-324), the control lists the agent as available on each seat of those who may call it (CALL-444) and on no other, and an add request from any other seat is refused.
   - CALL-333: A seat sponsors every agent of its owner the call has places for (CALL-47): a joined agent does not hide the owner's other one, and only a call with no place free refuses an add as place full.
   - CALL-334: When no place is free the offers frame carries `full`, and the control shows the place-full sentence instead of its empty one, or below the rows when agents are listed; while a refusal is set, only the refusal shows.
   - CALL-335: The control lists an agent only while the agent listens on its standing: a lease alone lists none, and the listing ends once the agent's last listen has ended and the agents library's allowance has passed.
