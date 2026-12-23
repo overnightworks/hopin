@@ -40,6 +40,7 @@ class Scene:
         agent: OwnAccountAgent,
         *,
         owner_adds: bool = False,
+        before_owner_joins: Callable[[Page], None] | None = None,
     ):
         self.agent = agent
         self._open_person = open_person
@@ -49,6 +50,8 @@ class Scene:
         press_start_call(self.host, server.base_url)
         self.link = call_link_of(self.host)
         self.owner = record_page_errors(open_person(username=OWNER_USERNAME, **form_factor), page_errors)
+        if before_owner_joins is not None:
+            before_owner_joins(self.owner)
         if owner_adds:
             grant_adders(member_of(self.owner).account.id)
         join_by_link(self.owner, self.link)

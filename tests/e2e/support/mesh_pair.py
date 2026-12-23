@@ -195,21 +195,35 @@ class ConnectedPair:
         return self.guest if person is self.host else self.host
 
     def cut(self, person: Page) -> None:
-        self.tap_of(person).cut()
-        wait_for_status(person, _reconnecting_status(RECONNECT_DELAYS_MS[0]))
+        cut_signaling(self.tap_of(person), person)
 
     def reconnect(self, person: Page) -> None:
-        person.clock.run_for(RECONNECT_DELAYS_MS[0])
+        run_first_reconnect_delay(person)
 
     def resume(self, person: Page) -> None:
-        self.reconnect(person)
-        wait_for_status(person, IN_CALL)
+        resume_signaling(person)
 
     @contextmanager
     def socket_down(self, person: Page) -> Iterator[None]:
         self.cut(person)
         yield
         self.resume(person)
+
+
+def cut_signaling(tap: SignalingTap, person: Page) -> None:
+    """Cut the person's signaling connection and wait until their page says that it reconnects."""
+    tap.cut()
+    wait_for_status(person, _reconnecting_status(RECONNECT_DELAYS_MS[0]))
+
+
+def run_first_reconnect_delay(person: Page) -> None:
+    person.clock.run_for(RECONNECT_DELAYS_MS[0])
+
+
+def resume_signaling(person: Page) -> None:
+    """Let the cut page's first reconnect delay pass and wait until it is in the call again."""
+    run_first_reconnect_delay(person)
+    wait_for_status(person, IN_CALL)
 
 
 def _reconnecting_status(delay_ms: int) -> str:
