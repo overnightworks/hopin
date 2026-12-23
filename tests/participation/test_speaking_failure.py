@@ -37,6 +37,7 @@ from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
     NOT_A_WAV,
     event_stream,
+    event_stream_past_its_done,
     failures_in,
     not_chunked_answer,
     refusal_answer,
@@ -74,6 +75,7 @@ STREAM_BREAKS = [
     pytest.param(event_stream(SOUND, terminated=False), "cut", id="cut"),
     pytest.param(event_stream(SOUND, bytes(SPEAK_MAX_BYTES)), "over_cap", id="over-cap"),
     pytest.param(event_stream(silent_wav(0)), UNREADABLE, id="no-sound-at-all"),
+    pytest.param(event_stream_past_its_done(SOUND), "malformed", id="wire-break"),
 ]
 """A speech service whose stream breaks off after the sound began."""
 
