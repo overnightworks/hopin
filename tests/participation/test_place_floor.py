@@ -11,6 +11,7 @@ from hopin.participation.participants import DialedAgent
 from hopin.participation.place_floor import PlaceFloors
 from hopin.signaling.frames import PeerId
 from tests.participation.support.people import person_named
+from tests.participation.support.speaking import settled
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -19,11 +20,6 @@ ROOM = "room"
 
 def dialed(name):
     return DialedAgent(name, name, person_named(name), PeerId("seat"), ROOM)
-
-
-async def passes_of_the_loop(count):
-    for _ in range(count):
-        await asyncio.sleep(0)
 
 
 @pytest.mark.parametrize("passes_before_the_end", [0, 5], ids=["in the same pass", "passes later"])
@@ -43,9 +39,9 @@ async def test_call_459_an_agent_refused_while_the_speaker_began_is_told_when_th
 
     speaking = asyncio.create_task(begins(speaker))
     answer = asyncio.create_task(begins(refused))
-    await passes_of_the_loop(passes_before_the_end)
+    await settled(passes_before_the_end)
     stopping = asyncio.create_task(stops())
     await asyncio.wait([speaking, answer, stopping])
-    await passes_of_the_loop(1)
+    await settled(1)
 
     assert (answer.result(), place_floors.stated_to(refused), told) == (SpeakRefusal.TAKEN, PlaceFloor.FREE, [refused])

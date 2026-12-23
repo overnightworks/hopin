@@ -5,51 +5,37 @@ agent stays silent before its next sentence. `GUEST`'s agent speaks, `HOST`'s ag
 import asyncio
 
 import pytest
-from agents.member import LEASE_SECONDS, PlaceFloor, SpeakRefusal
+from agents.member import PlaceFloor, SpeakRefusal
 from logline.testing import captured
 from redis.exceptions import RedisError
 
 from hopin.participation.participants import DialedAgent
-from hopin.participation.vocabulary import (
-    HOLD_STOP_BOUND_SECONDS,
-    AgentRefusal,
-    HoldOutcome,
-    SpeakFallback,
-    SpeakStarted,
-)
-from tests.participation.support.ends import (
-    lease_runs_out,
-    leave_by_the_agent,
-    leave_by_the_sponsor,
-    pause_with_the_sponsors_seat,
-    remove_by_the_host,
-    remove_by_the_sponsor,
-)
+from hopin.participation.vocabulary import AgentRefusal, SpeakFallback, SpeakStarted
+from tests.participation.support.ends import EVERY_END_OF_THE_AGENT
 from tests.participation.support.own_accounts import (
     OWNER,
-    acceptance_of_standing,
-    add_the_offered_agent,
-    agent_calls,
-    let_reads_finish,
+    join_as_offered,
 )
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     GUEST,
     HELD,
     HOST,
+    LEFT_AT_THE_HOLD_SECONDS,
     LONG,
-    SENTENCE_MS,
+    SENTENCE_SECONDS,
     ends_a_turn_with_a_word,
     hold_of_a_playing_sentence,
     renders_broken,
     renders_cancelled,
     renders_failing,
     renders_nothing,
-    seat_reports,
+    seats_overtake,
     seats_stop,
     settled,
     speak,
     speaking_while_it_renders,
+    talked_over_in_the_last_second,
     talks_over,
     waiting_to_speak,
 )
@@ -60,7 +46,6 @@ from tests.support.call_state import call_store_over, carrying, fail_next_commit
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
 PLACES = 6
-SENTENCE_SECONDS = SENTENCE_MS / 1000
 SILENCE_EVENT = "agent_silence.ended"
 TEXT = "Ein geheimer Satz"
 
@@ -101,9 +86,7 @@ async def is_held_with_nobody_having_heard_a_word(participation, hops, call):
     """The speaker's playing sentence is held by the guest's voice, each seat having overtaken the hold."""
     host, guest, *_ = call
     await talks_over(participation, hops, room_of(host), guest.peer_id)
-    await settled()
-    for seat in (host, guest):
-        await seat_reports(seat, HoldOutcome.OVERTAKEN)
+    await seats_overtake(host, guest)
 
 
 async def ends_its_render(rendering_one):
@@ -164,17 +147,7 @@ class TestTheFloorFallsFree:
             await rendering_one.answer
         assert refused_one(participation, window_changes, room_id) == (2, PlaceFloor.FREE, ["Guten Tag"])
 
-    @pytest.mark.parametrize(
-        ("end", "passes"),
-        [
-            pytest.param(leave_by_the_agent, 0, id="leave"),
-            pytest.param(remove_by_the_host, 0, id="removal"),
-            pytest.param(remove_by_the_sponsor, 0, id="sponsor_removal"),
-            pytest.param(leave_by_the_sponsor, 0, id="sponsor_leaves"),
-            pytest.param(pause_with_the_sponsors_seat, 0, id="pause"),
-            pytest.param(lease_runs_out, LEASE_SECONDS, id="lease_end"),
-        ],
-    )
+    @pytest.mark.parametrize(("end", "passes"), EVERY_END_OF_THE_AGENT)
     async def test_call_459_is_signalled_once_when_the_speaker_ends_before_its_sentence_started(
         self, participation, call, window_changes, scheduler, end, passes
     ):
@@ -326,11 +299,7 @@ class TestWhoIsSignalled:
         room_id = room_of(owner)
         agents = {name: person_named(name) for name in ("Anton", "Berta", "Clara", "Dora", "Emil")}
         for name, agent in agents.items():
-            listeners.add(agent)
-            await agent_calls(participation, name=name, agent=agent)
-            await let_reads_finish()
-            standing = await add_the_offered_agent(participation, owner, name=name, agent=agent)
-            joined = await participation.accept(agent, acceptance_of_standing(room_id, standing), None)
+            joined = await join_as_offered(participation, listeners, owner, name=name, agent=agent)
             assert isinstance(joined, DialedAgent)
         speaker = agents["Anton"]
         rendering_one = await speaking_while_it_renders(participation, room_id, renders_nothing, who=speaker)
@@ -435,12 +404,8 @@ async def speaks_again_while_the_next_sentence_renders(participation, hops, call
 async def speaks_again_after_a_sentence_played_out_under_a_hold(participation, hops, call, scheduler):
     """The guest talks over the sentence's last moment, so it plays to its end under the hold; a stop ends that."""
     host, guest, *_ = call
-    room_id = room_of(host)
-    left_at_the_hold = HOLD_STOP_BOUND_SECONDS / 2
-    await speak(participation, room_id=room_id)
-    await scheduler.advance(SENTENCE_SECONDS - left_at_the_hold)
-    await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
-    await scheduler.advance(left_at_the_hold)
+    room_id = await talked_over_in_the_last_second(participation, hops, call, scheduler, seats=(host, guest))
+    await scheduler.advance(LEFT_AT_THE_HOLD_SECONDS)
     assert [frame["plays_out"] for frame in host.frames(HELD)] == [True]
     await participation.stop_speaking(GUEST, room_id)
     await speak(participation, room_id=room_id)

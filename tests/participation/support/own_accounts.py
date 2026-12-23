@@ -60,15 +60,15 @@ async def agent_calls(participation, *, owner=OWNER, name=NAME, agent=AGENT):
     await participation.agent_called(agent, OwnAccount(owner, name))
 
 
-async def agent_calls_and_listens(participation, listeners, **options):
+async def agent_calls_and_listens(participation, listeners, *, agent=AGENT, **options):
     """An agent that calls and opens its stream on its standing, as an agent that is up does."""
-    await agent_calls(participation, **options)
-    await agent_listens(participation, listeners)
+    await agent_calls(participation, agent=agent, **options)
+    await agent_listens(participation, listeners, agent=agent)
 
 
-async def agent_listens(participation, listeners):
+async def agent_listens(participation, listeners, *, agent=AGENT):
     """The agent opens a stream on its standing; the connector tells the participation, which offers its seats."""
-    listeners.add(AGENT)
+    listeners.add(agent)
     await participation.listening_changed()
 
 
@@ -207,6 +207,14 @@ async def add_the_offered_agent(participation, adder, *, name=NAME, agent=AGENT)
     await let_reads_finish()
     [standing] = await participation.standings_of(agent)
     return standing
+
+
+async def join_as_offered(participation, listeners, adder, *, name=NAME, agent=AGENT):
+    """The agent of that name calls and listens, the adder adds it and it accepts: the accept's answer."""
+    await agent_calls_and_listens(participation, listeners, name=name, agent=agent)
+    await let_reads_finish()
+    standing = await add_the_offered_agent(participation, adder, name=name, agent=agent)
+    return await participation.accept(agent, acceptance_of_standing(adder.room_id, standing), None)
 
 
 def acceptance_of_standing(room_id, standing):

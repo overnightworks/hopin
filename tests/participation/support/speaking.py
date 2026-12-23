@@ -10,7 +10,13 @@ from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.hearing import HearingHandle
 from hopin.participation.sentence_sound import RenderedSentence, SoundChunk, SoundLength, WordEnd, WordMarks
 from hopin.participation.speaking import Voicing
-from hopin.participation.vocabulary import HoldOutcome, NamedHold, ParticipationSignal, VoiceFailure
+from hopin.participation.vocabulary import (
+    HOLD_STOP_BOUND_SECONDS,
+    HoldOutcome,
+    NamedHold,
+    ParticipationSignal,
+    VoiceFailure,
+)
 from hopin.participation.voice import VoiceStore
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
@@ -18,6 +24,9 @@ from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
 GUEST = person_named("guest")
 HOST = person_named("host")
 SENTENCE_MS = 1500
+SENTENCE_SECONDS = SENTENCE_MS / 1000
+LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
+PLAYED_BEFORE_THE_HOLD_SECONDS = SENTENCE_SECONDS - LEFT_AT_THE_HOLD_SECONDS
 LONG_SENTENCE_MS = 4000
 STOP = ParticipationSignal.AGENT_STOP
 VOICE = ParticipationSignal.AGENT_VOICE
@@ -394,20 +403,36 @@ async def talks_over(participation, hops, room_id, seat, *, seats=()):
     await seats_stop(*seats)
 
 
-async def talked_over_at(participation, hops, call, scheduler, seconds, text, render):
+async def talked_over_at(participation, hops, call, scheduler, seconds, text, render, *, seats=()):
     """The call's room where the agent played `text` rendered by `render` for `seconds` when the guest's voice lasted;
-    no seat reported."""
+    the `seats` reported for the hold, none when none are named."""
     host, guest, *_ = call
     room_id = room_of(host)
     await speak(participation, text, room_id=room_id, render=render)
     await scheduler.advance(seconds)
-    await talks_over(participation, hops, room_id, guest.peer_id)
+    await talks_over(participation, hops, room_id, guest.peer_id, seats=seats)
     return room_id
 
 
-async def settled():
+async def talked_over_in_the_last_second(participation, hops, call, scheduler, *, seats=()):
+    """The call's room where the guest's agent played `Guten Tag` until half the stop bound of it was left, and the
+    guest's voice lasted: the `seats` reported for the hold."""
+    return await talked_over_at(
+        participation, hops, call, scheduler, PLAYED_BEFORE_THE_HOLD_SECONDS, "Guten Tag", None, seats=seats
+    )
+
+
+async def seats_overtake(*seats):
+    """Each seat reports that its player overtook the newest hold it was told. The seats are told in a turn of the
+    call's own, which has run."""
+    await settled()
+    for seat in seats:
+        await seat_reports(seat, HoldOutcome.OVERTAKEN)
+
+
+async def settled(passes=20):
     """Let the steps the feature runs in turns of their own, such as a hold's going on, run."""
-    for _ in range(20):
+    for _ in range(passes):
         await asyncio.sleep(0)
 
 
