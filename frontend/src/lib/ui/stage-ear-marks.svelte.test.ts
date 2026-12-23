@@ -40,7 +40,7 @@ describe("ear marks", () => {
         ["two reasons outgrow the same tile", sized(184, 168), [wordy, wordy], "ear-row"],
         [
             "a short reason is judged as the longest",
-            sized(130, 140),
+            sized(150, 167),
             [{ ...mark, notHearingReason: "technische Störung" }],
             "ear-row",
         ],
