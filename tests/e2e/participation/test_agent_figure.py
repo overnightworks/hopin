@@ -11,7 +11,6 @@ from agents.member import SET_FRAMING_TOOL, SPEAK_TOOL, PlaceRef
 from playwright.sync_api import expect
 from speech_client.testing import AudioAnswer, Sentence
 from speech_client.wire import Sound
-from tests.support.speech_service import silent_wav
 
 from hopin.agent.tools import CALL_KIND
 from hopin.participation.figures import CLIP_FILES
@@ -23,6 +22,7 @@ from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker
 from tests.participation.support.figure_scene import figure_look, figure_of
 from tests.participation.support.figures import Answer, FigureOrigin, figure_url, glb, ok
+from tests.support.speech_origin import silent_wav
 
 if TYPE_CHECKING:
     from collections.abc import Callable
