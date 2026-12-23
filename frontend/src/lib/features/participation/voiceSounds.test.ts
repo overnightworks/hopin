@@ -54,6 +54,21 @@ describe("the sounds of an agent's sentence", () => {
         expect([first, toldSounds(scene), scene.sentences.at(-1)?.sounds?.played()]).toEqual([["a"], ["a", "b"], 0.4]);
     });
 
+    it.each([
+        {
+            cut: "a line that arrives in two parts",
+            parts: [soundsLine("a", "b").slice(0, 9), soundsLine("a", "b").slice(9)],
+        },
+        { cut: "two lines that arrive together", parts: [soundsLine("a") + soundsLine("b")] },
+    ])("CALL-466: hands the figure every sound of $cut", async ({ parts }) => {
+        const scene = handedSentence();
+        await scene.sound.start();
+
+        for (const part of parts) await scene.read.arrives(part);
+
+        expect(toldSounds(scene)).toEqual(["a", "b"]);
+    });
+
     it("CALL-466: tells a held figure nothing of a line and hands it the longer list when the sentence goes on", async () => {
         const scene = handedSentence();
         await scene.sound.start();
