@@ -1,0 +1,8 @@
+claim_id = "ee76d51ebab0443f91e4d5145f3a625c"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "f6f6d9187de0d3cf3483ae395ff0c03c4e81287f"
+branch = "claude/issue-1636-logline-caps-urllib3"
+scope = ["pyproject.toml", "src/hopin/participation/figure_transport.py", "src/hopin/web/turn_relay.py", "tests", "uv.lock"]
+opened_commit = "1b2ac5c3e4b2714641d5a2f1c653e7a47ce18107"
+whole_reason = "The pin and the guard it replaces move together, with the guard's two callers and their tests."
