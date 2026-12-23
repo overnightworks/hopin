@@ -197,7 +197,7 @@ Ruled by the operator:
   - CALL-400: The start of speech only begins the person's turn; the session asks the speech service for its lasting-voice event with the service's own duration, which no setting changes.
   - CALL-401: The browser is sent no token and no text, only the code its socket closes with (`HearingClose`), a normal close when the hop ends in order, a switch off or any other end of CALL-57 included.
   - CALL-402: The socket closes with its own code when the speech service is busy or fails, when a frame is text or over one hop frame, and when the hop passes its deadline of one hour.
-  - CALL-403: It also closes with its own code when the sound held for the service passes what covers the speech client's opening bound, its write bound and a whole reconnect together (`HELD_FRAMES` hop frames, derived from the client's `NEEDED_HOLD_BYTES` and its hop frame, not restated).
+  - CALL-403: It also closes with its own code when the sound held for the service passes `HELD_FRAMES` hop frames, which cover the speech client's opening bound, its write bound and a whole reconnect together.
   - CALL-404: Every end of CALL-57 ends the hop at once, the speech session with it, also while HopIn still awaits its own workload token.
   - CALL-405: A hop lives only while its agent's lease does, and a sentence that finishes after its end is not appended.
   - CALL-406: The socket's own session is checked again every `SESSION_RECHECK_SECONDS`, and a hop whose session has ended or cannot be checked ends like any other end.
