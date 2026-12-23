@@ -541,24 +541,35 @@ class TestASocketThatTakesNoMore:
         return opened
 
     @pytest.fixture
-    def stall(self, fake_speech, service_connections, monkeypatch):
-        """Stall the hop's open session and speak into it, returning once the client has the whole sound; the session
-        and the call that lets its socket take sound again."""
-        taken = frames_taken_by_the_client(monkeypatch)
+    def pause(self, fake_speech, service_connections):
+        """Let the socket of the hop's open session take no more sound; the session and the call that lets it take
+        sound again."""
 
-        def stall_the_hop(socket):
+        def pause_the_hop():
             _wait_for(lambda: fake_speech.sessions and fake_speech.sessions[0].frames)
             [session], [connection] = fake_speech.sessions, service_connections
             connection.loop.call_soon_threadsafe(connection.pause_writing)
+            return session, partial(connection.loop.call_soon_threadsafe, connection.resume_writing)
+
+        return pause_the_hop
+
+    @pytest.fixture
+    def stall(self, pause, monkeypatch):
+        """Stall the hop's open session and speak into it, returning what `pause` returns once the client has the
+        whole sound."""
+        taken = frames_taken_by_the_client(monkeypatch)
+
+        def stall_the_hop(socket):
+            paused = pause()
             for _ in range(STALLED_FRAMES):
                 socket.send_bytes(bytes(HOP_FRAME_BYTES))
             _wait_for(lambda: len(taken) == STALLED_FRAMES)
-            return session, partial(connection.loop.call_soon_threadsafe, connection.resume_writing)
+            return paused
 
         return stall_the_hop
 
     def test_call_396_a_stall_past_the_write_bound_ends_the_hearing_failed_and_tells_every_seat(
-        self, sponsored, fake_speech, monkeypatch, stall
+        self, sponsored, fake_speech, monkeypatch, pause
     ):
         """CALL-369, CALL-396, CALL-409: The client takes no bound for a write or a reconnect from its caller, so its
         constants are shortened here."""
@@ -569,7 +580,9 @@ class TestASocketThatTakesNoMore:
         fake_speech.answer_upgrades(SessionAnswer(), RefusalAnswer(refusal(RefusalCode.UNAVAILABLE)))
 
         with told_before_a_hop_is_left(sponsored.owner, sponsored.member) as told, hop(sponsored) as socket:
-            stall(socket)
+            pause()
+            # One blocked write is enough: waiting for more sound would race the shortened bound.
+            socket.send_bytes(bytes(HOP_FRAME_BYTES))
             # A second upgrade says the client cut the stalled session itself.
             _wait_for(lambda: len(fake_speech.upgrades) > 1)
             closed = closed_with(socket)
