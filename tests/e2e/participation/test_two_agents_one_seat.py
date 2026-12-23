@@ -85,7 +85,7 @@ class Seat:
             self.tile_of(member, agent).locator(OWN_SWITCH).click()
         until(member, lambda: self.member_hops.open_ones() == [], "the member's hop to close")
         for session in self.speech.sessions[sessions_before:]:
-            session.wait_until_closed()
+            wait_for(lambda: session.closed)
 
     def tile_of(self, page: Page, agent: OwnAccountAgent) -> Locator:
         return page.locator(AGENT_TILE).filter(has_text=agent.name)
@@ -113,10 +113,9 @@ class Seat:
 
     def says(self, text: str) -> None:
         session = self.hearing_session()
-        for event in a_sentence(
+        session.play(Say(*a_sentence(
             text, started_ms=AFTER_BOTH_SWITCHES_MILLISECONDS, stopped_ms=AFTER_BOTH_SWITCHES_MILLISECONDS + 900
-        ):
-            session.say(event)
+        )))
 
     def heard_by(self, agent: OwnAccountAgent) -> list[str]:
         return [line.text for line in agent.window(self.room).entries if line.spoken]
@@ -180,10 +179,10 @@ def test_a_seat_brings_both_of_its_owners_agents_and_each_hears_only_while_its_o
     until(seat.page, lambda: seat.hops.open_ones() == [], "no open hop once both are off")
     sessions = list(seat.speech.sessions[seat.sessions_before :])
     for session in sessions:
-        session.wait_until_closed()
-    sent = [session.audio_appends() for session in sessions]
+        wait_for(lambda: session.closed)
+    sent = [audio_appends(session) for session in sessions]
     settle(seat.page)
-    assert [session.audio_appends() for session in sessions] == sent
+    assert [audio_appends(session) for session in sessions] == sent
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)

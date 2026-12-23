@@ -10,15 +10,17 @@ import pytest
 from agents.member import STOP_SPEAKING_TOOL
 from logline import Outcome
 from logline.testing import captured
+from speech_client.testing import AudioAnswer, RefusalAnswer, Sentence, health_offering
 from speech_client.wire import (
     AUTHORIZATION_HEADER,
     HEALTH_PATH,
-    SPEECH_PATH,
     WORKLOAD_TOKEN_HEADER,
     Language,
     RefusalCode,
+    SentenceMarks,
     Sound,
     VoiceId,
+    refusal,
 )
 
 from hopin.agent import speaking as speaking_module
@@ -54,19 +56,13 @@ from tests.support.log_fields import is_logged
 from tests.support.loopback_origin import http_response
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
-    event_stream,
     failures_in,
-    header_of,
-    offering,
-    refusal_answer,
+    health_answer,
     speak_failures,
-    speaking,
-    speech_requests,
-    spoken_request,
     with_data_size,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_speech_origin]
+pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_fake_speech]
 
 SENTENCE_MS = 1500
 HEALTH_DEADLINE_FOR_A_STALL_SECONDS = 0.2
@@ -185,22 +181,21 @@ class TestSpeaking:
         assert [entry.get("continues", False) for entry in joined_agent.entries()] == [True, False]
 
     def test_call_60_the_sentence_goes_to_speech_on_the_agents_held_token_and_hopins_workload_token(
-        self, spoken, speech_origin, held_token, workload_token
+        self, spoken, fake_speech, held_token, workload_token
     ):
         """CALL-60, CALL-114."""
-        [request] = speech_requests(speech_origin)
+        [request] = fake_speech.speech_requests
         assert (
-            request[:2],
-            spoken_request(request).input,
-            header_of(request, AUTHORIZATION_HEADER),
-            header_of(request, WORKLOAD_TOKEN_HEADER),
-        ) == (("POST", SPEECH_PATH), TEXT, f"Bearer {held_token}", workload_token)
+            request.request.input,
+            request.headers[AUTHORIZATION_HEADER.lower()],
+            request.headers[WORKLOAD_TOKEN_HEADER.lower()],
+        ) == (TEXT, f"Bearer {held_token}", workload_token)
 
     def test_call_60_a_sound_that_streams_with_no_size_yet_is_as_long_as_the_frames_it_holds(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-117."""
-        speaking(speech_origin, event_stream(with_data_size(SOUND, STREAMING_DATA_SIZE)))
+        fake_speech.answer_speech(AudioAnswer(Sentence((with_data_size(SOUND, STREAMING_DATA_SIZE),))))
 
         dialed = speak(joined_agent)
 
@@ -225,7 +220,7 @@ class TestSpeaking:
 
 class TestTheWorkloadToken:
     def test_call_60_sentences_within_one_tokens_lifetime_post_one_grant_and_carry_the_same_token(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-170: HopIn's token for the service is fetched once for the sentences that follow within its
         lifetime."""
@@ -235,7 +230,7 @@ class TestTheWorkloadToken:
 
         assert (
             len(grants(joined_agent, CLIENT_CREDENTIALS_GRANT)),
-            {header_of(request, WORKLOAD_TOKEN_HEADER) for request in speech_requests(speech_origin)},
+            {request.headers[WORKLOAD_TOKEN_HEADER.lower()] for request in fake_speech.speech_requests},
         ) == (1, {workload})
 
     def test_call_60_a_token_at_the_end_of_its_lifetime_is_fetched_anew_before_the_next_sentence(
@@ -270,7 +265,7 @@ class TestTheVoiceOfASentence:
         return (VoiceId.KERSTIN,)
 
     def test_call_60_each_agent_speaks_with_the_voice_its_accept_named_and_one_that_named_none_with_the_configured_one(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-112."""
         joined_agent.add_second_agent()
@@ -278,13 +273,13 @@ class TestTheVoiceOfASentence:
         speak_until_it_ends(joined_agent)
         speak(joined_agent, token=joined_agent.second_token)
 
-        assert [spoken_request(request).voice for request in speech_requests(speech_origin)] == [
+        assert [request.request.voice for request in fake_speech.speech_requests] == [
             VoiceId.KERSTIN,
             VoiceId.THORSTEN,
         ]
 
     def test_call_60_a_sentence_that_waited_behind_another_takes_the_voice_too(
-        self, joined_agent, speaking_behind, speech_origin
+        self, joined_agent, speaking_behind, fake_speech
     ):
         """CALL-60."""
         speak(joined_agent)
@@ -292,11 +287,11 @@ class TestTheVoiceOfASentence:
         joined_agent.call.pass_time(SENTENCE_SECONDS)
         second.result(timeout=ANSWER_SECONDS)
 
-        assert [spoken_request(request).voice for request in speech_requests(speech_origin)] == [VoiceId.KERSTIN] * 2
+        assert [request.request.voice for request in fake_speech.speech_requests] == [VoiceId.KERSTIN] * 2
 
 
-def spoken_voices(origin):
-    return [spoken_request(request).voice for request in speech_requests(origin)]
+def spoken_voices(fake):
+    return [request.request.voice for request in fake.speech_requests]
 
 
 class TestTheVoicesOfAnAgent:
@@ -305,61 +300,62 @@ class TestTheVoicesOfAnAgent:
         return (VoiceId.RYAN, VoiceId.THORSTEN)
 
     def test_call_60_the_sentence_is_spoken_with_the_first_voice_of_the_list_that_speech_offers(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-110."""
         speak(joined_agent)
 
-        assert spoken_voices(speech_origin) == [VoiceId.RYAN]
+        assert spoken_voices(fake_speech) == [VoiceId.RYAN]
 
     def test_call_60_the_next_voice_of_the_list_speaks_once_the_first_is_not_offered_and_no_restart_is_needed(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-111."""
         first = speak(joined_agent)
         joined_agent.call.pass_time(SENTENCE_SECONDS)
-        offering(speech_origin, VoiceId.THORSTEN)
+        fake_speech.answer_health(health_offering([VoiceId.THORSTEN]))
 
         second = speak(joined_agent)
 
-        assert ((first.is_error, second.is_error), spoken_voices(speech_origin)) == (
+        assert ((first.is_error, second.is_error), spoken_voices(fake_speech)) == (
             (False, False),
             [VoiceId.RYAN, VoiceId.THORSTEN],
         )
 
-    def test_call_60_a_voice_that_is_offered_but_not_ready_is_passed_over(self, joined_agent, speech_origin):
+    def test_call_60_a_voice_that_is_offered_but_not_ready_is_passed_over(self, joined_agent, fake_speech):
         """CALL-60, CALL-110."""
-        offering(speech_origin, VoiceId.THORSTEN, unready=(VoiceId.RYAN,))
+        fake_speech.answer_health(health_offering([VoiceId.THORSTEN], unready=(VoiceId.RYAN,)))
 
         speak(joined_agent)
 
-        assert spoken_voices(speech_origin) == [VoiceId.THORSTEN]
+        assert spoken_voices(fake_speech) == [VoiceId.THORSTEN]
 
     def test_call_60_a_voice_of_the_list_that_takes_no_style_speaks_the_sentence_without_it(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-142."""
-        offering(speech_origin, VoiceId.THORSTEN)
+        fake_speech.answer_health(health_offering([VoiceId.THORSTEN]))
 
         dialed = speak(joined_agent, style="louder")
 
-        [request] = speech_requests(speech_origin)
-        assert (dialed.is_error, spoken_request(request).instructions) == (False, None)
+        [request] = fake_speech.speech_requests
+        assert (dialed.is_error, request.request.instructions) == (False, None)
 
     def test_call_61_a_list_with_no_voice_offered_is_written_and_the_window_states_the_voice_unavailable(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-61."""
-        offering(speech_origin, VoiceId.KERSTIN)
+        fake_speech.answer_health(health_offering([VoiceId.KERSTIN]))
 
         dialed = speak(joined_agent)
 
-        assert (dialed.outcome, spoken_voices(speech_origin), joined_agent.window()["voice_state"]) == (
+        assert (dialed.outcome, spoken_voices(fake_speech), joined_agent.window()["voice_state"]) == (
             {"written": True},
             [],
             "unavailable",
         )
 
+    @pytest.mark.speaks_through_raw_origin
     @pytest.mark.parametrize(
         ("answer", "reason"),
         [
@@ -372,18 +368,18 @@ class TestTheVoicesOfAnAgent:
         ],
     )
     def test_call_61_a_health_that_cannot_be_read_ends_the_health_step_refused_with_its_cause(
-        self, joined_agent, speech_origin, monkeypatch, answer, reason
+        self, joined_agent, raw_speech_origin, monkeypatch, answer, reason
     ):
         """CALL-61."""
-        offering(speech_origin, VoiceId.KERSTIN)
+        raw_speech_origin.serve(HEALTH_PATH, health_answer(health_offering([VoiceId.KERSTIN])))
         speak(joined_agent)
         if answer is None:
             monkeypatch.setattr(speaking_module, "HEALTH_DEADLINE_SECONDS", HEALTH_DEADLINE_FOR_A_STALL_SECONDS)
-            speech_origin.serve(HEALTH_PATH, b"", held=True)
+            raw_speech_origin.serve(HEALTH_PATH, b"", held=True)
         elif answer:
-            speech_origin.serve(HEALTH_PATH, answer)
+            raw_speech_origin.serve(HEALTH_PATH, answer)
         else:
-            speech_origin.close()
+            raw_speech_origin.close()
 
         with captured("hopin") as logs:
             joined_agent.call.pass_time(VOICE_RECOVERY_SECONDS)
@@ -393,35 +389,35 @@ class TestTheVoicesOfAnAgent:
         assert (health["outcome"], health["reason"]) == (Outcome.REFUSED, reason)
 
     def test_call_61_the_window_turns_available_again_without_a_sentence_once_a_voice_of_the_list_is_offered(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-61."""
-        offering(speech_origin, VoiceId.KERSTIN)
+        fake_speech.answer_health(health_offering([VoiceId.KERSTIN]))
         speak(joined_agent)
         joined_agent.call.pass_time(VOICE_RECOVERY_SECONDS)
         still = joined_agent.window()["voice_state"]
-        offering(speech_origin, VoiceId.KERSTIN, VoiceId.THORSTEN)
+        fake_speech.answer_health(health_offering([VoiceId.KERSTIN, VoiceId.THORSTEN]))
 
         joined_agent.call.pass_time(VOICE_RECOVERY_SECONDS)
 
-        assert (still, joined_agent.window()["voice_state"], spoken_voices(speech_origin)) == (
+        assert (still, joined_agent.window()["voice_state"], spoken_voices(fake_speech)) == (
             "unavailable",
             "available",
             [],
         )
 
     def test_call_60_an_agent_whose_accept_named_no_voice_speaks_with_the_configured_voice_whatever_the_others_name(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-112."""
         joined_agent.add_second_agent()
 
         speak(joined_agent, token=joined_agent.second_token)
 
-        assert spoken_voices(speech_origin) == [VoiceId.THORSTEN]
+        assert spoken_voices(fake_speech) == [VoiceId.THORSTEN]
 
     def test_call_60_an_agent_whose_accept_names_a_voice_speech_does_not_know_first_speaks_with_the_next_one(
-        self, scene, speech_origin
+        self, scene, fake_speech
     ):
         """CALL-60, CALL-150."""
         scene.invite()
@@ -430,13 +426,13 @@ class TestTheVoicesOfAnAgent:
 
         speak(scene)
 
-        assert spoken_voices(speech_origin) == [VoiceId.KERSTIN]
+        assert spoken_voices(fake_speech) == [VoiceId.KERSTIN]
 
 
 class TestTheLanguageOfASentence:
     @pytest.fixture
-    def speaking_service(self, speech_origin):
-        return SpeechService(speech_origin.base_url, VoiceId.RYAN, AUDIENCE_SCOPE)
+    def speaking_service(self, fake_speech):
+        return SpeechService(fake_speech.origin, VoiceId.RYAN, AUDIENCE_SCOPE)
 
     @pytest.mark.parametrize(
         ("named", "spoken_in"),
@@ -447,77 +443,77 @@ class TestTheLanguageOfASentence:
         ],
     )
     def test_call_60_the_sentence_is_spoken_in_the_language_it_names_and_in_german_when_it_names_none(
-        self, joined_agent, speech_origin, named, spoken_in
+        self, joined_agent, fake_speech, named, spoken_in
     ):
         """CALL-60, CALL-113."""
         dialed = speak(joined_agent, **named)
 
-        [request] = speech_requests(speech_origin)
-        assert (dialed.is_error, spoken_request(request).language) == (False, spoken_in)
+        [request] = fake_speech.speech_requests
+        assert (dialed.is_error, request.request.language) == (False, spoken_in)
 
     @pytest.mark.parametrize("language", ["fr", "zz"])
     def test_call_60_a_language_the_voice_or_speech_does_not_know_is_language_unavailable_and_nobody_is_called(
-        self, joined_agent, speech_origin, language
+        self, joined_agent, fake_speech, language
     ):
         """CALL-60, CALL-138."""
         dialed = speak(joined_agent, language=language)
 
-        assert (refusal_of(dialed), speech_requests(speech_origin)) == ((True, {"refused": "language_unavailable"}), [])
+        assert (refusal_of(dialed), fake_speech.speech_requests) == ((True, {"refused": "language_unavailable"}), ())
         assert grants(joined_agent, CLIENT_CREDENTIALS_GRANT) == []
 
-    def test_call_60_a_refused_language_leaves_the_agent_able_to_speak(self, joined_agent, speech_origin):
+    def test_call_60_a_refused_language_leaves_the_agent_able_to_speak(self, joined_agent, fake_speech):
         """CALL-60, CALL-138."""
         speak(joined_agent, language="zz")
 
         dialed = speak(joined_agent, language="en")
 
-        assert (dialed.is_error, len(speech_requests(speech_origin))) == (False, 1)
+        assert (dialed.is_error, len(fake_speech.speech_requests)) == (False, 1)
 
     def test_call_60_a_sentence_for_an_inactive_agent_is_not_active_whatever_language_it_names(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-136."""
         dialed = speak(joined_agent, room_id="no-such-room", language="zz")
 
-        assert (refusal_of(dialed), speech_requests(speech_origin)) == ((True, {"refused": "not_active"}), [])
+        assert (refusal_of(dialed), fake_speech.speech_requests) == ((True, {"refused": "not_active"}), ())
 
 
 class TestTheStyleOfASentence:
     @pytest.fixture
-    def speaking_service(self, speech_origin):
-        return SpeechService(speech_origin.base_url, VoiceId.RYAN, AUDIENCE_SCOPE)
+    def speaking_service(self, fake_speech):
+        return SpeechService(fake_speech.origin, VoiceId.RYAN, AUDIENCE_SCOPE)
 
-    def test_call_60_the_style_reaches_speech_as_the_instructions_unchanged(self, joined_agent, speech_origin):
+    def test_call_60_the_style_reaches_speech_as_the_instructions_unchanged(self, joined_agent, fake_speech):
         """CALL-60, CALL-140."""
         dialed = speak(joined_agent, style="louder and angrier")
 
-        [request] = speech_requests(speech_origin)
-        assert (dialed.is_error, spoken_request(request).instructions) == (False, "louder and angrier")
+        [request] = fake_speech.speech_requests
+        assert (dialed.is_error, request.request.instructions) == (False, "louder and angrier")
 
-    def test_call_60_a_sentence_without_a_style_asks_speech_for_no_instructions(self, joined_agent, speech_origin):
+    def test_call_60_a_sentence_without_a_style_asks_speech_for_no_instructions(self, joined_agent, fake_speech):
         """CALL-60, CALL-140."""
         speak(joined_agent)
 
-        [request] = speech_requests(speech_origin)
-        assert spoken_request(request).instructions is None
+        [request] = fake_speech.speech_requests
+        assert request.request.instructions is None
 
     @pytest.mark.parametrize("style", ["x" * 501, "!!!", "   "], ids=["too_long", "no_letter", "blank"])
     def test_call_60_a_style_speech_refuses_is_style_unavailable_and_the_agent_speaks_on(
-        self, joined_agent, speech_origin, style
+        self, joined_agent, fake_speech, style
     ):
         """CALL-60, CALL-141."""
         refused = speak(joined_agent, style=style)
 
         after = speak(joined_agent)
-        assert (refusal_of(refused), after.is_error, len(speech_requests(speech_origin))) == (
+        assert (refusal_of(refused), after.is_error, len(fake_speech.speech_requests)) == (
             (True, {"refused": "style_unavailable"}),
             False,
             1,
         )
 
-    def test_call_60_a_style_the_service_refuses_is_style_unavailable(self, joined_agent, speech_origin):
+    def test_call_60_a_style_the_service_refuses_is_style_unavailable(self, joined_agent, fake_speech):
         """CALL-60, CALL-141."""
-        speaking(speech_origin, refusal_answer(RefusalCode.INVALID_REQUEST, "instructions"))
+        fake_speech.answer_speech(RefusalAnswer(refusal(RefusalCode.INVALID_REQUEST, "instructions")))
 
         dialed = speak(joined_agent, style="whispering")
 
@@ -545,12 +541,12 @@ def test_call_67_every_seat_is_told_the_voice_with_the_mood_of_the_sentence_and_
 
 class TestAVoiceThatTakesNoStyle:
     def test_call_60_a_style_for_a_voice_without_styles_is_style_unavailable_and_speech_is_not_called(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-141."""
         dialed = speak(joined_agent, style="louder")
 
-        assert (refusal_of(dialed), speech_requests(speech_origin)) == ((True, {"refused": "style_unavailable"}), [])
+        assert (refusal_of(dialed), fake_speech.speech_requests) == ((True, {"refused": "style_unavailable"}), ())
 
 
 class TestStoppingASentence:
@@ -613,7 +609,7 @@ class TestTheLanguageOfAnAgentWithAVoiceOfItsOwn:
         return (VoiceId.NORMAN,)
 
     def test_call_60_a_voice_the_accept_named_decides_which_language_it_speaks_not_the_configured_one(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-139."""
         german = speak(joined_agent)
@@ -622,7 +618,7 @@ class TestTheLanguageOfAnAgentWithAVoiceOfItsOwn:
         assert (
             refusal_of(german),
             english.is_error,
-            [spoken_request(r).language for r in speech_requests(speech_origin)],
+            [r.request.language for r in fake_speech.speech_requests],
         ) == (
             (True, {"refused": "language_unavailable"}),
             False,
@@ -636,7 +632,7 @@ class TestAVoiceSpeechDoesNotName:
         return (UNKNOWN_VOICE,)
 
     def test_call_60_the_agent_joins_and_speaks_with_the_configured_voice_and_the_log_holds_a_closed_code_and_no_name(
-        self, scene, speech_origin
+        self, scene, fake_speech
     ):
         """CALL-60, CALL-150."""
         scene.invite()
@@ -648,7 +644,7 @@ class TestAVoiceSpeechDoesNotName:
         assert (
             accepted.is_error,
             spoken.is_error,
-            [spoken_request(request).voice for request in speech_requests(speech_origin)],
+            [request.request.voice for request in fake_speech.speech_requests],
             failures_in(logs, UNKNOWN_VOICE_EVENT),
             is_logged(logs, UNKNOWN_VOICE),
         ) == (
@@ -660,10 +656,10 @@ class TestAVoiceSpeechDoesNotName:
         )
 
 
-def test_call_464_a_seat_reads_the_sounds_of_a_voice_as_ndjson_lines_no_store(joined_agent, speech_origin):
+def test_call_464_a_seat_reads_the_sounds_of_a_voice_as_ndjson_lines_no_store(joined_agent, fake_speech):
     """CALL-464."""
     sounds_of_hallo = (Sound(ipa="h", start=0.0, end=0.05), Sound(ipa="a", start=0.05, end=0.1))
-    speaking(speech_origin, event_stream(SOUND, sounds=sounds_of_hallo))
+    fake_speech.answer_speech(AudioAnswer(Sentence((SOUND,), SentenceMarks(sounds=sounds_of_hallo))))
     speak(joined_agent)
     voice_id = joined_agent.member.frame_of_type(VOICE)["voice_id"]
 

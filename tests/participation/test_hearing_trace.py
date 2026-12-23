@@ -12,15 +12,14 @@ from dataclasses import dataclass
 import pytest
 from logline import WEBSOCKET_EVENT, unit_trace
 from logline.testing import configured
+from speech_client.testing import Close, Say
 from speech_client.wire import TRACEPARENT_HEADER
 
 from hopin.agent.tools import JOIN_CALL, SAY
 from tests.support.agent_speak import SENTENCE_SECONDS, speak
-from tests.support.fake_speech import a_sentence
-from tests.support.hearing_socket import SOUND, closed_with, hop
-from tests.support.speech_origin import header_of, speech_requests
+from tests.support.hearing_socket import SOUND, a_sentence, closed_with, hop, session_number
 
-pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_speech_origin]
+pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_fake_speech]
 
 
 DROP_HANDLED_SECONDS = 10
@@ -60,10 +59,9 @@ def hear_the_turn(scene, fake_speech, turn):
     """A hop in which the service hears one sentence of the turn that its transcript names the trace of."""
     with hop(scene) as socket:
         socket.send_bytes(SOUND)
-        session = fake_speech.sessions.wait_for(1)
-        for event in a_sentence("Guten Tag", item_id=turn.item_id, traceparent=turn.traceparent):
-            session.say(event)
-        session.hang_up()
+        session = session_number(fake_speech, 1)
+        session.play(Say(*a_sentence("Guten Tag", item_id=turn.item_id, traceparent=turn.traceparent)))
+        session.play(Close())
         closed_with(socket)
 
 
@@ -170,7 +168,7 @@ def test_a_speak_carrying_a_traceparent_after_a_heard_turn_writes_its_speak_line
 
 
 def test_the_agents_sentence_after_a_heard_turn_reaches_the_speech_service_in_the_trace_its_speak_carries(
-    sponsored, fake_speech, speech_origin, turn
+    sponsored, fake_speech, turn
 ):
     hear_the_turn(sponsored, fake_speech, turn)
     speak_trace = a_traceparent()
@@ -178,8 +176,8 @@ def test_the_agents_sentence_after_a_heard_turn_reaches_the_speech_service_in_th
     with configured("hopin"):
         speak(sponsored, headers={"traceparent": speak_trace})
 
-    [request] = speech_requests(speech_origin)
-    assert trace_id_of(header_of(request, TRACEPARENT_HEADER)) == trace_id_of(speak_trace)
+    [request] = fake_speech.speech_requests
+    assert trace_id_of(request.headers[TRACEPARENT_HEADER.lower()]) == trace_id_of(speak_trace)
 
 
 def test_a_speak_without_a_traceparent_after_a_heard_turn_joins_no_turn(sponsored, fake_speech, turn, capsys):
@@ -196,7 +194,7 @@ def test_the_hearing_session_opens_its_socket_to_the_speech_service_in_a_trace(s
     with configured("hopin"):
         hear_the_turn(sponsored, fake_speech, turn)
 
-    assert fake_speech.sessions.wait_for(1).headers.get(TRACEPARENT_HEADER) is not None
+    assert session_number(fake_speech, 1).asked.headers.get(TRACEPARENT_HEADER.lower()) is not None
 
 
 def test_the_hearing_hops_lines_and_its_socket_end_share_the_trace_of_its_upgrade_to_the_service(
@@ -204,7 +202,7 @@ def test_the_hearing_hops_lines_and_its_socket_end_share_the_trace_of_its_upgrad
 ):
     with configured("hopin"):
         hear_the_turn(sponsored, fake_speech, turn)
-    upgrade_trace = trace_id_of(fake_speech.sessions.wait_for(1).headers[TRACEPARENT_HEADER])
+    upgrade_trace = trace_id_of(session_number(fake_speech, 1).asked.headers[TRACEPARENT_HEADER.lower()])
 
     [socket_end] = [line for line in logged(capsys) if line["event"] == WEBSOCKET_EVENT]
     assert socket_end["trace_id"] == upgrade_trace

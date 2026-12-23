@@ -17,7 +17,6 @@ from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, h
 from tests.support.log_fields import is_logged
 from tests.support.people_export import erase, people_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
-from tests.support.speech_origin import header_of, speech_requests
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_unreachable_speech]
 
@@ -378,7 +377,7 @@ class TestRefusedExchange:
         assert (within_the_lease, len(exchanges(adding_call))) == (1, 2)
 
 
-@pytest.mark.speaks_through_speech_origin
+@pytest.mark.speaks_through_fake_speech
 class TestARenewalRefusedWhileSpeaking:
     @pytest.fixture
     def hearing_service(self):
@@ -389,7 +388,7 @@ class TestARenewalRefusedWhileSpeaking:
         return joined_agent
 
     def test_a_refusal_of_a_renewal_keeps_the_holding_until_it_expires(
-        self, adding_call, joined_agent, speech_origin, person_token
+        self, adding_call, joined_agent, fake_speech, person_token
     ):
         speak_until_it_ends(joined_agent)
         adding_call.issuer.standard_token_exchange_enabled = False
@@ -401,7 +400,7 @@ class TestARenewalRefusedWhileSpeaking:
         speak_until_it_ends(joined_agent)
 
         assert (
-            [header_of(request, AUTHORIZATION_HEADER) for request in speech_requests(speech_origin)],
+            [request.headers[AUTHORIZATION_HEADER.lower()] for request in fake_speech.speech_requests],
             len(exchanges(adding_call)),
         ) == ([f"Bearer {person_token}"] * 4, 2)
 

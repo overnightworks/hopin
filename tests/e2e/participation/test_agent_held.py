@@ -127,8 +127,8 @@ class HeldAgent:
         speaker = Speaker(scene_of(form_factor, owner_adds=True), speech_origin)
         self.speaker = speaker
         self.everyone = speaker.scene.everyone
-        self.session: Session = speech_service.sessions.wait_for(sessions_before + 1)
-        self.session.wait_for_audio(1)
+        self.session: Session = session_number(speech_service, sessions_before + 1)
+        wait_for_audio(self.session, 1)
         speaker.speak(sentence_seconds, HELD_SENTENCE, words=words)
         self.started_at = time.monotonic()
         self.second_answer = speaker.speak_behind(sentence_seconds, "Zweiter Satz")
@@ -142,8 +142,7 @@ class HeldAgent:
         self._voice_lasts(ITEM)
 
     def _voice_lasts(self, item_id: str) -> None:
-        for event in a_voice_that_lasts(item_id=item_id):
-            self.session.say(event)
+        self.session.play(Say(*a_voice_that_lasts(item_id=item_id)))
 
     def sponsor_voice_lasts(self, item_id: str = ITEM, hold: str = "1", heard_to: int | None = None) -> None:
         self._voice_lasts(item_id)
@@ -153,15 +152,14 @@ class HeldAgent:
 
     def sponsor_says_a_short_sound(self, text: str) -> None:
         """A voice that ends before the bound: the service sends its start and transcript, never the lasting voice."""
-        for event in a_sentence(text):
-            self.session.say(event)
+        self.session.play(Say(*a_sentence(text)))
         self.speaker.until_window(
             lambda window: [line.text for line in window.entries] == [text], "the short sound's line"
         )
 
     def sponsor_finishes_speaking(self) -> None:
         """The sponsor's turn ends with a word."""
-        self.session.say(completed("Ich bin fertig"))
+        self.session.play(Say(completed("Ich bin fertig")))
         self.speaker.until_window(lambda window: window.talked_over is None, "the end of the turn")
 
     def told_changes(self) -> int:
@@ -173,7 +171,7 @@ class HeldAgent:
 
     def sponsor_coughs(self) -> None:
         """The sponsor's turn ends with no word in it: the service's transcript of the sound is empty."""
-        self.session.say(completed(""))
+        self.session.play(Say(completed("")))
 
     def speak(
         self, text: str, interrupted: str | None = None, told_changes: int | None = None
@@ -334,7 +332,7 @@ def test_a_hold_is_placed_only_once_the_seats_reported_or_the_report_bound_passe
     for person in speaking.everyone:
         person.evaluate(WITHHOLD_HOLD_REPORTS)
     for event in a_voice_that_lasts():
-        speaking.session.say(event)
+        speaking.session.play(Say(event))
     for person in speaking.everyone:
         person.wait_for_function("() => window.contextsSuspended > 0", timeout=PLAYBACK_WAIT_MILLISECONDS)
     stopping = speaking.speaker.window()

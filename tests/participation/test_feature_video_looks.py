@@ -45,9 +45,8 @@ from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.log_fields import is_logged
 from tests.support.manual_scheduler import ManualScheduler
 from tests.support.sign_in_settings import TEST_REALM
-from tests.support.speech_origin import header_of, speech_requests
 
-pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_speech_origin]
+pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_fake_speech]
 
 VIDEO_SCOPE = "video-service-audience"
 ENDED_EVENT = "video_session.ended"
@@ -702,14 +701,14 @@ class TestNoCredentialLeaksToALog:
 
 class TestEachAudienceHasItsOwnToken:
     def test_a_speech_token_never_reaches_the_video_service_and_a_video_token_never_reaches_the_speech_service(
-        self, scene, fake_video, speech_origin, with_a_figure_after, person_token
+        self, scene, fake_video, fake_speech, with_a_figure_after, person_token
     ):
         """CALL-81."""
         video_token = accepted(scene, with_a_figure_after)
         session = fake_video.sessions.wait_for(1)
         speak(scene)
 
-        spoken_with = [header_of(request, AUTHORIZATION_HEADER) for request in speech_requests(speech_origin)]
+        spoken_with = [request.headers[AUTHORIZATION_HEADER.lower()] for request in fake_speech.speech_requests]
         assert (session.header(AUTHORIZATION_HEADER), spoken_with) == (
             f"Bearer {video_token}",
             [f"Bearer {person_token}"],

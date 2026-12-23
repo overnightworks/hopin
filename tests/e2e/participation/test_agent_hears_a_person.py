@@ -182,9 +182,8 @@ def test_a_person_who_turns_the_switch_on_is_heard_and_a_person_whose_switch_is_
 
     owner.press_the_switch()
     session = owner.session(1)
-    session.wait_for_audio(1)
-    for event in a_sentence(SENTENCE):
-        session.say(event)
+    wait_for_audio(session, 1)
+    session.play(Say(*a_sentence(SENTENCE)))
 
     assert owner.agent.woken_by_window_within(owner.room, WAKE_SECONDS)
     assert owner.heard() == [("person", owner.name, SENTENCE, True)]
@@ -200,28 +199,28 @@ def test_the_switch_and_the_microphone_each_end_the_sending_at_once_and_only_bot
     page = owner.page
     owner.press_the_switch()
     first = owner.session(1)
-    first.wait_for_audio(1)
+    wait_for_audio(first, 1)
 
     owner.press_the_switch()
     until(page, lambda: owner.hops.opened[0].closed, "the hop's close after the switch went off")
-    first.wait_until_closed()
-    after_the_close = first.audio_appends()
+    wait_for(lambda: first.closed)
+    after_the_close = audio_appends(first)
     page.click(MUTE)
     page.click(MUTE)
     settle(page)
-    assert (first.audio_appends(), len(owner.hops.opened)) == (after_the_close, 1)
+    assert (audio_appends(first), len(owner.hops.opened)) == (after_the_close, 1)
 
     owner.press_the_switch()
     until(page, lambda: len(owner.hops.opened) == 2, "a new hop after the switch went on")
     second = owner.session(2)
-    second.wait_for_audio(1)
+    wait_for_audio(second, 1)
 
     page.click(MUTE)
     until(page, lambda: owner.hops.opened[1].closed, "the hop's close after the microphone went off")
-    second.wait_until_closed()
-    after_the_microphone = second.audio_appends()
+    wait_for(lambda: second.closed)
+    after_the_microphone = audio_appends(second)
     settle(page)
-    assert (second.audio_appends(), len(owner.hops.opened)) == (after_the_microphone, 2)
+    assert (audio_appends(second), len(owner.hops.opened)) == (after_the_microphone, 2)
 
     page.click(MUTE)
     until(page, lambda: len(owner.hops.opened) == 3, "a new hop after the microphone went on")
@@ -274,9 +273,8 @@ def test_a_person_whose_signaling_connection_drops_and_returns_is_heard_again_wi
 
     until(page, lambda: len(owner.hops.open_ones()) == 1, "a hop after the session turned live")
     session = owner.session(2)
-    session.wait_for_audio(1)
-    for event in a_sentence(SENTENCE):
-        session.say(event)
+    wait_for_audio(session, 1)
+    session.play(Say(*a_sentence(SENTENCE)))
     assert owner.agent.woken_by_window_within(owner.room, WAKE_SECONDS)
     assert owner.heard() == [("person", owner.name, SENTENCE, True)]
     expect(ear_mark(page.locator(OWN_TILE), owner.agent.name)).to_be_visible()

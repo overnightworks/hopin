@@ -130,7 +130,7 @@ def talked(sponsored, fake_speech):
 
 
 @pytest.mark.hears_through_fake_speech
-@pytest.mark.speaks_through_speech_origin
+@pytest.mark.speaks_through_fake_speech
 class TestWhoALineNames:
     @pytest.mark.parametrize("reader", ["token", "second_token"], ids=["the agent itself", "another agent account"])
     def test_call_430_only_a_line_of_an_agent_with_an_account_of_its_own_names_it(self, talked, reader):
