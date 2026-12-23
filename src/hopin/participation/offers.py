@@ -262,8 +262,9 @@ class Offers:
     def _row_of_call(
         self, view: RoomView, peer_id: PeerId, live: LiveAgent, groups: frozenset[str], now: datetime
     ) -> Offer | None:
-        """The row the calling standard draws for the seat's call of the agent now, on the groups the seat's last read
-        found, which the display never waits to refresh, with the outcome the seat's person is told; or none."""
+        """The row the calling standard draws for the seat's call of the agent now, on the groups the seat's last
+        successful read found, which the display never waits to refresh, with the outcome the seat's person is told; or
+        none."""
         entry = self._places.entry(live.person, view.room_id)
         decided = offer(entry, self._call_facts(view, peer_id, live, groups), now=now)
         told = told_outcome(entry, view.accounts[peer_id], now=now, told_for=TOLD_FOR)
