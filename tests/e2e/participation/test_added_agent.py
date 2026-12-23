@@ -47,6 +47,12 @@ KEEPS_CLEAR_OF_THE_NAME_AND_STATE = """(tile) => {
         && [".av", ".agent-activity"].every((part) => apart(box(".name"), box(part)));
 }"""
 
+# Whether the agent's avatar stands where a tile without a keep period has it.
+AVATAR_IS_CENTRED = """(tile) => {
+    const middle = (box) => box.top + box.height / 2;
+    return Math.abs(middle(tile.querySelector(".av").getBoundingClientRect()) - middle(tile.getBoundingClientRect())) < 1;
+}"""
+
 # The kit shows an outcome for a few seconds before the row changes; the wait is a generous bound, not its duration.
 OUTCOME_LAPSE_TIMEOUT_MILLISECONDS = 15_000
 
@@ -118,6 +124,7 @@ def test_call_486_a_tile_of_a_strip_draws_no_mark_and_holds_the_keep_period_in_i
 
     expect(tile).to_have_attribute("title", kit_text("de", "aiMark.keeps", count=30))
     expect(tile.locator(".keeps")).to_be_hidden()
+    assert tile.evaluate(AVATAR_IS_CENTRED)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
