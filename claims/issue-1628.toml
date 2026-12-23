@@ -1,8 +1,0 @@
-claim_id = "a6d7f81e753d4ec7b9d60ae89978bcc5"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "7b18a8bf404fb8205d25fcea9d9882753c5174ec"
-branch = "claude/issue-1628-marks-clear-of-quality-icon"
-scope = ["docs/call.md", "frontend/src/lib/assets/hopin.css", "frontend/src/lib/ui", "frontend/src/routes/(call)/+layout.svelte", "tests/e2e/participation"]
-opened_commit = "95ceb8ae76ea373ff661e3a57a97a7f122e1c6a9"
-whole_reason = "One placement rule, its layouts and its browser test."
