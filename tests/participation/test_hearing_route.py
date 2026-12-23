@@ -377,7 +377,7 @@ class TestANumberedCapture:
         assert (refused, told) == ([HearingFailure.BUSY], [HearingFailure.BUSY])
 
     @pytest.mark.parametrize("number", ["", "0", "-1", "1.5", "two"])
-    def test_call_473_a_hop_that_names_no_capture_number_is_refused(self, sponsored, fake_speech, number):
+    def test_call_473_a_hop_whose_capture_is_no_positive_integer_is_refused(self, sponsored, fake_speech, number):
         """CALL-473."""
         with hop(sponsored, query=f"?capture={number}") as socket:
             closed = closed_with(socket)
