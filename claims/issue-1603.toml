@@ -1,8 +1,0 @@
-claim_id = "d8b722cf38e640e588fc8148c34d1d6d"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "f4c6800b58a733d7f39d85e0a4e09cc6a4f5936a"
-branch = "claude/issue-1603-figure-through-the-look-step"
-scope = ["docs/ARCHITECTURE.md", "docs/call.md", "frontend/src/lib/call/feature-port.ts", "frontend/src/lib/features/figure", "frontend/src/lib/features/participation/participation.css", "frontend/src/lib/ui/Tiles.svelte", "frontend/src/lib/ui/stage.svelte.test.ts", "frontend/src/lib/ui/stage.svelte.ts", "quality/baseline.toml", "tests/e2e/participation/test_agent_figure.py", "tests/e2e/participation/test_agent_persona_room.py"]
-opened_commit = "2b441d923b89e2f09050475e2035915c558a7377"
-whole_reason = "One caller moves from its own drawing code to figure's look step; the element, its size and the tests that read it change with it."
