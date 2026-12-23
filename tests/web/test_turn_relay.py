@@ -266,14 +266,25 @@ class TestProviderFailures:
     def test_any_2xx_answer_is_served(self, turn_settings, status):
         assert len(relay_entry(served_by(turn_settings(), FakeTransport(status=status)))) == 1
 
-    @pytest.mark.parametrize("status", [302, 401, 403, 404, 429, 500])
-    def test_any_other_status_gives_stun_only_and_a_refused_warning(self, turn_settings, status):
+    @pytest.mark.parametrize(
+        ("status", "reason"),
+        [
+            (302, "not_ok"),
+            (401, "refused"),
+            (403, "refused"),
+            (404, "refused"),
+            (429, "not_ok"),
+            (500, "not_ok"),
+            (503, "not_ok"),
+        ],
+    )
+    def test_any_other_status_gives_stun_only_and_a_warning_with_its_reason(self, turn_settings, status, reason):
         client = member_client(turn_settings(), FakeTransport(status=status))
         with captured("hopin") as records:
             response = client.get(ICE_SERVERS_PATH)
 
         assert relay_entry(response) == []
-        assert turn_credential_steps(records) == [("warning", Outcome.REFUSED, "refused")]
+        assert turn_credential_steps(records) == [("warning", Outcome.REFUSED, reason)]
 
     @pytest.mark.parametrize("reason", [TurnRelayFailure.UNREACHABLE, TurnRelayFailure.TIMED_OUT])
     def test_a_transport_that_cannot_reach_the_provider_gives_stun_only_and_its_reason(self, turn_settings, reason):
