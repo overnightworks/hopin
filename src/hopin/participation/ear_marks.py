@@ -83,13 +83,12 @@ class NotHearing:
     def shown(self, seat: PeerId) -> HearingFailure | None:
         """What the seat shows of what is held for it: the state its hop left, else a report as `failed`. A `busy` that
         a newer capture's hop overtook shows again only when that capture is reported closed, for it never reached the
-        service."""
+        service; until then a report held shows as `failed`."""
         hop = self.hops.get(seat)
         if isinstance(hop, BusyUntil):
             if hop.overtaken_by is None or _at_least(self.reported.get(seat), hop.overtaken_by):
                 return HearingFailure.BUSY
-            return None
-        if hop is not None:
+        elif hop is not None:
             return hop
         return HearingFailure.FAILED if seat in self.reported else None
 

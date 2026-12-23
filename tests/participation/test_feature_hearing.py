@@ -907,6 +907,18 @@ class TestNotHearing:
 
         assert newest_seats(member) == [a_seat(owner, [agent], None)]
 
+    async def test_call_381_475_an_older_captures_report_shows_once_a_newer_hop_ends_the_busy_look(
+        self, participation, invitation_of
+    ):
+        """CALL-381, CALL-475: A report the page has not taken back still shows after a newer hop ends the busy look."""
+        owner, member, agent = await invitation_of(OWNER)
+        await reported(participation.hop_failed, await _opened_for(participation, owner, 1), ServiceBusy(5))
+        await owner.say(capture_closed(closed=True, capture=2))
+
+        await reported(participation.hop_opened, await _opened_for(participation, owner, 3))
+
+        assert newest_seats(member) == [a_seat(owner, [agent], HearingFailure.FAILED)]
+
     async def test_call_382_374_the_derived_no_access_shows_before_the_report(self, link, participation, invitation_of):
         """CALL-374, CALL-382: A seat only persons' own agents hear shows `no_access` whatever its page reports."""
         watchers, guest, agents = await _persons_own_agent_alone(link, participation, invitation_of)
