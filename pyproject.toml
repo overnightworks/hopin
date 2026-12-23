@@ -31,10 +31,11 @@ requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
 
 [tool.uv]
-# The overnightworks libraries except design are built from their git tags; a named package
+# The overnightworks libraries are built from their git tags; a named package
 # overrides a global --no-build, so every other package still installs as a wheel.
 no-binary-package = [
     "overnightworks-agents",
+    "overnightworks-design",
     "overnightworks-logline",
     "overnightworks-speech-client",
     "overnightworks-tandem",
@@ -42,11 +43,11 @@ no-binary-package = [
     "overnightworks-webauth",
 ]
 # Their build backends run with these exact tools, as hatchling is pinned above.
-build-constraint-dependencies = ["setuptools==84.2.1", "wheel==0.48.0"]
+build-constraint-dependencies = ["setuptools==84.2.1", "uv_build==0.13.17", "wheel==0.48.0"]
 
 [tool.uv.sources]
 overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.116.0" }
-overnightworks-design = { url = "https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks_design-0.54.0-py3-none-any.whl" }
+overnightworks-design = { git = "https://github.com/overnightworks/design", tag = "v0.54.1" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.24.0" }
 overnightworks-speech-client = { git = "https://github.com/overnightworks/speech", tag = "v0.37.0", subdirectory = "packages/client" }
 overnightworks-tandem = { git = "https://github.com/overnightworks/tandem", tag = "v0.20.0" }
