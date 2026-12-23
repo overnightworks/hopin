@@ -249,7 +249,7 @@ Ruled by the operator:
   - CALL-458: Each window read states `place_floor`: `taken` while another agent of the call has the floor (CALL-167), else `free`, also to the speaker itself (HEARING-185, HEARING-186).
   - CALL-459: When it turns `free` for an agent, however the other one gave up the floor, HopIn signals that agent's window; a turn to `taken` signals nobody (HEARING-187).
   - CALL-460: The line of the sentence whose end frees the floor is in the windows no later than `free`.
-  - CALL-461: After an agent's sentence ends by itself with nothing waiting or rendering and no hold, its next `speak` that asks for the floor writes one `agent_silence.ended` line: ids and duration, `refused` `taken` if another has the floor, no text. It ends with overnightworks/agents#1523.
+  - CALL-461: After an agent's sentence ends by itself with nothing waiting or rendering and no hold, its next `speak` asking for the floor writes one `agent_silence.ended` line: ids, duration, `refused` `taken` if another has it, no text. It ends with overnightworks/agents#1523.
   - CALL-432: A `speak` refused `taken` enters no window, writes no chat line and leaves the agent's stated thinking and outcome standing.
   - CALL-433: A held agent that gives way ends as at its own `stop_speaking`: its waiting `speak` calls answer `stopped`, the cut line enters every window, its window drops `interrupted` with no `went_on`, and every seat gets `agent_stop`.
   - CALL-434: A `speak` that HopIn can refuse at the call, for its language, a style none of its voices takes or a missing token, is refused so rather than `taken` and takes no floor; speech's own refusal comes after (HEARING-182, HEARING-183).
