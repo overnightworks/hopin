@@ -1,5 +1,5 @@
-/* The ear marks of the agents that hear the tile's person: a column at the chips' top left, over the video, where only
-   the pill's name ends in an ellipsis. The kit's mark takes the stage accent, as the chips do. */
+/* The ear marks of the agents that hear the tile's person: a column at the chips' top left, or on a short tile a row
+   of bare ears, over the video, where only the pill's name ends in an ellipsis. The kit's mark takes the stage accent, as the chips do. */
 .tile .ear-marks {
     --accent: var(--accent-stage);
     position: absolute;
@@ -12,6 +12,10 @@
     align-items: flex-start;
     gap: 4px;
     pointer-events: none;
+}
+.tile .ear-marks.in-a-row {
+    flex-direction: row;
+    flex-wrap: wrap;
 }
 /* Where the tile shows its connection-quality icon (a stage view's tiles hide it), the column ends left of it. On a
    tile too narrow for the longest reason beside the icon, a column with words begins below the icon at the tile's full

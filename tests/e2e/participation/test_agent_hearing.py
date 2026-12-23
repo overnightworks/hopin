@@ -271,13 +271,15 @@ def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on
 
 
 @pytest.mark.parametrize(
-    ("form_factor", "icon_is_beside", "only_the_ear"),
+    ("form_factor", "agent_names", "icon_is_beside", "only_the_ear"),
     [
-        pytest.param(PHONE, False, False, id="phone"),
+        pytest.param(PHONE, (AGENT_NAME,), False, False, id="phone"),
         # Four tiles in this window are narrow enough that the longest reason would reach the icon beside it.
-        pytest.param({"viewport": {"width": 700, "height": 600}}, True, False, id="desktop"),
+        pytest.param({"viewport": {"width": 700, "height": 600}}, (AGENT_NAME,), True, False, id="desktop"),
         # Four tiles in this window are too short for the reason between the icon and the name pill.
-        pytest.param({"viewport": {"width": 667, "height": 375}}, True, True, id="short-window"),
+        pytest.param({"viewport": {"width": 667, "height": 375}}, (AGENT_NAME,), True, True, id="short-window"),
+        # Stacked in a column, the ears of several marks would reach the name pill of a tile this short.
+        pytest.param({"viewport": {"width": 667, "height": 375}}, (AGENT_NAME, "Mozart"), True, True, id="short-window-two-agents"),
     ],
 )
 def test_the_ear_mark_shares_no_area_with_the_quality_icon_or_the_name_pill(
@@ -286,20 +288,29 @@ def test_the_ear_mark_shares_no_area_with_the_quality_icon_or_the_name_pill(
     page_errors: list[str],
     agent_of: Callable[[Page], Agent],
     form_factor: dict[str, Any],
+    agent_names: tuple[str, ...],
     icon_is_beside: bool,
     only_the_ear: bool,
 ) -> None:
-    """CALL-363, CALL-365: The ear mark with its longest not-hearing reason, the connection-quality icon and the name
+    """CALL-363, CALL-365: Each ear mark with its longest not-hearing reason, the connection-quality icon and the name
     pill of the same tile share no area and show whole; the mark stands beside the icon where the tile is wide, else
     below it, and is only its ear beside the icon where the tile is too short for that."""
-    host, _guest, _sponsor = dial_in_by_the_third_person(
+    host, guest, sponsor = dial_in_by_the_third_person(
         open_person, e2e_server, page_errors, agent_of, form_factor, muted=True
     )
-    mark = the_ear_mark_on_the_heard_persons_tile(host, AGENT_NAME, reason=NO_ACCESS_REASON)
+    # A second mark on the heard person's tile is the guest's agent, which they let hear them and the guest does not.
+    for agent_name in agent_names[1:]:
+        agent_of(guest).dial_in(agent_name)
+        switch_name = kit_text("de", "hearing.hearSwitchName", agent=agent_name)
+        for person in (guest, sponsor):
+            person.get_by_role("switch", name=switch_name, exact=True).click()
+    marks = [the_ear_mark_on_the_heard_persons_tile(host, name, reason=NO_ACCESS_REASON) for name in agent_names]
     tile = host.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
     column, icon, name = tile.locator(EAR_MARKS), tile.locator(".connection-quality"), tile.locator(".name")
+    mark = marks[0]
     reason = mark.locator(".reason")
-    expect(mark).to_be_visible()
+    for each in marks:
+        expect(each).to_be_visible()
     expect(reason).to_have_count(0 if only_the_ear else 1)
     expect(icon).to_be_visible()
 
@@ -307,6 +318,7 @@ def test_the_ear_mark_shares_no_area_with_the_quality_icon_or_the_name_pill(
     assert not boxes_overlap(column, name)
     tile_box, column_box, icon_box = box_of(tile), box_of(column), box_of(icon)
     assert lies_inside(column_box, tile_box)
+    assert all(lies_inside(box_of(each), tile_box) for each in marks)
     assert lies_inside(icon_box, tile_box)
     assert all(lies_inside(box_of(bar), icon_box) for bar in icon.locator(".quality-bar").all())
     if not only_the_ear:
