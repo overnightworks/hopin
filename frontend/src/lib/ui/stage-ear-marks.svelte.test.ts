@@ -54,7 +54,7 @@ describe("ear marks", () => {
         expect(earMarkForm(tile, marks, true)).toBe(form);
     });
 
-    it("CALL-365: a tile without the icon gives the column the room above it", async () => {
+    it("CALL-455: a tile without the icon gives the column the room above it", async () => {
         const { earMarkForm } = await freshStage();
 
         expect([true, false].map((underIcon) => earMarkForm(sized(183, 120), [wordy], underIcon))).toEqual([
@@ -63,7 +63,7 @@ describe("ear marks", () => {
         ]);
     });
 
-    it("CALL-365: a strip tile, which shows no name pill, keeps its pill however short", async () => {
+    it("CALL-455: a strip tile, which shows no name pill, keeps its pill however short", async () => {
         const { earMarkForm, showStage } = await freshStage();
         showStage((() => undefined) as unknown as Parameters<typeof showStage>[0]);
 
