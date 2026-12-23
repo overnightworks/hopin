@@ -111,6 +111,15 @@ umask 077
 python3 -c 'import secrets; print(secrets.token_urlsafe(32))' >"${scratch}/skat-client-secret"
 python3 -c 'import secrets; print(secrets.token_urlsafe(48))' >"${scratch}/skat-session-secret"
 python3 -c 'import secrets; print(secrets.token_urlsafe(24))' >"${scratch}/skat-database-password"
+"${hopin_python}" - >"${scratch}/skat-web-push-key" <<'PY'
+import sys
+
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+
+key = ec.generate_private_key(ec.SECP256R1())
+sys.stdout.buffer.write(key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
+PY
 
 # Both pages are built inside their own checkouts only: HopIn's harness refuses to start without its build.
 (cd "${hopin}" && make frontend) >"${scratch}/hopin-install.log" 2>&1
@@ -155,6 +164,7 @@ skat_environment=(
     SKAT_PUBLIC_ORIGIN="${skat_origin}"
     SKAT_CALL_ORIGIN="${hopin_origin}"
     SKAT_SESSION_SECRET_FILE="${scratch}/skat-session-secret"
+    SKAT_WEB_PUSH_KEY_FILE="${scratch}/skat-web-push-key"
     SKAT_HOST=127.0.0.1
     SKAT_TRUSTED_PROXIES=127.0.0.1 # the loopback terminator is the only client, so a driver's X-Forwarded-For tells people apart
     SKAT_PORT="${skat_port}"
