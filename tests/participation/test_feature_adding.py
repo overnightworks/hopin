@@ -244,6 +244,8 @@ class TestAnAdd:
     async def test_an_add_opens_an_invitation_the_adder_sees_pending_and_no_other_member_is_offered(
         self, link, participation, groups_of_seat, listeners
     ):
+        """CALL-339 (CALLING-5): The caller's row shows the agent as inviting, and no other person is offered it
+        meanwhile."""
         groups_of_seat["second"] = callers_of(OWNER)
         owner, member = await owner_and_member(link)
         second = await link.join("second", owner.room_id)
