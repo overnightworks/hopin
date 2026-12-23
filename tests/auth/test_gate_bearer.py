@@ -135,6 +135,7 @@ class TestWhoIsLetIn:
         ],
     )
     def test_the_agents_token_opens_neither_the_pages_api_nor_the_socket(self, dialed_call, token_of):
+        """CALL-448: The token of an agent opens no person route."""
         account, _, _ = dialed_call.seated()
         token = token_of(dialed_call, account)
         dialed_call.listed(token)  # the endpoint admits the token, which creates an agent account's account

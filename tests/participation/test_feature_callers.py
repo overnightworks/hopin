@@ -99,7 +99,7 @@ def keys_listed_to(seat):
     ],
 )
 def test_a_crafted_add_and_send_away_of_who_holds_no_right_over_the_agent_are_refused(two_owners, sender_of, target_of):
-    """CALL-444: who is neither the owner nor in exactly the owner's callers group calls and sends away nothing."""
+    """CALL-444, CALL-447: who is neither the owner nor in exactly the owner's callers group calls and sends away nothing."""
     scene = two_owners
     sender = sender_of(scene)
     owner_seat, token, name = target_of(scene)

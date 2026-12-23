@@ -65,7 +65,9 @@ Ruled by the operator:
   - CALL-328: Every seat's offers frame names a person's own agent in its `here` rows only to its sponsor and the call's host, so other guests see its tile and no here row.
 - CALL-50: A dialed-in agent shows under the name its sponsor gave it (1 to 32 characters after trimming, no control character), with a "KI" badge and its sponsor's name, so an agent named like a person is still told apart; a name that is no name is refused and no tile shows; a strip tile shows none of them (CALL-55).
 - CALL-51: An owner's agent is called through the shared agent control of the fleet's calling standard (the agents repository's `docs/calling.md`), in "Mehr"; `agents.calling` decides its rows and its view. Sending an agent away is CALL-84.
-  - CALL-444: The owner of an agent calls and sends it away without any group, and so does a holder of exactly that owner's callers group (the standard's CALLING-19); a holder of another owner's group, of a subgroup or of the parent group alone does neither, and the token of an agent opens no person route. Tests: `tests/participation/test_feature_callers.py`, `tests/auth/test_gate_bearer.py` (`test_the_agents_token_opens_neither_the_pages_api_nor_the_socket`).
+  - CALL-444: The owner of an agent calls and sends it away without any group, and so does a holder of exactly that owner's callers group (the standard's CALLING-19).
+  - CALL-447: A holder of another owner's callers group, of a subgroup or of the parent group alone neither calls nor sends away the agent.
+  - CALL-448: The token of an agent opens no person route, even where the agent's account is in an owner's callers group.
   - CALL-329: A holder of any owner's callers group (CALL-444) and the call's host are shown the control, and anyone for whom it lists an agent or a here row; with no agent to list it shows its sentence.
   - CALL-330: The display rests on one read of the person's groups per seat and never waits on a fresh one: the add reads fresh, and a person a stale display shows the control is refused as not allowed.
   - CALL-331: The add is decided on the call as the fresh read leaves it.
