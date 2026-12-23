@@ -25,6 +25,7 @@ class TurnRelayFailure(StrEnum):
     UNREACHABLE = "unreachable"
     TIMED_OUT = "timed_out"
     REFUSED = "refused"
+    NOT_OK = "not_ok"
     MALFORMED = "malformed"
 
 

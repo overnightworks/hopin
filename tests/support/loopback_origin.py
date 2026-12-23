@@ -35,6 +35,12 @@ def malformed_header_line(text: str) -> bytes:
     return f"X-Broken {text}\r\n".encode()
 
 
+def negative_chunk_answer(extra_header: bytes = b"") -> bytes:
+    """An answer in chunks whose first chunk size is negative."""
+    head = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n"
+    return head + extra_header + b"\r\n-5\r\n"
+
+
 def tls_context_for(name: str, directory: Path) -> tuple[ssl.SSLContext, Path]:
     """A server context with a certificate of a fresh authority for `name`, and the path of that authority in
     `directory`, the file a client trusts to accept it."""
