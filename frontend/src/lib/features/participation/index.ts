@@ -110,13 +110,23 @@ function captureClosedReporter(core: FeatureCore): (closed: boolean, capture: nu
     };
 }
 
-/** The capture follows the person's microphone, and is told each time the session turns live. */
-function followCore(core: FeatureCore, capture: HearingCapture) {
+/** The capture of the person's microphone into the hop of the seat `seatId` reads, which tells the server through `core`. */
+function seatCapture(core: FeatureCore, seatId: () => string): HearingCapture {
+    return createHearingCapture((number) => hearingUrlOf(seatId(), number), startCapture, captureClosedReporter(core));
+}
+
+/** The capture follows the person's microphone and is told each time the session turns live; a lost seat takes with it who hears it, in `shown` and in the capture. */
+function followCore(core: FeatureCore, capture: HearingCapture, shown: Map<string, ShownAgent>) {
     core.onMicrophone((stream) => {
         capture.setStream(stream);
     });
     core.onSessionLive(() => {
         capture.sessionLive();
+    });
+    // Who hears a seat is that seat's record: a lost seat takes it along, so no capture opens to it.
+    core.onSessionLost(() => {
+        for (const [agentId, agent] of shown) shown.set(agentId, { ...agent, hearing: undefined });
+        capture.seatLost();
     });
 }
 
@@ -134,11 +144,7 @@ export async function installWith(
     const shown = new Map<string, ShownAgent>();
     // The agents the last offers frame says this seat may send away, by id, each under the row key the frame gave it.
     let hereRows = new Map<string, HereRow>();
-    const capture = createHearingCapture(
-        (number) => hearingUrlOf(seatId, number),
-        startCapture,
-        captureClosedReporter(core),
-    );
+    const capture = seatCapture(core, () => seatId);
     const looks = createLooks(
         (bounds) => core.takePicture(bounds),
         (frame, options) => {
@@ -366,11 +372,6 @@ export async function installWith(
     core.on(PARTICIPATION_SIGNAL.AGENT_LEFT, (frame) => {
         hide(frame.agent_id);
     });
-    // Who hears a seat is that seat's record: a lost seat takes it along, so no capture opens to it.
-    core.onSessionLost(() => {
-        for (const [agentId, agent] of shown) shown.set(agentId, { ...agent, hearing: undefined });
-        capture.seatLost();
-    });
     core.on(PARTICIPATION_SIGNAL.AGENT_HEARING, showHearing);
     core.on(PARTICIPATION_SIGNAL.AGENT_SEEING, showSeeing);
     core.on(PARTICIPATION_SIGNAL.AGENT_LOOK_REQUEST, (frame) => {
@@ -420,7 +421,7 @@ export async function installWith(
         if (agentId === undefined) return;
         core.send({ type: PARTICIPATION_SIGNAL.AGENT_FIGURE_ENDED, agent_id: agentId, code });
     });
-    followCore(core, capture);
+    followCore(core, capture, shown);
     core.onCallEnded(() => {
         looks.end();
         for (const agentId of shown.keys()) hide(agentId);
