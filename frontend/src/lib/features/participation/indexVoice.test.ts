@@ -19,6 +19,8 @@ vi.hoisted(() => {
     globalThis.AudioContext = function AudioContextStub() {} as unknown as typeof AudioContext;
 });
 
+const voiceOf = (agentId: string, voiceId: string) => ({ agent_id: agentId, voice_id: voiceId });
+
 describe("an agent's voice", () => {
     async function pageWithAgents(...agentIds: string[]) {
         const page = await installedParticipation();
@@ -26,8 +28,6 @@ describe("an agent's voice", () => {
         for (const agentId of agentIds) page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined(agentId));
         return page;
     }
-
-    const voiceOf = (agentId: string, voiceId: string) => ({ agent_id: agentId, voice_id: voiceId });
 
     async function mute(page: Awaited<ReturnType<typeof pageWithAgents>>) {
         [...page.tiles.values()][0]?.listening?.onChange(false);
@@ -556,8 +556,6 @@ describe("an agent's voice", () => {
 });
 
 describe("an agent's listen switch", () => {
-    const voiceOf = (agentId: string, voiceId: string) => ({ agent_id: agentId, voice_id: voiceId });
-
     async function pageWithAgents(...agentIds: string[]) {
         const page = await installedParticipation();
         page.seat(false);
@@ -620,7 +618,9 @@ describe("an agent's listen switch", () => {
 
         expect(listeningOf(page)).toEqual([true]);
     });
+});
 
+describe("the sounds of an agent's voice", () => {
     afterEach(() => {
         vi.unstubAllGlobals();
     });

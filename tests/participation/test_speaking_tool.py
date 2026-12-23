@@ -693,13 +693,13 @@ class TestTheVoiceRoute:
         return f"{VOICE_PATH}/{joined_agent.member.frame_of_type(VOICE)['voice_id']}{answer_segment}"
 
     def test_call_60_a_signed_in_person_with_no_seat_in_the_room_gets_nothing(self, joined_agent, path):
-        """CALL-60, CALL-130."""
+        """CALL-60, CALL-130, CALL-464."""
         [_, stranger] = joined_agent.call.member()
 
         assert joined_agent.call.voice(stranger, path).status_code == 404
 
     def test_call_60_without_a_session_the_gate_answers_before_the_route(self, joined_agent, path):
-        """CALL-60."""
+        """CALL-60, CALL-464."""
         assert joined_agent.call.client.get(path, headers={"accept": "*/*"}).status_code == 401
 
     def test_call_60_the_seat_check_runs_on_the_event_loop_which_changes_the_seats(
@@ -725,7 +725,7 @@ class TestTheVoiceRoute:
         assert (fetched.status_code, runs_in_the_loop) == (200, [True])
 
     def test_call_60_an_id_nobody_was_told_gets_nothing(self, joined_agent, path, answer_segment):
-        """CALL-60, CALL-130."""
+        """CALL-60, CALL-130, CALL-464."""
         unknown = f"{VOICE_PATH}/{secrets.token_urlsafe(16)}{answer_segment}"
 
         assert joined_agent.call.voice(joined_agent.member_login, unknown).status_code == 404
