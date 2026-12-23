@@ -257,15 +257,17 @@ class TestTheFloorFallsFree:
         assert refused_one(participation, window_changes, room_id) == (1, PlaceFloor.FREE, [])
 
     @pytest.mark.parametrize(
-        ("render", "behind_a_playing_one", "answered"),
+        ("render", "behind_a_playing_one", "answered", "signals"),
         [
-            pytest.param(renders_failing, False, SpeakFallback.WRITTEN, id="its voice failed"),
-            pytest.param(renders_failing, True, SpeakFallback.WRITTEN, id="its voice failed behind a playing sentence"),
-            pytest.param(None, False, SpeakStarted.SPOKEN, id="it played to its end"),
+            pytest.param(renders_failing, False, SpeakFallback.WRITTEN, 2, id="its voice failed"),
+            pytest.param(
+                renders_failing, True, SpeakFallback.WRITTEN, 3, id="its voice failed behind a playing sentence"
+            ),
+            pytest.param(None, False, SpeakStarted.SPOKEN, 2, id="it played to its end"),
         ],
     )
     async def test_call_460_no_read_says_free_without_the_line_of_the_sentence_that_ends(
-        self, participation, call, window_changes, scheduler, render, behind_a_playing_one, answered
+        self, participation, call, window_changes, scheduler, render, behind_a_playing_one, answered, signals
     ):
         """CALL-459, CALL-460; row 28 of the scenario matrix for a voice that failed."""
         host, *_ = call
@@ -291,11 +293,11 @@ class TestTheFloorFallsFree:
         await settled()
         reader.cancel()
 
-        assert (answer, (PlaceFloor.FREE, False) in reads, reads[-1], (HOST, room_id) in window_changes) == (
+        assert (answer, (PlaceFloor.FREE, False) in reads, reads[-1], window_changes.count((HOST, room_id))) == (
             answered,
             False,
             (PlaceFloor.FREE, True),
-            True,
+            signals,
         )
 
 
