@@ -605,8 +605,8 @@ class TestTheEndedRowOfTheAdder:
         assert rows_told_to(invited.member) == [ended(ControlOutcome.BUSY)]
 
     async def test_an_owner_away_end_stays_listed_ended_when_the_owner_is_back_meanwhile(self, invited, link):
-        """CALL-281: An owner away row shows also when the owner is back meanwhile, and then the agent is called
-        again."""
+        """CALL-281, CALL-358: An owner away row carries the calling standard's outcome token, shows also when the
+        owner is back meanwhile, and then the agent is called again."""
         owner_absent = ControlOutcome.OWNER_ABSENT.value
         await invited.owner.drop(code=1000)
         while_away = rows_told_to(invited.member)
