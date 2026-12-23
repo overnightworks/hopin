@@ -21,7 +21,6 @@ from speech_client.testing import (
     RefusalAnswer,
     Say,
     SessionAnswer,
-    wait_until,
 )
 from speech_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Language, RefusalCode, refusal
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -530,7 +529,7 @@ class TestWhatTheServiceAnswers:
         with hop(sponsored) as socket:
             for _ in range(covered_frames):
                 socket.send_bytes(bytes(hearing_route.HOP_FRAME_BYTES))
-            wait_until(lambda: len(taken) == covered_frames)
+            wait_for(lambda: len(taken), lambda count: count == covered_frames)
             session = session_number(fake_speech, 1)
             assert audio_appends(session) == 0
             session.play(Open())
@@ -571,7 +570,7 @@ class TestASocketThatTakesNoMore:
         sound again."""
 
         def pause_the_hop():
-            wait_until(lambda: fake_speech.sessions and fake_speech.sessions[0].frames)
+            wait_for(lambda: fake_speech.sessions and fake_speech.sessions[0].frames)
             [session], [connection] = fake_speech.sessions, service_connections
             connection.loop.call_soon_threadsafe(connection.pause_writing)
 
@@ -594,7 +593,7 @@ class TestASocketThatTakesNoMore:
             paused = pause()
             for _ in range(STALLED_FRAMES):
                 socket.send_bytes(bytes(HOP_FRAME_BYTES))
-            wait_until(lambda: len(taken) == STALLED_FRAMES)
+            wait_for(lambda: len(taken), lambda count: count == STALLED_FRAMES)
             return paused
 
         return stall_the_hop
@@ -615,7 +614,7 @@ class TestASocketThatTakesNoMore:
             # One blocked write is enough: waiting for more sound would race the shortened bound.
             socket.send_bytes(bytes(HOP_FRAME_BYTES))
             # A second upgrade says the client cut the stalled session itself.
-            wait_until(lambda: len(fake_speech.upgrades) > 1)
+            wait_for(lambda: len(fake_speech.upgrades), lambda count: count > 1)
             closed = closed_with(socket)
 
         assert (closed, told) == (HearingClose.SERVICE_FAILED, [HearingFailure.FAILED] * 2)
@@ -628,7 +627,7 @@ class TestASocketThatTakesNoMore:
             session, take_sound_again = stall(socket)
             sent_while_stalled = audio_appends(session)
             take_sound_again()
-            wait_until(lambda: audio_appends(session) == STALLED_FRAMES)
+            wait_for(lambda: audio_appends(session), lambda count: count == STALLED_FRAMES)
             session.play(Say(*a_sentence("Guten Tag")), Close())
             closed = closed_with(socket)
 
@@ -659,7 +658,7 @@ class TestASocketThatTakesNoMore:
             switch_off(sponsored)
             closed = closed_with(socket)
             take_sound_again()
-            wait_until(lambda: session.closed or audio_appends(session) == STALLED_FRAMES)
+            wait_for(lambda: session.closed or audio_appends(session) == STALLED_FRAMES)
             sent = audio_appends(session)
             browser_close_returns.set()
 

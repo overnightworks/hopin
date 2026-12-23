@@ -15,22 +15,27 @@ if TYPE_CHECKING:
 
 
 @asynccontextmanager
-async def session_ending_with(*failures: Exception) -> AsyncIterator[None]:
-    """A session whose transport answers once its reader has gone, as a POST the client's cancelled call left behind
-    does, and which raises `failures` beside what that answer raises."""
+async def session_ending_with(*failures: Exception, reader_gone: bool = True) -> AsyncIterator[None]:
+    """A session whose transport answers once its reader has gone, or without `reader_gone` once its own writing end
+    is closed, as a POST the client's cancelled call left behind does, and which raises `failures` beside what that
+    answer raises."""
     send, receive = anyio.create_memory_object_stream[str](0)
     yield
-    receive.close()
+    (receive if reader_gone else send).close()
     try:
         await send.send("the late answer")
-    except anyio.BrokenResourceError as late:
+    except (anyio.BrokenResourceError, anyio.ClosedResourceError) as late:
         if failures:
             raise ExceptionGroup("the session ended", [late, *failures]) from None
         raise
 
 
-def test_closing_takes_the_answer_that_lands_after_its_call_was_given_up() -> None:
-    PortalAgent(session_ending_with()).close()
+@pytest.mark.parametrize(
+    "reader_gone",
+    [pytest.param(True, id="the reader has gone"), pytest.param(False, id="the writing end is closed")],
+)
+def test_closing_takes_the_answer_that_lands_after_its_call_was_given_up(reader_gone: bool) -> None:
+    PortalAgent(session_ending_with(reader_gone=reader_gone)).close()
 
 
 def test_closing_takes_no_other_failure_of_the_session() -> None:
