@@ -141,7 +141,7 @@ export type EarMarkForm = "column" | "below-icon" | "ears" | "ear-row";
 /** The form of a person's ear marks: only ears at a chair and on a narrow tile, and a row of ears on a tile too narrow for them beside the icon and too short for them above the name pill; a tile not yet measured has the column. `underIcon` says the tile shows a connection-quality icon, below which the column then begins. */
 export function earMarkForm(tile: EarMarkTile, marks: readonly HearingMark[], underIcon: boolean): EarMarkForm {
     if (tile.placed || isNarrowTile(tile.width)) return "ears";
-    if (!(Number(tile.width) < NARROW_BESIDE_ICON_WIDTH)) return "column";
+    if (tile.width === undefined || tile.width >= NARROW_BESIDE_ICON_WIDTH) return "column";
     if (isStripStage()) return "below-icon";
     const lines = REASON_LINES_BY_WIDTH.find(([width]) => Number(tile.width) >= width)?.[1] ?? MOST_REASON_LINES;
     const column = marks.reduce(
