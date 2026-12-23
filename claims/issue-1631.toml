@@ -1,8 +1,0 @@
-claim_id = "25e7c51862154b3cb6c408557b0ca6b3"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "4ccef7938eb5c66ced01383ff5f9072d7345f20c"
-branch = "claude/issue-1631-arriving-sound-length-from-the-client"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "src/hopin/agent/speaking.py", "tests/agent", "tests/support", "uv.lock"]
-opened_commit = "d9dd3111d22beb47bc3bb2e7bd7a8753e0332809"
-whole_reason = "One pin and the one reader it replaces, with the fakes that hand out the stream."
