@@ -116,17 +116,13 @@ const EAR_MARKS_INSETS = 16;
 const EAR_MARKS_INSETS_BESIDE_ICON = 51;
 // What the name pill takes at the tile's foot: 10px from the edge and 28px high.
 const NAME_PILL_REACH = 38;
-// A mark is its 30px ear, and with a reason a 4px margin and 22px lines: the agent's name and the longest reason of either language, "no access to the speech service". Each row is the least column width that holds them in that many lines; a narrower column takes up to 10.
+// A mark is its 30px ear, and with a reason a 4px margin and 22px lines: the agent's name and the longest reason of either language, "no access to the speech service". Each row is the least column width that holds them in that many lines. Under the last one no line count holds them: the longest word of a reason, "Sprachdienst" (about 78px), would break beside the ear's 30px, the 6px gap and the pill's 20px padding.
 const BARE_MARK_HEIGHT = 30;
 const REASON_LINES_BY_COLUMN_WIDTH = [
     [241, 2],
     [157, 3],
     [134, 4],
-    [128, 5],
-    [98, 6],
-    [84, 9],
 ] as const;
-const MOST_REASON_LINES = 10;
 const EAR_MARKS_GAP = 4;
 
 /** A person's tile as its ear marks see it: the measured size, unknown before the first measure, and whether it sits at a chair. */
@@ -146,7 +142,7 @@ export type EarMarkForm = "column" | "below-icon" | "ears" | "ear-row";
 
 /** The height of the column of every mark at the column's width, each reason counted as the longest one. */
 function earMarkColumnHeight(columnWidth: number, marks: readonly HearingMark[]) {
-    const lines = REASON_LINES_BY_COLUMN_WIDTH.find(([width]) => columnWidth >= width)?.[1] ?? MOST_REASON_LINES;
+    const lines = REASON_LINES_BY_COLUMN_WIDTH.find(([width]) => columnWidth >= width)?.[1] ?? Number.POSITIVE_INFINITY;
     return marks.reduce(
         (height, mark) => height + (mark.notHearingReason === undefined ? BARE_MARK_HEIGHT : 4 + 22 * lines),
         EAR_MARKS_GAP * (marks.length - 1),

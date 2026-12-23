@@ -274,6 +274,14 @@ def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on
     ("form_factor", "agent_names", "icon_is_beside", "only_the_ear", "ears_wrap"),
     [
         pytest.param(PHONE, (AGENT_NAME,), False, False, False, id="phone"),
+        # Two tiles side by side in this window are just wide enough for the reason's longest word, and one pixel
+        # narrower in the next, which shows only the ear.
+        pytest.param(
+            {"viewport": {"width": 322, "height": 800}}, (AGENT_NAME,), False, False, False, id="narrowest-words"
+        ),
+        pytest.param(
+            {"viewport": {"width": 320, "height": 800}}, (AGENT_NAME,), True, True, False, id="narrower-than-the-word"
+        ),
         # Four tiles in this window are narrow enough that the longest reason would reach the icon beside it.
         pytest.param({"viewport": {"width": 700, "height": 600}}, (AGENT_NAME,), True, False, False, id="desktop"),
         # Four tiles in this window are too short for the reason between the icon and the name pill.
@@ -321,7 +329,7 @@ def test_the_ear_mark_shares_no_area_with_the_quality_icon_or_the_name_pill(
     """CALL-363, CALL-365, CALL-452, CALL-453, CALL-454, CALL-455, CALL-457: Each ear mark with its longest
     not-hearing reason, the connection-quality icon and the name pill of the same tile share no area and show whole;
     the mark stands beside the icon where the tile is wide, else below it, and is only its ear beside the icon where
-    the tile is too short for that, the ears wrapping where the width ends."""
+    the tile is too short or too narrow for that, the ears wrapping where the width ends."""
     host, guest, sponsor = dial_in_by_the_third_person(
         open_person, e2e_server, page_errors, agent_of, form_factor, muted=True
     )
