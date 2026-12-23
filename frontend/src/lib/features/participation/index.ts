@@ -21,6 +21,7 @@ import {
 } from "./offers.svelte.ts";
 import { createAgentVoices, type AgentVoices, type PlayerFactory } from "./voice.ts";
 import {
+    HEARING_CAPTURE_PARAMETER,
     HEARING_PATH,
     HOLD_OUTCOME,
     PARTICIPATION_SIGNAL,
@@ -85,15 +86,16 @@ function hearingSwitch(
     return { on, onChange, ...(notHearingReason !== undefined && { notHearingReason }) };
 }
 
-function hearingUrlOf(seatId: string): string {
-    return `${location.protocol.replace("http", "ws")}//${location.host}${HEARING_PATH}/${seatId}`;
+function hearingUrlOf(seatId: string, capture: number): string {
+    const hop = `${location.protocol.replace("http", "ws")}//${location.host}${HEARING_PATH}/${seatId}`;
+    return `${hop}?${HEARING_CAPTURE_PARAMETER}=${String(capture)}`;
 }
 
 /** What the page tells the server of its microphone capture: that it gave up, and that it takes that back. Once the call has ended there is no seat left to tell. */
-function captureClosedReporter(core: FeatureCore): (closed: boolean) => void {
-    return (closed) => {
+function captureClosedReporter(core: FeatureCore): (closed: boolean, capture: number) => void {
+    return (closed, capture) => {
         if (!core.isConnected()) return;
-        core.send({ type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed });
+        core.send({ type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed, capture });
     };
 }
 
@@ -121,7 +123,11 @@ export async function installWith(
     const shown = new Map<string, ShownAgent>();
     // The agents the last offers frame says this seat may send away, by id, each under the row key the frame gave it.
     let hereRows = new Map<string, HereRow>();
-    const capture = createHearingCapture(() => hearingUrlOf(seatId), startCapture, captureClosedReporter(core));
+    const capture = createHearingCapture(
+        (number) => hearingUrlOf(seatId, number),
+        startCapture,
+        captureClosedReporter(core),
+    );
     const looks = createLooks(
         (bounds) => core.takePicture(bounds),
         (frame, options) => {

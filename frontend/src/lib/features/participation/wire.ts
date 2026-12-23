@@ -267,6 +267,7 @@ export type ParticipationFrameByType = {
 
 export const HEARING_PATH = "/ws/hearing";
 export const VOICE_PATH = "/api/game/voice";
+export const HEARING_CAPTURE_PARAMETER = "capture";
 export const LOOK_MAX_PIXELS = 1280;
 export const LOOK_ANSWER_SECONDS = 10;
 export const LOOK_MAX_BYTES = 524288;

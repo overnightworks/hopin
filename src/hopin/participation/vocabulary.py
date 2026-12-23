@@ -36,6 +36,8 @@ LOOK_WINDOW_SECONDS = 60
 THINKING_MAX_SECONDS = 120
 # The hearing socket of a seat is this path and the seat's id.
 HEARING_PATH = "/ws/hearing"
+# The query parameter by which a hearing socket's address names the capture of the page that opens it.
+HEARING_CAPTURE_PARAMETER = "capture"
 # A voice is fetched at this path and the voice's id; the game's lines and an agent's sentences are served alike.
 VOICE_PATH = "/api/game/voice"
 
@@ -280,6 +282,16 @@ class HearingRefusal(StrEnum):
     NO_SEAT = "no_seat"
     SEAT_AWAY = "seat_away"
     NOBODY_HEARS = "nobody_hears"
+
+
+def capture_number(named: object) -> int | None:
+    """The number of a page's capture as a hop's address or a capture report names it: a positive integer, given as
+    one or as its decimal digits; none for anything else."""
+    if isinstance(named, str) and named.isascii() and named.isdigit():
+        named = int(named)
+    if isinstance(named, int) and not isinstance(named, bool) and named > 0:
+        return named
+    return None
 
 
 class HearingClose(IntEnum):

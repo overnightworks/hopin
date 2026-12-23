@@ -540,3 +540,33 @@ describe("a capture when the session turns live", () => {
         expect(captures.started).toHaveLength(0);
     });
 });
+
+describe("numbering the captures", () => {
+    it("CALL-473: names each capture by a number of its own in its hop's address and in its report", async () => {
+        const reports: [boolean, number][] = [];
+        const capture = createHearingCapture(
+            (number) => `ws://page/hop?capture=${String(number)}`,
+            captures.startCapture,
+            (closed, number) => {
+                reports.push([closed, number]);
+            },
+        );
+        capture.setHearers(1);
+        capture.setStream(stream("first"));
+        capture.setStream(stream("second"));
+
+        await captures.started[1]?.end({ kind: "local", failure: "context-failed" });
+        capture.setStream(stream("third"));
+        await captures.started[2]?.stream();
+
+        expect(captures.started.map((started) => started.options.hopUrl)).toEqual([
+            "ws://page/hop?capture=1",
+            "ws://page/hop?capture=2",
+            "ws://page/hop?capture=3",
+        ]);
+        expect(reports).toEqual([
+            [true, 2],
+            [false, 2],
+        ]);
+    });
+});

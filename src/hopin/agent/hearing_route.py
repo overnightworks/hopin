@@ -1,9 +1,10 @@
 """The hearing route: a person's browser sends its microphone sound through HopIn's server to the speech service, and
 each finished sentence enters the window of the agent that hears the seat.
 
-The socket is `/ws/hearing/<seat>`, registered with the MCP route on participation's router only while
-`HOPIN_SPEECH__HEARING` is on. It asks participation for the seat's hop and takes the agent's token from
-`hearing_token.py`; the languages, the one-hour deadline and the held sound limit are its constants.
+The socket is `/ws/hearing/<seat>`, its `capture` query parameter the page's number of the capture that opens it. It is
+registered with the MCP route on participation's router only while `HOPIN_SPEECH__HEARING` is on. It asks participation
+for the seat's hop and takes the agent's token from `hearing_token.py`; the languages, the one-hour deadline and the
+held sound limit are its constants.
 
 The session asks the service for its lasting-voice event with the service's default duration: the start of a person's
 speech only begins their turn, and the event holds the agent that speaks and opens the record of the people talking over
@@ -54,7 +55,14 @@ from webauth.oidc import OidcRefusal
 from hopin.agent.workload_token import workload_token
 from hopin.config.constants import POLICY_VIOLATION_CLOSE_CODE, SESSION_RECHECK_SECONDS
 from hopin.participation.person import Person
-from hopin.participation.vocabulary import HearingClose, HearingFailure, HearingRefusal, ServiceBusy
+from hopin.participation.vocabulary import (
+    HEARING_CAPTURE_PARAMETER,
+    HearingClose,
+    HearingFailure,
+    HearingRefusal,
+    ServiceBusy,
+    capture_number,
+)
 from hopin.rooms.reference import room_reference
 from hopin.signaling.frames import PeerId
 
@@ -205,8 +213,13 @@ class HearingRoute:
             await websocket.close(code=POLICY_VIOLATION_CLOSE_CODE)
             return
         await websocket.accept()
+        named = websocket.query_params.get(HEARING_CAPTURE_PARAMETER)
+        capture = None if named is None else capture_number(named)
+        if named is not None and capture is None:
+            await websocket.close(code=POLICY_VIOLATION_CLOSE_CODE)
+            return
         handle = await self._participation().open_hearing(
-            Person(self._issuer, account.id), PeerId(seat), lambda agent: self._tokens.held(agent) is not None
+            Person(self._issuer, account.id), PeerId(seat), lambda agent: self._tokens.held(agent) is not None, capture
         )
         if isinstance(handle, HearingRefusal):
             await _close_unopened(websocket, HearingClose[handle.name])

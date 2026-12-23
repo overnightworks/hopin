@@ -316,7 +316,7 @@ describe("a person's microphone capture", () => {
         page.hear(MICROPHONE);
 
         expect(live().map((capture) => [capture.options.stream, capture.options.hopUrl])).toEqual([
-            [MICROPHONE, `ws://${location.host}${HEARING_PATH}/${ME}`],
+            [MICROPHONE, `ws://${location.host}${HEARING_PATH}/${ME}?capture=1`],
         ]);
     });
 
@@ -351,8 +351,8 @@ describe("a person's microphone capture", () => {
         await captures.started[1]?.stream();
 
         expect(page.sent).toEqual([
-            { type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed: true },
-            { type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed: false },
+            { type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed: true, capture: 1 },
+            { type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed: false, capture: 1 },
         ]);
     });
 
@@ -399,7 +399,7 @@ describe("a person's microphone capture", () => {
         page.turnLive();
 
         expect([live().map((capture) => capture.options.hopUrl), page.sent]).toEqual([
-            [captures.started[0]?.options.hopUrl],
+            [`ws://${location.host}${HEARING_PATH}/${ME}?capture=2`],
             [],
         ]);
         expect(captures.started).toHaveLength(2);

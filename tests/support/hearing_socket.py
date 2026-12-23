@@ -30,13 +30,12 @@ def hop_held_until(wait: Callable[[], None]):
 
 
 @contextmanager
-def hop(scene, *, seat=None, login=...):
+def hop(scene, *, seat=None, login=..., query=""):
     """The hearing socket of a seat, opened as that seat's browser opens it; the owner's seat and login by default, and
     no login at all for `None`."""
     seat = scene.owner if seat is None else seat
-    connection = scene.call.client.websocket_connect(
-        f"{HEARING_PATH}/{seat.participant_id}", headers=handshake_headers(scene.owner_login if login is ... else login)
-    )
+    headers = handshake_headers(scene.owner_login if login is ... else login)
+    connection = scene.call.client.websocket_connect(f"{HEARING_PATH}/{seat.participant_id}{query}", headers=headers)
     socket = connection.__enter__()
     try:
         yield socket

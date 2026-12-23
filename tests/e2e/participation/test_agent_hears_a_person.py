@@ -255,8 +255,9 @@ def test_a_person_whose_signaling_connection_drops_and_returns_is_heard_again_wi
     owner_on_a_tapped_socket: Owner, signaling_tap: SignalingTap
 ) -> None:
     """CALL-443, CALL-445, CALL-362, CALL-471: Cutting the signaling connection parks the seat, which ends its hop and
-    refuses the one the page opens in its place, and takes the seat's marks away, on its own tile too; once the session is live again the page opens
-    a hop by itself, the speech service hears the person, and every seat's mark shows the person heard."""
+    refuses the one the page opens in its place, and takes the seat's marks away, on its own tile too; once the session
+    is live again the page opens a hop by itself, the speech service hears the person, and every seat's mark shows the
+    person heard."""
     owner = owner_on_a_tapped_socket
     page, others = owner.page, (owner.scene.host, owner.scene.member)
     owner.member_is_heard_no_more()
@@ -414,4 +415,3 @@ def test_a_browser_that_refuses_audio_contexts_as_the_microphone_returns_shows_n
 
     owner.shows_not_hearing(page, (owner.scene.host, owner.scene.member), FAILED)
     assert (len(owner.hops.opened), errors) == (1, [])
-
