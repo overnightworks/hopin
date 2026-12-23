@@ -4,7 +4,8 @@ only the database settings.
 
 Logging. logline is the one logger: `serve` calls `configure("hopin")` once and uvicorn starts with `log_config=None`,
 so every line, uvicorn's and the libraries' included, is logline's JSON record with a `trace_id`. logline holds the HTTP
-clients' own loggers (`httpx2`, `httpcore2`) at WARNING, which keeps the gateway key out of the log even under DEBUG.
+clients' own loggers at every `LOG_LEVEL`: `httpx2` and `httpcore2` at WARNING, which keeps the gateway key out of the
+log, and `urllib3` at ERROR, which keeps out the TURN key ID, a figure's path and an origin's header text.
 
 - `create_app` builds webauth with `front=TrustedProxies`, so webauth's `install` places logline's
   `RequestLineMiddleware` outermost: one request line per HTTP request (method, route template, status, duration, never

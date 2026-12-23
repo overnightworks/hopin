@@ -6,13 +6,9 @@ end to end between the browsers. HopIn trusts the provider's credential answer o
 fixed endpoint; a failed or malformed answer gives a call STUN only.
 """
 
-import contextlib
 import json
-import logging
 import re
-from contextvars import ContextVar
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast
 
 import urllib3
@@ -23,7 +19,8 @@ from hopin.config.secret_files import StartRefusedError, read_secret_file
 from hopin.web.ice_servers import IceServer, TurnRelay, TurnRelayFailure, TurnRelayUnavailableError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Mapping
+    from pathlib import Path
 
     from hopin.config.settings import ServerSettings
 
@@ -49,43 +46,9 @@ class TurnCredentialsPost(Protocol):
         """Raises TurnRelayUnavailableError when no answer arrives."""
 
 
-_unlogged: ContextVar[bool] = ContextVar("hopin_turn_unlogged", default=False)
-
-
-@contextlib.contextmanager
-def urllib3_unlogged() -> Iterator[None]:
-    """Inside this block urllib3's loggers drop every record of this thread, since they log request paths and header
-    text."""
-    token = _unlogged.set(True)
-    try:
-        yield
-    finally:
-        _unlogged.reset(token)
-
-
-def _outside_a_call(record: logging.LogRecord) -> bool:
-    del record
-    return not _unlogged.get()
-
-
-def _urllib3_module_names() -> Iterator[str]:
-    """Read from the installed package's files, so no module is imported;
-    each is its logger's name, since urllib3 logs only on `__name__`."""
-    package = Path(urllib3.__file__).parent
-    for source in package.rglob("*.py"):
-        module = source.relative_to(package.parent).with_suffix("")
-        yield ".".join(module.parent.parts if module.name == "__init__" else module.parts)
-
-
-# urllib3 logs the request path, which holds the key ID, and the origin's header text. A logger's
-# filter sees only records logged on that logger, not on its children, so every module's logger gets one.
-for _module_name in _urllib3_module_names():
-    logging.getLogger(_module_name).addFilter(_outside_a_call)
-
-
 def post_over_https(url: str, *, headers: Mapping[str, str], body: bytes, timeout: urllib3.Timeout) -> TurnAnswer:
     try:
-        with urllib3_unlogged(), urllib3.PoolManager() as pool:
+        with urllib3.PoolManager() as pool:
             response = pool.request(
                 "POST", url, body=body, headers=dict(headers), timeout=timeout, retries=False, redirect=False
             )

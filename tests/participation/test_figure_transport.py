@@ -5,6 +5,7 @@ import gzip
 import secrets
 import socket
 import time
+import traceback
 
 import pytest
 import urllib3.util.connection
@@ -19,6 +20,7 @@ from tests.support.loopback_origin import (
     LOCALHOST_NAME,
     Origin,
     http_response,
+    malformed_header_line,
     tls_context_for,
 )
 
@@ -77,12 +79,10 @@ def failure_of(url, timeout_seconds=ARRIVAL_CAP_SECONDS):
 
 
 class TestOneGet:
-    def test_the_answer_streams_back_with_its_status_and_length_and_logs_no_path(self, origin, urllib3_records):
-        path = unique_path()
-        url = origin.serve(path, http_response("200 OK", BODY))
+    def test_the_answer_streams_back_with_its_status_and_length(self, origin):
+        url = origin.serve(unique_path(), http_response("200 OK", BODY))
 
         assert answer_of(url) == (200, None, len(BODY), BODY)
-        assert not any(path in line for line in urllib3_records)
 
     def test_the_request_carries_no_cookie_or_authorization_and_exactly_the_path(self, origin):
         path = unique_path()
@@ -212,3 +212,30 @@ class TestTheDeadline:
 
         ended_within = max(connect_seconds, HANDSHAKE_TIME_LEFT_SECONDS) + HANDSHAKE_MARGIN_SECONDS
         assert (refusal, time.monotonic() - started < ended_within) == (FigureRefusal.PAST_DEADLINE, True)
+
+
+class TestNothingSecretIsWritten:
+    def test_an_answer_with_a_malformed_header_line_writes_no_path_or_header_text(self, origin, server_log):
+        path = unique_path()
+        header_text = secrets.token_hex(8)
+        url = origin.serve(path, http_response("200 OK", BODY, extra_header=malformed_header_line(header_text)))
+
+        assert answer_of(url)[0] == 200
+        for secret in (path, header_text):
+            server_log.assert_no_secret(secret)
+
+    def test_a_failed_fetch_puts_no_path_or_header_text_in_a_line_or_its_failure(self, origin, server_log):
+        path = unique_path()
+        header_text = secrets.token_hex(8)
+        cut_short = http_response(
+            "200 OK", b"short", extra_header=malformed_header_line(header_text), declared_length=99
+        )
+        url = origin.serve(path, cut_short)
+
+        with pytest.raises(FigureFetchError) as failure:
+            answer_of(url)
+
+        assert failure.value.refusal is FigureRefusal.UNREACHABLE
+        for secret in (path, header_text):
+            server_log.assert_no_secret(secret)
+            assert secret not in "".join(traceback.format_exception(failure.value))

@@ -13,7 +13,6 @@ from urllib3.connection import HTTPSConnection
 
 from hopin.participation.figures import HTTPS_SCHEME, FigureAnswer, FigureFetchError
 from hopin.participation.vocabulary import FigureRefusal
-from hopin.web.turn_relay import urllib3_unlogged
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -92,21 +91,19 @@ def get_figure_over_https(url: str, timeout_seconds: float) -> Iterator[FigureAn
         raise FigureFetchError(FigureRefusal.MALFORMED_URL) from None
     if parts.scheme != HTTPS_SCHEME:
         raise FigureFetchError(FigureRefusal.MALFORMED_URL)
-    # urllib3 logs the request's path; inside this block its loggers drop every record of this thread.
-    with urllib3_unlogged():
-        deadline = _Deadline(timeout_seconds)
-        connection = _DeadlineConnection(str(parts.host), parts.port, deadline)
-        try:
-            response = _response(connection, parts.request_uri, deadline)
-            yield FigureAnswer(
-                response.status,
-                response.headers.get("Location"),
-                response.length_remaining,
-                _chunks(response, deadline),
-            )
-        finally:
-            deadline.cancel()
-            connection.close()
+    deadline = _Deadline(timeout_seconds)
+    connection = _DeadlineConnection(str(parts.host), parts.port, deadline)
+    try:
+        response = _response(connection, parts.request_uri, deadline)
+        yield FigureAnswer(
+            response.status,
+            response.headers.get("Location"),
+            response.length_remaining,
+            _chunks(response, deadline),
+        )
+    finally:
+        deadline.cancel()
+        connection.close()
 
 
 def _response(connection: HTTPSConnection, request_uri: str, deadline: _Deadline) -> urllib3.BaseHTTPResponse:

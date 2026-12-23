@@ -30,6 +30,11 @@ def http_response(
     return head + extra_header + b"\r\n" + body
 
 
+def malformed_header_line(text: str) -> bytes:
+    """A header line without a colon, which the client cannot parse."""
+    return f"X-Broken {text}\r\n".encode()
+
+
 def tls_context_for(name: str, directory: Path) -> tuple[ssl.SSLContext, Path]:
     """A server context with a certificate of a fresh authority for `name`, and the path of that authority in
     `directory`, the file a client trusts to accept it."""
