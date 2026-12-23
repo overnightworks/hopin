@@ -1,0 +1,8 @@
+claim_id = "4948c0909c3848718183466cb837ba0a"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "119dd82e2678654f39e11b92a43447f5401af362"
+branch = "claude/issue-1673-a-sentence-starts-when-a-port-says-so"
+scope = [".aco/ahead-of-caller.toml", "src/hopin/participation/agent_speech.py", "src/hopin/participation/feature.py", "src/hopin/participation/frame_rows.py", "src/hopin/participation/sentence_clock.py", "src/hopin/participation/speaking.py", "src/hopin/participation/speaking_queue.py", "src/hopin/participation/stopping.py", "tests/participation/conftest.py", "tests/participation/test_feature_speak_clock.py"]
+opened_commit = "85f618919558434e29aa3d3e5c88654c4cee5fe7"
+whole_reason = "One wait before a start and one before a resume, in the one state machine that owns both; a start that can wait without the hold's side leaves states with no answer."
