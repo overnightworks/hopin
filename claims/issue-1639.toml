@@ -1,8 +1,0 @@
-claim_id = "1d7d12dab2cb4a28bd76ca242bec278f"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "7b18a8bf404fb8205d25fcea9d9882753c5174ec"
-branch = "claude/issue-1639-quality-v0-38-0"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "quality/baseline.toml", "tests/participation/test_chat_window.py"]
-opened_commit = "144c57c227c4d7cab036cc633b8e8b303e6fdcb9"
-whole_reason = "The pin and the rows it brings move together."
