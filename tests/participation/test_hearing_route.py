@@ -357,6 +357,34 @@ class TestASeatThatDoesNotSponsorTheAgent:
         assert (busy, ended, len(entries_of(sponsored))) == (HearingClose.BUSY, HearingClose.NORMAL, 1)
 
 
+class TestANumberedCapture:
+    def test_call_473_475_the_hops_address_names_the_capture_its_report_names(self, sponsored, fake_speech):
+        """CALL-473, CALL-475: The first capture's hop is refused busy; the second one's hop clears the look until the
+        page reports that very capture closed, which brings the busy back."""
+        switch_on_and_hear_the_seats_told(sponsored)
+        fake_speech.refusal = refused_with(RefusalCode.BUSY, headers=(("Retry-After", "600"),))
+        with told_before_a_hop_is_left(sponsored.owner) as refused, hop(sponsored, query="?capture=1") as socket:
+            socket.send_bytes(SOUND)
+            closed_with(socket)
+        fake_speech.refusal = None
+
+        with hop(sponsored, query="?capture=2") as socket:
+            socket.send_bytes(SOUND)
+            fake_speech.sessions.wait_for(1).wait_for_audio(1)
+            sponsored.owner.send({"type": ParticipationSignal.HEARING_CAPTURE.value, "closed": True, "capture": 2})
+            told = [not_hearing_told(sponsored.owner)]
+
+        assert (refused, told) == ([HearingFailure.BUSY], [HearingFailure.BUSY])
+
+    @pytest.mark.parametrize("number", ["", "0", "-1", "1.5", "two"])
+    def test_call_473_a_hop_whose_capture_is_no_positive_integer_is_refused(self, sponsored, fake_speech, number):
+        """CALL-473."""
+        with hop(sponsored, query=f"?capture={number}") as socket:
+            closed = closed_with(socket)
+
+        assert (closed, fake_speech.sessions) == (POLICY_VIOLATION_CLOSE_CODE, [])
+
+
 class TestARefusedHop:
     def test_call_58_a_seat_no_agent_hears_gets_a_code_and_no_service_session_and_no_token_exchange(
         self, sponsored, fake_speech

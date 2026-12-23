@@ -21,6 +21,7 @@ import {
 } from "./offers.svelte.ts";
 import { createAgentVoices, type AgentVoices, type PlayerFactory } from "./voice.ts";
 import {
+    HEARING_CAPTURE_PARAMETER,
     HEARING_PATH,
     HOLD_OUTCOME,
     PARTICIPATION_SIGNAL,
@@ -96,24 +97,36 @@ function hearingSwitch(
     return { on, onChange, ...(notHearingReason !== undefined && { notHearingReason }) };
 }
 
-function hearingUrlOf(seatId: string): string {
-    return `${location.protocol.replace("http", "ws")}//${location.host}${HEARING_PATH}/${seatId}`;
+function hearingUrlOf(seatId: string, capture: number): string {
+    const hop = `${location.protocol.replace("http", "ws")}//${location.host}${HEARING_PATH}/${seatId}`;
+    return `${hop}?${HEARING_CAPTURE_PARAMETER}=${String(capture)}`;
 }
 
-/** What the page tells the server of its microphone capture: that it gave up, and that one streams again. */
-function captureClosedReporter(core: FeatureCore): (closed: boolean) => void {
-    return (closed) => {
-        core.send({ type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed });
+/** What the page tells the server of its microphone capture: that it gave up, and that it takes that back. Once the call has ended there is no seat left to tell. */
+function captureClosedReporter(core: FeatureCore): (closed: boolean, capture: number) => void {
+    return (closed, capture) => {
+        if (!core.isConnected()) return;
+        core.send({ type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed, capture });
     };
 }
 
-/** The capture follows the person's microphone, and is told each time the session turns live. */
-function followCore(core: FeatureCore, capture: HearingCapture) {
+/** The capture of the person's microphone into the hop of the seat `seatId` reads, which tells the server through `core`. */
+function seatCapture(core: FeatureCore, seatId: () => string): HearingCapture {
+    return createHearingCapture((number) => hearingUrlOf(seatId(), number), startCapture, captureClosedReporter(core));
+}
+
+/** The capture follows the person's microphone and is told each time the session turns live; a lost seat takes with it who hears it, in `shown` and in the capture. */
+function followCore(core: FeatureCore, capture: HearingCapture, shown: Map<string, ShownAgent>) {
     core.onMicrophone((stream) => {
         capture.setStream(stream);
     });
     core.onSessionLive(() => {
         capture.sessionLive();
+    });
+    // Who hears a seat is that seat's record: a lost seat takes it along, so no capture opens to it.
+    core.onSessionLost(() => {
+        for (const [agentId, agent] of shown) shown.set(agentId, { ...agent, hearing: undefined });
+        capture.seatLost();
     });
 }
 
@@ -131,7 +144,7 @@ export async function installWith(
     const shown = new Map<string, ShownAgent>();
     // The agents the last offers frame says this seat may send away, by id, each under the row key the frame gave it.
     let hereRows = new Map<string, HereRow>();
-    const capture = createHearingCapture(() => hearingUrlOf(seatId), startCapture, captureClosedReporter(core));
+    const capture = seatCapture(core, () => seatId);
     const looks = createLooks(
         (bounds) => core.takePicture(bounds),
         (frame, options) => {
@@ -408,7 +421,7 @@ export async function installWith(
         if (agentId === undefined) return;
         core.send({ type: PARTICIPATION_SIGNAL.AGENT_FIGURE_ENDED, agent_id: agentId, code });
     });
-    followCore(core, capture);
+    followCore(core, capture, shown);
     core.onCallEnded(() => {
         looks.end();
         for (const agentId of shown.keys()) hide(agentId);

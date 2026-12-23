@@ -83,10 +83,22 @@ function soundLevel(samples: Float32Array): number {
     return Math.sqrt(power);
 }
 
+// A browser may refuse every audio context. The ring is all that is lost, and a throw here would keep the change of the
+// microphone from the handlers told after this one.
+function audioContextUnlessRefused(): AudioContext | null {
+    try {
+        return new AudioContext();
+    } catch (error) {
+        console.error("No audio context for the own speaking ring", error);
+        return null;
+    }
+}
+
 // No connection reports the level of the person's own sound, so the page measures their microphone itself; a context
 // the browser keeps suspended reads silence.
-function monitorMicrophone(stream: MediaStream): () => void {
-    const context = new AudioContext();
+function monitorMicrophone(stream: MediaStream): (() => void) | null {
+    const context = audioContextUnlessRefused();
+    if (context === null) return null;
     const analyser = context.createAnalyser();
     context.createMediaStreamSource(stream).connect(analyser);
     const samples = new Float32Array(analyser.fftSize);

@@ -385,14 +385,14 @@ class Participation(TransitionFeature):
         return (*[await self._standing_in(person, room, place) for room, place in self._places.of_person(person)],)
 
     async def open_hearing(
-        self, account: Person, seat: PeerId, holds_token: Callable[[Person], bool]
+        self, account: Person, seat: PeerId, holds_token: Callable[[Person], bool], capture: int | None = None
     ) -> HearingHandle | HearingRefusal:
         """The sound session of a seat the account holds in a room, served by an agent that hears it and ending with
         that agent's hearing; refused for a seat the account lacks, one waiting to resume or one nobody hears."""
         view = await self._transitions.seat_view(seat)
         if isinstance(view, NoRoom) or seat not in view.seats_in(account.subject):
             return HearingRefusal.NO_SEAT
-        return self._hearing.open(account, view, view.room_id, seat, holds_token)
+        return self._hearing.open(account, view, view.room_id, seat, holds_token, capture)
 
     def hop_failed(self, handle: HearingHandle, failure: HopFailure) -> None:
         """The seat's hop ended not heard, or was refused at the token check: every seat is told why."""

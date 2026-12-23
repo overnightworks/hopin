@@ -204,6 +204,12 @@ export interface FeatureCore<Frames extends object = object> {
     onCallEnded(hook: () => void): void;
     /** Register a handler run each time the session turns live: after the first join, after a resume and after the fallback join a refused resume sends, once the frames the page sent are written again. A frame sent with `transient` before then was dropped, so a feature sends again what it must not lose. */
     onSessionLive(hook: () => void): void;
+    /** Register a handler run each time the session stops being live while the person has not left. */
+    onSessionDown(hook: () => void): void;
+    /** Register a handler run when the person's seat is gone: a refused resume, before the fallback join, or a connection given up. Nothing can be sent for that seat any more, and a frame sent in the handler must not be relied on. */
+    onSessionLost(hook: () => void): void;
+    /** Whether the session is live now. */
+    isSessionLive(): boolean;
     /** The start link the page was opened at, null at any other address; it does not change, so a feature that acts on it does so once. */
     startLink: StartLink | null;
 }

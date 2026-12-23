@@ -175,6 +175,7 @@ Ruled by the operator:
   - CALL-360: The mark stands while the server's record (CALL-286) has the joined agent hearing a seat that is not parked, a muted microphone included; another seat of the same account never carries it. With the setting off, none shows (CALL-294).
   - CALL-361: Every seat, a later one included, is told a `heard_seats` frame, holding no token, sound or text: each heard seat with the ids of its agents, at an agent's join, a switch change and a seat's join, park and resume.
   - CALL-362: The mark goes at once with the switch off, the agent's removal, leave or lease end, the seat's leave or park and the call's end, and returns with the seat's resume. A re-added agent starts from the join default (CALL-284).
+  - CALL-471: While the page's own session is not live, the own tile shows no mark, as the other seats show none for its parked seat.
   - CALL-363: Several agents' marks stack in one column at the tile's top left, at the switch's inset (CALL-296), in the order the agents joined, each with its name (CALL-452 excepts).
   - CALL-452: Where marks on a tile at least 97 px wide are only ears because their column does not fit (CALL-455), the ears instead stand side by side in the order the agents joined and wrap where the width ends.
   - CALL-453: The marks share no area with the tile's connection-quality icon; where the tile is wide enough, they end left of the icon.
@@ -193,9 +194,12 @@ Ruled by the operator:
   - CALL-372: `busy` clears at the service's Retry-After. The seat's page then opens its capture once more, unlike CALL-426's ends; a new busy starts a new wait.
   - CALL-373: A hop's `failed` or `no_access` stands until the seat's next hop passes HopIn's token check, or until nobody hears the seat. A park keeps a state and its wait; the seat's leave and the call's end drop both.
   - CALL-375: Only the seat's current hop counts, not one a newer hop replaced or whose session ended.
-  - CALL-381: After a page's report (CALL-380), every seat shows CALL-368's look with „technische Störung“ (`failed`) for that seat, until a capture of that page streams again, a later hop of the seat is refused `busy` (CALL-372) or nobody hears the seat.
+  - CALL-381: After a page's report (CALL-380), every seat shows CALL-368's look with „technische Störung“ (`failed`) for that seat, until the page takes the report back (CALL-469), a newer capture's hop is refused `busy` (CALL-474) or nobody hears the seat.
   - CALL-382: A state the server recorded for the seat, or CALL-374's, shows before the page's report; a park keeps the report, and the seat's leave and the call's end drop it.
   - CALL-383: The server keeps a report only from the reporting seat's own connection and only while an agent hears that seat; with hearing off (CALL-294) the frame is refused as unknown.
+  - CALL-473: The page numbers its captures; each hop's address and each report (CALL-380) names its capture. A page loaded before that names none, and its report is kept or dropped by arrival.
+  - CALL-474: A `busy` refusal drops only a report of an older capture, and a report of an older capture than the refused one, arriving later, is dropped.
+  - CALL-475: A newer capture's hop that passes HopIn's token check clears `busy`; if the page reports that capture closed, `busy` shows again until its Retry-After.
 - CALL-58: A person's microphone sound reaches an agent only through HopIn's server, over the hearing socket of that person's own seat (`/ws/hearing/<seat>`); it exists only while the setting that lets agents hear is on, and with it off nobody is called.
   - CALL-391: The socket is admitted as `/ws` is, by a session and an allowed Origin; one without is refused before it is accepted.
   - CALL-392: It gets a hop only for a seat its account holds in a room, which is not parked and which a joined agent hears (CALL-57); otherwise it is closed with the code of its refusal (`no_seat`, `seat_away`, `nobody_hears`).
@@ -242,6 +246,9 @@ Ruled by the operator:
   - CALL-445: A hop refused because the seat is away (`seat_away`) spends no reopening: the capture waits for the session, and opens again at once if the session turned live while it ran.
   - CALL-446: A capture that was running when the session turned live and ends with a dropped socket (close 1006) is opened once more too, with the reopening that turn allowed.
   - CALL-380: While an agent hears the person and the core holds the microphone, the page reports every end leaving its seat unheard, except ends the server records as the seat's state (CALL-369, CALL-370) and `seat_away` refusals (CALL-445).
+  - CALL-469: The page takes its report back once a capture streams again or nothing is left to capture: a muted microphone is no failure.
+  - CALL-470: A refused resume loses the seat and who heard it: until the new seat's records arrive, the page shows no mark of the lost seat and opens no hop.
+  - CALL-472: A refused audio context for the own speaking ring costs only that ring: the capture still learns of the microphone and, if it cannot start, is reported (CALL-380).
 - CALL-60: An agent with an account of its own that holds an active joined place in the call (its sponsor's seat is connected) says one sentence aloud with `speak(place, text)`, while the setting that lets agents speak is on.
   - CALL-109: `speak` serves both kinds of agent but succeeds only for one HopIn holds an exchanged token for (CALL-58).
   - CALL-110: The speech service renders the sentence in the first voice of the list the agent's accept named (the ones speech's catalogue names, in the accept's order) that the service's health offers ready in the sentence's language.

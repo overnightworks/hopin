@@ -1,6 +1,6 @@
 """Which ear marks show on each seat of a room, and why a seat is not heard, told to every seat."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING
@@ -10,7 +10,13 @@ import structlog
 from hopin.errors import InvalidMessageError
 from hopin.participation.frames import HeardSeat, HeardSeatsFrame
 from hopin.participation.telling import send_in_room
-from hopin.participation.vocabulary import FEATURE_NAME, HearingFailure, ParticipationSignal, ServiceBusy
+from hopin.participation.vocabulary import (
+    FEATURE_NAME,
+    HearingFailure,
+    ParticipationSignal,
+    ServiceBusy,
+    capture_number,
+)
 from hopin.signaling.frames import PeerId
 from hopin.signaling.replay import Supersedes
 from hopin.signaling.scheduler import DeadlineKind
@@ -34,9 +40,13 @@ NEWEST_SNAPSHOT = Supersedes(frozenset({ParticipationSignal.HEARD_SEATS}))
 
 @dataclass(frozen=True)
 class BusyUntil:
-    """A hop's `busy` end: the service's Retry-After runs out at `clears_at` on the deadlines' clock."""
+    """A hop's `busy` end: the service's Retry-After runs out at `clears_at` on the deadlines' clock. `capture` is the
+    refused hop's, and `overtaken_by` that of a newer capture whose hop has opened since, both numbered by the seat's
+    page."""
 
     clears_at: float
+    capture: int | None
+    overtaken_by: int | None = None
 
 
 type HopState = HearingFailure | BusyUntil
@@ -45,10 +55,11 @@ type HopState = HearingFailure | BusyUntil
 @dataclass(frozen=True)
 class NotHearing:
     """Why the seats of a room are not heard: the state each seat's last hop left, and the seats whose page reported
-    its hearing capture closed. No snapshot lists a seat nobody hears, so what is held for it is never shown."""
+    its hearing capture closed, with that capture's number. No snapshot lists a seat nobody hears, so what is held for
+    it is never shown."""
 
     hops: Mapping[PeerId, HopState] = field(default_factory=lambda: MappingProxyType({}))
-    reported: frozenset[PeerId] = frozenset()
+    reported: Mapping[PeerId, int | None] = field(default_factory=lambda: MappingProxyType({}))
 
     def with_hop(self, seat: PeerId, state: HopState) -> NotHearing:
         return NotHearing(MappingProxyType({**self.hops, seat: state}), self.reported)
@@ -58,21 +69,26 @@ class NotHearing:
             MappingProxyType({held: state for held, state in self.hops.items() if held != seat}), self.reported
         )
 
-    def with_report(self, seat: PeerId) -> NotHearing:
-        return NotHearing(self.hops, self.reported | {seat})
+    def with_report(self, seat: PeerId, capture: int | None) -> NotHearing:
+        return NotHearing(self.hops, MappingProxyType({**self.reported, seat: capture}))
 
     def without_report(self, seat: PeerId) -> NotHearing:
-        return NotHearing(self.hops, self.reported - {seat})
+        return NotHearing(
+            self.hops, MappingProxyType({held: capture for held, capture in self.reported.items() if held != seat})
+        )
 
     def without(self, seat: PeerId) -> NotHearing:
         return self.without_hop(seat).without_report(seat)
 
     def shown(self, seat: PeerId) -> HearingFailure | None:
-        """What the seat shows of what is held for it: the state its hop left, else a report as `failed`."""
+        """What the seat shows of what is held for it: the state its hop left, else a report as `failed`. A `busy` that
+        a newer capture's hop overtook shows again only when that capture is reported closed, for it never reached the
+        service; until then a report held shows as `failed`."""
         hop = self.hops.get(seat)
         if isinstance(hop, BusyUntil):
-            return HearingFailure.BUSY
-        if hop is not None:
+            if hop.overtaken_by is None or _at_least(self.reported.get(seat), hop.overtaken_by):
+                return HearingFailure.BUSY
+        elif hop is not None:
             return hop
         return HearingFailure.FAILED if seat in self.reported else None
 
@@ -80,26 +96,42 @@ class NotHearing:
 NOT_HEARING = Section[NotHearing](FEATURE_NAME)
 
 
+def _at_least(capture: int | None, other: int | None) -> bool:
+    """Whether both captures are numbered and the first is the second or a newer one."""
+    return capture is not None and other is not None and capture >= other
+
+
+def _older(capture: int | None, other: int | None) -> bool:
+    """Whether both captures are numbered and the first is older than the second."""
+    return capture is not None and other is not None and capture < other
+
+
 @dataclass(frozen=True)
 class CaptureReport:
-    """What a seat's page says of its hearing capture: that it stays closed, or runs again."""
+    """What a seat's page says of its hearing capture: that it stays closed, or runs again, and which capture it
+    means, none from a page that numbers none."""
 
     closed: bool
+    capture: int | None
 
 
 def capture_report_in(frame: ForeignFrame) -> CaptureReport:
-    """The report the frame carries; an invalid message when it names no boolean."""
+    """The report the frame carries; an invalid message when it names no boolean, or a capture that is no number."""
     closed = frame.data.get("closed")
     if not isinstance(closed, bool):
         raise InvalidMessageError("A capture report says closed or open as a boolean")
-    return CaptureReport(closed)
+    named = frame.data.get("capture")
+    capture = capture_number(named) if isinstance(named, int) else None
+    if named is not None and capture is None:
+        raise InvalidMessageError("A capture report names its capture as a positive integer")
+    return CaptureReport(closed, capture)
 
 
 class EarMarks:
     """Tells each seat the seats `Hearing` says are heard now. It owns why a heard seat is not heard, which the room's
     `NOT_HEARING` section holds, written only here: the state its hop's end left, which `busy` drops at the service's
-    Retry-After, what its page reported of its capture, which a `busy` end drops, and the state its hearers' accounts
-    imply."""
+    Retry-After, what its page reported of its capture, which a `busy` end drops unless it speaks of the refused
+    capture or a newer one, and the state its hearers' accounts imply."""
 
     def __init__(self, places: Places, hearing: Hearing, deadlines: Deadlines) -> None:
         self._places = places
@@ -159,22 +191,28 @@ class EarMarks:
     def hop_failed(self, handle: HearingHandle, failure: HopFailure) -> None:
         """The seat's hop ended not heard: record why and tell every seat, as often as hops end. A hop that is no longer
         the seat's current one when its turn runs changes nothing. A `busy` end drops itself after the service's wait,
-        and drops at once the report held of the seat: the page opens its capture anew once the seat shows heard."""
+        and drops at once a report of an older capture: the page opens its capture anew once the seat shows heard."""
         self._in_own_turn(handle.room_id, partial(self._record_failure, handle, failure))
 
     def hop_opened(self, handle: HearingHandle) -> None:
         """The seat's hop passed HopIn's token check and went to the service: the seat is no longer unheard for what
-        an earlier hop left. What its page reported stays, for the page says when its capture runs again."""
+        an earlier hop left, though a `busy` comes back if the page reports this hop's capture closed. What the page
+        reported stays, for the page says when it takes a report back."""
         self._in_own_turn(handle.room_id, partial(self._record_opening, handle))
 
     def capture_reported(self, peer_id: PeerId, report: CaptureReport, view: RoomView, transition: Transition) -> None:
         """Keep the report of the seat's own page that its hearing capture stays closed, while an agent hears the seat,
-        or drop it when the page says its capture runs again; tell every seat what changes."""
+        or drop it when the page takes it back; tell every seat what changes. A report of a capture older than one the
+        service refused as busy says nothing."""
         held = self._held_in(view)
         if not report.closed:
             self._put(view, transition, held.without_report(peer_id))
-        elif self._hearing.hearers(view.room_id, peer_id):
-            self._put(view, transition, held.with_report(peer_id))
+            return
+        busy = held.hops.get(peer_id)
+        if isinstance(busy, BusyUntil) and _older(report.capture, busy.capture):
+            return
+        if self._hearing.hearers(view.room_id, peer_id):
+            self._put(view, transition, held.with_report(peer_id, report.capture))
 
     def hearer_gained(self, view: RoomView, transition: Transition, seat: PeerId) -> None:
         """A seat nobody hears is about to get its first hearer: it starts with no state and no report, which the
@@ -196,10 +234,11 @@ class EarMarks:
         held = self._held_in(view)
         state: HopState
         if isinstance(failure, ServiceBusy):
-            # The refused capture is newer than any report held; a report kept would show at the Retry-After, and the
-            # page opens its capture again only for a seat that shows heard.
-            held = held.without_report(handle.seat)
-            state = BusyUntil(self._deadlines.now() + failure.retry_after_seconds)
+            # A report kept would show at the Retry-After, and the page opens its capture again only for a seat that
+            # shows heard.
+            if not _at_least(held.reported.get(handle.seat), handle.capture):
+                held = held.without_report(handle.seat)
+            state = BusyUntil(self._deadlines.now() + failure.retry_after_seconds, handle.capture)
             transition.after_commit(
                 partial(self._deadlines.set, DeadlineKind.HEARING_BUSY, handle.seat, failure.retry_after_seconds)
             )
@@ -208,8 +247,15 @@ class EarMarks:
         self._put(view, transition, held.with_hop(handle.seat, state), tells_again=True)
 
     def _record_opening(self, handle: HearingHandle, view: RoomView, transition: Transition) -> None:
-        if self._hearing.is_current(handle):
-            self._put(view, transition, self._held_in(view).without_hop(handle.seat))
+        if not self._hearing.is_current(handle):
+            return
+        held = self._held_in(view)
+        busy = held.hops.get(handle.seat)
+        if isinstance(busy, BusyUntil) and busy.capture is not None and handle.capture is not None:
+            opened = held.with_hop(handle.seat, replace(busy, overtaken_by=handle.capture))
+        else:
+            opened = held.without_hop(handle.seat)
+        self._put(view, transition, opened)
 
     async def _busy_wait_over(self, seat: str) -> None:
         """Drop the seat's `busy` once its `clears_at` is reached; a wait of any other age finds none, or one still to

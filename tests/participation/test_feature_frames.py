@@ -117,7 +117,18 @@ class TestAFrameWithoutItsFields:
                     ],
                 ),
                 ("look_none", ParticipationSignal.AGENT_LOOK_NONE, [{}]),
-                ("hearing_capture", HEARING_CAPTURE, [{}, {"closed": "yes"}, {"closed": 1}]),
+                (
+                    "hearing_capture",
+                    HEARING_CAPTURE,
+                    [
+                        {},
+                        {"closed": "yes"},
+                        {"closed": 1},
+                        {"closed": True, "capture": "1"},
+                        {"closed": True, "capture": 0},
+                        {"closed": True, "capture": True},
+                    ],
+                ),
             ]
             for index, data in enumerate(forms)
         ],
@@ -127,7 +138,7 @@ class TestAFrameWithoutItsFields:
     ):
         """CALL-57, CALL-302, CALL-63 and CALL-383: A switch names the agent by its id and says on or off as a boolean;
         a look's answer names its request, and a part its index, the count of parts and its data; a capture report says
-        closed or open as a boolean."""
+        closed or open as a boolean and names its capture, if at all, as a positive integer."""
         _host, guest, _agent, _host_agent = call
 
         await guest.say({"type": signal.value, **data})
