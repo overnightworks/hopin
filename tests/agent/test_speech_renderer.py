@@ -11,7 +11,8 @@ from logline.testing import configured
 from pydantic import SecretStr
 from speech_client.outcomes import PastDeadline
 from speech_client.speak import SpokenChunk
-from speech_client.wire import SPEECH_PATH, Language, Sound, StreamFormat, VoiceId, Word
+from speech_client.testing import AudioAnswer, Sentence
+from speech_client.wire import Language, SentenceMarks, Sound, StreamFormat, VoiceId, Word
 
 from hopin.agent.speaking import SPEECH_STREAM, SpeechRenderer
 from hopin.agent.speech_settings import SpeechService
@@ -23,14 +24,7 @@ from hopin.participation.sentence_sound import (
     WordEnd,
 )
 from hopin.participation.vocabulary import VoiceFailure
-from tests.support.loopback_origin import Origin
-from tests.support.speech_origin import (
-    SPOKEN_WAV,
-    event_stream,
-    offering,
-    speech_requests,
-    spoken_request,
-)
+from tests.support.speech_origin import SPOKEN_WAV
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -84,19 +78,14 @@ async def test_call_61_a_stream_that_crashes_after_the_first_chunk_ends_the_piec
 
 
 @pytest.mark.integration
-async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_past_the_deadline():
+async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_past_the_deadline(fake_speech):
     """CALL-223."""
-    origin = Origin()
-    try:
-        offering(origin, VoiceId.THORSTEN)
-        origin.serve(SPEECH_PATH, event_stream(SPOKEN_WAV), held=True)
-        renderer = renderer_of(SPEECH_STREAM, origin.base_url, deadline_seconds=0.2)
+    fake_speech.answer_speech(AudioAnswer(Sentence((SPOKEN_WAV,)), held_before=0))
+    renderer = renderer_of(SPEECH_STREAM, fake_speech.origin, deadline_seconds=0.2)
 
-        rendered = await asyncio.wait_for(
-            renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,)), timeout=5
-        )
-    finally:
-        origin.close()
+    rendered = await asyncio.wait_for(
+        renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,)), timeout=5
+    )
 
     assert rendered is VoiceFailure.PAST_DEADLINE
 
@@ -150,21 +139,18 @@ ENDLESS_TAG = Word(text="Tag", start_char=6, end_char=9, start=0.05, end=1e306)
     ],
 )
 @pytest.mark.integration
-async def test_call_116_the_sentence_is_asked_with_its_marks_which_arrive_after_its_audio(words, sounds, marks):
+async def test_call_116_the_sentence_is_asked_with_its_marks_which_arrive_after_its_audio(
+    fake_speech, words, sounds, marks
+):
     """CALL-116, CALL-463, CALL-468."""
-    origin = Origin()
-    try:
-        offering(origin, VoiceId.THORSTEN)
-        origin.serve(SPEECH_PATH, event_stream(SPOKEN_WAV, words=words, sounds=sounds))
-        renderer = renderer_of(SPEECH_STREAM, origin.base_url, deadline_seconds=5, cap_bytes=len(SPOKEN_WAV))
+    fake_speech.answer_speech(AudioAnswer(Sentence((SPOKEN_WAV,), SentenceMarks(words=words, sounds=sounds))))
+    renderer = renderer_of(SPEECH_STREAM, fake_speech.origin, deadline_seconds=5, cap_bytes=len(SPOKEN_WAV))
 
-        rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
-        pieces = [piece async for piece in rendered.rest]
-        [request] = speech_requests(origin)
-    finally:
-        origin.close()
+    rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
+    pieces = [piece async for piece in rendered.rest]
+    [request] = fake_speech.speech_requests
 
-    assert (spoken_request(request).stream_format, rendered.first, pieces) == (
+    assert (request.request.stream_format, rendered.first, pieces) == (
         StreamFormat.SSE,
         SoundChunk(SPOKEN_WAV, 0.1),
         [marks, SoundLength(100)],
@@ -172,19 +158,14 @@ async def test_call_116_the_sentence_is_asked_with_its_marks_which_arrive_after_
 
 
 @pytest.mark.integration
-async def test_call_442_each_chunk_says_how_long_it_plays():
+async def test_call_442_each_chunk_says_how_long_it_plays(fake_speech):
     """CALL-442."""
     half = len(SPOKEN_WAV) - 800
     parts = (SPOKEN_WAV[:half], SPOKEN_WAV[half:])
-    origin = Origin()
-    try:
-        offering(origin, VoiceId.THORSTEN)
-        origin.serve(SPEECH_PATH, event_stream(*parts))
-        renderer = renderer_of(SPEECH_STREAM, origin.base_url, deadline_seconds=5, cap_bytes=len(SPOKEN_WAV))
+    fake_speech.answer_speech(AudioAnswer(Sentence(parts)))
+    renderer = renderer_of(SPEECH_STREAM, fake_speech.origin, deadline_seconds=5, cap_bytes=len(SPOKEN_WAV))
 
-        rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
-        chunks = [rendered.first] + [piece async for piece in rendered.rest if isinstance(piece, SoundChunk)]
-    finally:
-        origin.close()
+    rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
+    chunks = [rendered.first] + [piece async for piece in rendered.rest if isinstance(piece, SoundChunk)]
 
     assert [(chunk.audio, chunk.seconds) for chunk in chunks] == list(zip(parts, (0.05, 0.05), strict=True))

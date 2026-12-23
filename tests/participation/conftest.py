@@ -13,7 +13,7 @@ from agents.calling import row_key
 from agents.mcp_server.hearing import MemberHearing
 from agents.mcp_server.redis_place_store import RedisPlaceStore
 from agents.member import LEASE_SECONDS
-from speech_client.testing import AudioAnswer, FakeSpeechService, Sentence, health_offering
+from speech_client.testing import AudioAnswer, Sentence, health_offering
 from speech_client.wire import HEALTH_PATH, VoiceId
 
 from hopin.agent.hearing import MemberHearingRecord
@@ -499,11 +499,10 @@ def speaking_behind(joined_agent):
 
 
 @pytest.fixture
-def fake_speech():
-    """The fake speech service; it offers every voice and speaks the scenes' sentence."""
-    with FakeSpeechService() as service:
-        service.answer_speech(AudioAnswer(Sentence((SOUND,))))
-        yield service
+def fake_speech(fake_speech):
+    """The fake speech service, which speaks the scenes' sentence."""
+    fake_speech.answer_speech(AudioAnswer(Sentence((SOUND,))))
+    return fake_speech
 
 
 @pytest.fixture

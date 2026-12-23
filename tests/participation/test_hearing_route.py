@@ -17,7 +17,6 @@ from speech_client.realtime_wire import SessionInput, SessionUpdate, SustainedSp
 from speech_client.relay import HOP_FRAME_BYTES, HOP_FRAME_SAMPLES, HopClose
 from speech_client.testing import (
     Close,
-    FakeSpeechService,
     Open,
     RefusalAnswer,
     Say,
@@ -547,11 +546,6 @@ class TestASocketThatTakesNoMore:
     """The hop's socket towards the speech client's own fake takes no more sound, which is what a service that stops
     reading causes. The test tells the client's connection so, as its transport would, so no kernel buffer's size
     decides when."""
-
-    @pytest.fixture
-    def fake_speech(self):
-        with FakeSpeechService() as service:
-            yield service
 
     @pytest.fixture(autouse=True)
     def the_stall_stays_within_the_write_bound(self, monkeypatch):
