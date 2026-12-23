@@ -293,6 +293,7 @@ class Speaking:
         # A floor names no hold once it gave way.
         holds = {agent_id: other.hold_id for agent_id, other in room.items()}
         begun = begin_sentence(speaker.agent_id, _floors_of(room))
+        _end_silence(queue, begun)
         if begun is SpeakRefusal.TAKEN:
             return begun
         self._queues[speaker.agent_id] = queue
@@ -736,6 +737,7 @@ class Speaking:
     ) -> None:
         self._voices.release(sentence.voice.id)
         queue.floor.sentence_ended()
+        _start_silence(queue)
         self._ended(agent, sentence.text, end)
         await self._advance(agent, queue, at_once=end is SentenceEnd.CONTINUED)
 
@@ -767,6 +769,7 @@ class Speaking:
         for no sound plays. `write` enters the line into the windows before it first awaits, so no window read says the
         place is free without it."""
         queue.floor.sentence_ended()
+        _start_silence(queue)
         try:
             await self._write(agent, sentence.text)
         except Exception as failure:
@@ -774,6 +777,29 @@ class Speaking:
                 sentence.answer.set_exception(failure)
             return
         _answer(sentence, SpeakFallback.WRITTEN)
+
+
+def _start_silence(queue: SpeakingQueue) -> None:
+    """A sentence of the queue's agent ended by itself: it is silent from now on when nothing of it plays, waits,
+    renders or is held."""
+    if _nothing_stands(queue.floor) and not queue.floor.renders:
+        queue.silence = StepTimer(
+            "agent_silence.ended",
+            _STEPS,
+            room_ref=room_reference(queue.agent.room_id),
+            agent_id=queue.agent.agent_id,
+        )
+
+
+def _end_silence(queue: SpeakingQueue, begun: object) -> None:
+    """The silent agent asks for the floor, which `begun` answers: its silence ends, refused when another agent took
+    the floor meanwhile."""
+    silence, queue.silence = queue.silence, None
+    if silence is None:
+        return
+    if begun is SpeakRefusal.TAKEN:
+        silence.refuse(SpeakRefusal.TAKEN.value)
+    silence.end()
 
 
 async def _close(rendered: RenderedSentence | VoiceFailure) -> None:

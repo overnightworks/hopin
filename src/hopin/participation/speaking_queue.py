@@ -119,15 +119,17 @@ class SpeakingQueue:
     """One agent's sentences, kept from its first one until its speaking ends; the queue itself names that span. Its
     `floor` orders them and holds them. The playing or held sentence has played `played` seconds in the runs before the
     one that began at `resumed_at`, which none does while it is held. `hold_timer` is the step of the `agent_hold.ended`
-    line of the hold that stands, which the end of the hold hands on. `stopping` is the id of a hold that arose over a
-    playing sentence and is not placed yet: the floor states no id until it is. `finishing` is the play to its end
-    that such a hold lets its sentence have, `played_out` says its end came, and `reported` that the seats reported
+    line of the hold that stands, which the end of the hold hands on. `silence` is the step of the `agent_silence.ended`
+    line while the agent says nothing after a sentence that ended by itself. `stopping` is the id of a hold that arose
+    over a playing sentence and is not placed yet: the floor states no id until it is. `finishing` is the play to its
+    end that such a hold lets its sentence have, `played_out` says its end came, and `reported` that the seats reported
     before it did.
     `waiting_call` is the call of the one choice that waits for the talk-over, the floor's `choice_waits`."""
 
     agent: DialedAgent
     floor: Floor[WaitingSentence]
     hold_timer: StepTimer | None = None
+    silence: StepTimer | None = None
     played: float = 0.0
     resumed_at: float | None = None
     stopping: str | None = None
