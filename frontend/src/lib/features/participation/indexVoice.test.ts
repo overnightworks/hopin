@@ -471,7 +471,7 @@ describe("an agent's voice", () => {
         expect(tileActivities(page)).toEqual([AGENT_ACTIVITY.PRESENT]);
     });
 
-    it("CALL-60, CALL-167: shows only the agent whose sound plays as speaking while two agents' sounds overlap", async () => {
+    it("CALL-60, CALL-157: shows only the agent whose sound plays as speaking while two agents' players sound", async () => {
         const page = await pageWithAgents("a1", "a2");
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
         page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a2", "second"));

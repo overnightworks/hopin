@@ -8,8 +8,15 @@ from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 from speech_client.realtime_wire import SpeechStarted, TranscriptDelta
 from speech_client.wire import VoiceId, Word
 
-from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS, HoldOutcome, ParticipationSignal
-from tests.participation.support.speaking import hold_report
+from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS, ParticipationSignal
+from tests.participation.support.hearing_scene import (
+    lasts,
+    partial_of,
+    says_a_word,
+    seat_stops,
+    talks_over_until_held,
+    window_when,
+)
 from tests.participation.support.speaking_scene import refusal_of
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
@@ -17,7 +24,6 @@ from tests.support.fake_speech import ITEM, WAIT_SECONDS, a_sentence, a_voice_th
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import event_stream, offering, silent_wav, speaking
-from tests.support.waiting import wait_for
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_speech_origin]
 
@@ -51,36 +57,6 @@ def agent_speaking(joined_agent):
     joined_agent.owner.frame_of_type(ParticipationSignal.AGENT_HEARING.value)
     speak(joined_agent)
     return joined_agent
-
-
-def window_when(scene, condition):
-    """The agent's window once `condition` holds of it; the server handles the service's events on its own thread."""
-    return wait_for(scene.window, condition)
-
-
-def lasts(session):
-    """The service's events of a person's voice that has lasted its bound."""
-    for event in a_voice_that_lasts():
-        session.say(event)
-
-
-def seat_stops(scene, played_seconds=0.0):
-    """Each seat of the call reports that its player holds the sound of the hold it was told, `played_seconds` in."""
-    for seat in (scene.owner, scene.member):
-        held = seat.frame_of_type(ParticipationSignal.AGENT_HELD.value)
-        outcome = HoldOutcome.HELD_AFTER_END if held["plays_out"] else HoldOutcome.HELD
-        seat.send(hold_report(held, outcome, voice_id=held["voice_id"], played_seconds=played_seconds))
-
-
-def partial_of(scene, text):
-    return lambda window: "talked_over" in window and window["talked_over"]["speech"][0]["text"] == text
-
-
-def says_a_word(scene, session, word="Moment"):
-    """The person says a word in the turn that talks over the agent, which the window shows as their partial, so no
-    hold of that talk-over goes on by itself."""
-    session.say(TranscriptDelta(item_id=ITEM, delta=word))
-    window_when(scene, partial_of(scene, word))
 
 
 class TestAPersonTalksOverTheAgentThroughTheRoute:
@@ -422,15 +398,7 @@ class TestTheAgentIsToldHowFarEverySeatHeard:
 @pytest.fixture
 def held_agent(agent_speaking, fake_speech):
     """The scene whose agent's sentence plays and who is held, the owner's hop gone."""
-    with hop(agent_speaking) as socket:
-        socket.send_bytes(SOUND)
-        session = fake_speech.sessions.wait_for(1)
-        lasts(session)
-        says_a_word(agent_speaking, session)
-        seat_stops(agent_speaking)
-        window_when(agent_speaking, lambda window: "interrupted" in window)
-        session.hang_up()
-        closed_with(socket)
+    talks_over_until_held(agent_speaking, fake_speech)
     return agent_speaking
 
 

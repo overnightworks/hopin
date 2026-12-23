@@ -36,6 +36,7 @@ from tests.participation.support.speaking import (
     talks_over,
     turn_ends,
     voice_ids,
+    voicing,
     word_marks,
 )
 
@@ -286,7 +287,7 @@ class TestAWordlessHoldGoesOn:
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
         rendering_sentence = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
         )
         await entered.wait()
         known = asyncio.all_tasks()
@@ -311,8 +312,8 @@ class TestAWordlessHoldGoesOn:
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
-        await participation.speak(GUEST, room_id, "Eins", streamed.render)
-        waiting = asyncio.create_task(participation.speak(GUEST, room_id, "Zwei", rendering()))
+        await participation.speak(GUEST, room_id, "Eins", voicing(streamed.render))
+        waiting = asyncio.create_task(participation.speak(GUEST, room_id, "Zwei", voicing(rendering())))
         await settled()
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
         await streamed.breaks_off(VoiceFailure.CUT)
@@ -415,7 +416,9 @@ class TestTheHoldThatWentOn:
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
         rendered, entered = asyncio.Event(), asyncio.Event()
         speaking_over = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Zwei", still_rendering(rendered, entered), interrupted=NamedHold("1"))
+            participation.speak(
+                GUEST, room_id, "Zwei", voicing(still_rendering(rendered, entered)), interrupted=NamedHold("1")
+            )
         )
         await entered.wait()
         await turn_ends(participation, hops, guest.peer_id)

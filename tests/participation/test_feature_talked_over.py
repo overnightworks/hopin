@@ -50,19 +50,15 @@ class TestAPersonTalksOverASentence:
 
         assert talked_over_record(participation, GUEST, room_id) == ("1", False, [("guest", "")])
 
-    async def test_call_54_only_the_agent_that_hears_the_person_is_talked_over(self, participation, hops, call):
+    async def test_call_54_an_agent_that_does_not_hear_the_person_is_not_talked_over(self, participation, hops, call):
         """CALL-54, CALL-93."""
         host, guest, *_ = call
         room_id = room_of(host)
-        await speak(participation, room_id=room_id, render=LONG)
         await speak(participation, room_id=room_id, render=LONG, who=HOST)
 
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
 
-        assert [talked_over_record(participation, person, room_id) for person in (GUEST, HOST)] == [
-            ("1", False, [("guest", "")]),
-            None,
-        ]
+        assert talked_over_record(participation, HOST, room_id) is None
 
     async def test_call_54_a_person_the_sponsor_switched_the_agents_hearing_off_for_does_not_talk_it_over(
         self, participation, hops, call

@@ -268,7 +268,7 @@ class TestTheVoiceOfASentence:
         """CALL-60, CALL-112."""
         joined_agent.add_second_agent()
 
-        speak(joined_agent)
+        speak_until_it_ends(joined_agent)
         speak(joined_agent, token=joined_agent.second_token)
 
         assert [spoken_request(request).voice for request in speech_requests(speech_origin)] == [

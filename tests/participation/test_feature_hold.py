@@ -5,6 +5,7 @@ may hear whom."""
 import asyncio
 
 import pytest
+import pytest_asyncio
 from agents.member import (
     CONTINUE_SPEAKING_TOOL,
     STOP_SPEAKING_TOOL,
@@ -18,6 +19,7 @@ from agents.member import (
 from hopin.agent.tools import CALL_KIND, participation_tools
 from hopin.participation.participants import Caller
 from hopin.participation.vocabulary import (
+    HOLD_REPORT_BOUND_SECONDS,
     SENTENCES_WAITING_PER_AGENT,
     AgentRefusal,
     NamedHold,
@@ -42,6 +44,7 @@ from tests.participation.support.speaking import (
     hold_of_a_playing_sentence,
     hold_with_a_sentence_waiting,
     holds,
+    rendering,
     renders_failing,
     settled,
     sounds,
@@ -51,9 +54,11 @@ from tests.participation.support.speaking import (
     stops,
     talks_over,
     voice_ids,
+    voicing,
     waiting_to_speak,
     window_texts,
 )
+from tests.signaling.support.browsers import HeldWrite
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -97,7 +102,7 @@ class TestAPersonStartsSpeaking:
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
         rendering_sentence = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
         )
         try:
             await entered.wait()
@@ -130,7 +135,7 @@ class TestAPersonStartsSpeaking:
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
         rendering_sentence = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
         )
         try:
             await entered.wait()
@@ -166,7 +171,7 @@ class TestAPersonStartsSpeaking:
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
         rendering_sentence = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
         )
         try:
             await entered.wait()
@@ -198,16 +203,15 @@ class TestAPersonStartsSpeaking:
 
         assert (standing(participation, room_id), stops(host)) == ((None, None), [])
 
-    async def test_call_69_only_the_agent_that_hears_the_person_is_held(self, participation, hops, call):
+    async def test_call_69_an_agent_that_does_not_hear_the_person_is_not_held(self, participation, hops, call):
         """CALL-69."""
         host, guest, *_ = call
         room_id = room_of(host)
-        await speak(participation, room_id=room_id, render=LONG)
         await speak(participation, room_id=room_id, render=LONG, who=HOST)
 
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
 
-        assert [standing(participation, room_id, person) for person in (GUEST, HOST)] == [("1", False), (None, None)]
+        assert (standing(participation, room_id, HOST), stops(host), holds(host)) == ((None, None), [], [])
 
     async def test_call_69_a_person_starting_while_the_agent_is_held_opens_no_second_hold_and_tells_no_second_frame(
         self, participation, hops, call
@@ -363,7 +367,7 @@ class TestAStopWhileHeld:
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
         rendering_sentence = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
         )
         await entered.wait()
         await talks_over(participation, hops, room_id, guest.peer_id)
@@ -423,7 +427,7 @@ class TestAStopThatOnlyDropsDuringAHold:
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
         rendering_sentence = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
         )
         await entered.wait()
         await talks_over(participation, hops, room_id, guest.peer_id)
@@ -445,7 +449,7 @@ class TestTheStopToolOverAHoldWithNoStartedSentence:
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
         rendering_sentence = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
         )
         try:
             await entered.wait()
@@ -508,7 +512,7 @@ class TestTheHoldEnds:
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
-        await participation.speak(GUEST, room_id, "Eins", streamed.render)
+        await participation.speak(GUEST, room_id, "Eins", voicing(streamed.render))
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
 
         await streamed.breaks_off(VoiceFailure.CUT)
@@ -525,7 +529,7 @@ class TestTheHoldEnds:
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
-        await participation.speak(GUEST, room_id, "Eins", streamed.render)
+        await participation.speak(GUEST, room_id, "Eins", voicing(streamed.render))
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
 
         await streamed.ends_after(SENTENCE_MS)
@@ -577,6 +581,75 @@ class TestTheHoldEnds:
             sorted([HELD.value, VOICE.value]),
             ("1", False),
         )
+
+
+class TestAHoldBeingToldWhileASeatsWriteBlocks:
+    @pytest_asyncio.fixture
+    async def held_while_the_host_seat_blocks(self, participation, hops, call):
+        """The room, the blocked write and the guest's voice lasting, which waits on that write."""
+        host, guest, *_ = call
+        room_id = room_of(host)
+        await speak(participation, room_id=room_id, render=LONG)
+        held = HeldWrite(host.socket, first_only=True)
+        starting = asyncio.create_task(talks_over(participation, hops, room_id, guest.peer_id))
+        await held.reached()
+        yield room_id, held, starting
+        held.release.set()
+        await asyncio.gather(starting, return_exceptions=True)
+
+    async def test_call_69_the_agent_is_not_held_once_paused(
+        self, participation, call, held_while_the_host_seat_blocks
+    ):
+        """CALL-69."""
+        _, guest, *_ = call
+        room_id, held, starting = held_while_the_host_seat_blocks
+
+        await guest.drop()
+        held.release.set()
+        started = await asyncio.gather(starting, return_exceptions=True)
+
+        window = participation.read_window(GUEST, room_id)
+        assert (window.interrupted, started) == (None, [None])
+
+    @pytest.mark.parametrize(
+        ("choose", "answer", "told"),
+        [
+            pytest.param(
+                lambda participation, room_id: participation.speak(
+                    GUEST, room_id, "Neu", voicing(rendering()), interrupted=NamedHold("1")
+                ),
+                SpeakStarted.SPOKEN,
+                [HELD.value, STOP.value, VOICE.value],
+                id="speaks naming it",
+            ),
+            pytest.param(
+                lambda participation, room_id: participation.continue_speaking(GUEST, room_id, NamedHold("1")),
+                None,
+                [HELD.value, CONTINUED.value],
+                id="continues",
+            ),
+        ],
+    )
+    async def test_call_69_a_choice_naming_the_hold_is_accepted_and_told_after_the_hold(
+        self, participation, hops, call, held_while_the_host_seat_blocks, scheduler, choose, answer, told
+    ):
+        """CALL-69, CALL-185."""
+        _, guest, *_ = call
+        room_id, held, starting = held_while_the_host_seat_blocks
+        known = asyncio.all_tasks()
+        await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
+
+        choosing = asyncio.create_task(choose(participation, room_id))
+        await settled()
+        held.release.set()
+        await starting
+        await settled()
+        await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
+        answered = await choosing
+        await announced_since(known)
+
+        # The first sound is the voice of the sentence that played before the hold.
+        assert (answered, sounds(guest)[1:]) == (answer, told)
 
 
 class TestEveryDropAfterAHoldEndsTheSoundBeforeAnyNewVoice:
@@ -641,14 +714,26 @@ class TestEveryDropAfterAHoldEndsTheSoundBeforeAnyNewVoice:
 
         assert sounds(host) == [VOICE.value, HELD.value, STOP.value]
 
-    async def test_call_70_a_park_with_no_hold_tells_no_stop(self, participation, call):
-        """CALL-70."""
+    @pytest.mark.parametrize(
+        ("passes", "heard"),
+        [
+            pytest.param(0, [VOICE.value, STOP.value], id="its sentence plays"),
+            pytest.param(SENTENCE_MS / 1000, [VOICE.value], id="its sentence has ended"),
+        ],
+    )
+    async def test_call_435_a_park_with_no_hold_tells_a_stop_only_for_a_playing_sentence(
+        self, participation, call, scheduler, passes, heard
+    ):
+        """CALL-435."""
         host, guest, *_ = call
-        await speak(participation, room_id=room_of(host), render=LONG)
+        await speak(participation, room_id=room_of(host))
+        await scheduler.advance(passes)
+        known = asyncio.all_tasks()
 
         await guest.drop()
+        await announced_since(known)
 
-        assert sounds(host) == [VOICE.value]
+        assert sounds(host) == heard
 
 
 class TestASeatThatJoinsDuringAHold:
