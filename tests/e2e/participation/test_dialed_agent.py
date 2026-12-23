@@ -39,23 +39,23 @@ def test_a_dialed_in_agent_shows_as_a_tile_every_page_sees_and_its_sponsor_or_th
     page_errors: list[str],
     agent_of: Callable[[Page], Agent],
     member_of: Callable[[Page], Any],
-    grant_adders: Callable[[str], None],
+    grant_callers: Callable[[str, str], None],
 ) -> None:
     """CALL-48, CALL-49, CALL-50: A dialed-in agent shows with its sponsor; its sponsor or the host sends it away from
-    its here row in More, and a member of the adders group who is not its sponsor sees the tile and no here row."""
+    its here row in More, and a holder of the sponsor's callers group sees the tile and no here row."""
     host, invite_link = open_host(open_person, e2e_server.base_url, page_errors, DESKTOP)
+    bystander = join(open_person, invite_link, DESKTOP, (RECORD_PEER_CONNECTIONS,), page_errors)
+    wait_for_peer_count(host, 1)
+    wait_for_peer_count(bystander, 1)
     guest = join(
         open_person,
         invite_link,
         DESKTOP,
         (RECORD_PEER_CONNECTIONS,),
         page_errors,
-        before_join=lambda page: grant_adders(member_of(page).account.id),
+        before_join=lambda page: grant_callers(member_of(page).account.id, member_of(bystander).account.id),
     )
-    wait_for_peer_count(host, 1)
-    wait_for_peer_count(guest, 1)
-    bystander = join(open_person, invite_link, DESKTOP, (RECORD_PEER_CONNECTIONS,), page_errors)
-    wait_for_peer_count(bystander, 2)
+    wait_for_peer_count(guest, 2)
 
     agent_of(bystander).dial_in("Claude")
 

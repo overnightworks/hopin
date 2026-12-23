@@ -25,9 +25,9 @@ INVITATION_WAKE_SECONDS = 20
 
 
 class Scene:
-    """The host, the agent's owner and a member of the adders group in one call, and the owner's scripted agent. The
-    agent registers with its first call (`agent_listens` or `standings`); it holds no place yet. The member adds the
-    agents, or the owner from their own seat when `owner_adds`."""
+    """The host, the agent's owner and a member who holds the owner's callers group in one call, and the owner's
+    scripted agent. The agent registers with its first call (`agent_listens` or `standings`); it holds no place yet. The
+    member adds the agents, or the owner from their own seat when `owner_adds`."""
 
     def __init__(
         self,
@@ -36,7 +36,7 @@ class Scene:
         server: RunningServer,
         page_errors: list[str],
         form_factor: dict[str, Any],
-        grant_adders: Callable[[str], None],
+        grant_callers: Callable[[str], None],
         agent: OwnAccountAgent,
         *,
         owner_adds: bool = False,
@@ -52,15 +52,13 @@ class Scene:
         self.owner = record_page_errors(open_person(username=OWNER_USERNAME, **form_factor), page_errors)
         if before_owner_joins is not None:
             before_owner_joins(self.owner)
-        if owner_adds:
-            grant_adders(member_of(self.owner).account.id)
         join_by_link(self.owner, self.link)
         self.member = join(
             open_person,
             self.link,
             form_factor,
             page_errors=page_errors,
-            before_join=lambda page: grant_adders(member_of(page).account.id),
+            before_join=lambda page: grant_callers(member_of(page).account.id),
         )
         wait_until_in_the_call(self.owner)
         wait_until_in_the_call(self.member)

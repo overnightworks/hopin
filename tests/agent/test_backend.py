@@ -78,7 +78,7 @@ def world(sign_in_settings):
 
 class TestThePerson:
     async def test_ask_reads_the_starters_groups_on_one_refresh_grant_and_asks_for_no_other_token(self, world):
-        """GM-20: Ask reads the starters groups on one refresh grant and asks for no other token."""
+        """GM-47: Ask reads the starters groups on one refresh grant and asks for no other token."""
         starter, member = world.starter()
         grant_groups(world.issuer, member.account.id, ("/scenario/one", "/scenario/two"))
 
@@ -170,7 +170,7 @@ class TestThePerson:
 
 class TestHeldGrants:
     async def test_a_run_cancelled_during_its_refresh_grant_stores_the_rotation_and_starts_no_turn(self, world):
-        """GM-20: A run cancelled during its refresh grant stores the rotation and starts no turn."""
+        """GM-46: A run cancelled during its refresh grant stores the rotation and starts no turn."""
         starter, member = world.starter()
         seeded = world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value()
         hold = hold_grants(world.issuer, "refresh_token")

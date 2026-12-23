@@ -5,7 +5,7 @@ import asyncio
 import pytest
 import pytest_asyncio
 from agents.mcp_server import Caller as FrontCaller
-from agents.member import LEASE_SECONDS, PlaceRef, Sense, place_window_uri
+from agents.member import INVITATION_SECONDS, LEASE_SECONDS, PlaceRef, Sense, place_window_uri
 from agents.tools import Principal
 from logline.testing import captured
 from pydantic import ValidationError
@@ -35,6 +35,7 @@ from tests.participation.support.own_accounts import (
     acceptance_of_standing,
     add_the_offered_agent,
     agent_calls_and_listens,
+    let_reads_finish,
     owner_and_member_offered_the_agent,
 )
 from tests.participation.support.people import person_named, room_of
@@ -47,7 +48,7 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.asyncio,
     pytest.mark.hears,
-    pytest.mark.usefixtures("owner_and_guest_add_agents"),
+    pytest.mark.usefixtures("guest_may_call_the_owners_agents"),
 ]
 
 GUEST = person_named("guest")
@@ -209,6 +210,31 @@ class TestTheDefault:
 
         assert hearing_frames(member) == [(agent.agent_id, True)]
         assert isinstance(await open_hearing(participation, person_named("guest"), member.peer_id), HearingHandle)
+
+    @pytest.mark.parametrize("between", ["the_other_seat_presses", "the_calling_seat_leaves", "the_call_lapses"])
+    async def test_call_284_the_switch_starts_on_only_at_the_seat_that_called_not_at_its_persons_other_seat(
+        self, link, participation, wall_clock, invited_by_the_member, between
+    ):
+        """CALL-284: The person's other seat never starts on for the call their first seat made, and a call made again
+        from the other seat, after the first one lapsed, starts on there."""
+        owner, member, standing = invited_by_the_member
+        second = await link.join("guest", owner.room_id)
+        await let_reads_finish()
+        match between:
+            case "the_other_seat_presses":
+                standing = await add_the_offered_agent(participation, second)
+                starts = [(member, True), (second, False)]
+            case "the_calling_seat_leaves":
+                await member.drop(1000)
+                starts = [(second, False)]
+            case "the_call_lapses":
+                wall_clock.step(INVITATION_SECONDS)
+                standing = await add_the_offered_agent(participation, second)
+                starts = [(member, False), (second, True)]
+
+        agent = await participation.accept(AGENT, acceptance_of_standing(owner.room_id, standing), None)
+
+        assert [hearing_frames(seat) for seat, _ in starts] == [[(agent.agent_id, on)] for _, on in starts]
 
     @pytest.mark.parametrize("adder", [OWNER, "guest"], ids=["the_sponsor", "another_member"])
     async def test_call_286_a_join_records_the_bringers_on_and_nothing_for_any_other_seat(

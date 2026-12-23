@@ -2,10 +2,10 @@ import pytest
 from agents.calling import ControlRefusal
 
 from hopin.config.constants import ErrorReason, SignalType
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
-from tests.participation.support.own_accounts import here_told_to
+from tests.participation.support.own_accounts import here_told_to, let_reads_finish
 from tests.participation.support.people import person_named, room_of
+from tests.support.callers import callers_of
 
 pytestmark = pytest.mark.integration
 
@@ -55,21 +55,26 @@ class TestRemovalFromTheTile:
         assert [frames_of(browser, ParticipationSignal.AGENT_LEFT) for browser in (host, guest, bystander)] == [[]] * 3
         assert await participation.leave(person_named("guest"), room_of(host)) is None
 
-    async def test_call_49_a_member_who_is_not_its_sponsor_is_refused_and_no_read_is_dispatched(
-        self, link, participation, groups_of_seat, group_reads
+    @pytest.mark.parametrize("who", ["bystander", "guest"], ids=["the_sponsors_callers", "the_sponsors_other_seat"])
+    async def test_call_49_who_is_not_the_sponsors_seat_is_refused_with_no_read_and_no_here_row(
+        self, link, participation, groups_of_seat, group_reads, who
     ):
-        """CALL-327: a person's own agent is the sponsor's and the host's alone; a member of the adders group is not."""
-        groups_of_seat["bystander"] = frozenset({AGENT_ADDERS_GROUP})
-        host, _guest, bystander, agent = await three_in_a_call_with_an_agent_of_the_guest(link, participation)
+        """CALL-327: a person's own agent is the sponsor's seat's and the host's alone; neither a holder of the
+        sponsor's callers group nor another seat of the sponsor is either."""
+        groups_of_seat["bystander"] = callers_of("guest")
+        host, guest, bystander, agent = await three_in_a_call_with_an_agent_of_the_guest(link, participation)
+        other = bystander if who == "bystander" else await link.join("guest", guest.room_id)
+        await let_reads_finish()
         reads_before = len(group_reads)
 
-        await remove(bystander, agent)
+        await remove(other, agent)
 
         assert (
-            [frame["reason"] for frame in frames_of(bystander, ParticipationSignal.AGENT_REFUSED)],
+            [frame["reason"] for frame in frames_of(other, ParticipationSignal.AGENT_REFUSED)],
             frames_of(host, ParticipationSignal.AGENT_LEFT),
             len(group_reads),
-        ) == ([ControlRefusal.NOT_ALLOWED.value], [], reads_before)
+            here_told_to(other) or [],
+        ) == ([ControlRefusal.NOT_ALLOWED.value], [], reads_before, [])
 
     @pytest.mark.parametrize(
         ("who", "named"), [("guest", True), ("host", True), ("bystander", False)], ids=["sponsor", "host", "other"]

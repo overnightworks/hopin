@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from agents.calling import callers_group
+
 from hopin.participation.vocabulary import AgentRefusal
 
 if TYPE_CHECKING:
@@ -13,10 +15,14 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class OwnAccount:
-    """What an agent with an account of its own says about itself: its owner's subject and its name."""
+    """What an agent with an account of its own says about itself: its owner's subject and its name. An owner subject
+    that names no single callers group fails here, so only that agent's own requests fail."""
 
     owner_subject: str
     name: str
+
+    def __post_init__(self) -> None:
+        callers_group(self.owner_subject)
 
 
 @dataclass(frozen=True)

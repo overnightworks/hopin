@@ -3,7 +3,6 @@ from agents.calling import ControlRefusal
 from agents.member import LEASE_SECONDS
 
 from hopin.config.constants import SignalType
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.own_accounts import (
     AGENT,
@@ -15,6 +14,7 @@ from tests.participation.support.own_accounts import (
     let_reads_start,
     offers_sent_to,
 )
+from tests.support.callers import callers_of
 from tests.support.signaling_fakes import text_frame
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -55,7 +55,7 @@ class TestAGroupReadThatIsStillRunning:
 class TestAnAddWhoseFreshReadIsStillRunning:
     async def add_with_a_held_read(self, link, participation, groups_of_seat, group_reads, listeners):
         owner = await link.join(OWNER)
-        groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
+        groups_of_seat["guest"] = callers_of(OWNER)
         member = await link.join("guest", owner.room_id)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
