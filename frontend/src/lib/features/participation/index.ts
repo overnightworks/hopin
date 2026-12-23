@@ -9,7 +9,7 @@ import "./participation.css";
 import AgentLine from "./AgentLine.svelte";
 import AgentOffers from "./AgentOffers.svelte";
 import { installEarMarks } from "./earMarks.ts";
-import { createHearingCapture } from "./hearing.ts";
+import { createHearingCapture, type HearingCapture } from "./hearing.ts";
 import { createLooks } from "./looking.ts";
 import {
     agentIdOfRow,
@@ -96,6 +96,16 @@ function captureClosedReporter(core: FeatureCore): (closed: boolean) => void {
     return (closed) => {
         core.send({ type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed });
     };
+}
+
+/** The capture follows the person's microphone, and is told each time the session turns live. */
+function followCore(core: FeatureCore, capture: HearingCapture) {
+    core.onMicrophone((stream) => {
+        capture.setStream(stream);
+    });
+    core.onSessionLive(() => {
+        capture.sessionLive();
+    });
 }
 
 export function install(core: FeatureCore<ParticipationFrameByType>): Promise<void> {
@@ -404,12 +414,7 @@ export async function installWith(
         if (agentId === undefined) return;
         core.send({ type: PARTICIPATION_SIGNAL.AGENT_FIGURE_ENDED, agent_id: agentId, code });
     });
-    core.onMicrophone((stream) => {
-        capture.setStream(stream);
-    });
-    core.onSessionLive(() => {
-        capture.sessionLive();
-    });
+    followCore(core, capture);
     core.onCallEnded(() => {
         looks.end();
         for (const agentId of shown.keys()) hide(agentId);
