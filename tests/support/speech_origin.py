@@ -95,6 +95,15 @@ def event_stream(*audio: bytes, words: tuple[Word, ...] | None = None, terminate
     then the marks of its one voice sentence, `words` being none for a voice that marks nothing, and `done`;
     unterminated, it ends after the audio."""
     events = b"".join(_audio_delta(part) for part in audio) + (_marks_and_done(words) if terminated else b"")
+    return _event_answer(events, terminated=terminated)
+
+
+def event_stream_past_its_done(audio: bytes) -> bytes:
+    """An `sse` answer that breaks the wire: the whole WAV and `done`, then one more audio event."""
+    return _event_answer(_audio_delta(audio) + _marks_and_done(None) + _audio_delta(audio), terminated=True)
+
+
+def _event_answer(events: bytes, *, terminated: bool) -> bytes:
     return _chunked_head(EVENT_STREAM_MEDIA_TYPE) + _chunk(events) + (b"0\r\n\r\n" if terminated else b"")
 
 
