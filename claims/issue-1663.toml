@@ -1,0 +1,8 @@
+claim_id = "097995a9bd554fa6a5d3aa151c7b27e6"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "1c54bdc0ef6db86c4c1f70950ded6e6382e2b4a3"
+branch = "claude/issue-1663-quality-v0390"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml", "quality/config.toml"]
+opened_commit = "be2e78642137f88beab34967a424d4b99cd9019a"
+whole_reason = "The pin and the entries it turns red move together."
