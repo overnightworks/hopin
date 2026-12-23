@@ -1,9 +1,10 @@
 """Which agent of a call may begin to speak, and who is told when that changes: the floors of the agents' queues, and
 the signal of each agent whose `place_floor` turns free, however another one gave up the floor.
 
-A floor stops keeping the place at many exits, so no exit tells anything. Every method of a floor first notes, once per
-room and step, which agents of the room read `taken`; after the running step, those of them that read `free` are told.
-A floor changes only inside its own methods, so no fall goes unseen, and nothing noted outlives the step."""
+A floor stops keeping the place at many exits, so no exit tells anything. Every method of a floor first notes which
+agents of the room read `taken`, at the first change of each task that changes one before the loop's next pass; in that
+pass those of them that read `free` are told. A floor changes only inside its own methods, so no fall goes unseen, and
+nothing noted outlives that pass."""
 
 import asyncio
 from functools import partial, wraps
@@ -59,7 +60,7 @@ class PlaceFloors:
         self._floors_in = floors_in
         self._joined_in = joined_in
         self._turned_free = turned_free
-        self._taken_before_the_step: dict[str, frozenset[str]] = {}
+        self._noted: dict[str, tuple[asyncio.Task[object] | None, frozenset[str]]] = {}
 
     def new_floor(self, room_id: str) -> Floor[WaitingSentence]:
         """The floor of a queue in the room, whose changes are told."""
@@ -70,17 +71,22 @@ class PlaceFloors:
         return place_floor(agent.agent_id, self._floors_in(agent.room_id))
 
     def _note_who_reads_taken(self, room_id: str) -> None:
-        """A floor of the room is about to change. A later change of the same step finds the note taken before it: a
-        floor that rose and fell within the step turned nobody free."""
-        if room_id in self._taken_before_the_step:
+        """A floor of the room is about to change. A change by another task than the one noted last adds who reads
+        `taken` by now, an agent refused in between among them. A later change of the same task adds nobody: between two
+        of them a held floor that gave way still counts as playing."""
+        task = asyncio.current_task()
+        noted = self._noted.get(room_id)
+        if noted is None:
+            asyncio.get_running_loop().call_soon(self._tell_the_freed, room_id)
+        elif noted[0] is task:
             return
-        self._taken_before_the_step[room_id] = frozenset(
+        taken = frozenset(
             agent.agent_id for agent in self._joined_in(room_id) if self.stated_to(agent) is PlaceFloor.TAKEN
         )
-        asyncio.get_running_loop().call_soon(self._tell_the_freed, room_id)
+        self._noted[room_id] = (task, taken if noted is None else noted[1] | taken)
 
     def _tell_the_freed(self, room_id: str) -> None:
-        taken = self._taken_before_the_step.pop(room_id)
+        _, taken = self._noted.pop(room_id)
         for agent in self._joined_in(room_id):
             if agent.agent_id in taken and self.stated_to(agent) is PlaceFloor.FREE:
                 self._turned_free(agent)
