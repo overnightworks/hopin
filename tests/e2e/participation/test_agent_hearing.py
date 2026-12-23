@@ -305,6 +305,8 @@ def test_the_ear_mark_begins_below_the_quality_icon_on_a_narrow_tile_and_ends_le
     assert all(lies_inside(box_of(bar), icon_box) for bar in icon.locator(".quality-bar").all())
     assert reason.evaluate(WORDS_ON_ONE_LINE)
     assert (column_box["y"] < icon_box["y"] + icon_box["height"]) == icon_is_beside
+    if icon_is_beside:
+        assert offset_in(mark, tile) == pytest.approx((CHIP_INSET_PIXELS,) * 2, abs=TOLERANCE_PIXELS)
 
 
 def test_a_screen_share_of_the_heard_person_carries_no_ear_mark(
