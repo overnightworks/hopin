@@ -14,7 +14,7 @@ from hopin.participation.vocabulary import VoiceFailure
 
 if TYPE_CHECKING:
     import asyncio
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Callable
 
     from hopin.participation.voice import StoredVoice
 
@@ -25,6 +25,14 @@ logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 def milliseconds(seconds: float) -> int:
     return round(seconds * MILLISECONDS_PER_SECOND)
+
+
+@dataclass(frozen=True)
+class SoundChunk:
+    """A chunk of the sound, and the seconds it adds to how long the sound that has arrived plays."""
+
+    audio: bytes = field(repr=False)
+    seconds: float
 
 
 @dataclass(frozen=True)
@@ -50,7 +58,7 @@ class WordMarks:
     ends: tuple[WordEnd, ...] | None
 
 
-type SoundPiece = bytes | WordMarks | SoundLength | VoiceFailure
+type SoundPiece = SoundChunk | WordMarks | SoundLength | VoiceFailure
 """A chunk of the sound, or the marks of the voice sentence it completed, then exactly one last piece: its length when
 the sound came whole, or why it broke off."""
 
@@ -117,12 +125,19 @@ def _rise_inside(ends: list[WordEnd], length: int) -> bool:
     return True
 
 
+@dataclass
+class ArrivedSound:
+    """How long the sound that has arrived of a sentence plays."""
+
+    seconds: float = 0.0
+
+
 @dataclass(frozen=True)
 class RenderedSentence:
     """A sentence whose sound has begun: its first chunk, and the pieces after it, which end with the sound's length or
     the failure that broke it off. Closing `rest` ends the rendering."""
 
-    first: bytes = field(repr=False)
+    first: SoundChunk
     rest: AsyncGenerator[SoundPiece] = field(repr=False)
 
 
@@ -131,14 +146,16 @@ async def fill(
     ended: asyncio.Future[int | VoiceFailure],
     marks: SoundMarks,
     pieces: AsyncGenerator[SoundPiece],
+    arrived: Callable[[float], None],
 ) -> None:
-    """Keep each chunk of the sound as it arrives, and its marks, and settle how it ended: whole with its length, or
-    broken off."""
+    """Keep each chunk of the sound as it arrives, telling `arrived` how long it plays, and its marks, and settle how
+    it ended: whole with its length, or broken off."""
     try:
         async for piece in pieces:
             match piece:
-                case bytes():
-                    voice.append(piece)
+                case SoundChunk(audio=audio, seconds=seconds):
+                    voice.append(audio)
+                    arrived(seconds)
                 case WordMarks():
                     marks.add(piece)
                 case SoundLength(duration_ms=duration_ms):

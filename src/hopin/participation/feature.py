@@ -76,7 +76,7 @@ if TYPE_CHECKING:
     from hopin.participation.looking import LookAnswer, Picture
     from hopin.participation.person import Person
     from hopin.participation.places import Place
-    from hopin.participation.speaking import Renderer, StopResult, VoicesOffered
+    from hopin.participation.speaking import StopResult, VoicesOffered, Voicing
     from hopin.participation.speaking_queue import ContinueResult, SpeakResult
     from hopin.participation.vocabulary import HopFailure
     from hopin.participation.voice import VoiceStore
@@ -313,7 +313,7 @@ class Participation(TransitionFeature):
         person: Person,
         room_id: str,
         text: str,
-        render: Renderer | None,
+        voicing: Voicing | None,
         offered: VoicesOffered | None = None,
         mood: FigureMood | None = None,
         interrupted: NamedHold | None = None,
@@ -324,7 +324,7 @@ class Participation(TransitionFeature):
         agent = await self._active_agent(person, room_id)
         if isinstance(agent, AgentRefusal):
             return agent
-        return await self._agent_speech.speak(agent, text, render, offered, mood, interrupted, keeps_queue=keeps_queue)
+        return await self._agent_speech.speak(agent, text, voicing, offered, mood, interrupted, keeps_queue=keeps_queue)
 
     async def stop_speaking(
         self, person: Person, room_id: str, interrupted: str | None = None, told_changes: int | None = None

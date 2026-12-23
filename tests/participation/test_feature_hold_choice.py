@@ -42,6 +42,7 @@ from tests.participation.support.speaking import (
     still_rendering,
     talks_over,
     voice_ids,
+    voicing,
     waiting_to_speak,
     window_texts,
 )
@@ -62,7 +63,7 @@ class TestAChoiceThatNamesTheHold:
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
         speaking = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Neu", rendering(), interrupted=NamedHold("1"))
+            participation.speak(GUEST, room_id, "Neu", voicing(rendering()), interrupted=NamedHold("1"))
         )
         await settled()
 
@@ -261,7 +262,9 @@ async def idless_speak_rendering_over_a_hold(participation, hops, call, *queued_
     for text in queued_texts:
         await waiting_to_speak(participation, text, room_id=room_id)
     rendered, entered = asyncio.Event(), asyncio.Event()
-    idless = asyncio.create_task(participation.speak(GUEST, room_id, "Ohne", still_rendering(rendered, entered)))
+    idless = asyncio.create_task(
+        participation.speak(GUEST, room_id, "Ohne", voicing(still_rendering(rendered, entered)))
+    )
     await entered.wait()
     await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
     return room_id, rendered, idless
@@ -322,7 +325,7 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         guest = call[1]
         room_id, rendered, idless = await idless_speak_rendering_over_a_hold(participation, hops, call)
         replaced = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Neu", rendering(), interrupted=NamedHold("1"))
+            participation.speak(GUEST, room_id, "Neu", voicing(rendering()), interrupted=NamedHold("1"))
         )
         await settled()
         rendered.set()
@@ -350,7 +353,9 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         guest = call[1]
         room_id, rendered, idless = await idless_speak_rendering_over_a_hold(participation, hops, call, "Drei")
         replying = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Zwei", rendering(), interrupted=NamedHold("1"), keeps_queue=True)
+            participation.speak(
+                GUEST, room_id, "Zwei", voicing(rendering()), interrupted=NamedHold("1"), keeps_queue=True
+            )
         )
         await settled()
         rendered.set()
@@ -371,7 +376,7 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         [
             pytest.param(
                 lambda participation, room_id: participation.speak(
-                    GUEST, room_id, "Neu", rendering(), interrupted=NamedHold("1")
+                    GUEST, room_id, "Neu", voicing(rendering()), interrupted=NamedHold("1")
                 ),
                 id="answered",
             ),
@@ -466,7 +471,7 @@ class TestAFreshVoiceVoidsTheWaitingChoice:
         hears_the_host(member_hearing, call)
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
         speaking = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Neu", rendering(), interrupted=NamedHold("1"))
+            participation.speak(GUEST, room_id, "Neu", voicing(rendering()), interrupted=NamedHold("1"))
         )
         await settled()
         waiting = voices.still_kept()
@@ -525,7 +530,7 @@ class TestALaterChoiceOrAStopWhileAChoiceWaits:
             ),
             pytest.param(
                 lambda participation, room_id: participation.speak(
-                    GUEST, room_id, "Neu", rendering(), interrupted=NamedHold("1")
+                    GUEST, room_id, "Neu", voicing(rendering()), interrupted=NamedHold("1")
                 ),
                 SpeakRefusal.STOPPED,
                 id="a speak answers stopped",
@@ -583,7 +588,7 @@ class TestAChoiceToldFewerChangesThanCounted:
             ),
             pytest.param(
                 lambda participation, room_id: participation.speak(
-                    GUEST, room_id, "Neu", rendering(), interrupted=NamedHold("1", 0)
+                    GUEST, room_id, "Neu", voicing(rendering()), interrupted=NamedHold("1", 0)
                 ),
                 SpeakRefusal.STALE,
                 id="a speak that names the hold",
@@ -628,7 +633,7 @@ class TestAChoiceToldFewerChangesThanCounted:
         rendered, entered = asyncio.Event(), asyncio.Event()
         speaking = asyncio.create_task(
             participation.speak(
-                GUEST, room_id, "Neu", still_rendering(rendered, entered), interrupted=NamedHold("1", 1)
+                GUEST, room_id, "Neu", voicing(still_rendering(rendered, entered)), interrupted=NamedHold("1", 1)
             )
         )
         await entered.wait()

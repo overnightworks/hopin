@@ -6,13 +6,11 @@
         view,
         onCall,
         onSendAway,
-        onOutcomeEnd,
         words,
     }: {
         view: AgentOffersView;
         onCall: (key: string) => void;
         onSendAway: (key: string) => void;
-        onOutcomeEnd: (key: string) => void;
         words: KitWords;
     } = $props();
 
@@ -23,5 +21,5 @@
 
 <!-- A refusal stays readable when the frame that refused also takes the control away. -->
 {#if view.shown || view.refusal}
-    <AgentControl {rows} full={view.full} {onCall} {onSendAway} {onOutcomeEnd} refusal={view.refusal} {words} />
+    <AgentControl {rows} full={view.full} {onCall} {onSendAway} refusal={view.refusal} {words} />
 {/if}

@@ -599,6 +599,7 @@ class TestThinking:
         ],
     )
     def test_call_68_every_seat_is_told_the_thinking_ended(self, thinking, ending):
+        """CALL-68, CALL-436."""
         ending(thinking)
 
         for seat in (thinking.owner, thinking.member):
@@ -688,6 +689,7 @@ class TestStatedTurnOutcome:
         ],
     )
     def test_call_73_every_seat_is_told_the_outcome_cleared(self, stopped, ending):
+        """CALL-73, CALL-436."""
         ending(stopped)
 
         for seat in (stopped.owner, stopped.member):

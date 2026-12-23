@@ -26,6 +26,7 @@ from tests.participation.support.speaking import (
     talked_over_at,
     talks_over,
     voice_ids,
+    voicing,
     window_texts,
     word_marks,
 )
@@ -129,7 +130,7 @@ class TestThePlaceStatesHowFarEverySeatHeard:
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
-        await participation.speak(GUEST, room_id, TEXT, streamed.render)
+        await participation.speak(GUEST, room_id, TEXT, voicing(streamed.render))
         await streamed.marked(word_marks((5, 400)))
         await scheduler.advance(PLAYED_SECONDS)
         await talks_over(participation, hops, room_id, guest.peer_id)
@@ -253,7 +254,7 @@ class TestEveryEndOfAHeldSentenceEntersTheHeardPart:
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
-        await participation.speak(GUEST, room_id, TEXT, streamed.render)
+        await participation.speak(GUEST, room_id, TEXT, voicing(streamed.render))
         await streamed.marked(WORDS)
         await scheduler.advance(PLAYED_SECONDS)
         await talks_over(participation, hops, room_id, guest.peer_id)
