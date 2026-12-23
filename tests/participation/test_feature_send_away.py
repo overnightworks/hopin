@@ -23,20 +23,17 @@ from tests.participation.support.own_accounts import (
     let_reads_start,
     offers_sent_to,
 )
-from tests.support.callers import callers_of
 from tests.support.signaling_fakes import ROOM_LIMIT
 
-pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.asyncio,
+    pytest.mark.usefixtures("guest_may_call_the_owners_agents"),
+]
 
 LEFT = ParticipationSignal.AGENT_LEFT
 OFFERS = ParticipationSignal.AGENT_OFFERS
 REFUSED = ParticipationSignal.AGENT_REFUSED
-
-
-@pytest.fixture(autouse=True)
-def members(groups_of_seat):
-    """The seat of `guest` belongs to the owner's callers group; the host, the owner and a bystander do not."""
-    groups_of_seat["guest"] = callers_of(OWNER)
 
 
 @dataclass

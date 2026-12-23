@@ -35,12 +35,11 @@ from tests.signaling.support.browsers import HeldClose, HeldWrite
 from tests.support.callers import callers_of
 from tests.support.signaling_fakes import ROOM_LIMIT, text_frame
 
-pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
-
-
-@pytest.fixture(autouse=True)
-def members(groups_of_seat):
-    groups_of_seat["guest"] = callers_of(OWNER)
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.asyncio,
+    pytest.mark.usefixtures("guest_may_call_the_owners_agents"),
+]
 
 
 class Invited:
