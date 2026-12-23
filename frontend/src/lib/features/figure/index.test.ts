@@ -98,16 +98,13 @@ describe("a figure on an agent's tile", () => {
         expect(looks).toEqual([{ kind: "figure", path: FIGURE_PATH, gestures: tile.gestures, room: tile.room }]);
     });
 
-    it("CALL-78: hands the look the framing the tile carried", async () => {
-        await drawn({ framing: "upperBody" });
+    it.each<[string, Tile, string[][]]>([
+        ["the framing the tile carried", { framing: "upperBody" }, [["upperBody"]]],
+        ["no framing for a tile that carries none", {}, []],
+    ])("CALL-78: hands the look %s", async (_name, tile, framings) => {
+        await drawn(tile);
 
-        expect(look.frame.mock.calls).toEqual([["upperBody"]]);
-    });
-
-    it("CALL-78: hands the look no framing for a tile that carries none", async () => {
-        await drawn();
-
-        expect(look.frame).not.toHaveBeenCalled();
+        expect(look.frame.mock.calls).toEqual(framings);
     });
 
     it("CALL-56: reports drawn once the step says the look is shown", async () => {
