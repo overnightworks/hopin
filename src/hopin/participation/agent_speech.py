@@ -86,6 +86,8 @@ class AgentSpeech:
             self._sound_ended,
             self._tell_the_sound_goes_on,
             self._in_own_turn,
+            places.joined_in,
+            speech.state_changed,
         )
         self._reports = HoldReports(places, self._speaking.current_hold, self._speaking.place)
         speech.hear_turns_through(self._turn)
@@ -226,7 +228,7 @@ class AgentSpeech:
     def _hold_placed(self, agent: DialedAgent) -> None:
         """The hold that was stopping the agent's sentence is placed: its window follows, and a wordless hold nobody
         speaks over goes on in a change of its own after that."""
-        self._speech.hold_changed(agent)
+        self._speech.state_changed(agent)
         self._go_on_once_nobody_speaks(agent)
 
     def _go_on_once_nobody_speaks(self, agent: DialedAgent) -> None:
@@ -282,7 +284,7 @@ class AgentSpeech:
     def _hold_ended(self, agent: DialedAgent, hold: EndedHold) -> None:
         """The hold over the agent ended: its window follows, and its line is written with the seats' reports, which are
         then forgotten."""
-        self._speech.hold_changed(agent)
+        self._speech.state_changed(agent)
         hold.timer.reason(hold.ending.value)
         if hold.played_seconds is not None:
             hold.timer.add(played_ms=milliseconds(hold.played_seconds))

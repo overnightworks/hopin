@@ -126,7 +126,7 @@ class SpeakingQueue:
     `waiting_call` is the call of the one choice that waits for the talk-over, the floor's `choice_waits`."""
 
     agent: DialedAgent
-    floor: Floor[WaitingSentence] = field(default_factory=Floor)
+    floor: Floor[WaitingSentence]
     hold_timer: StepTimer | None = None
     played: float = 0.0
     resumed_at: float | None = None

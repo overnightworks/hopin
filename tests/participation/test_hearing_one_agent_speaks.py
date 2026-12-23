@@ -264,9 +264,7 @@ class TestAHeldAgentThatGivesWay:
 
 
 class TestTheRefusedAgentIsWoken:
-    def test_call_459_its_open_listen_is_told_when_speech_refuses_the_speakers_style(
-        self, joined_agent, speech_origin
-    ):
+    def test_call_459_its_open_listen_is_told_when_speech_refuses_the_speakers_style(self, joined_agent, speech_origin):
         """CALL-459; row 23 of the scenario matrix."""
         joined_agent.add_second_agent(voices=[VoiceId.RYAN])
         speech_origin.serve(SPEECH_PATH, refusal_answer(RefusalCode.INVALID_REQUEST, "instructions"), held=True)

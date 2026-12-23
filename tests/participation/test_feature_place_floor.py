@@ -91,6 +91,15 @@ async def refused_while_the_speaker_renders(participation, window_changes, room_
     return rendering_one
 
 
+async def is_held_with_nobody_having_heard_a_word(participation, hops, call):
+    """The speaker's playing sentence is held by the guest's voice, each seat having overtaken the hold."""
+    host, guest, *_ = call
+    await talks_over(participation, hops, room_of(host), guest.peer_id)
+    await settled()
+    for seat in (host, guest):
+        await seat_reports(seat, HoldOutcome.OVERTAKEN)
+
+
 async def ends_its_render(rendering_one):
     """The held render returns and everything the speaker's call started has run."""
     rendering_one.release.set()
@@ -183,15 +192,12 @@ class TestTheFloorFallsFree:
     ):
         """CALL-459; row 26 of the scenario matrix: the person still speaks when the speaker stops, and no seat heard a
         word of the next sentence, each having overtaken the hold."""
-        host, guest, *_ = call
+        host, *_ = call
         room_id = room_of(host)
         await speak(participation, "Eins", room_id=room_id)
         await waiting_to_speak(participation, "Zwei", render=LONG, room_id=room_id)
         await scheduler.advance(SENTENCE_SECONDS)
-        await talks_over(participation, hops, room_id, guest.peer_id)
-        await settled()
-        for seat in (host, guest):
-            await seat_reports(seat, HoldOutcome.OVERTAKEN)
+        await is_held_with_nobody_having_heard_a_word(participation, hops, call)
         assert floor_of(participation, HOST, room_id) is PlaceFloor.TAKEN
         window_changes.clear()
 
@@ -260,9 +266,7 @@ class TestTheFloorFallsFree:
 
         async def reads_on_every_pass():
             while True:
-                reads.append(
-                    (floor_of(participation, HOST, room_id), "Zwei" in lines_of(participation, HOST, room_id))
-                )
+                reads.append((floor_of(participation, HOST, room_id), "Zwei" in lines_of(participation, HOST, room_id)))
                 await asyncio.sleep(0)
 
         reader = asyncio.create_task(reads_on_every_pass())
@@ -320,9 +324,7 @@ class TestWhoIsSignalled:
 
         assert [window_changes.count((agent, room_id)) for agent in agents.values()] == [0, 1, 1, 1, 1]
 
-    async def test_call_459_an_agent_of_another_call_is_not_signalled(
-        self, link, participation, call, window_changes
-    ):
+    async def test_call_459_an_agent_of_another_call_is_not_signalled(self, link, participation, call, window_changes):
         """CALL-459."""
         host, *_ = call
         other, _ = await host_and_guest(link)
@@ -347,8 +349,10 @@ class TestWhoIsSignalled:
         self, participation, hops, call, window_changes
     ):
         """CALL-459, CALL-433: the floor the new speaker takes was free to it, and turns taken for the held one."""
-        _, guest, *_ = call
-        room_id = await hold_of_a_playing_sentence(participation, hops, call)
+        host, guest, *_ = call
+        room_id = room_of(host)
+        await speak(participation, room_id=room_id, render=LONG)
+        await is_held_with_nobody_having_heard_a_word(participation, hops, call)
         await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         await settled()
         window_changes.clear()
@@ -356,7 +360,7 @@ class TestWhoIsSignalled:
         assert await speak(participation, room_id=room_id, who=HOST, render=LONG) is SpeakStarted.SPOKEN
         await settled()
 
-        assert (window_changes.count((HOST, room_id)), floor_of(participation, HOST, room_id)) == (0, PlaceFloor.FREE)
+        assert refused_one(participation, window_changes, room_id) == (0, PlaceFloor.FREE, [])
 
     async def test_call_459_a_sentence_that_leaves_the_next_one_waiting_frees_nothing(
         self, participation, call, window_changes, scheduler
@@ -404,7 +408,7 @@ class TestTheSilenceOfAnAgent:
             await speak(participation, TEXT, room_id=room_id)
 
         [line] = logs.events(SILENCE_EVENT)
-        assert (before, line["outcome"], line["agent_id"], line["duration_ms"] >= 0, TEXT in logs.text) == (
+        assert (before, line["outcome"], line["agent_id"], line["duration_ms"] >= 0, TEXT in logs.text()) == (
             [],
             "ok",
             mozart.agent_id,
@@ -412,9 +416,7 @@ class TestTheSilenceOfAnAgent:
             False,
         )
 
-    async def test_call_461_is_refused_taken_when_another_agent_took_the_floor(
-        self, participation, call, scheduler
-    ):
+    async def test_call_461_is_refused_taken_when_another_agent_took_the_floor(self, participation, call, scheduler):
         """CALL-461."""
         host, *_ = call
         room_id = room_of(host)
