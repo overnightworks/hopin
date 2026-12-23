@@ -24,7 +24,7 @@ interface Mounting {
 
 // The package draws with WebGL, which jsdom has none of: a fake `mount` stands in for the drawing code the real look step
 // loads, and the test decides what it signals and when it resolves.
-const drawing = vi.hoisted(() => ({ mounts: [] as Mounting[] }));
+const drawing = vi.hoisted(() => ({ loads: 0, mounts: [] as Mounting[] }));
 
 // A state handed to a figure that already has it shows nothing, so the fake figure records only what changes it.
 function changes<State>(record: (state: State) => void, rest: State) {
@@ -107,6 +107,7 @@ beforeEach(() => {
 afterEach(() => {
     vi.unstubAllGlobals();
     vi.doUnmock("overnightworks-figure/draw");
+    drawing.loads = 0;
     drawing.mounts.length = 0;
 });
 
@@ -123,6 +124,7 @@ function fetchedBytes() {
 async function installedDrawer(importFails = false): Promise<AgentFigureDrawer> {
     vi.resetModules();
     vi.doMock("overnightworks-figure/draw", () => {
+        drawing.loads += 1;
         if (importFails) throw new Error("the chunk did not load");
         return { mount: fakeMount };
     });
@@ -169,6 +171,14 @@ async function mounted(drawer: AgentFigureDrawer, gestures?: Record<string, stri
 }
 
 describe("a figure on an agent's tile", () => {
+    it("loads the drawing code when the feature is installed, before any figure is drawn", async () => {
+        await installedDrawer();
+
+        await vi.waitFor(() => {
+            expect(drawing.loads).toBe(1);
+        });
+    });
+
     it("CALL-56: mounts the fetched bytes on a canvas in an element of its own below the symbol", async () => {
         const fetchStub = fetchedBytes();
         const drawer = await installedDrawer();
@@ -395,20 +405,20 @@ describe("a figure on an agent's tile", () => {
     });
 
     it.each([
-        { given: "a sentence", sentence: { voice: {} as AudioNode, mood: "sad" }, told: [[{ mood: "sad" }]] },
-        { given: "its end", sentence: null, told: [] },
+        { given: "a sentence", sentences: [{ voice: {} as AudioNode, mood: "sad" }], told: [[{ mood: "sad" }]] },
+        { given: "a sentence and its end", sentences: [{ voice: {} as AudioNode }, null], told: [] },
         {
             given: "a sentence with its sounds",
-            sentence: { sounds: { sounds: [{ ipa: "a", start: 0, end: 1 }], played: () => 0 } },
+            sentences: [{ sounds: { sounds: [{ ipa: "a", start: 0, end: 1 }], played: () => 0 } }],
             told: [[{ sounds: { sounds: [{ ipa: "a", start: 0, end: 1 }] } }]],
         },
     ])(
         "CALL-67, CALL-466: hands a figure $given given while it loaded once it is drawn",
-        async ({ sentence, told }) => {
+        async ({ sentences, told }) => {
             fetchedBytes();
             const { speak, mounting } = await mounted(await installedDrawer());
 
-            speak(sentence);
+            for (const sentence of sentences) speak(sentence);
             mounting.resolve();
             await settled();
 

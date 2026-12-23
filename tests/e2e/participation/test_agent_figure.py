@@ -14,7 +14,7 @@ from speech_client.wire import Sound
 from hopin.agent.tools import CALL_KIND
 from hopin.participation.figures import CLIP_FILES
 from hopin.participation.vocabulary import FIGURE_MODULE, VOICE_PATH, FigureMood
-from tests.e2e.support.client_manifest import entry_of, urls_of_the_chunks_of
+from tests.e2e.support.client_manifest import entry_of, urls_of_the_chunks_of, urls_of_the_chunks_shared_within
 from tests.e2e.support.dialed_agent import AGENT_TILE, OWN_TILE, room_of_link
 from tests.e2e.support.media import LOUD, SILENCE, SPEAK_ON_DEMAND
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
@@ -129,8 +129,9 @@ THINKS_LAST = "(working) => window.figureThoughts?.at(-1) === working"
 
 
 def figure_drawing_chunk_urls(base_url: str) -> set[str]:
-    """The URLs of the page build's files that hold figure's package, without the feature's own chunk."""
-    return figure_chunk_urls(base_url) - {f"{base_url}/{entry_of(FIGURE_MODULE)['file']}"}
+    """The URLs of the page build's files the feature imports on demand, which hold figure's drawing code."""
+    on_demand = urls_of_the_chunks_of(FIGURE_MODULE) - {f"/{entry_of(FIGURE_MODULE)['file']}"}
+    return {f"{base_url}{url}" for url in on_demand}
 
 
 @pytest.fixture
@@ -175,7 +176,8 @@ def open_person(
 
 def figure_chunk_urls(base_url: str) -> set[str]:
     """The URLs of the page build's files that hold the figure code: the feature's chunk and the package's."""
-    return {f"{base_url}{url}" for url in urls_of_the_chunks_of(FIGURE_MODULE)}
+    urls = urls_of_the_chunks_of(FIGURE_MODULE) | urls_of_the_chunks_shared_within(FIGURE_MODULE)
+    return {f"{base_url}{url}" for url in urls}
 
 
 @pytest.mark.parametrize(

@@ -11,8 +11,8 @@ import {
     show,
     type FigureFraming,
     type FigureGesture,
+    type FigureMood,
     type LookEnd,
-    type LookHandle,
 } from "overnightworks-figure/look";
 
 // Exhaustive, so an ending figure adds stops the type check instead of reaching the report.
@@ -60,7 +60,7 @@ function drawFigure(
             look.listen(speaker);
         },
         speak: (sentence) => {
-            look.speak(sentence as Parameters<LookHandle["speak"]>[0]);
+            look.speak(sentence === null ? null : { ...sentence, mood: sentence.mood as FigureMood | undefined });
         },
         think: (working) => {
             look.think(working);
