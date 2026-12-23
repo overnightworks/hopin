@@ -1,4 +1,3 @@
-import logging
 import socket
 from contextlib import ExitStack
 from functools import partial
@@ -6,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 import pytest_asyncio
-from logline.testing import configured
+from logline.testing import captured, configured
 
 from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.main import build_application, main, run_uvicorn, uvicorn_options
@@ -27,6 +26,8 @@ from tests.support.stores import single_process_stores
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
+
+    from logline.testing import LogStream
 
 
 # The fixtures of the shared-stores harness, offered to every test.
@@ -152,23 +153,8 @@ def dialed_call(sign_in_settings: Callable[..., SignInSettings]):
         yield call
 
 
-class _RenderedRecords(logging.Handler):
-    def __init__(self) -> None:
-        super().__init__(logging.NOTSET)
-        self.rendered: list[str] = []
-
-    def emit(self, record: logging.LogRecord) -> None:
-        self.rendered.append(logging.Formatter().format(record))
-
-
-@pytest.fixture
-def urllib3_records() -> Iterator[list[str]]:
-    """Every record urllib3's loggers let through while the test runs, at any level, as rendered."""
-    handler = _RenderedRecords()
-    urllib3_logger = logging.getLogger("urllib3")
-    previous_level = urllib3_logger.level
-    logging.getLogger().addHandler(handler)
-    urllib3_logger.setLevel(logging.DEBUG)
-    yield handler.rendered
-    urllib3_logger.setLevel(previous_level)
-    logging.getLogger().removeHandler(handler)
+@pytest.fixture(params=["debug", "info", "warning", "error", "critical"])
+def server_log(request: pytest.FixtureRequest) -> Iterator[LogStream]:
+    """Every line written while the test runs, under the logging `hopin serve` configures, at each `LOG_LEVEL`."""
+    with captured("hopin", level=request.param) as lines:
+        yield lines
