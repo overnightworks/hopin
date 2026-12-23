@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from agents.member import STOP_SPEAKING_TOOL
 from playwright.sync_api import Page, expect
-from speech_client.testing import AudioAnswer, RefusalAnswer, Sentence
+from speech_client.testing import AudioAnswer, RefusalAnswer, Sentence, health_offering
 from speech_client.wire import SentenceMarks, Sound, VoiceId, Word
 
 from hopin.agent.speech_settings import SpeechService
@@ -183,11 +183,19 @@ class Speaker:
     def finish_rendering(self) -> None:
         self.speech_service.release()
 
+    def speak_refused_as_the_voices_go(self, refusal: RefusalAnswer, text: str) -> SpeakAnswer | SpeakRefusal:
+        """Say a sentence that speech refuses with `refusal`, its own read of health the last to offer a voice: the
+        sentence still finds its voice, and no later read finds one to recover a window with. Only for a window whose
+        voice is available, as a recovery read would take that last offer."""
+        self.speech_service.answer_health(health_offering(VoiceId), health_offering([]))
+        self._answers_next(refusal)
+        return self.scene.agent.speak_unawaited(self.room, text).result(REQUEST_SECONDS)
+
     def speak_as_the_voices_go(
-        self, answer: AudioAnswer | RefusalAnswer, offer: Callable[..., None], text: str
+        self, answer: AudioAnswer, offer: Callable[..., None], text: str
     ) -> SpeakAnswer | SpeakRefusal:
-        """Say a sentence that speech answers with `answer` once its health, told by `offer`, offers no voice any
-        more: the sentence still finds its voice, and no later read of health finds one to recover a window with."""
+        """Say a sentence whose sound speech holds with `answer` until its health, told by `offer`, offers no voice
+        any more: the sentence still finds its voice, and no later read of health finds one to recover a window with."""
         self._answers_next(answer)
         answered = self.scene.agent.speak_unawaited(self.room, text)
         assert self.speech_was_asked()

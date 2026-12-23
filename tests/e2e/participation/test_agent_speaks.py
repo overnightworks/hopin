@@ -287,8 +287,8 @@ def test_a_sentence_whose_voice_fails_is_written_in_every_chat_and_the_window_st
             person.keyboard.press("Escape")
         person.click("#chatBtn")
 
-    answered = speaker.speak_as_the_voices_go(
-        RefusalAnswer(refusal(RefusalCode.BUSY), retry_after_seconds=3), voices_of_the_service, "Guten Tag"
+    answered = speaker.speak_refused_as_the_voices_go(
+        RefusalAnswer(refusal(RefusalCode.BUSY), retry_after_seconds=3), "Guten Tag"
     )
 
     assert answered == Written(written=True)
