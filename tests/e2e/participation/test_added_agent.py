@@ -36,8 +36,8 @@ END_SCREEN = "[data-screen=end]"
 QUIET_SECONDS = 2
 LAPSE_WITHIN_MILLISECONDS = (LISTEN_ALLOWANCE_SECONDS + 10) * 1000
 
-# Whether the tile holds the name, the AI mark, the keep period and the sponsor, the period leaves the name free, and the
-# caption leaves the avatar and state dots free.
+# Whether the tile holds the name, the AI mark, the keep period and the sponsor, the period leaves the name free, and
+# the caption leaves the avatar and state dots free.
 KEEPS_CLEAR_OF_THE_NAME_AND_STATE = """(tile) => {
     const box = (part) => tile.querySelector(part).getBoundingClientRect();
     const apart = (a, b) => a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top;
@@ -52,7 +52,8 @@ KEEPS_CLEAR_OF_THE_NAME_AND_STATE = """(tile) => {
 # Whether the agent's avatar stands where a tile without a keep period has it.
 AVATAR_IS_CENTRED = """(tile) => {
     const middle = (box) => box.top + box.height / 2;
-    return Math.abs(middle(tile.querySelector(".av").getBoundingClientRect()) - middle(tile.getBoundingClientRect())) < 1;
+    const avatar = tile.querySelector(".av").getBoundingClientRect();
+    return Math.abs(middle(avatar) - middle(tile.getBoundingClientRect())) < 1;
 }"""
 
 # The kit shows an outcome for a few seconds before the row changes; the wait is a generous bound, not its duration.
