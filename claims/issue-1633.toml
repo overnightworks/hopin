@@ -1,0 +1,8 @@
+claim_id = "09841e862ba1440eb2c50ca6c5631d70"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "8250565081b3697a411202bfcf5de335383879fa"
+branch = "claude/issue-1633-design-v0-54-1"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/features/participation/indexOffers.test.ts", "pyproject.toml", "uv.lock"]
+opened_commit = "7497d88159d590a2b02d2345362d3d0a3e07cbb7"
+whole_reason = "One release of one library, taken in its two lockfiles, with the test that proves what it brings."
