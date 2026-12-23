@@ -209,6 +209,38 @@
         top: 22px;
     }
 }
+/* A tile too low for both has the caption in place of the avatar: smaller lines from the bottom edge, under the dots and
+   a smaller mark of a look. */
+@container (max-height: 119px) {
+    .stage:not([data-surface]) .tile.agent:has(.keeps) .name {
+        left: 4px;
+        bottom: 4px;
+        max-width: calc(100% - 8px);
+        min-height: 0;
+        padding: 2px 6px;
+        row-gap: 0;
+        font-size: 11px;
+        line-height: 14px;
+    }
+    .stage:not([data-surface]) .tile.agent:has(.keeps) .keeps {
+        line-height: 14px;
+    }
+    .stage:not([data-surface]) .tile.agent:has(.keeps) .vid.off .av {
+        display: none;
+    }
+    .stage:not([data-surface]) .tile.agent:has(.keeps) .agent-activity {
+        top: 4px;
+    }
+    .stage:not([data-surface]) .tile.agent:has(.keeps) .look-mark {
+        top: 11px;
+        width: 18px;
+        height: 18px;
+    }
+    .stage:not([data-surface]) .tile.agent:has(.keeps) .look-mark .icon {
+        width: 12px;
+        height: 12px;
+    }
+}
 .tile.agent.activity-thinking .agent-activity i {
     background: var(--busy-stage);
     animation: speak var(--motion-think) ease-in-out infinite;

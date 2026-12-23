@@ -20,7 +20,7 @@ from tests.e2e.support.dialed_agent import (
 )
 from tests.e2e.support.media import share_the_screen
 from tests.e2e.support.participation_scene import INVITATION_WAKE_SECONDS
-from tests.e2e.support.people import DESKTOP, FORM_FACTORS, SHORT_PHONE, SHORTEST_PHONE
+from tests.e2e.support.people import DESKTOP, FORM_FACTORS, SHORT_PHONE, SHORTEST_PHONE, SMALL_PHONE_LANDSCAPE
 from tests.support.issuer import grant_groups
 
 if TYPE_CHECKING:
@@ -36,13 +36,15 @@ END_SCREEN = "[data-screen=end]"
 QUIET_SECONDS = 2
 LAPSE_WITHIN_MILLISECONDS = (LISTEN_ALLOWANCE_SECONDS + 10) * 1000
 
-# Whether the shown keep period leaves the agent's name, and its caption the agent's avatar and state dots, free.
+# Whether the tile holds the name, the AI mark, the keep period and the sponsor, the period leaves the name free, and the
+# caption leaves the avatar and state dots free.
 KEEPS_CLEAR_OF_THE_NAME_AND_STATE = """(tile) => {
     const box = (part) => tile.querySelector(part).getBoundingClientRect();
     const apart = (a, b) => a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top;
     const keeps = box(".keeps");
     const tileBox = tile.getBoundingClientRect();
-    return keeps.width > 1 && keeps.top >= tileBox.top && keeps.bottom <= tileBox.bottom
+    const held = (part) => box(part).width > 1 && box(part).top >= tileBox.top && box(part).bottom <= tileBox.bottom;
+    return [".name-text", ".ai-badge", ".keeps", ".sponsor"].every(held)
         && apart(keeps, box(".name-text"))
         && [".av", ".agent-activity"].every((part) => apart(box(".name"), box(part)));
 }"""
@@ -85,7 +87,12 @@ def test_a_member_adds_the_owners_agent_its_tile_shows_the_name_and_the_mark_and
 
 @pytest.mark.parametrize(
     "form_factor",
-    [*FORM_FACTORS, pytest.param(SHORT_PHONE, id="low_tiles"), pytest.param(SHORTEST_PHONE, id="lowest_tiles")],
+    [
+        *FORM_FACTORS,
+        pytest.param(SHORT_PHONE, id="low_tiles"),
+        pytest.param(SHORTEST_PHONE, id="lowest_tiles"),
+        pytest.param(SMALL_PHONE_LANDSCAPE, id="very_low_tiles"),
+    ],
 )
 @pytest.mark.parametrize("keep_days", [30, None], ids=["named", "not_named"])
 def test_call_486_the_tile_says_the_keep_period_the_accept_named_beside_the_mark_and_none_it_did_not(
