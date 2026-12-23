@@ -191,6 +191,9 @@ class SignalingHandler:
         except TooManyCallsError as refusal:
             await self._refuse_beyond_cap(websocket, refusal)
             return
+        except COMMIT_FAILURES as failure:
+            await self._close_after_failed_commit(websocket, failure)
+            return
         await logger.ainfo("client.connected", peer_id=peer_id)
 
         connection = Connection(websocket=websocket, peer_id=peer_id)
@@ -230,11 +233,16 @@ class SignalingHandler:
         return True
 
     async def _fail_seat(self, connection: Connection, failure: Exception) -> None:
-        """A commit this process cannot make, because it lost its lease, a store did not answer or a frame was refused,
-        closes the acting socket; the page reconnects and resumes the seat if this process still holds it."""
-        await logger.aerror("call_commit.failed", peer_id=connection.peer_id, **failure_fields(failure))
+        """The seat's socket closes as dropped; the page reconnects and resumes the seat if this process still holds
+        it."""
         connection.dropped = True
-        await self._seats.close_socket(connection.websocket, SERVER_ERROR_CLOSE_CODE)
+        await self._close_after_failed_commit(connection.websocket, failure, peer_id=connection.peer_id)
+
+    async def _close_after_failed_commit(self, websocket: WebSocket, failure: Exception, **seat: str) -> None:
+        """A commit this process cannot make, because it lost its lease, a store did not answer or a frame was refused,
+        closes the acting socket."""
+        await logger.aerror("call_commit.failed", **seat, **failure_fields(failure))
+        await self._seats.close_socket(websocket, SERVER_ERROR_CLOSE_CODE)
 
     def _schedule_recheck(self, connection: Connection) -> TimerHandle:
         return self._scheduler.call_later(SESSION_RECHECK_SECONDS, partial(self._recheck_on_tick, connection))
