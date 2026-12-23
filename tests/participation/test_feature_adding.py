@@ -62,6 +62,7 @@ class TestWhoIsOfferedTheAgent:
     async def test_a_member_of_the_owners_callers_group_is_offered_the_agent_while_its_owner_sits_in_the_call(
         self, link, participation, listeners
     ):
+        """CALL-332: A seat of someone who may call the agent lists it as available while its owner sits in the call."""
         _owner, member = await owner_and_member(link)
 
         await agent_calls(participation)
@@ -102,6 +103,7 @@ class TestWhoIsOfferedTheAgent:
 
     @pytest.mark.usefixtures("members")
     async def test_a_seat_outside_the_owners_callers_group_is_offered_nothing(self, link, participation, listeners):
+        """CALL-332: A seat of someone who may not call the agent lists it nowhere."""
         owner = await link.join(OWNER)
         stranger = await link.join("stranger", owner.room_id)
 
@@ -524,7 +526,7 @@ class TestAnAdd:
     async def test_an_add_while_the_groups_cannot_be_read_is_unavailable_to_the_adder_alone(
         self, link, participation, groups_of_seat, listeners
     ):
-        """CALL-341: An add while the adder's groups cannot be read is refused try again, to the adder alone."""
+        """CALL-341, CALL-450: An add while the adder's groups cannot be read tells the adder alone to try again."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()

@@ -149,7 +149,7 @@ class TestAMemberSendsTheAgentAway:
         ) == ([OFFERS.value, REFUSED.value], [ControlRefusal.NOT_ALLOWED.value], [], 1)
 
     async def test_a_failed_read_refuses_send_away_unavailable_and_the_agent_stays(self, call, groups_of_seat):
-        """CALL-349: a failed read refuses send away unavailable and the agent stays."""
+        """CALL-349, CALL-450: a failed read refuses send away unavailable and the agent stays."""
         groups_of_seat["guest"] = None
         seen = len(call.member.frames(OFFERS, REFUSED))
 
