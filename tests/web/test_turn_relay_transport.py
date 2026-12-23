@@ -17,6 +17,7 @@ from tests.support.loopback_origin import (
     Origin,
     http_response,
     malformed_header_line,
+    negative_chunk_answer,
 )
 
 if TYPE_CHECKING:
@@ -92,22 +93,33 @@ class TestTransport:
         url = origin.serve("/answer", http_response("201 Created", b"body"))
         assert post(url, "token") == TurnAnswer(201, b"body")
 
-    def test_a_500_is_refused_after_one_request(self, origin):
+    @pytest.mark.parametrize(
+        ("status_line", "reason"),
+        [
+            pytest.param("401 Unauthorized", TurnRelayFailure.REFUSED, id="401-is-a-refused-key"),
+            pytest.param("403 Forbidden", TurnRelayFailure.REFUSED, id="403-is-a-refused-key"),
+            pytest.param("404 Not Found", TurnRelayFailure.REFUSED, id="404-is-a-refused-key"),
+            pytest.param("429 Too Many Requests", TurnRelayFailure.NOT_OK, id="429-is-not-ok"),
+            pytest.param("500 Internal Server Error", TurnRelayFailure.NOT_OK, id="500-is-not-ok"),
+            pytest.param("503 Service Unavailable", TurnRelayFailure.NOT_OK, id="503-is-not-ok"),
+        ],
+    )
+    def test_a_status_outside_2xx_ends_with_its_reason_after_one_request(self, origin, status_line, reason):
         key_id, path = unique_key_path()
-        url = origin.serve(path, http_response("500 Internal Server Error", b""))
+        url = origin.serve(path, http_response(status_line, b""))
 
         error = failure_of(relay_toward(url, key_id, "token").relay_servers)
 
-        assert (error.reason, len(origin.requests)) == (TurnRelayFailure.REFUSED, 1)
+        assert (error.reason, len(origin.requests)) == (reason, 1)
 
-    def test_a_redirect_is_refused_and_not_followed(self, origin):
+    def test_a_redirect_is_not_ok_and_not_followed(self, origin):
         key_id, path = unique_key_path()
         url = origin.serve(path, http_response("302 Found", b"", extra_header=b"Location: /second\r\n"))
         origin.serve("/second", http_response("200 OK", b""))
 
         error = failure_of(relay_toward(url, key_id, "token").relay_servers)
 
-        assert (error.reason, origin.paths_requested()) == (TurnRelayFailure.REFUSED, [path])
+        assert (error.reason, origin.paths_requested()) == (TurnRelayFailure.NOT_OK, [path])
 
     def test_an_origin_that_never_answers_times_out_within_the_read_timeout(self, origin):
         url = origin.serve("/silent", http_response("200 OK", b""), held=True)
@@ -134,15 +146,20 @@ class TestNothingSecretIsWritten:
         ("answer", "reason"),
         [
             pytest.param(
-                lambda text: http_response(
-                    "500 Internal Server Error", b"", extra_header=f"X-Why: {text}\r\n".encode()
-                ),
+                lambda text: http_response("401 Unauthorized", b"", extra_header=f"X-Why: {text}\r\n".encode()),
                 TurnRelayFailure.REFUSED,
                 id="refused",
             ),
             pytest.param(
+                lambda text: http_response(
+                    "500 Internal Server Error", b"", extra_header=f"X-Why: {text}\r\n".encode()
+                ),
+                TurnRelayFailure.NOT_OK,
+                id="not-ok",
+            ),
+            pytest.param(
                 lambda text: http_response("302 Found", b"", extra_header=f"Location: /{text}\r\n".encode()),
-                TurnRelayFailure.REFUSED,
+                TurnRelayFailure.NOT_OK,
                 id="redirected",
             ),
             pytest.param(
@@ -156,6 +173,11 @@ class TestNothingSecretIsWritten:
                 ),
                 TurnRelayFailure.UNREACHABLE,
                 id="cut-short",
+            ),
+            pytest.param(
+                lambda text: negative_chunk_answer(f"X-Why: {text}\r\n".encode()),
+                TurnRelayFailure.UNREACHABLE,
+                id="negative-chunk-size",
             ),
         ],
     )
