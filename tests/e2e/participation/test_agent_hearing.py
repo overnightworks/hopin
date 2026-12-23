@@ -274,7 +274,8 @@ def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on
     ("form_factor", "icon_is_beside"),
     [
         pytest.param(PHONE, False, id="phone"),
-        pytest.param(DESKTOP, True, id="desktop"),
+        # Four tiles in this window are narrow enough that the longest reason would reach the icon beside it.
+        pytest.param({"viewport": {"width": 700, "height": 600}}, True, id="desktop"),
     ],
 )
 def test_the_ear_mark_begins_below_the_quality_icon_on_a_narrow_tile_and_ends_left_of_it_on_a_wide_one(
