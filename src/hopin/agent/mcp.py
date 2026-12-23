@@ -378,6 +378,7 @@ def _window_of(window: WindowRead) -> PlaceWindow:
         interrupted=window.interrupted,
         went_on=window.went_on,
         voice_state=None if window.voice is None else VoiceState(window.voice.value),
+        place_floor=window.place_floor,
     )
 
 

@@ -170,6 +170,25 @@ describe("calling an agent that has an account of its own", () => {
         expect(page.offers()[0]?.textContent).toContain("Gerade beschäftigt");
     });
 
+    it("CALL-279: shows the outcome from the agent's return when it leaves the list before the outcome ran out and returns ended", async () => {
+        vi.useFakeTimers();
+        const page = await installedParticipation();
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing());
+
+        page.emit(PARTICIPATION_SIGNAL.AGENT_OFFERS, listing(ended("Mozart", CONTROL_OUTCOME.NO_ANSWER)));
+        const onReturn = page.offers()[0]?.textContent;
+        flushSync();
+        vi.advanceTimersByTime(AFTER_THE_OUTCOME_MILLISECONDS);
+        flushSync();
+
+        expect([onReturn, page.buttons().length, page.offers()[0]?.textContent]).toEqual([
+            expect.stringContaining("Keine Antwort"),
+            1,
+            expect.not.stringContaining("Keine Antwort"),
+        ]);
+    });
+
     it("CALL-280: shows no outcome that has run out again when the agent leaves the list and returns ended", async () => {
         vi.useFakeTimers();
         const page = await installedParticipation();
