@@ -1,4 +1,4 @@
-"""An agent with an account of its own, added by a member of the owner's callers group, at HopIn's real `/mcp` and `/ws`."""
+"""An agent with an account of its own, added by someone in the owner's callers group, at HopIn's `/mcp` and `/ws`."""
 
 import asyncio
 import json
