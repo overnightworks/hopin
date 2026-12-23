@@ -296,6 +296,15 @@ def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on
             True,
             id="cover-screen-three-agents",
         ),
+        # Six tiles in this window are wide, and too short for three reasons above the name pill.
+        pytest.param(
+            {"viewport": {"width": 1024, "height": 500}},
+            (AGENT_NAME, "Mozart", "Haydn"),
+            True,
+            True,
+            False,
+            id="wide-short-window-three-agents",
+        ),
     ],
 )
 def test_the_ear_mark_shares_no_area_with_the_quality_icon_or_the_name_pill(

@@ -46,8 +46,12 @@ describe("ear marks", () => {
         ],
         ["three bare marks fit a tall enough tile", sized(184, 174), [mark, mark, mark], "below-icon"],
         ["three bare marks outgrow a shorter one", sized(184, 173), [mark, mark, mark], "ear-row"],
-        ["a narrower tile wraps the reason over more lines", sized(149, 200), [wordy], "ear-row"],
-        ["a tile as wide as the icon needs keeps its column however short", sized(200, 103), [wordy], "column"],
+        ["a narrower tile wraps the reason over more lines", sized(149, 189), [wordy], "ear-row"],
+        ["a narrower tile with room for those lines keeps the words", sized(149, 190), [wordy], "below-icon"],
+        ["a wide tile too short for the reason beside the icon shows the ear", sized(202, 114), [wordy], "ear-row"],
+        ["a wide tile with room keeps its column", sized(202, 168), [wordy], "column"],
+        ["three reasons outgrow a wide short tile", sized(321, 181), [wordy, wordy, wordy], "ear-row"],
+        ["three reasons fit a taller wide tile", sized(321, 198), [wordy, wordy, wordy], "column"],
     ] as const)("CALL-365, CALL-454, CALL-455, CALL-456: %s", async (_case, tile, marks, form) => {
         const { earMarkForm } = await freshStage();
 
@@ -59,7 +63,7 @@ describe("ear marks", () => {
 
         expect([true, false].map((underIcon) => earMarkForm(sized(183, 120), [wordy], underIcon))).toEqual([
             "ear-row",
-            "below-icon",
+            "column",
         ]);
     });
 

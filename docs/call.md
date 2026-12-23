@@ -175,11 +175,11 @@ Ruled by the operator:
   - CALL-363: Several agents' marks stack in one column at the tile's top left, at the switch's inset (CALL-296), in the order the agents joined, each with its name (CALL-452 excepts).
   - CALL-452: Where marks are only ears because the tile is too short (CALL-455), the ears instead stand side by side in the order the agents joined and wrap where the width ends.
   - CALL-453: The marks share no area with the tile's connection-quality icon; where the tile is wide enough, they end left of the icon.
-  - CALL-454: On a tile too narrow for that (under 200 px), the column begins below the icon at the tile's full width; marks that are only ears (CALL-365, CALL-455) stay beside the icon.
+  - CALL-454: On a tile too narrow for that (under 200 px), the column begins below the icon at the tile's full width; marks that are only ears stay beside the icon.
   - CALL-364: No mark stands on an agent's tile, a screen-share tile or the own tile while it is the picture-in-picture window.
-  - CALL-365: On a tile under 97 px wide, as a strip tile can be, the mark is never hidden and is only its ear (the kit's compact form), with its sentence, the reason included, as its name.
-  - CALL-455: A tile under 200 px wide, too short for the column of every mark between the connection-quality icon (on the own tile, the top) and the name pill, also shows only ears, named as CALL-365 says.
-  - CALL-456: For that height, the column includes reasons, and each mark that carries one counts with the longest reason.
+  - CALL-365: A mark that is only its ear (the kit's compact form) is never hidden and has its sentence, the reason included, as its name.
+  - CALL-455: Marks are only ears unless the tile is at least 97 px wide and their whole column fits in its place, above the name pill.
+  - CALL-456: For that fit, each mark with a reason takes the lines the longest reason needs at the column's width.
   - CALL-457: On a tile at least 76 px high and wide enough for its ears in one row, the ears leave the name pill's mute mark (CALL-23) and speaking wave (CALL-38) free.
   - CALL-366: At a chair (ST-24) the mark is only its ear, top left inside the chair, apart from CALL-233's mute mark. A tap on it reaches the table (ST-26).
   - CALL-368: While a seat goes unheard, every ear mark on its tile, in every seat, and its hearing switches that are on show design's not-hearing look with the reason: „Sprachdienst ausgelastet“ (`busy`), „technische Störung“ (`failed`) or „kein Zugang zum Sprachdienst“ (`no_access`).
