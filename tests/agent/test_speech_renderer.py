@@ -95,8 +95,8 @@ async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_p
     assert rendered is VoiceFailure.PAST_DEADLINE
 
 
-async def test_call_61_a_stream_past_its_deadline_after_the_first_chunk_ends_the_pieces_as_past_the_deadline():
-    """CALL-61."""
+async def test_call_462_a_stream_past_its_deadline_after_the_first_chunk_ends_the_pieces_as_past_the_deadline():
+    """CALL-462."""
 
     def overdue_stream(*_arguments, **_named):
         yield SpokenChunk(b"first", pcm=b"", sample_rate=16000)

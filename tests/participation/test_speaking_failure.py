@@ -139,10 +139,10 @@ class TestWhenTheVoiceFails:
         assert [len(frames_of(seat, LINE)) for seat in (joined_agent.owner, joined_agent.member)] == [1, 1]
 
     @pytest.mark.parametrize(("answer", "logged"), STREAM_BREAKS)
-    def test_call_61_a_stream_that_breaks_off_after_the_sound_began_cuts_the_sentence_with_one_closed_code_logged(
+    def test_call_462_a_stream_that_breaks_off_after_the_sound_began_cuts_the_sentence_with_one_closed_code_logged(
         self, joined_agent, speech_origin, answer, logged
     ):
-        """CALL-61."""
+        """CALL-462."""
         speaking(speech_origin, answer)
 
         with captured("hopin") as logs:
