@@ -88,6 +88,7 @@ export async function installedParticipation(installOn?: typeof install) {
     const sessionDown = hookList();
     const sessionLost = hookList();
     let isLive = true;
+    let isConnected = true;
     const figureEnded = hookList<[key: string, reason: string]>();
     // What the camera gives: a picture's base64 text, none or an error it fails with; the bounds each request named.
     let picture: string | Error | null | Promise<string | null> = null;
@@ -103,7 +104,7 @@ export async function installedParticipation(installOn?: typeof install) {
         send: (frame, options) => {
             (options?.transient === true ? sentTransient : sent).push(frame);
         },
-        isConnected: vi.fn().mockReturnValue(true),
+        isConnected: () => isConnected,
         showToast: (text, kind) => {
             toasts.push({ text, kind });
         },
@@ -192,6 +193,10 @@ export async function installedParticipation(installOn?: typeof install) {
         turnDown: () => {
             isLive = false;
             sessionDown.run();
+        },
+        // The server ended the session: signaling has dropped its socket, so nothing can be sent.
+        endSession: () => {
+            isConnected = false;
         },
         // The server refused the resume: the seat is gone, and the page joins anew.
         loseSeat: sessionLost.run,

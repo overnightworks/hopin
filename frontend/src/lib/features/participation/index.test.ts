@@ -368,6 +368,18 @@ describe("a person's microphone capture", () => {
         expect(page.sent.map((frame) => (frame as { closed: boolean }).closed)).toEqual([true, false]);
     });
 
+    it("CALL-380, CALL-469: sends nothing when the microphone goes away after the session has ended", async () => {
+        const page = await joinedAgent();
+        record(page, true);
+        page.hear(MICROPHONE);
+        await captures.started[0]?.end({ kind: "local", failure: "context-failed" });
+
+        page.endSession();
+        page.hear(null);
+
+        expect(page.sent.map((frame) => (frame as { closed: boolean }).closed)).toEqual([true]);
+    });
+
     it.each([1, 2])(
         "CALL-470: opens no hop to the seat a refused resume lost, nor to the new one, with %i hearing agents",
         async (agents) => {
