@@ -159,10 +159,10 @@ class TestTheFloorFallsFree:
         await end(participation, host, guest, mozart)
         await scheduler.advance(passes)
         await settled()
-        at_the_end = refused_one(participation, window_changes, room_id)
+        assert refused_one(participation, window_changes, room_id) == (1, PlaceFloor.FREE, [])
         await ends_its_render(rendering_one)
 
-        assert [at_the_end, refused_one(participation, window_changes, room_id)] == [(1, PlaceFloor.FREE, [])] * 2
+        assert refused_one(participation, window_changes, room_id) == (1, PlaceFloor.FREE, [])
 
     async def test_call_459_is_signalled_when_a_continued_sentence_yields_no_next_one(
         self, participation, hops, call, window_changes, scheduler
