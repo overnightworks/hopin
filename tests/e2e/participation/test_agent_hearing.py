@@ -379,6 +379,34 @@ def test_a_screen_share_of_the_heard_person_carries_no_ear_mark(
         expect(other.locator(f"#stage {EAR_MARKS}")).to_have_count(1)
 
 
+def test_a_strip_tile_too_short_for_the_reason_shows_only_the_ear(
+    open_person: Callable[..., Page],
+    e2e_server: RunningServer,
+    page_errors: list[str],
+    agent_of: Callable[[Page], Agent],
+) -> None:
+    """CALL-365, CALL-455: Beside a shared screen a strip tile too short for the column with the reason shows only
+    the ear, whole inside the tile."""
+    host, _guest, sponsor = dial_in_by_the_third_person(
+        open_person,
+        e2e_server,
+        page_errors,
+        agent_of,
+        {"viewport": {"width": 844, "height": 390}},
+        SHARE_THE_SCREEN_FROM_A_CANVAS,
+        muted=True,
+    )
+
+    share_the_screen(sponsor)
+
+    expect(host.locator(SCREEN_TILE)).to_have_count(1, timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
+    mark = the_ear_mark_on_the_heard_persons_tile(host, AGENT_NAME, reason=NO_ACCESS_REASON)
+    expect(mark).to_be_visible()
+    tile = host.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
+    expect(mark.locator(".reason")).to_have_count(0)
+    assert lies_inside(box_of(mark), box_of(tile))
+
+
 def test_the_ear_mark_stays_with_the_microphone_muted_and_leaves_and_returns_with_the_switch(
     scene_of: Callable[..., Scene],
 ) -> None:

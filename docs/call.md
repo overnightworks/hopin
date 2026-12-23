@@ -178,7 +178,7 @@ Ruled by the operator:
   - CALL-454: On a tile too narrow for that (under 200 px), the column begins below the icon at the tile's full width; marks that are only ears stay beside the icon.
   - CALL-364: No mark stands on an agent's tile, a screen-share tile or the own tile while it is the picture-in-picture window.
   - CALL-365: A mark that is only its ear (the kit's compact form) is never hidden and has its sentence, the reason included, as its name.
-  - CALL-455: Marks are only ears unless the tile is at least 97 px wide and their whole column fits in its place, above the name pill.
+  - CALL-455: Marks are only ears unless the tile is at least 97 px wide and their whole column fits in its place, above the name pill or inside a tile without one.
   - CALL-456: For that fit, each mark with a reason takes the lines the longest reason needs at the column's width.
   - CALL-457: On a tile at least 76 px high and wide enough for its ears in one row, the ears leave the name pill's mute mark (CALL-23) and speaking wave (CALL-38) free.
   - CALL-366: At a chair (ST-24) the mark is only its ear, top left inside the chair, apart from CALL-233's mute mark. A tap on it reaches the table (ST-26).

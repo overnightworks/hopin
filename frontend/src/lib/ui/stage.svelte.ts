@@ -158,7 +158,6 @@ export function earMarkForm(tile: EarMarkTile, marks: readonly HearingMark[], un
     if (tile.placed || isNarrowTile(tile.width)) return "ears";
     if (tile.width === undefined) return "column";
     const strip = isStripStage();
-    if (strip) return "below-icon";
     const icon = underIcon && !strip;
     const belowIcon = icon && tile.width < NARROW_BESIDE_ICON_WIDTH;
     const insets = icon && !belowIcon ? EAR_MARKS_INSETS_BESIDE_ICON : EAR_MARKS_INSETS;

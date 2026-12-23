@@ -67,10 +67,14 @@ describe("ear marks", () => {
         ]);
     });
 
-    it("CALL-455: a strip tile, which shows no name pill, keeps its pill however short", async () => {
+    it.each([
+        ["without room for the reason shows the ear", [wordy], 88, "ear-row"],
+        ["with room inside it keeps the words, with no name pill to clear", [mark], 38, "column"],
+        ["a pixel lower than its column shows the ear", [mark], 37, "ear-row"],
+    ] as const)("CALL-455: a strip tile %s", async (_case, marks, height, form) => {
         const { earMarkForm, showStage } = await freshStage();
         showStage((() => undefined) as unknown as Parameters<typeof showStage>[0]);
 
-        expect(earMarkForm(sized(140, 88), [mark], true)).toBe("below-icon");
+        expect(earMarkForm(sized(140, height), marks, true)).toBe(form);
     });
 });
