@@ -476,19 +476,23 @@ class TestWhatTheServiceAnswers:
         assert closed == HearingClose.OVER_CAP
 
     def test_call_58_sound_spoken_while_the_service_opens_slowly_is_held_and_its_sentence_still_enters_the_window(
-        self, sponsored, fake_speech
+        self, sponsored, fake_speech, monkeypatch
     ):
-        """CALL-58, CALL-408, CALL-409: The hold covers the client's opening bound, so a session that opens late, after
-        the sound of that whole bound has been sent, does not end the hop."""
-        frames_of_the_opening_bound = int(OPENING_SECONDS * SessionInput().format.rate) // HOP_FRAME_SAMPLES
+        """CALL-58, CALL-403, CALL-408, CALL-409: The hold covers the client's opening bound, its write bound and a
+        whole reconnect together, so a session that opens late, after the sound of all of them has been sent, does not
+        end the hop."""
+        covered_seconds = OPENING_SECONDS + hearing.WRITE_SECONDS + hearing.RECONNECT_BOUND.within_seconds
+        covered_frames = int(covered_seconds * SessionInput().format.rate) // HOP_FRAME_SAMPLES
+        taken = frames_taken_by_the_client(monkeypatch)
         fake_speech.opening.clear()
         try:
             with hop(sponsored) as socket:
-                for _ in range(frames_of_the_opening_bound):
+                for _ in range(covered_frames):
                     socket.send_bytes(bytes(hearing_route.HOP_FRAME_BYTES))
+                _wait_for(lambda: len(taken) == covered_frames)
                 fake_speech.opening.set()
                 session = fake_speech.sessions.wait_for(1)
-                session.wait_for_audio(frames_of_the_opening_bound)
+                session.wait_for_audio(covered_frames)
                 for event in a_sentence("Guten Tag"):
                     session.say(event)
                 session.hang_up()
