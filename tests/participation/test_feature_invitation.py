@@ -538,7 +538,7 @@ class TestTheEndedRowOfTheAdder:
     async def test_it_is_listed_ended_for_the_told_window_and_then_the_agent_is_available_without_an_outcome(
         self, invited, scheduler
     ):
-        """CALL-277: The end is told for 60 seconds."""
+        """CALL-449: The end is told for 60 seconds."""
         await invited.decline()
         await scheduler.advance(TOLD_SECONDS - 1)
         within = rows_told_to(invited.member)
@@ -553,7 +553,7 @@ class TestTheEndedRowOfTheAdder:
     async def test_its_deadline_with_the_wall_clock_behind_waits_out_the_rest_of_the_window(
         self, invited, scheduler, wall_clock
     ):
-        """CALL-277: A deadline that fires with the wall clock behind arms again for the rest, and the row turns
+        """CALL-449: A deadline that fires with the wall clock behind arms again for the rest, and the row turns
         available when the window is over."""
         await invited.decline()
         wall_clock.step(-30)
@@ -579,8 +579,8 @@ class TestTheEndedRowOfTheAdder:
     async def test_an_end_lists_no_row_for_the_adder_when(
         self, invited, link, groups_of_seat, wall_clock, listeners, arrange
     ):
-        """CALL-277: An end is told only while the agent listens, the seat is a member and no newer invitation has
-        replaced it."""
+        """CALL-449: An end is told only while the agent listens, the person may still call it and no newer invitation
+        has replaced it."""
         await arrange(invited, link=link, groups_of_seat=groups_of_seat, wall_clock=wall_clock, listeners=listeners)
 
         assert rows_told_to(invited.member) == []
@@ -588,7 +588,7 @@ class TestTheEndedRowOfTheAdder:
     async def test_an_agent_that_listens_again_inside_the_told_window_lists_the_end_again(
         self, invited, participation, listeners
     ):
-        """CALL-277: The end is told for 60 seconds, also to an agent that listens again meanwhile."""
+        """CALL-449: The end is told for 60 seconds, also to an agent that listens again meanwhile."""
         await _stops_listening_then_declined(invited, listeners=listeners)
 
         await agent_listens(participation, listeners)
