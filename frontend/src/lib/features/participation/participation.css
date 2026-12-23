@@ -209,8 +209,8 @@
         top: 22px;
     }
 }
-/* A tile too low for both has the caption in place of the avatar: smaller lines from the bottom edge, under the dots and
-   a smaller mark of a look. */
+/* A tile too low for both has the caption in place of the avatar: smaller lines from the bottom edge, under the dots and,
+   beside them, a smaller mark of a look. */
 @container (max-height: 119px) {
     .stage:not([data-surface]) .tile.agent:has(.keeps) .name {
         left: 4px;
@@ -233,6 +233,7 @@
     }
     .stage:not([data-surface]) .tile.agent:has(.keeps) .look-mark {
         top: 11px;
+        left: calc(50% + 29px);
         width: 18px;
         height: 18px;
     }
