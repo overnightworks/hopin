@@ -99,7 +99,7 @@ def keys_listed_to(seat):
     ],
 )
 def test_a_crafted_add_and_send_away_of_who_holds_no_right_over_the_agent_are_refused(two_owners, sender_of, target_of):
-    """CALL-444, CALL-447: who is neither the owner nor in exactly the owner's callers group calls and sends away
+    """CALL-451, CALL-447: who is neither the owner nor in exactly the owner's callers group calls and sends away
     nothing."""
     scene = two_owners
     sender = sender_of(scene)
@@ -130,7 +130,7 @@ def test_a_crafted_add_and_send_away_of_who_holds_no_right_over_the_agent_are_re
     ],
 )
 def test_the_owner_and_a_holder_of_that_owners_group_call_the_agent_and_send_it_away(two_owners, sender_of, target_of):
-    """CALL-444: the owner without any group, and a holder of that owner's group."""
+    """CALL-451: the owner without any group, and a holder of that owner's group."""
     scene = two_owners
     sender = sender_of(scene)
     _, token, name = target_of(scene)
@@ -169,7 +169,7 @@ def test_the_owner_calls_their_agent_while_no_read_of_groups_succeeds(scene):
 
 
 def test_an_agent_whose_owner_id_holds_a_slash_fails_its_own_request_and_nobody_elses_join(scene):
-    """CALL-444: an owner id that holds a slash names no single callers group."""
+    """CALL-451: an owner id that holds a slash names no single callers group."""
     slashed = scene.call.agent_token(owner="subject/owner", subject="slashed-agent", agent_name="Haydn")
 
     with pytest.raises(ValueError, match="owner id"):
