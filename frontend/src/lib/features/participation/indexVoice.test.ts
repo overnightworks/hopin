@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AGENT_ACTIVITY, type AgentTile } from "#lib/call/feature-port.ts";
 import { SIGNAL_TYPE } from "#lib/wire.ts";
 import { installedParticipation, joined, tileActivities } from "./page.fixture.ts";
 import type { FakeSound } from "./player.fixture.ts";
-import { FIGURE_FRAMING, FIGURE_MOOD, HOLD_OUTCOME, PARTICIPATION_SIGNAL, VOICE_PATH } from "./wire.ts";
+import { soundsLine, soundsRoute } from "./voice.fixture.ts";
+import {
+    FIGURE_FRAMING,
+    FIGURE_MOOD,
+    HOLD_OUTCOME,
+    PARTICIPATION_SIGNAL,
+    VOICE_PATH,
+    VOICE_SOUNDS_SEGMENT,
+} from "./wire.ts";
 
 // The real chat module loads the call sounds, which build an audio context when first imported.
 vi.hoisted(() => {
@@ -611,5 +619,42 @@ describe("an agent's listen switch", () => {
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a1"));
 
         expect(listeningOf(page)).toEqual([true]);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    // A call with one agent, which shows a figure when `figure` names one.
+    async function pageWithAgentShowing(figure?: string) {
+        const page = await installedParticipation();
+        page.seat(false);
+        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, { ...joined("a1"), figure });
+        return page;
+    }
+
+    it.each([
+        { shows: "a figure", figure: "/figures/a1", asked: [`${VOICE_PATH}/first/${VOICE_SOUNDS_SEGMENT}`] },
+        { shows: "no figure", figure: undefined, asked: [] },
+    ])("CALL-466, CALL-467: reads the sounds of the voice of an agent that shows $shows", async ({ figure, asked }) => {
+        const reads = soundsRoute();
+        const page = await pageWithAgentShowing(figure);
+
+        page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
+
+        expect(reads.map(({ url }) => url)).toEqual(asked);
+    });
+
+    it("CALL-466: draws no tile and tells no figure anything for a line that arrives after the agent left", async () => {
+        const reads = soundsRoute();
+        const page = await pageWithAgentShowing("/figures/a1");
+        page.emit(PARTICIPATION_SIGNAL.AGENT_VOICE, voiceOf("a1", "first"));
+        await page.players.created[0]?.sounds[0]?.start();
+
+        page.emit(PARTICIPATION_SIGNAL.AGENT_LEFT, { agent_id: "a1" });
+        const told = page.figureSentences.length;
+        await reads[0]?.arrives(soundsLine("a"));
+
+        expect([page.tiles.size, page.figureSentences.length]).toEqual([0, told]);
     });
 });

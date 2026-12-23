@@ -38,7 +38,12 @@ const ENDING: Record<Exclude<FigureSignal, "drawn">, FIGURE_END> = {
 
 // The figure shows no mood for a name that is no mood of its own, so the page checks none.
 function speakTo(handle: FigureHandle, sentence: AgentSentence | null) {
-    handle.speak(sentence === null ? null : { voice: sentence.voice, mood: sentence.mood as FigureMood | undefined });
+    if (sentence === null) {
+        handle.speak(null);
+        return;
+    }
+    const { voice, mood, sounds } = sentence;
+    handle.speak({ voice, mood: mood as FigureMood | undefined, sounds });
 }
 
 // One figure on one tile: the bytes come over a stoppable fetch, and only then does a fresh canvas join the host.
