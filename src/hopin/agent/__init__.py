@@ -6,7 +6,7 @@ person's own agents reach a call. Optional, and in a layer above the game and pa
 - `speaking.py`: speech rendered to a WAV. It stays when the game is removed.
 - `hearing_route.py`: the hearing socket of a seat.
 
-The starter's check (for the game) and the agent adders check (for participation) both read a signed-in session's
+The starter's check (for the game) and the callers check (for participation) both read a signed-in session's
 current groups by one refresh grant, through webauth's `SessionGroups`.
 
 For the game: `settings.py` (`AgentSettings`, with the client's `AgentConfig` as `agent`), `backend.py` (the starter's
