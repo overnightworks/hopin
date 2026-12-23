@@ -13,8 +13,8 @@ from agents.calling import row_key
 from agents.mcp_server.hearing import MemberHearing
 from agents.mcp_server.redis_place_store import RedisPlaceStore
 from agents.member import LEASE_SECONDS
-from speech_client.testing import AudioAnswer, Sentence, health_offering
-from speech_client.wire import HEALTH_PATH, VoiceId
+from speech_client.testing import AudioAnswer, Sentence
+from speech_client.wire import VoiceId
 
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.agent.speech_settings import SpeechService
@@ -37,7 +37,6 @@ from tests.support.dialed_call import serving_dialed_call
 from tests.support.fake_turn import turn_on
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, next_token
-from tests.support.loopback_origin import Origin
 from tests.support.own_account_scene import Scene
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signaling_fakes import (
@@ -46,9 +45,6 @@ from tests.support.signaling_fakes import (
     RecordingFeature,
     SocketAccountResolver,
     WitnessFeatureBuilder,
-)
-from tests.support.speech_origin import (
-    health_answer,
 )
 
 UNREACHABLE_HEARING = SpeechService("http://speech.invalid:8090", VoiceId.THORSTEN, AUDIENCE_SCOPE)
@@ -467,16 +463,6 @@ def hops(participation, call):
     guest's."""
     host, guest, *_ = call
     return OpenedHops(participation, {host.peer_id: HOST, guest.peer_id: GUEST})
-
-
-@pytest.fixture
-def raw_speech_origin():
-    """A speech origin that offers every voice and answers with whatever bytes a test scripts, for what the fake speech
-    service cannot say: an answer off the wire, a held health read and a held refusal."""
-    origin = Origin()
-    origin.serve(HEALTH_PATH, health_answer(health_offering(VoiceId)))
-    yield origin
-    origin.close()
 
 
 @pytest.fixture

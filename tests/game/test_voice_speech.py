@@ -8,7 +8,6 @@ from logline.testing import captured, configured
 from speech_client.testing import AudioAnswer, RefusalAnswer, Sentence
 from speech_client.wire import (
     AUTHORIZATION_HEADER,
-    SPEECH_PATH,
     TRACEPARENT_HEADER,
     WORKLOAD_TOKEN_HEADER,
     Language,
@@ -28,6 +27,7 @@ from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
     SPOKEN_WAV,
     not_chunked_answer,
+    scripted,
 )
 from tests.support.waiting import wait_for
 
@@ -164,22 +164,14 @@ class TestTheLanguageOfALine:
 class TestWithoutAVoice:
     @pytest.mark.parametrize(("answer", "logged"), OUTCOMES)
     async def test_an_answer_that_is_no_whole_wav_is_nothing_and_logs_its_outcome_code(
-        self, world, fake_speech, answer, logged
+        self, world, request, answer, logged
     ):
         """GM-34: An answer that is no whole WAV is nothing and logs its outcome code."""
-        if isinstance(answer, bytes):
-            raw = Origin()
-            raw.serve(SPEECH_PATH, answer)
-            url = raw.base_url
-        else:
-            raw, url = None, fake_speech.origin
-            fake_speech.answer_speech(answer)
+        url = scripted(request, answer)
         starter, _ = world.starter()
 
         with captured("hopin") as logs:
             wav = await voice_of(world, url).speak(starter, TEXT, asyncio.Event())
-        if raw:
-            raw.close()
 
         assert (wav, failures_of(logs)) == (None, [logged])
 

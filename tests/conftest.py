@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 import pytest
 import pytest_asyncio
 from logline.testing import captured, configured
+from speech_client.testing import health_offering
+from speech_client.wire import HEALTH_PATH, VoiceId
 
 from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.main import build_application, main, run_uvicorn, uvicorn_options
@@ -17,11 +19,12 @@ from tests.support.dialed_call import serving_dialed_call
 from tests.support.game_environment import set_game_environment  # game
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls_at
+from tests.support.loopback_origin import Origin
 from tests.support.manual_scheduler import ManualScheduler
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import SignInSettings, build_sign_in_settings
 from tests.support.signaling_fakes import SocketAccountResolver
-from tests.support.speech_origin import running_speech_service
+from tests.support.speech_origin import health_answer, running_speech_service
 from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:
@@ -40,6 +43,16 @@ pytest_plugins = [
 
 
 fake_speech = pytest.fixture(running_speech_service, name="fake_speech")
+
+
+@pytest.fixture
+def raw_speech_origin():
+    """A speech origin that offers every voice and answers with whatever bytes a test scripts, for what the fake speech
+    service cannot say: an answer off the wire, a held health read, a held refusal and a speak held before any byte."""
+    origin = Origin()
+    origin.serve(HEALTH_PATH, health_answer(health_offering(VoiceId)))
+    yield origin
+    origin.close()
 
 
 @pytest.fixture

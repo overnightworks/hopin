@@ -8,7 +8,6 @@ from agents.member import LEASE_SECONDS, SPEAK_TOOL, PlaceRef
 from logline.testing import captured
 from speech_client.testing import AudioAnswer, RefusalAnswer, Sentence
 from speech_client.wire import (
-    SPEECH_PATH,
     RefusalCode,
     VoiceId,
     refusal,
@@ -42,6 +41,7 @@ from tests.support.speech_origin import (
     event_stream_past_its_done,
     failures_in,
     not_chunked_answer,
+    scripted,
     silent_wav,
     speak_failures,
     with_sample_rate,
@@ -54,14 +54,6 @@ STREAM_BROKEN = "voice_stream.broken"
 UNREADABLE = "unreadable_audio"
 failures_of = speak_failures
 breaks_of = partial(failures_in, event=STREAM_BROKEN)
-
-
-def scripted(request, answer):
-    """Script the speech service's next sentence with `answer`, bytes being what only the raw origin can answer."""
-    if isinstance(answer, bytes):
-        request.getfixturevalue("raw_speech_origin").serve(SPEECH_PATH, answer)
-    else:
-        request.getfixturevalue("fake_speech").answer_speech(answer)
 
 
 def voices_lost(lines):

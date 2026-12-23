@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from logline import Outcome
 from speech_client.testing import FakeSpeechService
 from speech_client.wire import (
+    SPEECH_PATH,
     AudioEventType,
     Health,
     ResponseFormat,
@@ -111,3 +112,15 @@ def running_speech_service() -> Iterator[FakeSpeechService]:
     one body of every fixture that serves it, at whatever scope."""
     with FakeSpeechService() as service:
         yield service
+
+
+def scripted(request, answer) -> str:
+    """Script the speech service's next sentence with `answer`, bytes being what only the raw origin can answer, and
+    return the address of the service that answers it."""
+    if isinstance(answer, bytes):
+        origin = request.getfixturevalue("raw_speech_origin")
+        origin.serve(SPEECH_PATH, answer)
+        return origin.base_url
+    service = request.getfixturevalue("fake_speech")
+    service.answer_speech(answer)
+    return service.origin
