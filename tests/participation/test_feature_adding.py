@@ -337,8 +337,8 @@ class TestAnAdd:
     async def test_the_callers_second_seat_adding_while_their_invitation_is_open_shares_it(
         self, link, participation, listeners
     ):
-        """CALL-338 (CALLING-5): The person who called is the caller at each of their seats: a second seat's add meets
-        their own invitation and changes nothing."""
+        """CALL-338, CALL-339 (CALLING-5): The person who called is the caller at each of their seats: a second seat's
+        add meets their own invitation and changes nothing, and the row shows the agent as inviting at both."""
         owner = await link.join(OWNER)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
