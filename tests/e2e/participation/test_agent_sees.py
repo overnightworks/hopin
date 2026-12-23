@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 from hopin.participation.jpeg import size_of
 from hopin.participation.vocabulary import LOOK_MAX_PIXELS
 from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS, SEE_SWITCH_ON_A_TILE, refusal_of, room_of_link
-from tests.e2e.support.people import DESKTOP, FORM_FACTORS
+from tests.e2e.support.people import DESKTOP, FORM_FACTORS, SHORTEST_PHONE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -17,17 +17,29 @@ pytestmark = pytest.mark.e2e
 
 CAMERA_BUTTON = "#videoBtn"
 LOOK_MARK = AGENT_TILE + " .look-mark"
+# The mark stands only while the look runs, so the page itself records whether it covers the avatar as it appears.
+RECORD_WHETHER_THE_LOOK_MARK_COVERS_THE_AVATAR = """(selector) => {
+    new MutationObserver((_, observer) => {
+        const mark = document.querySelector(selector);
+        if (mark === null) return;
+        const over = mark.getBoundingClientRect();
+        const under = mark.parentElement.querySelector(".av").getBoundingClientRect();
+        window.lookMarkCoversAvatar = over.left <= under.left && over.right >= under.right
+            && over.top <= under.top && over.bottom >= under.bottom;
+        observer.disconnect();
+    }).observe(document.body, { childList: true, subtree: true });
+}"""
 
 
 class Sponsor:
     """The owner of the agent a member added: the agent's see switch is theirs alone, and the agent looks at their
     camera."""
 
-    def __init__(self, scene: Scene) -> None:
+    def __init__(self, scene: Scene, keep_days: int | None = None) -> None:
         self.scene = scene
         self.page = scene.owner
         self.room = room_of_link(scene.link)
-        scene.member_adds_and_the_agent_accepts()
+        scene.member_adds_and_the_agent_accepts(keep_days=keep_days)
         expect(self.switch).to_be_visible()
 
     @property
@@ -96,6 +108,19 @@ def test_a_look_returns_one_jpeg_of_the_sponsors_camera_and_marks_the_agents_til
     assert 0 < max(width, height) <= LOOK_MAX_PIXELS
     for page in sponsor.scene.everyone:
         expect(page.locator(LOOK_MARK)).to_have_count(0)
+
+
+def test_call_486_on_a_low_tile_that_says_a_keep_period_the_look_mark_stays_over_the_avatar(
+    scene_of: Callable[[dict[str, Any]], Scene],
+) -> None:
+    """CALL-486, CALL-63."""
+    sponsor = Sponsor(scene_of(SHORTEST_PHONE), keep_days=30)
+    sponsor.switch_on()
+    sponsor.scene.host.evaluate(RECORD_WHETHER_THE_LOOK_MARK_COVERS_THE_AVATAR, LOOK_MARK)
+
+    sponsor.look().result(REQUEST_SECONDS)
+
+    assert sponsor.scene.host.evaluate("window.lookMarkCoversAvatar") is True
 
 
 @pytest.mark.parametrize("form_factor", [DESKTOP])
