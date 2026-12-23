@@ -1,0 +1,8 @@
+claim_id = "274bdd6b4e1b40ed9c9235f24d313faf"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "3b8d9fa820056e58c0a605e7b31a7d5abacc0927"
+branch = "claude/issue-800-mouth-follows-the-sounds"
+scope = ["docs/ARCHITECTURE.md", "docs/call.md", "docs/mockups/agent-tile-figure", "frontend/src/lib/call/feature-port.ts", "frontend/src/lib/features/figure/index.test.ts", "frontend/src/lib/features/figure/index.ts", "frontend/src/lib/features/participation/index.ts", "frontend/src/lib/features/participation/indexVoice.test.ts", "frontend/src/lib/features/participation/player.fixture.ts", "frontend/src/lib/features/participation/spokenSounds.ts", "frontend/src/lib/features/participation/voice.fixture.ts", "frontend/src/lib/features/participation/voice.ts", "frontend/src/lib/features/participation/voiceSounds.test.ts", "frontend/src/lib/features/participation/wire.ts", "scripts/generate_wire.py", "src/hopin/agent/mcp.py", "src/hopin/agent/speaking.py", "src/hopin/participation/sentence_sound.py", "src/hopin/participation/vocabulary.py", "src/hopin/participation/voice.py", "tests/agent/test_speech_renderer.py", "tests/e2e/participation/test_agent_figure.py", "tests/e2e/support/speaker.py", "tests/participation/support/speaking.py", "tests/participation/test_sentence_sound.py", "tests/participation/test_speaking_tool.py", "tests/participation/test_voice.py", "tests/scripts/test_generate_wire.py", "tests/support/speech_origin.py"]
+opened_commit = "ff0e00c2c0658e3f846041898f6a6d3256bfc085"
+whole_reason = "One fact, the timed sounds of a sentence, travels from speech's marks through a route and its generated type to the figure's speak call; neither the route nor the page does anything without the other."
