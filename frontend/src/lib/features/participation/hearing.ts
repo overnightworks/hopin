@@ -77,19 +77,27 @@ function createReopening() {
     };
 }
 
-/** Tells the server that the page gave up, and once a capture streams again that it did. */
+/** Tells the server that the page gave up, and takes it back once a capture streams again or there is nothing left to capture. */
 function closedReporter(report: (closed: boolean) => void) {
     let closed = false;
+    function takeBack() {
+        if (!closed) return;
+        closed = false;
+        report(false);
+    }
     return {
+        takeBack,
         gaveUp() {
             closed = true;
             report(true);
         },
+        /** The seat the report spoke of is gone, so nothing is taken back. */
+        forget() {
+            closed = false;
+        },
         watch(started: Capture["started"]) {
             void started.then((state) => {
-                if (state !== "streaming" || !closed) return;
-                closed = false;
-                report(false);
+                if (state === "streaming") takeBack();
             });
         },
     };
@@ -104,9 +112,11 @@ export interface HearingCapture {
     serviceFreed(): void;
     /** The session turned live: allows one more reopening, and opens a capture that an earlier end left closed, except one that ended busy. */
     sessionLive(): void;
+    /** The seat is gone, and with it who hears it: stops the capture and tells the server nothing. */
+    seatLost(): void;
 }
 
-/** `hopUrl` is read when a capture starts and `startCapture` starts it; the stream's capture stops the moment either input ends. A hop that ends past its deadline is opened again at once; one that ends over the server's hold of sound or in order, and a capture whose audio context stopped after it streamed, are opened once more. Every other end leaves the capture closed until the next change of the switch or the stream, a busy end until the server frees the service. Each change of the number of agents that hear the person allows one more reopening, and opens a capture that an earlier end left closed while an agent still hears the person. Each time the session turns live allows one more reopening too, and opens a capture that any end but a busy one left closed; a running one is left alone. A hop refused because the seat is away is neither reported nor spends a reopening: it waits for the session, and opens again at once if the session turned live while it ran. A socket that dropped with the network is opened once more too if the session turned live while it ran. `reportClosed(true)` says the page gave up, after any other end the server records no state for, and `reportClosed(false)` that a capture streams again. */
+/** `hopUrl` is read when a capture starts and `startCapture` starts it; the stream's capture stops the moment either input ends. A hop that ends past its deadline is opened again at once; one that ends over the server's hold of sound or in order, and a capture whose audio context stopped after it streamed, are opened once more. Every other end leaves the capture closed until the next change of the switch or the stream, a busy end until the server frees the service. Each change of the number of agents that hear the person allows one more reopening, and opens a capture that an earlier end left closed while an agent still hears the person. Each time the session turns live allows one more reopening too, and opens a capture that any end but a busy one left closed; a running one is left alone. A hop refused because the seat is away is neither reported nor spends a reopening: it waits for the session, and opens again at once if the session turned live while it ran. A socket that dropped with the network is opened once more too if the session turned live while it ran. `reportClosed(true)` says the page gave up, after any other end the server records no state for, and `reportClosed(false)` takes that back once a capture streams again or nothing is left to capture, a muted microphone being no failure. */
 export function createHearingCapture(
     hopUrl: () => string,
     startCapture: StartCapture,
@@ -140,6 +150,7 @@ export function createHearingCapture(
     function reconcile() {
         stop();
         if (hearers > 0 && stream !== null) start(stream);
+        else closure.takeBack();
     }
 
     return {
@@ -153,6 +164,11 @@ export function createHearingCapture(
         sessionLive() {
             reopening.sessionLive();
             if (running === null && !reopening.waitsForService()) reconcile();
+        },
+        seatLost() {
+            closure.forget();
+            hearers = 0;
+            stop();
         },
         serviceFreed() {
             if (running === null && reopening.takeServiceWait()) reconcile();

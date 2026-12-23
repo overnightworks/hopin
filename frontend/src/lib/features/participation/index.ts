@@ -89,9 +89,10 @@ function hearingUrlOf(seatId: string): string {
     return `${location.protocol.replace("http", "ws")}//${location.host}${HEARING_PATH}/${seatId}`;
 }
 
-/** What the page tells the server of its microphone capture: that it gave up, and that one streams again. */
+/** What the page tells the server of its microphone capture: that it gave up, and that it takes that back. Once the call has ended there is no seat left to tell. */
 function captureClosedReporter(core: FeatureCore): (closed: boolean) => void {
     return (closed) => {
+        if (!core.isConnected()) return;
         core.send({ type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed });
     };
 }
@@ -347,6 +348,11 @@ export async function installWith(
     core.on(PARTICIPATION_SIGNAL.AGENT_JOINED, show);
     core.on(PARTICIPATION_SIGNAL.AGENT_LEFT, (frame) => {
         hide(frame.agent_id);
+    });
+    // Who hears a seat is that seat's record: a lost seat takes it along, so no capture opens to it.
+    core.onSessionLost(() => {
+        for (const [agentId, agent] of shown) shown.set(agentId, { ...agent, hearing: undefined });
+        capture.seatLost();
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_HEARING, showHearing);
     core.on(PARTICIPATION_SIGNAL.AGENT_SEEING, showSeeing);

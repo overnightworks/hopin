@@ -356,6 +356,40 @@ describe("a person's microphone capture", () => {
         ]);
     });
 
+    it("CALL-380, CALL-469: takes its give-up back when the person mutes, so a muted seat is not told failed", async () => {
+        const page = await joinedAgent();
+        record(page, true);
+        page.hear(MICROPHONE);
+        page.turnDown();
+        await captures.started[0]?.end({ kind: "socket", code: 1006 });
+
+        page.hear(null);
+
+        expect(page.sent.map((frame) => (frame as { closed: boolean }).closed)).toEqual([true, false]);
+    });
+
+    it.each([1, 2])(
+        "CALL-470: opens no hop to the seat a refused resume lost, nor to the new one, with %i hearing agents",
+        async (agents) => {
+            const page = await joinedAgent();
+            record(page, true);
+            if (agents === 2) {
+                page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
+                record(page, true, "a2");
+            }
+            page.hear(MICROPHONE);
+            page.turnDown();
+            await captures.started[0]?.end({ kind: "socket", code: HEARING_CLOSE.SEAT_AWAY });
+            const opened = captures.started.length;
+
+            page.loseSeat();
+            page.turnLive();
+            page.emit(SIGNAL_TYPE.EXISTING_PARTICIPANTS, { participant_id: "new-seat", is_host: false });
+
+            expect([captures.started.length - opened, page.sent]).toEqual([0, []]);
+        },
+    );
+
     it("CALL-443, CALL-445: opens the hop again when the session turns live after one refused as away, and reports nothing", async () => {
         const page = await joinedAgent();
         record(page, true);
@@ -565,6 +599,31 @@ describe("the ear mark on a heard person's tile", () => {
 
             expect(captures.started).toHaveLength(1);
         });
+    });
+
+    it("CALL-362, CALL-471: shows no mark on the own tile while the page's session is not live", async () => {
+        const page = await hearingPage();
+        page.emit(
+            PARTICIPATION_SIGNAL.HEARD_SEATS,
+            heardSeats({ seat: ME, agent_ids: ["a1"] }, { seat: PEER, agent_ids: ["a1"] }),
+        );
+
+        page.turnDown();
+        const whileDown = [...page.hearingMarks.keys()];
+        page.turnLive();
+
+        expect([whileDown, new Set(page.hearingMarks.keys())]).toEqual([[PEER], new Set([null, PEER])]);
+    });
+
+    it("CALL-470, CALL-471: shows no mark of a lost seat when the session turns live again", async () => {
+        const page = await hearingPage();
+        page.emit(PARTICIPATION_SIGNAL.HEARD_SEATS, heardSeats({ seat: ME, agent_ids: ["a1"] }));
+
+        page.turnDown();
+        page.loseSeat();
+        page.turnLive();
+
+        expect(page.hearingMarks.size).toBe(0);
     });
 
     it("CALL-363: stacks the marks in the order the agents joined, whatever order the frame names them", async () => {

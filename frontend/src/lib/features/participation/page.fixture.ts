@@ -85,6 +85,9 @@ export async function installedParticipation(installOn?: typeof install) {
     const moreItems: Element[] = [];
     const callEnded = hookList();
     const sessionLive = hookList();
+    const sessionDown = hookList();
+    const sessionLost = hookList();
+    let isLive = true;
     const figureEnded = hookList<[key: string, reason: string]>();
     // What the camera gives: a picture's base64 text, none or an error it fails with; the bounds each request named.
     let picture: string | Error | null | Promise<string | null> = null;
@@ -151,6 +154,9 @@ export async function installedParticipation(installOn?: typeof install) {
         },
         onCallEnded: callEnded.add,
         onSessionLive: sessionLive.add,
+        onSessionDown: sessionDown.add,
+        onSessionLost: sessionLost.add,
+        isSessionLive: () => isLive,
         startLink: null,
     };
     await (installOn ?? ((on) => installWith(on, players.createPlayer)))(core);
@@ -178,7 +184,17 @@ export async function installedParticipation(installOn?: typeof install) {
         ...moreReaders(moreItems),
         // The tile under `key` ended its figure for `reason`, as the stage tells the feature.
         endFigure: figureEnded.run,
-        turnLive: sessionLive.run,
+        turnLive: () => {
+            isLive = true;
+            sessionLive.run();
+        },
+        // The socket drops: the page's session is no longer live.
+        turnDown: () => {
+            isLive = false;
+            sessionDown.run();
+        },
+        // The server refused the resume: the seat is gone, and the page joins anew.
+        loseSeat: sessionLost.run,
         endCall: callEnded.run,
         pictureBounds,
         cameraGives: (base64: string | Error | null) => {

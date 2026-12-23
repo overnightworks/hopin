@@ -43,6 +43,8 @@ import {
     onFeatureFrame,
     onSessionEnded,
     onSessionLive,
+    isLive,
+    onSessionDown,
     onSessionLost,
     sendFeatureFrame,
 } from "#lib/call/signaling.ts";
@@ -69,6 +71,8 @@ import { words } from "#lib/words.ts";
 
 const callEndedHooks: (() => void)[] = [];
 const sessionLiveHooks: (() => void)[] = [];
+const sessionDownHooks: (() => void)[] = [];
+const sessionLostHooks: (() => void)[] = [];
 const START_LINK = getStartLinkFromUrl();
 // What a feature's browser module may reach; its `install` gets it before signaling connects.
 const FEATURE_CORE: FeatureCore<never> = Object.freeze({
@@ -101,6 +105,13 @@ const FEATURE_CORE: FeatureCore<never> = Object.freeze({
     onSessionLive: (hook: () => void) => {
         sessionLiveHooks.push(hook);
     },
+    onSessionDown: (hook: () => void) => {
+        sessionDownHooks.push(hook);
+    },
+    onSessionLost: (hook: () => void) => {
+        sessionLostHooks.push(hook);
+    },
+    isSessionLive: isLive,
     startLink: START_LINK,
 });
 // Signaling drops a frame no handler takes for good, so every feature is installed before it connects.
@@ -259,7 +270,13 @@ export function startUp() {
     registerMediaStateHandlers();
     registerSessionHandlers();
     onPeersChanged(updateParticipantCount);
-    onSessionLost(removeAllPeers);
+    onSessionLost(() => {
+        removeAllPeers();
+        for (const hook of sessionLostHooks) hook();
+    });
+    onSessionDown(() => {
+        for (const hook of sessionDownHooks) hook();
+    });
     onSessionLive((replayed) => {
         lines.resumeAgents(replayed);
         for (const hook of sessionLiveHooks) hook();
