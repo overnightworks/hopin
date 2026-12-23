@@ -97,11 +97,7 @@ class TestTransport:
         ("status_line", "reason"),
         [
             pytest.param("401 Unauthorized", TurnRelayFailure.REFUSED, id="401-is-a-refused-key"),
-            pytest.param("403 Forbidden", TurnRelayFailure.REFUSED, id="403-is-a-refused-key"),
-            pytest.param("404 Not Found", TurnRelayFailure.REFUSED, id="404-is-a-refused-key"),
-            pytest.param("429 Too Many Requests", TurnRelayFailure.NOT_OK, id="429-is-not-ok"),
             pytest.param("500 Internal Server Error", TurnRelayFailure.NOT_OK, id="500-is-not-ok"),
-            pytest.param("503 Service Unavailable", TurnRelayFailure.NOT_OK, id="503-is-not-ok"),
         ],
     )
     def test_a_status_outside_2xx_ends_with_its_reason_after_one_request(self, origin, status_line, reason):

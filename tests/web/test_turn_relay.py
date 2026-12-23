@@ -268,7 +268,15 @@ class TestProviderFailures:
 
     @pytest.mark.parametrize(
         ("status", "reason"),
-        [(302, "not_ok"), (401, "refused"), (403, "refused"), (404, "refused"), (429, "not_ok"), (500, "not_ok")],
+        [
+            (302, "not_ok"),
+            (401, "refused"),
+            (403, "refused"),
+            (404, "refused"),
+            (429, "not_ok"),
+            (500, "not_ok"),
+            (503, "not_ok"),
+        ],
     )
     def test_any_other_status_gives_stun_only_and_a_warning_with_its_reason(self, turn_settings, status, reason):
         client = member_client(turn_settings(), FakeTransport(status=status))
