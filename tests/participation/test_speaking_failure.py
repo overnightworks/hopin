@@ -65,14 +65,14 @@ SPEECH_FAILS = [
     pytest.param(refusal_answer(RefusalCode.FORBIDDEN), "refused", id="refused"),
     pytest.param(refusal_answer(RefusalCode.BUSY, retry_after_seconds=3), "busy", id="busy"),
     pytest.param(not_chunked_answer(), "malformed", id="malformed"),
+    pytest.param(event_stream(NOT_A_WAV), "malformed", id="unreadable-sound"),
+    pytest.param(event_stream(with_sample_rate(SOUND, 0)), "malformed", id="zero-sample-rate"),
 ]
 """A speech service that fails before any sound."""
 
 STREAM_BREAKS = [
     pytest.param(event_stream(SOUND, terminated=False), "cut", id="cut"),
     pytest.param(event_stream(SOUND, bytes(SPEAK_MAX_BYTES)), "over_cap", id="over-cap"),
-    pytest.param(event_stream(NOT_A_WAV), "malformed", id="unreadable-sound"),
-    pytest.param(event_stream(with_sample_rate(SOUND, 0)), "malformed", id="zero-sample-rate"),
     pytest.param(event_stream(silent_wav(0)), UNREADABLE, id="no-sound-at-all"),
 ]
 """A speech service whose stream breaks off after the sound began."""
