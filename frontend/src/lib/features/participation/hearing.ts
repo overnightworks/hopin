@@ -43,6 +43,40 @@ function reactionTo(end: CaptureEnd, mayReopen: boolean, turnedLive: boolean): R
     return isRecordedByServer(end) ? "stay-closed" : "give-up";
 }
 
+/** What lets an ended capture open again: one reopening, which a change of who hears the person or of the stream and each turn of the session to live allow anew, and, after a busy end, the server's word that the service is free. */
+function createReopening() {
+    let mayReopen = true;
+    let turnedLive = false; // the session turned live since the capture last started
+    let endedBusy = false;
+    return {
+        allowOne() {
+            mayReopen = true;
+        },
+        sessionLive() {
+            mayReopen = true;
+            turnedLive = true;
+        },
+        captureStarted() {
+            turnedLive = false;
+            endedBusy = false;
+        },
+        /** What the page does about this end, which spends the reopening where the reaction takes it. */
+        reactionAfter(end: CaptureEnd): Reaction {
+            endedBusy = end.kind === "hop" && end.close === HopClose.BUSY;
+            const reaction = reactionTo(end, mayReopen, turnedLive);
+            if (reaction === "reopen-spending-one") mayReopen = false;
+            return reaction;
+        },
+        waitsForService: () => endedBusy,
+        /** Whether an ended capture waited for the service; it no longer does. */
+        takeServiceWait() {
+            const waited = endedBusy;
+            endedBusy = false;
+            return waited;
+        },
+    };
+}
+
 /** Tells the server that the page gave up, and once a capture streams again that it did. */
 function closedReporter(report: (closed: boolean) => void) {
     let closed = false;
@@ -81,9 +115,7 @@ export function createHearingCapture(
     let hearers = 0;
     let stream: MediaStream | null = null;
     let running: Capture | null = null;
-    let mayReopen = true;
-    let endedBusy = false;
-    let turnedLive = false; // the session turned live since the capture last started
+    const reopening = createReopening();
     const closure = closedReporter(reportClosed);
 
     function stop() {
@@ -94,16 +126,13 @@ export function createHearingCapture(
     function start(microphone: MediaStream) {
         const capture = startCapture({ stream: microphone, hopUrl: hopUrl(), workletUrl });
         running = capture;
-        endedBusy = false;
-        turnedLive = false;
+        reopening.captureStarted();
         closure.watch(capture.started);
         void capture.ended.then((end) => {
             if (running !== capture) return;
             running = null;
-            endedBusy = end.kind === "hop" && end.close === HopClose.BUSY;
-            const reaction = reactionTo(end, mayReopen, turnedLive);
+            const reaction = reopening.reactionAfter(end);
             if (reaction === "give-up") closure.gaveUp();
-            if (reaction === "reopen-spending-one") mayReopen = false;
             if (reaction === "reopen" || reaction === "reopen-spending-one") reconcile();
         });
     }
@@ -118,23 +147,20 @@ export function createHearingCapture(
             if (count === hearers) return;
             const wasHeard = hearers > 0;
             hearers = count;
-            mayReopen = true;
+            reopening.allowOne();
             if (wasHeard !== hearers > 0 || running === null) reconcile();
         },
         sessionLive() {
-            mayReopen = true;
-            turnedLive = true;
-            if (running === null && !endedBusy) reconcile();
+            reopening.sessionLive();
+            if (running === null && !reopening.waitsForService()) reconcile();
         },
         serviceFreed() {
-            if (!endedBusy || running !== null) return;
-            endedBusy = false;
-            reconcile();
+            if (running === null && reopening.takeServiceWait()) reconcile();
         },
         setStream(value) {
             if (value === stream) return;
             stream = value;
-            mayReopen = true;
+            reopening.allowOne();
             reconcile();
         },
     };
