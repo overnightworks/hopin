@@ -153,8 +153,9 @@ def dialed_call(sign_in_settings: Callable[..., SignInSettings]):
         yield call
 
 
-@pytest.fixture(params=["debug", "info", "warning", "error", "critical"])
-def server_log(request: pytest.FixtureRequest) -> Iterator[LogStream]:
-    """Every line written while the test runs, under the logging `hopin serve` configures, at each `LOG_LEVEL`."""
-    with captured("hopin", level=request.param) as lines:
+@pytest.fixture
+def server_log() -> Iterator[LogStream]:
+    """Every line written while the test runs, under the logging `hopin serve` configures, at `LOG_LEVEL=debug`, which
+    writes the most."""
+    with captured("hopin", level="debug") as lines:
         yield lines

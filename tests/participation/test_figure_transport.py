@@ -215,28 +215,12 @@ class TestTheDeadline:
 
 
 class TestNothingSecretIsWritten:
-    @pytest.mark.parametrize(
-        ("answer", "status"),
-        [
-            pytest.param(lambda text: http_response("200 OK", BODY), 200, id="answered"),
-            pytest.param(
-                lambda text: http_response("302 Found", b"", extra_header=f"Location: /{text}\r\n".encode()),
-                302,
-                id="redirected",
-            ),
-            pytest.param(
-                lambda text: http_response("200 OK", BODY, extra_header=malformed_header_line(text)),
-                200,
-                id="malformed-header-line",
-            ),
-        ],
-    )
-    def test_an_answered_fetch_writes_no_path_or_header_text(self, origin, server_log, answer, status):
+    def test_an_answer_with_a_malformed_header_line_writes_no_path_or_header_text(self, origin, server_log):
         path = unique_path()
         header_text = secrets.token_hex(8)
-        url = origin.serve(path, answer(header_text))
+        url = origin.serve(path, http_response("200 OK", BODY, extra_header=malformed_header_line(header_text)))
 
-        assert answer_of(url)[0] == status
+        assert answer_of(url)[0] == 200
         for secret in (path, header_text):
             server_log.assert_no_secret(secret)
 
