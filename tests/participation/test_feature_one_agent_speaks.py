@@ -2,18 +2,11 @@
 way its presence ends, and agents of two calls have one each."""
 
 import pytest
-from agents.member import LEASE_SECONDS, SpeakRefusal
+from agents.member import SpeakRefusal
 from redis.exceptions import RedisError
 
 from hopin.participation.vocabulary import SpeakStarted
-from tests.participation.support.ends import (
-    lease_runs_out,
-    leave_by_the_agent,
-    leave_by_the_sponsor,
-    pause_with_the_sponsors_seat,
-    remove_by_the_host,
-    remove_by_the_sponsor,
-)
+from tests.participation.support.ends import EVERY_END_OF_THE_AGENT
 from tests.participation.support.people import room_of
 from tests.participation.support.speaking import (
     GUEST,
@@ -32,17 +25,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
 
 class TestTheFloorOfACall:
-    @pytest.mark.parametrize(
-        ("end", "passes"),
-        [
-            pytest.param(leave_by_the_agent, 0, id="leave"),
-            pytest.param(remove_by_the_host, 0, id="removal"),
-            pytest.param(remove_by_the_sponsor, 0, id="sponsor_removal"),
-            pytest.param(leave_by_the_sponsor, 0, id="sponsor_leaves"),
-            pytest.param(pause_with_the_sponsors_seat, 0, id="pause"),
-            pytest.param(lease_runs_out, LEASE_SECONDS, id="lease_end"),
-        ],
-    )
+    @pytest.mark.parametrize(("end", "passes"), EVERY_END_OF_THE_AGENT)
     async def test_call_167_is_free_once_the_speaking_agent_is_gone(self, participation, call, scheduler, end, passes):
         """CALL-167; rows 10 and 11 of the scenario matrix."""
         host, guest, mozart, _ = call

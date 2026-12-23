@@ -36,12 +36,14 @@ from agents.member import (
     ContinueSpeakingRefusal,
     DroppedSpeaking,
     Interrupted,
+    PlaceFloor,
     SpeakRefusal,
     StopSpeakingRefusal,
     hold_place,
 )
 from logline import StepTimer
 
+from hopin.participation.place_floor import PlaceFloors
 from hopin.participation.sentence_sound import (
     ArrivedSound,
     RenderedSentence,
@@ -193,6 +195,8 @@ class Speaking:
     `hold_placed` that a hold that was stopping its sentence is placed.
     `sound_ended` tells that the sound of a sentence that a hold kept ends at the seats, and `choice_played` that a
     `continue_speaking` played, with the sentence to play again from its start when no seat heard a word of it.
+    `place_freed` tells that the `place_floor` of one of the agents joined in a room, which `joined_in` gives, turned
+    free.
     `in_own_turn` runs a step of an agent's queue, such as showing a started sentence, without holding its speaker's
     answer back behind a browser's blocked write; each step finds whether an end or a stop came first."""
 
@@ -208,6 +212,8 @@ class Speaking:
         sound_ended: Callable[[DialedAgent], None],
         choice_played: Callable[[DialedAgent, QueuedSentence | None], Coroutine[None, None, None]],
         in_own_turn: Callable[[DialedAgent, Coroutine[None, None, None]], None],
+        joined_in: Callable[[str], list[DialedAgent]],
+        place_freed: Callable[[DialedAgent], None],
     ) -> None:
         self._voices = voices
         self._deadlines = deadlines
@@ -223,6 +229,7 @@ class Speaking:
         self._choice_played = choice_played
         self._in_own_turn = in_own_turn
         self._queues: dict[str, SpeakingQueue] = {}
+        self._place_floors = PlaceFloors(lambda room_id: _floors_of(self._queues_in(room_id)), joined_in, place_freed)
 
     async def speak(
         self,
@@ -244,7 +251,7 @@ class Speaking:
         failure of the voice, a stop or a later choice dropped it while it was rendered or waited, or an end dropped the
         agent's queue meanwhile, which a rejoin or a resume does not undo. A stop or an end drops the sentence too, and
         a continue refuses it as no hold that stands."""
-        queue = self._queues.get(agent.agent_id) or SpeakingQueue(agent)
+        queue = self._queues.get(agent.agent_id) or SpeakingQueue(agent, self._place_floors.new_floor(agent.room_id))
         ticket = self._begin_sentence(queue)
         if isinstance(ticket, SpeakRefusal):
             return ticket
@@ -282,12 +289,11 @@ class Speaking:
         """The render of a sentence of the queue's agent begins unless another agent of its room has the floor; each
         hold that gives way to it ends as at its agent's stop, whose sound ends at every seat."""
         speaker = queue.agent
-        room = {
-            agent_id: other for agent_id, other in self._queues.items() if other.agent.room_id == speaker.room_id
-        } | {speaker.agent_id: queue}
+        room = self._queues_in(speaker.room_id) | {speaker.agent_id: queue}
         # A floor names no hold once it gave way.
         holds = {agent_id: other.hold_id for agent_id, other in room.items()}
-        begun = begin_sentence(speaker.agent_id, {agent_id: other.floor for agent_id, other in room.items()})
+        begun = begin_sentence(speaker.agent_id, _floors_of(room))
+        _end_silence(queue, taken=begun is SpeakRefusal.TAKEN)
         if begun is SpeakRefusal.TAKEN:
             return begun
         self._queues[speaker.agent_id] = queue
@@ -295,6 +301,13 @@ class Speaking:
             self._end_stopped(room[agent_id], holds[agent_id], dropped)
             self._sound_ended(room[agent_id].agent)
         return begun.ticket
+
+    def place_floor(self, agent: DialedAgent) -> PlaceFloor:
+        """What `place_floor` states to the agent now."""
+        return self._place_floors.stated_to(agent)
+
+    def _queues_in(self, room_id: str) -> dict[str, SpeakingQueue]:
+        return {agent_id: queue for agent_id, queue in self._queues.items() if queue.agent.room_id == room_id}
 
     async def _answered_the_hold(
         self,
@@ -626,7 +639,7 @@ class Speaking:
         """The agent's removal, leave, pause, lease end or call end: drop its queue and its sounds at once, each
         sentence and each waiting continue answered as no active place; whether that leaves a sound standing at the
         seats, that of a sentence that had started or one a hold keeps paused."""
-        queue = self._queues.pop(agent.agent_id, None)
+        queue = self._queues.get(agent.agent_id)
         self._timed_ends.pop(agent.agent_id, None)
         hold_id = None if queue is None else queue.hold_id
         sound_stands = queue is not None and (hold_id is not None or queue.started is not None)
@@ -636,6 +649,8 @@ class Speaking:
             self._drop_every_sentence(agent, queue)
             entered = self._stopping.settle_finishing(queue)
             self._hold_over(agent, queue, hold_id, HoldEnd.ENDED, started=started is not None or entered)
+            # Only now, so that the other agents still read `taken` when the drop first calls the floor.
+            del self._queues[agent.agent_id]
         self._voices.forget_speaker(agent.room_id, agent.agent_id)
         return sound_stands
 
@@ -722,6 +737,7 @@ class Speaking:
     ) -> None:
         self._voices.release(sentence.voice.id)
         queue.floor.sentence_ended()
+        _start_silence(queue)
         self._ended(agent, sentence.text, end)
         await self._advance(agent, queue, at_once=end is SentenceEnd.CONTINUED)
 
@@ -750,8 +766,10 @@ class Speaking:
     async def _written(self, agent: DialedAgent, queue: SpeakingQueue, sentence: WrittenSentence) -> None:
         """Post the sentence as a line, then answer its speaker; a write that fails fails the speaker's call instead,
         so the answer never claims a line that did not stand, and the queue goes on. The floor is told it ended at once,
-        for no sound plays."""
+        for no sound plays. `write` enters the line into the windows before it first awaits, so no window read says the
+        place is free without it."""
         queue.floor.sentence_ended()
+        _start_silence(queue)
         try:
             await self._write(agent, sentence.text)
         except Exception as failure:
@@ -759,6 +777,29 @@ class Speaking:
                 sentence.answer.set_exception(failure)
             return
         _answer(sentence, SpeakFallback.WRITTEN)
+
+
+def _start_silence(queue: SpeakingQueue) -> None:
+    """A sentence of the queue's agent ended by itself: it is silent from now on when nothing of it plays, waits,
+    renders or is held."""
+    if _nothing_stands(queue.floor) and not queue.floor.renders:
+        queue.silence = StepTimer(
+            "agent_silence.ended",
+            _STEPS,
+            room_ref=room_reference(queue.agent.room_id),
+            agent_id=queue.agent.agent_id,
+        )
+
+
+def _end_silence(queue: SpeakingQueue, *, taken: bool) -> None:
+    """The queue's agent asks for the floor, which ends its silence, if one runs: refused when the floor is `taken`, by
+    another agent that began meanwhile."""
+    silence, queue.silence = queue.silence, None
+    if silence is None:
+        return
+    if taken:
+        silence.refuse(SpeakRefusal.TAKEN.value)
+    silence.end()
 
 
 async def _close(rendered: RenderedSentence | VoiceFailure) -> None:
@@ -787,6 +828,10 @@ def _resolve[Answer](answer: asyncio.Future[Answer], value: Answer) -> None:
     """Give the caller's answer, unless the caller gave up waiting: its choice stands as if it still waited."""
     if not answer.done():
         answer.set_result(value)
+
+
+def _floors_of(queues: dict[str, SpeakingQueue]) -> dict[str, Floor[WaitingSentence]]:
+    return {agent_id: queue.floor for agent_id, queue in queues.items()}
 
 
 def _nothing_stands(floor: Floor[WaitingSentence]) -> bool:

@@ -1,4 +1,4 @@
-"""An agent with an account of its own, added by a member of the adders group, at HopIn's real `/mcp` and `/ws`."""
+"""An agent with an account of its own, added by someone in the owner's callers group, at HopIn's `/mcp` and `/ws`."""
 
 import asyncio
 import json
@@ -228,8 +228,8 @@ class TestRefusingTheAcceptance:
 
 class TestDecliningTheInvitation:
     def test_a_busy_decline_ends_the_invitation_and_tells_only_the_adder_that_the_agent_is_busy(self, scene):
-        """CALL-274, CALL-277: A decline ends the invitation at once and tells the seat that made it, and no other,
-        busy as an ended row of its offers."""
+        """CALL-274, CALL-277: A decline ends the invitation at once and tells the person who called busy as an ended
+        row of its offers."""
         scene.invite()
         [standing] = scene.standings()
 

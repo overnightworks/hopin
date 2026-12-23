@@ -8,7 +8,7 @@ import pytest
 from agents.member import ContinueSpeakingRefusal, SpeakRefusal, StopSpeakingRefusal
 from logline.testing import configured
 
-from hopin.participation.vocabulary import HoldEnd, HoldOutcome, NamedHold, SpeakStarted, VoiceFailure
+from hopin.participation.vocabulary import HoldEnd, NamedHold, SpeakStarted, VoiceFailure
 from tests.participation.support.hearing_scene import heard
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
@@ -26,7 +26,7 @@ from tests.participation.support.speaking import (
     hold_of_a_playing_sentence,
     marked,
     rendering,
-    seat_reports,
+    seats_overtake,
     seats_stop,
     settled,
     sounds,
@@ -194,8 +194,7 @@ class TestAWordlessHoldGoesOn:
         """CALL-247, CALL-238."""
         host, guest, *_ = call
         await talked_over_at(participation, hops, call, scheduler, PLAYED_SECONDS, "Hallo liebe Welt.", marked(WORDS))
-        for seat in (host, guest):
-            await seat_reports(seat, HoldOutcome.OVERTAKEN)
+        await seats_overtake(host, guest)
 
         await turn_ends(participation, hops, guest.peer_id)
 

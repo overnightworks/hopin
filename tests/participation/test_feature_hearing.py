@@ -34,7 +34,7 @@ from tests.participation.support.own_accounts import (
     OWNER,
     acceptance_of_standing,
     add_the_offered_agent,
-    agent_calls_and_listens,
+    join_as_offered,
     let_reads_finish,
     owner_and_member_offered_the_agent,
 )
@@ -627,9 +627,7 @@ async def _left_in_time(participation, _scheduler, owner, agent):
 
 async def _added_again(participation, listeners, owner, _agent):
     """The owner adds the agent anew, which calls and listens again, and the agent accepts."""
-    await agent_calls_and_listens(participation, listeners)
-    standing = await add_the_offered_agent(participation, owner)
-    return await participation.accept(AGENT, acceptance_of_standing(owner.room_id, standing), None)
+    return await join_as_offered(participation, listeners, owner)
 
 
 class TestNotHearing:
