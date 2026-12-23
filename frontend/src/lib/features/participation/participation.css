@@ -210,33 +210,45 @@
     }
 }
 /* A tile this low has the caption in place of the avatar: smaller lines from the bottom edge, under the dots and, beside
-   them, a smaller mark of a look. */
+   them, a smaller mark of a look. The row moves up, the name leaves the AI mark
+   its line and the caption is cut at its end, so no chip reaches the name or the mark. */
 @container (max-height: 119px) {
-    .tile.agent.chips-in-a-row .name {
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .hear-set {
+        top: 2px;
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .hear-set .compact {
+        margin-block: 0;
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .name {
         left: 4px;
         bottom: 4px;
         max-width: calc(100% - 8px);
+        max-height: calc(100% - 34px);
+        overflow: hidden;
         min-height: 0;
         padding: 2px 6px;
         row-gap: 0;
         font-size: 11px;
         line-height: 14px;
     }
-    .tile.agent.chips-in-a-row .keeps {
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .name-text {
+        max-width: calc(100% - 32px);
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .keeps {
         line-height: 14px;
     }
-    .tile.agent.chips-in-a-row .vid.off .av {
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .vid.off .av {
         display: none;
     }
-    .tile.agent.chips-in-a-row .agent-activity {
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .agent-activity {
         top: 4px;
     }
-    .tile.agent.chips-in-a-row .look-mark {
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .look-mark {
         top: 27px;
         width: 18px;
         height: 18px;
     }
-    .tile.agent.chips-in-a-row .look-mark .icon {
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .look-mark .icon {
         width: 12px;
         height: 12px;
     }

@@ -48,10 +48,10 @@ END_SCREEN = "[data-screen=end]"
 QUIET_SECONDS = 2
 LAPSE_WITHIN_MILLISECONDS = (LISTEN_ALLOWANCE_SECONDS + 10) * 1000
 
-# Whether the tile holds the name, the AI mark, the keep period and the sponsor.
+# Whether the tile holds the name, the AI mark and the keep period.
 CAPTION_STAYS_IN_THE_TILE = """(tile) => {
     const outer = tile.getBoundingClientRect();
-    return [".name-text", ".ai-badge", ".keeps", ".sponsor"].every((part) => {
+    return [".name-text", ".ai-badge", ".keeps"].every((part) => {
         const box = tile.querySelector(part).getBoundingClientRect();
         return box.width > 1 && box.left >= outer.left && box.right <= outer.right
             && box.top >= outer.top && box.bottom <= outer.bottom;
@@ -78,6 +78,9 @@ SWITCHED_OVER = """(tile) => {
     });
 }"""
 NO_SWITCH_OVER_THE_TILE = f"(tile) => ({SWITCHED_OVER})(tile).length === 0"
+NO_SWITCH_OVER_THE_NAME_AND_MARK = (
+    f'(tile) => ({SWITCHED_OVER})(tile).every((part) => ![".name-text", ".ai-badge", ".keeps"].includes(part))'
+)
 
 # Whether the agent's avatar stands where a tile without a keep period has it.
 AVATAR_IS_CENTRED = """(tile) => {
@@ -196,10 +199,11 @@ def test_call_487_no_switch_lies_over_the_caption_or_the_symbol_of_a_small_tile(
                 pytest.fail(f"a switch lies over {tile.evaluate(SWITCHED_OVER)}")
 
 
-def test_call_486_a_narrow_very_low_tile_holds_the_name_the_mark_the_keep_period_and_the_sponsor(
+def test_call_487_a_narrow_very_low_tile_holds_the_name_the_mark_and_the_keep_period_clear_of_its_switches(
     scene_of: Callable[[dict[str, Any]], Scene],
 ) -> None:
-    """CALL-486: A tile this narrow has the caption over the state dots, so only its parts' place in it is asked."""
+    """CALL-486, CALL-487: A tile this low has no room for the whole caption; the name, the AI mark and the keep period
+    are inside it and no switch lies over them."""
     scene = scene_of(NARROW_SHORT_LANDSCAPE)
 
     scene.member_adds_and_the_agent_accepts(keep_days=30)
@@ -208,6 +212,9 @@ def test_call_486_a_narrow_very_low_tile_holds_the_name_the_mark_the_keep_period
         tile = person.locator(AGENT_TILE)
         expect(tile.locator(".keeps")).to_have_text(kit_text("de", "aiMark.keeps", count=30))
         assert tile.evaluate(CAPTION_STAYS_IN_THE_TILE)
+        handle = tile.element_handle()
+        assert handle is not None
+        person.wait_for_function(NO_SWITCH_OVER_THE_NAME_AND_MARK, arg=handle, timeout=SETTLE_TIMEOUT_MILLISECONDS)
 
 
 def test_call_486_a_tile_of_a_strip_draws_no_mark_and_holds_the_keep_period_in_its_title(
