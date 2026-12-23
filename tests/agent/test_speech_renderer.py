@@ -11,11 +11,17 @@ from logline.testing import configured
 from pydantic import SecretStr
 from speech_client.outcomes import PastDeadline
 from speech_client.speak import SpokenChunk
-from speech_client.wire import SPEECH_PATH, Language, StreamFormat, VoiceId, Word
+from speech_client.wire import SPEECH_PATH, Language, Sound, StreamFormat, VoiceId, Word
 
 from hopin.agent.speaking import SPEECH_STREAM, SpeechRenderer
 from hopin.agent.speech_settings import SpeechService
-from hopin.participation.sentence_sound import SoundChunk, SoundLength, WordEnd, WordMarks
+from hopin.participation.sentence_sound import (
+    SoundChunk,
+    SoundLength,
+    SpokenSound,
+    VoiceSentenceMarks,
+    WordEnd,
+)
 from hopin.participation.vocabulary import VoiceFailure
 from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import (
@@ -118,20 +124,38 @@ ENDLESS_TAG = Word(text="Tag", start_char=6, end_char=9, start=0.05, end=1e306)
 
 
 @pytest.mark.parametrize(
-    ("words", "marks"),
+    ("words", "sounds", "marks"),
     [
-        pytest.param((GUTEN, TAG), WordMarks((WordEnd(5, 40), WordEnd(9, 90))), id="the words speech proved"),
-        pytest.param(None, WordMarks(None), id="a voice that marks nothing"),
-        pytest.param((GUTEN, ENDLESS_TAG), WordMarks(None), id="a word time past every number of milliseconds"),
+        pytest.param(
+            (GUTEN, TAG),
+            None,
+            VoiceSentenceMarks((WordEnd(5, 40), WordEnd(9, 90))),
+            id="the words speech proved",
+        ),
+        pytest.param(None, None, VoiceSentenceMarks(None), id="a voice that marks nothing"),
+        pytest.param(
+            (GUTEN, ENDLESS_TAG),
+            None,
+            VoiceSentenceMarks(None),
+            id="a word time past every number of milliseconds",
+        ),
+        pytest.param(
+            (GUTEN, TAG),
+            (Sound(ipa="g", start=0.0, end=0.02), Sound(ipa="ts", start=0.02, end=0.05, estimated=True)),
+            VoiceSentenceMarks(
+                (WordEnd(5, 40), WordEnd(9, 90)), (SpokenSound("g", 0.0, 0.02), SpokenSound("ts", 0.02, 0.05))
+            ),
+            id="the sounds speech timed",
+        ),
     ],
 )
 @pytest.mark.integration
-async def test_call_116_the_sentence_is_asked_with_its_marks_which_arrive_after_its_audio(words, marks):
-    """CALL-116, CALL-468."""
+async def test_call_116_the_sentence_is_asked_with_its_marks_which_arrive_after_its_audio(words, sounds, marks):
+    """CALL-116, CALL-463, CALL-468."""
     origin = Origin()
     try:
         offering(origin, VoiceId.THORSTEN)
-        origin.serve(SPEECH_PATH, event_stream(SPOKEN_WAV, words=words))
+        origin.serve(SPEECH_PATH, event_stream(SPOKEN_WAV, words=words, sounds=sounds))
         renderer = renderer_of(SPEECH_STREAM, origin.base_url, deadline_seconds=5, cap_bytes=len(SPOKEN_WAV))
 
         rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))

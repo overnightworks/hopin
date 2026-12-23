@@ -8,7 +8,13 @@ from agents.member import Sense
 
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.hearing import HearingHandle
-from hopin.participation.sentence_sound import RenderedSentence, SoundChunk, SoundLength, WordEnd, WordMarks
+from hopin.participation.sentence_sound import (
+    RenderedSentence,
+    SoundChunk,
+    SoundLength,
+    VoiceSentenceMarks,
+    WordEnd,
+)
 from hopin.participation.speaking import Voicing
 from hopin.participation.vocabulary import HoldOutcome, NamedHold, ParticipationSignal, VoiceFailure
 from hopin.participation.voice import VoiceStore
@@ -47,7 +53,7 @@ class RecordedVoices(VoiceStore):
 def word_marks(*ends):
     """The marks of a voice sentence whose words end at these (code points, milliseconds); none given, those speech
     could not prove."""
-    return WordMarks(tuple(WordEnd(*end) for end in ends) if ends else None)
+    return VoiceSentenceMarks(tuple(WordEnd(*end) for end in ends) if ends else None)
 
 
 def a_sentence(wav=b"sound", duration_ms=SENTENCE_MS, marks=()):
@@ -93,7 +99,7 @@ class StreamedSentence:
                 then, self._then = self._then, None
                 if then is not None:
                     then()
-                if not isinstance(piece, SoundChunk | WordMarks):
+                if not isinstance(piece, SoundChunk | VoiceSentenceMarks):
                     return
         finally:
             self._closed.set()
