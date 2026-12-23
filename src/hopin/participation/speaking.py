@@ -293,7 +293,7 @@ class Speaking:
         # A floor names no hold once it gave way.
         holds = {agent_id: other.hold_id for agent_id, other in room.items()}
         begun = begin_sentence(speaker.agent_id, _floors_of(room))
-        _end_silence(queue, begun)
+        _end_silence(queue, taken=begun is SpeakRefusal.TAKEN)
         if begun is SpeakRefusal.TAKEN:
             return begun
         self._queues[speaker.agent_id] = queue
@@ -791,13 +791,13 @@ def _start_silence(queue: SpeakingQueue) -> None:
         )
 
 
-def _end_silence(queue: SpeakingQueue, begun: object) -> None:
-    """The silent agent asks for the floor, which `begun` answers: its silence ends, refused when another agent took
-    the floor meanwhile."""
+def _end_silence(queue: SpeakingQueue, *, taken: bool) -> None:
+    """The queue's agent asks for the floor, which ends its silence, if one runs: refused when the floor is `taken`, by
+    another agent that began meanwhile."""
     silence, queue.silence = queue.silence, None
     if silence is None:
         return
-    if begun is SpeakRefusal.TAKEN:
+    if taken:
         silence.refuse(SpeakRefusal.TAKEN.value)
     silence.end()
 

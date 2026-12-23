@@ -74,10 +74,10 @@ class PlaceFloors:
         floor that rose and fell within the step turned nobody free."""
         if room_id in self._taken_before_the_step:
             return
-        asyncio.get_running_loop().call_soon(self._tell_the_freed, room_id)
         self._taken_before_the_step[room_id] = frozenset(
             agent.agent_id for agent in self._joined_in(room_id) if self.stated_to(agent) is PlaceFloor.TAKEN
         )
+        asyncio.get_running_loop().call_soon(self._tell_the_freed, room_id)
 
     def _tell_the_freed(self, room_id: str) -> None:
         taken = self._taken_before_the_step.pop(room_id)
