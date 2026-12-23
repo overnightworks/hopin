@@ -71,6 +71,17 @@ interface ShownAgent {
 // How long the mark of a look stays on the agent's tile.
 const LOOK_MARK_MILLISECONDS = 3000;
 
+/** Plays the voice of an agent the page shows; its timed sounds are read for the figure of its tile, if it draws one. */
+function playVoice(
+    voices: AgentVoices,
+    shown: ReadonlyMap<string, ShownAgent>,
+    frame: ParticipationFrameByType[PARTICIPATION_SIGNAL.AGENT_VOICE],
+) {
+    const agent = shown.get(frame.agent_id);
+    if (agent === undefined) return;
+    voices.play(frame.agent_id, frame.voice_id, frame.mood, agent.joined.figure !== undefined);
+}
+
 function tileKey(agentId: string) {
     return `agent-${agentId}`;
 }
@@ -367,7 +378,7 @@ export async function installWith(
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_LOOKED, showLooked);
     core.on(PARTICIPATION_SIGNAL.AGENT_VOICE, (frame) => {
-        if (shown.has(frame.agent_id)) voices.play(frame.agent_id, frame.voice_id, frame.mood);
+        playVoice(voices, shown, frame);
     });
     core.on(PARTICIPATION_SIGNAL.AGENT_HELD, (frame) => {
         if (shown.has(frame.agent_id)) void holdAndReport(core, voices, frame);

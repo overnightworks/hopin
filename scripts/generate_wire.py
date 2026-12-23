@@ -31,6 +31,7 @@ from hopin.config.web_policy import AUTH_START_PATH, LOGOUT_PATH, RETURN_TO_QUER
 from hopin.game.frames import BROWSER_FRAMES  # game
 from hopin.game.vocabulary import BROWSER_ENUMS  # game
 from hopin.participation.frames import BROWSER_FRAMES as PARTICIPATION_FRAMES  # participation
+from hopin.participation.sentence_sound import SpokenSound  # participation
 from hopin.participation.vocabulary import BROWSER_ENUMS as PARTICIPATION_BROWSER_ENUMS
 from hopin.participation.vocabulary import (
     HEARING_CAPTURE_PARAMETER,
@@ -40,6 +41,7 @@ from hopin.participation.vocabulary import (
     LOOK_MAX_PIXELS,
     LOOK_PART_CHARACTERS,
     VOICE_PATH,
+    VOICE_SOUNDS_SEGMENT,
 )
 from hopin.signaling.features import members_by_name
 from hopin.signaling.frames import (
@@ -120,6 +122,7 @@ FRAME_FIELD_TYPES: dict[object, str] = {
     PeerId: "string",
     bool: "boolean",
     int: "number",
+    float: "number",
     list[str]: "string[]",
     list[int]: "number[]",
     dict[str, str]: "Record<string, string>",
@@ -238,10 +241,13 @@ def render_frame_type(
 
 
 def render_feature(
-    enums: Mapping[str, type[StrEnum | IntEnum]], frames: Sequence[type[WireFrame]], constants: str = ""
+    enums: Mapping[str, type[StrEnum | IntEnum]],
+    frames: Sequence[type[WireFrame]],
+    constants: str = "",
+    records: Sequence[type] = (),
 ) -> str:
-    """A feature's enums, its frame types and `<Feature>FrameByType`: each signal to its frame or union of frames,
-    then its constants."""
+    """A feature's enums, the `records` no frame holds and those its frames hold, its frame types and
+    `<Feature>FrameByType`: each signal to its frame or union of frames, then its constants."""
     shapes: dict[enum.StrEnum, list[str]] = {}
     for frame_cls in frames:
         shapes.setdefault(frame_cls.TYPE, []).append(frame_cls.__name__)
@@ -250,8 +256,8 @@ def render_feature(
         f"{INDENT}[{signal_name}.{signal.name}]: {' | '.join(names)};\n" for signal, names in shapes.items()
     )
     by_type_name = f"{signal_name.removesuffix('_SIGNAL').title()}FrameByType"
-    records = {record_cls: None for frame_cls in frames for record_cls in _nested_records(frame_cls)}
-    record_types = [render_record_type(record_cls, enums) for record_cls in records]
+    held = (record_cls for frame_cls in frames for record_cls in _nested_records(frame_cls))
+    record_types = [render_record_type(record_cls, enums) for record_cls in dict.fromkeys((*records, *held))]
     frame_types = [render_frame_type(frame_cls, None, enums) for frame_cls in frames]
     by_type = f"export type {by_type_name} = {{\n{entries}}};\n"
     body = "\n".join((_enums(enums), *record_types, *frame_types, by_type, *([constants] if constants else [])))
@@ -324,12 +330,13 @@ def render_participation() -> str:
     constants = (
         f'export const HEARING_PATH = "{HEARING_PATH}";\nexport const VOICE_PATH = "{VOICE_PATH}";\n'
         f'export const HEARING_CAPTURE_PARAMETER = "{HEARING_CAPTURE_PARAMETER}";\n'
+        f'export const VOICE_SOUNDS_SEGMENT = "{VOICE_SOUNDS_SEGMENT}";\n'
         f"export const LOOK_MAX_PIXELS = {LOOK_MAX_PIXELS};\n"
         f"export const LOOK_ANSWER_SECONDS = {LOOK_ANSWER_SECONDS};\n"
         f"export const LOOK_MAX_BYTES = {LOOK_MAX_BYTES};\n"
         f"export const LOOK_PART_CHARACTERS = {LOOK_PART_CHARACTERS};\n"
     )
-    return render_feature(PARTICIPATION_BROWSER_ENUMS, PARTICIPATION_FRAMES, constants)
+    return render_feature(PARTICIPATION_BROWSER_ENUMS, PARTICIPATION_FRAMES, constants, [SpokenSound])
 
 
 def render_stage() -> str:  # stage

@@ -40,6 +40,7 @@ HEARING_PATH = "/ws/hearing"
 HEARING_CAPTURE_PARAMETER = "capture"
 # A voice is fetched at this path and the voice's id; the game's lines and an agent's sentences are served alike.
 VOICE_PATH = "/api/game/voice"
+VOICE_SOUNDS_SEGMENT = "sounds"
 
 
 class ParticipationSignal(StrEnum):

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from agents.member import STOP_SPEAKING_TOOL
 from playwright.sync_api import Page, expect
-from speech_client.wire import SPEECH_PATH, VoiceId, Word
+from speech_client.wire import SPEECH_PATH, Sound, VoiceId, Word
 
 from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import LEAVE_CALL
@@ -135,10 +135,11 @@ class Speaker:
         text: str = "Guten Tag",
         agent: OwnAccountAgent | None = None,
         words: tuple[Word, ...] | None = None,
+        sounds: tuple[Sound, ...] | None = None,
     ) -> None:
         """Say a sentence of an agent that is silent and return once it started; behind a playing sentence the wait
         would hold the page routes, so `speak_behind` serves that."""
-        self.speak_behind(seconds, text, agent, words).result(REQUEST_SECONDS)
+        self.speak_behind(seconds, text, agent, words, sounds).result(REQUEST_SECONDS)
 
     def speak_behind(
         self,
@@ -146,24 +147,32 @@ class Speaker:
         text: str = "Guten Tag",
         agent: OwnAccountAgent | None = None,
         words: tuple[Word, ...] | None = None,
+        sounds: tuple[Sound, ...] | None = None,
     ) -> Future[SpeakAnswer | SpeakRefusal]:
-        """Say a sentence, whose sound speech marks with `words`, and return at once with its answer to come when it
-        starts, behind the ones before it."""
-        speaking(self.speech_origin, event_stream(silent_wav(seconds), words=words))
+        """Say a sentence, whose sound speech marks with `words` and `sounds`, and return at once with its answer to
+        come when it starts, behind the ones before it."""
+        speaking(self.speech_origin, event_stream(silent_wav(seconds), words=words, sounds=sounds))
         return (self.scene.agent if agent is None else agent).speak_unawaited(self.room, text)
 
-    def speak_while_speech_pauses(self, seconds: float, text: str = "Guten Tag") -> Future[SpeakAnswer | SpeakRefusal]:
-        """Say a sentence whose second half speech renders only once `finish_rendering` says so."""
-        return self._speak_with_second_half(seconds, text, lambda rest: rest)
+    def speak_while_speech_pauses(
+        self, seconds: float, text: str = "Guten Tag", sounds: tuple[Sound, ...] | None = None
+    ) -> Future[SpeakAnswer | SpeakRefusal]:
+        """Say a sentence whose second half speech renders only once `finish_rendering` says so; its marks, with the
+        `sounds`, come with that half."""
+        return self._speak_with_second_half(seconds, text, lambda rest: rest, sounds)
 
     def speak_while_speech_breaks(self, seconds: float, text: str = "Guten Tag") -> Future[SpeakAnswer | SpeakRefusal]:
         """Say a sentence whose stream speech breaks in its second half once `finish_rendering` says so."""
         return self._speak_with_second_half(seconds, text, lambda rest: rest[: len(rest) // 2])
 
     def _speak_with_second_half(
-        self, seconds: float, text: str, later_body: Callable[[bytes], bytes]
+        self,
+        seconds: float,
+        text: str,
+        later_body: Callable[[bytes], bytes],
+        sounds: tuple[Sound, ...] | None = None,
     ) -> Future[SpeakAnswer | SpeakRefusal]:
-        first, rest = event_stream_in_two(silent_wav(seconds))
+        first, rest = event_stream_in_two(silent_wav(seconds), sounds=sounds)
         self.speech_origin.serve(SPEECH_PATH, first, later=later_body(rest))
         return self.scene.agent.speak_unawaited(self.room, text)
 

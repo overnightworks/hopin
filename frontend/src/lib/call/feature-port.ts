@@ -38,10 +38,17 @@ export const AGENT_FIGURE = {
 } as const;
 export type AgentFigure = (typeof AGENT_FIGURE)[keyof typeof AGENT_FIGURE];
 
-/** A sentence the agent speaks: the audio node its voice plays through, which the mouth follows, and the name of the mood its face shows; a field it lacks leaves the mouth still or the face neutral. */
+/** The sounds of a sentence read so far, as IPA with the seconds from its audio's first sample at which each starts and ends, and a read of how many of those seconds have played. */
+export interface AgentSounds {
+    sounds: readonly { readonly ipa: string; readonly start: number; readonly end: number }[];
+    played: () => number;
+}
+
+/** A sentence the agent speaks: the audio node its voice plays through, which the mouth follows, the name of the mood its face shows and the sounds the mouth takes its shape from; a field it lacks leaves the mouth still, the face neutral or the mouth to the voice's loudness. */
 export interface AgentSentence {
     voice?: AudioNode;
     mood?: string;
+    sounds?: AgentSounds;
 }
 
 /** What a drawn figure offers the page: `stop` takes the figure away and is the last the drawer reports; `gesture` plays the gesture of that name once, and is dropped while the figure is loading; `frame` takes the framing of that name, which a figure still loading shows once it is drawn; `listen` turns the figure toward the tile of whoever speaks, null toward nobody; `speak` makes the figure speak the sentence, null makes it stop; `think` shows whether its agent thinks; one `listen`, `speak` or `think` given while the figure loads holds once it is drawn. */

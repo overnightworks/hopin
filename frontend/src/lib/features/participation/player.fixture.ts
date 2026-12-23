@@ -161,9 +161,11 @@ export function fakePlayers() {
                 fake.paused = false;
                 for (const step of fake.held.splice(0)) void step();
             },
+            // Like the player: closing ends every sound handed over so far stopped.
             close: () => {
                 overtake();
                 fake.closed = true;
+                for (const stopSound of fake.stoppers.splice(0)) void stopSound();
             },
         };
     };
