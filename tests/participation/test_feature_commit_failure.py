@@ -55,7 +55,7 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.asyncio,
     pytest.mark.hears,
-    pytest.mark.usefixtures("owner_and_guest_add_agents"),
+    pytest.mark.usefixtures("guest_may_call_the_owners_agents"),
 ]
 
 HOST = person_named("host")
@@ -101,7 +101,7 @@ def not_hearing_told_to(browser):
 @pytest_asyncio.fixture
 async def invited(link, participation, listeners):
     """The owner hosts a call and has added the owner's agent, which holds the invitation: the owner, a member of the
-    adders group and the arguments of the agent's accept."""
+    owner's callers group and the arguments of the agent's accept."""
     owner, member = await owner_and_member_offered_the_agent(link, participation, listeners)
     standing = await add_the_offered_agent(participation, owner)
     return owner, member, acceptance_of_standing(owner.room_id, standing)

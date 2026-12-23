@@ -57,6 +57,8 @@ if TYPE_CHECKING:
 
 OWNER_USERNAME = "owner"
 OWNER_SUBJECT = f"subject-{OWNER_USERNAME}"
+SECOND_OWNER_USERNAME = "second-owner"
+SECOND_OWNER_SUBJECT = f"subject-{SECOND_OWNER_USERNAME}"
 AGENT_NAME = "Mozart"
 SECOND_AGENT_NAME = "Leonardo"
 AGENT_TILE = '#stage [id^="container-agent-"]'

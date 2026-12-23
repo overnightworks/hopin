@@ -10,7 +10,6 @@ from agents.member import STANDING_URI
 from logline.testing import captured
 
 from hopin.agent.mcp import LISTENERS_READ_FAILED_EVENT
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import ParticipationSignal
 from hopin.stores.redis import connect_shared_stores
 from tests.stores.support.service_gate import ServiceGate
@@ -59,7 +58,7 @@ def processes(sign_in_settings, redis_url, agent_subject):
                     participation_stores=connect_shared_stores(gate.url),
                 )
             )
-            _, login = call.member(subject=OWNER_SUBJECT, groups=(AGENT_ADDERS_GROUP,))
+            _, login = call.member(subject=OWNER_SUBJECT, groups=())
             token = call.agent_token(owner=OWNER_SUBJECT, subject=agent_subject, agent_name=AGENT_NAME)
             call.standing(token)
             started.append(Process(call, gate, call.seat(login), token))

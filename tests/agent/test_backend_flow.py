@@ -233,7 +233,7 @@ def test_the_reveal_request_holds_the_quiz_so_far_and_an_empty_list_when_nobody_
 
 
 def test_each_chained_run_uses_the_refresh_token_the_run_before_it_rotated_in(call):
-    """GM-20: Each chained run uses the refresh token the run before it rotated in."""
+    """GM-46: Each chained run uses the refresh token the run before it rotated in."""
     _, guest, guest_member = call.host_and_guest()
     call.backend.answer_next(Succeeds("Erste Frage?"), Succeeds("Lissabon."), Succeeds("Zweite Frage?"))
 

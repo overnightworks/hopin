@@ -19,7 +19,6 @@ from hopin.agent.hearing import MemberHearingRecord
 from hopin.agent.speech_settings import SpeechService
 from hopin.participation.feature import Participation
 from hopin.participation.hearing import Hearing
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.settings import ParticipationSettings
 from hopin.participation.vocabulary import ParticipationSignal
 from hopin.signaling.handler import SignalingHandler
@@ -32,6 +31,7 @@ from tests.participation.support.speaking import OpenedHops, RecordedVoices
 from tests.participation.support.speaking_scene import SOUND
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.agent_speak import speak
+from tests.support.callers import callers_of
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.fake_speech import running_fake_speech
 from tests.support.fake_turn import turn_on
@@ -118,9 +118,9 @@ def groups_of_seat():
 
 
 @pytest.fixture
-def owner_and_guest_add_agents(groups_of_seat):
-    """The owner and the seat of `guest` belong to the adders group."""
-    groups_of_seat[OWNER] = groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
+def guest_may_call_the_owners_agents(groups_of_seat):
+    """The seat of `guest` belongs to the callers group of the owner, who needs no group."""
+    groups_of_seat["guest"] = callers_of(OWNER)
 
 
 @pytest.fixture
