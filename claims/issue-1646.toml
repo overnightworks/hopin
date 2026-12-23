@@ -1,8 +1,0 @@
-claim_id = "3161e7e68c464715bc8b31f7c51b8505"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "5091014ca5252464edd116c05e4d1d5f67820436"
-branch = "claude/issue-1646-turn-key-refused"
-scope = ["src/hopin/participation/figure_transport.py", "src/hopin/web/ice_servers.py", "src/hopin/web/turn_relay.py", "tests/participation/test_figure_transport.py", "tests/support/loopback_origin.py", "tests/web/test_ice_servers.py", "tests/web/test_turn_relay.py", "tests/web/test_turn_relay_transport.py"]
-opened_commit = "c2cca5f76282c134be923e3b6217262b0e3f0e2d"
-whole_reason = "One question, how a failed answer of an outside HTTPS origin is named, in its two transports and their tests."
