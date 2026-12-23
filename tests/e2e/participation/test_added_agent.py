@@ -1,3 +1,4 @@
+import re
 import secrets
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +17,7 @@ from tests.e2e.support.dialed_agent import (
     OwnAccountAgent,
     send_away_button,
 )
+from tests.e2e.support.media import share_the_screen
 from tests.e2e.support.participation_scene import INVITATION_WAKE_SECONDS
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.support.issuer import grant_groups
@@ -32,6 +34,15 @@ LEAVE = "#leaveBtn"
 END_SCREEN = "[data-screen=end]"
 QUIET_SECONDS = 2
 LAPSE_WITHIN_MILLISECONDS = (LISTEN_ALLOWANCE_SECONDS + 10) * 1000
+
+# Whether the shown keep period leaves the agent's name, and its caption the agent's avatar and state dots, free.
+KEEPS_CLEAR_OF_THE_NAME_AND_STATE = """(tile) => {
+    const box = (part) => tile.querySelector(part).getBoundingClientRect();
+    const apart = (a, b) => a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top;
+    const keeps = box(".keeps");
+    return keeps.width > 1 && apart(keeps, box(".name-text"))
+        && [".av", ".agent-activity"].every((part) => apart(box(".name"), box(part)));
+}"""
 
 # The kit shows an outcome for a few seconds before the row changes; the wait is a generous bound, not its duration.
 OUTCOME_LAPSE_TIMEOUT_MILLISECONDS = 15_000
@@ -61,6 +72,50 @@ def test_a_member_adds_the_owners_agent_its_tile_shows_the_name_and_the_mark_and
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE)).to_have_count(0)
     assert scene.agent.standings() == ()
+
+
+@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+@pytest.mark.parametrize("keep_days", [30, None], ids=["named", "not_named"])
+def test_call_486_the_tile_says_the_keep_period_the_accept_named_beside_the_mark_and_none_it_did_not(
+    scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any], keep_days: int | None
+) -> None:
+    """CALL-486: Every seat reads the named keep period beside the AI mark, clear of the agent's name, avatar and state
+    dots, and one that joins later has it too. An accept that names none shows none."""
+    scene = scene_of(form_factor)
+
+    scene.member_adds_and_the_agent_accepts(keep_days=keep_days)
+
+    sentence = None if keep_days is None else kit_text("de", "aiMark.keeps", count=keep_days)
+    for person in scene.everyone:
+        tile = person.locator(AGENT_TILE)
+        expect(tile).to_have_count(1)
+        if sentence is None:
+            expect(tile.locator(".keeps")).to_have_count(0)
+            expect(tile.locator(".ai-badge")).not_to_have_attribute("title", re.compile(""))
+        else:
+            expect(tile.locator(".keeps")).to_have_text(sentence)
+            expect(tile.locator(".keeps")).not_to_have_class(re.compile("unshown"))
+            expect(tile.locator(".ai-badge")).to_have_attribute("title", sentence)
+            assert tile.evaluate(KEEPS_CLEAR_OF_THE_NAME_AND_STATE)
+    if sentence is not None:
+        later = scene.person_joins_late().locator(AGENT_TILE)
+        expect(later.locator(".keeps")).to_have_text(sentence)
+        expect(later.locator(".ai-badge")).to_have_attribute("title", sentence)
+
+
+def test_call_486_a_tile_of_a_strip_has_no_room_for_the_keep_period_and_holds_it_in_its_title(
+    scene_of: Callable[[dict[str, Any]], Scene],
+) -> None:
+    """CALL-486."""
+    scene = scene_of(DESKTOP)
+    scene.member_adds_and_the_agent_accepts(keep_days=30)
+    tile = scene.member.locator(AGENT_TILE)
+    expect(tile).not_to_have_attribute("title", re.compile(""))
+
+    share_the_screen(scene.host)
+
+    expect(tile).to_have_attribute("title", kit_text("de", "aiMark.keeps", count=30))
+    expect(tile.locator(".keeps")).to_be_hidden()
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)

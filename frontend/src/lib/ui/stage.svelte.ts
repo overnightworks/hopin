@@ -166,6 +166,19 @@ export function earMarkForm(tile: EarMarkTile, marks: readonly HearingMark[], un
 /** The id of the person's own tile in the layout. */
 export const OWN_TILE_ID = "localContainer";
 
+// An agent's caption grows upward from the tile's foot, under the avatar and the dots of its state. From this width it
+// holds name, AI mark, keep period and sponsor on one line, which clears them from the lower height; a narrower tile
+// gives the keep period a line or two of its own, which clears them only from the taller one.
+const KEEPS_ONE_LINE_WIDTH = 360;
+const KEEPS_ONE_LINE_HEIGHT = 200;
+const KEEPS_OWN_LINE_HEIGHT = 300;
+
+/** Whether an agent tile has room to show its keep period in its caption: not a narrow one, one at a chair, one of a strip or one too low. A tile not yet measured has none. */
+export function keepsHasRoom(tile: { width: number | undefined; height: number | undefined; placed: boolean }) {
+    if (tile.placed || isStripStage() || isNarrowTile(tile.width) || tile.width === undefined) return false;
+    return Number(tile.height) >= (tile.width >= KEEPS_ONE_LINE_WIDTH ? KEEPS_ONE_LINE_HEIGHT : KEEPS_OWN_LINE_HEIGHT);
+}
+
 /** The id of the tile of a person or an agent, by its participant id or its key. */
 export function tileIdOf(key: string) {
     return "container-" + key;

@@ -772,3 +772,42 @@ describe("an agent tile's figure", () => {
         expect(started[0]?.listen.mock.calls).toEqual([[tile("container-p1")]]);
     });
 });
+
+describe("the room for an agent's keep period", () => {
+    it.each([
+        { tile: "a wide tile, as on a desktop", width: 406, height: 228, placed: false, strip: false, room: true },
+        {
+            tile: "a tall tile, as of four on a phone",
+            width: 184,
+            height: 340,
+            placed: false,
+            strip: false,
+            room: true,
+        },
+        {
+            tile: "a short tile, as of six on a phone",
+            width: 184,
+            height: 225,
+            placed: false,
+            strip: false,
+            room: false,
+        },
+        { tile: "a low wide tile", width: 406, height: 180, placed: false, strip: false, room: false },
+        { tile: "a narrow tile", width: 90, height: 340, placed: false, strip: false, room: false },
+        { tile: "a tile at a chair", width: 406, height: 340, placed: true, strip: false, room: false },
+        { tile: "a tile of a strip", width: 406, height: 340, placed: false, strip: true, room: false },
+        {
+            tile: "a tile not yet measured",
+            width: undefined,
+            height: undefined,
+            placed: false,
+            strip: false,
+            room: false,
+        },
+    ])("CALL-486: $tile has room: $room", async ({ width, height, placed, strip, room }) => {
+        const { keepsHasRoom, showStage } = await freshStage();
+        if (strip) showStage({} as never);
+
+        expect(keepsHasRoom({ width, height, placed })).toBe(room);
+    });
+});

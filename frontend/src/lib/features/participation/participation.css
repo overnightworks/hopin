@@ -23,6 +23,23 @@
     font-weight: 750;
     letter-spacing: 0.04em;
 }
+/* The keep period stands after the AI mark and breaks onto lines of its own, never into the name. Where the tile has no
+   room for it, it stays in the accessible text alone. */
+.tile.agent .keeps {
+    min-width: 0;
+    white-space: normal;
+    line-height: 16px;
+    font-weight: 500;
+    opacity: 0.8;
+}
+.tile.agent .keeps.unshown {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
 .tile.agent .sponsor {
     min-width: 0;
     overflow: hidden;

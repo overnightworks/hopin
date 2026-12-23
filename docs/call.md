@@ -91,7 +91,7 @@ Ruled by the operator:
 - CALL-52: The invitation belongs to the owner's one seat and lasts the calling standard's `INVITATION_SECONDS` (the agents library's `agents.member`); `agents.calling` decides the accept, the decline, the expiry and the owner's leaving.
   - CALL-268: The invitation stands while the wall clock is before its `expires_at`.
   - CALL-269: The agent accepts it with its own call, which may name its voices in order of preference (CALL-110, CALL-150), and then shows as a tile under its own name with the AI mark and the owner as sponsor.
-  - CALL-486: An agent's accept may name `keep_days` (CALLING-53, CALLING-69); every seat's tile says so beside the AI mark, in the mark's description alone where no room. None is invented; a person's own agent names none.
+  - CALL-486: An agent's accept may name `keep_days` (CALLING-53, CALLING-69); every tile says so beside the AI mark, or without room only in its title or accessible text. None is invented; a person's own agent names none.
   - CALL-270: The joined agent takes a place of the call (CALL-47); an accept into a call with no place free is refused as busy.
   - CALL-271: An accept of a standing invitation refused as `two_seats`, `sponsor_away` or `busy` ends it as a decline does, and the agent still receives its refusal code.
   - CALL-272: A `stale_invitation` accept changes nothing; a removal, a withdrawal or an expiry makes an older invitation stale, so an accept after it changes nothing.

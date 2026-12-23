@@ -13,6 +13,8 @@
         compactChips,
         hearingMarksOf,
         isNarrowTile,
+        isStripStage,
+        keepsHasRoom,
         remoteTiles,
         tileIdOf,
     } from "#lib/ui/stage.svelte.ts";
@@ -30,6 +32,7 @@
 
     let kitWords = $state<KitWords>();
     let agentTileWidths = $state<Record<string, number>>({});
+    let agentTileHeights = $state<Record<string, number>>({});
     let remoteTileWidths = $state<Record<string, number>>({});
     let remoteTileHeights = $state<Record<string, number>>({});
 
@@ -42,6 +45,9 @@
             remoteTileHeights = Object.fromEntries(Object.entries(remoteTileHeights).filter(([id]) => shown.has(id)));
             agentTileWidths = Object.fromEntries(
                 Object.entries(agentTileWidths).filter(([key]) => shownAgents.has(key)),
+            );
+            agentTileHeights = Object.fromEntries(
+                Object.entries(agentTileHeights).filter(([key]) => shownAgents.has(key)),
             );
         });
     });
@@ -114,13 +120,21 @@
         spacious: Number(agentTileWidths[key]) >= SPACIOUS_TILE_WIDTH,
         seeing: agent.seeing !== undefined,
     })}
+    {@const keeps = agent.keepDays === undefined ? undefined : kitWords?.["aiMark.keeps"](agent.keepDays)}
+    {@const keepsUnshown = !keepsHasRoom({
+        width: agentTileWidths[key],
+        height: agentTileHeights[key],
+        placed: chairStyles.has(tileId),
+    })}
     <div
         bind:clientWidth={agentTileWidths[key]}
+        bind:clientHeight={agentTileHeights[key]}
         class={tileClass}
         class:speaking={agent.activity === AGENT_ACTIVITY.SPEAKING}
         id={tileId}
         role="status"
         aria-label={tileLabel}
+        title={isStripStage() ? keeps : undefined}
     >
         <div
             class="vid off"
@@ -210,9 +224,11 @@
         <span class="name" class:stated={agent.turnState !== undefined}>
             <span class="wave" class:hidden={agent.activity !== AGENT_ACTIVITY.SPEAKING} aria-hidden="true">
                 <i></i><i></i><i></i>
-            </span><span class="name-text">{agent.name}</span><span class="ai-badge">
+            </span><span class="name-text">{agent.name}</span><span class="ai-badge" title={keeps}>
                 {words["tile.aiBadge"]}
-            </span>{#if agent.sponsor !== undefined}<span class="sponsor">
+            </span>{#if keeps !== undefined}<span class="keeps" class:unshown={keepsUnshown}>
+                    {keeps}
+                </span>{/if}{#if agent.sponsor !== undefined}<span class="sponsor">
                     {agent.sponsor}
                 </span>{/if}{#if kitWords !== undefined}<TurnState outcome={agent.turnState} words={kitWords} />{/if}
         </span>
