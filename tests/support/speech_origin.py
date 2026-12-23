@@ -16,6 +16,7 @@ from speech_client.wire import (
     HearingHealth,
     ResponseFormat,
     SentenceMarks,
+    Sound,
     SpeakingHealth,
     SpeechRequest,
     StreamFormat,
@@ -85,16 +86,22 @@ def _audio_delta(audio: bytes) -> bytes:
     return audio_event(AudioEventType.DELTA, audio=base64.b64encode(audio).decode("ascii"))
 
 
-def _marks_and_done(words: tuple[Word, ...] | None) -> bytes:
-    marks = SentenceMarks(words=words)
+def _marks_and_done(words: tuple[Word, ...] | None, sounds: tuple[Sound, ...] | None = None) -> bytes:
+    marks = SentenceMarks(words=words, sounds=sounds)
     return audio_event(AudioEventType.MARKS, **marks.model_dump(mode="json")) + audio_event(AudioEventType.DONE)
 
 
-def event_stream(*audio: bytes, words: tuple[Word, ...] | None = None, terminated: bool = True) -> bytes:
+def event_stream(
+    *audio: bytes,
+    words: tuple[Word, ...] | None = None,
+    sounds: tuple[Sound, ...] | None = None,
+    terminated: bool = True,
+) -> bytes:
     """A chunked `sse` answer (WIRE-158) that carries the WAV, joined from its `audio` parts, as one audio event each,
-    then the marks of its one voice sentence, `words` being none for a voice that marks nothing, and `done`;
+    then the marks of its one voice sentence, `words` and `sounds` being none for a voice that marks nothing, and
+    `done`;
     unterminated, it ends after the audio."""
-    events = b"".join(_audio_delta(part) for part in audio) + (_marks_and_done(words) if terminated else b"")
+    events = b"".join(_audio_delta(part) for part in audio) + (_marks_and_done(words, sounds) if terminated else b"")
     return _event_answer(events, terminated=terminated)
 
 
@@ -107,12 +114,14 @@ def _event_answer(events: bytes, *, terminated: bool) -> bytes:
     return _chunked_head(EVENT_STREAM_MEDIA_TYPE) + _chunk(events) + (b"0\r\n\r\n" if terminated else b"")
 
 
-def event_stream_in_two(wav: bytes, words: tuple[Word, ...] | None = None) -> tuple[bytes, bytes]:
+def event_stream_in_two(
+    wav: bytes, words: tuple[Word, ...] | None = None, sounds: tuple[Sound, ...] | None = None
+) -> tuple[bytes, bytes]:
     """An `sse` answer split where a service pauses while it renders: the head with the first half of the audio, and
     the second half with the marks, `done` and the end of the body."""
     header_bytes = DATA_SIZE_OFFSET + 4
     middle = header_bytes + (len(wav) - header_bytes) // 4 * 2
-    rest = _chunk(_audio_delta(wav[middle:]) + _marks_and_done(words)) + b"0\r\n\r\n"
+    rest = _chunk(_audio_delta(wav[middle:]) + _marks_and_done(words, sounds)) + b"0\r\n\r\n"
     return _chunked_head(EVENT_STREAM_MEDIA_TYPE) + _chunk(_audio_delta(wav[:middle])), rest
 
 

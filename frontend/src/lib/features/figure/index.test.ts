@@ -414,19 +414,39 @@ describe("a figure on an agent's tile", () => {
         expect(mounting.speak.mock.calls).toEqual([[{ voice, mood: "happy" }], [{ voice }], [null]]);
     });
 
+    it("CALL-466: hands the mounted figure the sounds of a sentence with the read of its played seconds", async () => {
+        fetchedBytes();
+        const { speak, mounting } = await mounted(await installedDrawer());
+        mounting.resolve();
+        await settled();
+        const sounds = { sounds: [{ ipa: "a", start: 0, end: 1 }], played: () => 0.5 };
+
+        speak({ voice: {} as AudioNode, sounds });
+
+        expect(mounting.speak.mock.calls[0]?.[0]).toHaveProperty("sounds", sounds);
+    });
+
     it.each([
         { given: "a sentence", sentence: { voice: {} as AudioNode, mood: "sad" }, told: [[{ mood: "sad" }]] },
         { given: "its end", sentence: null, told: [] },
-    ])("CALL-67: hands a figure $given given while it loaded once it is drawn", async ({ sentence, told }) => {
-        fetchedBytes();
-        const { speak, mounting } = await mounted(await installedDrawer());
+        {
+            given: "a sentence with its sounds",
+            sentence: { sounds: { sounds: [{ ipa: "a", start: 0, end: 1 }], played: () => 0 } },
+            told: [[{ sounds: { sounds: [{ ipa: "a", start: 0, end: 1 }] } }]],
+        },
+    ])(
+        "CALL-67, CALL-466: hands a figure $given given while it loaded once it is drawn",
+        async ({ sentence, told }) => {
+            fetchedBytes();
+            const { speak, mounting } = await mounted(await installedDrawer());
 
-        speak(sentence);
-        mounting.resolve();
-        await settled();
+            speak(sentence);
+            mounting.resolve();
+            await settled();
 
-        expect(mounting.speak.mock.calls).toMatchObject(told);
-    });
+            expect(mounting.speak.mock.calls).toMatchObject(told);
+        },
+    );
 
     it("CALL-68: shows through the mounted figure that its agent thinks, and that it stopped", async () => {
         fetchedBytes();

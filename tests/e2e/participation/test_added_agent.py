@@ -1,5 +1,6 @@
 import re
 import secrets
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -23,7 +24,7 @@ from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.support.issuer import grant_groups
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
@@ -276,6 +277,37 @@ def test_a_refusal_after_the_callers_right_was_revoked_shows_alone_and_leaves_wh
     expect(scene.offers_on(scene.member)).to_have_count(0)
 
 
+def test_a_press_while_the_groups_cannot_be_read_keeps_the_row_for_the_next_press(
+    scene_of: Callable[[dict[str, Any]], Scene], e2e_server: RunningServer
+) -> None:
+    """CALL-485, CALL-450: A call and a send-away refused while the groups cannot be read leave their row, which works
+    once they can."""
+    scene = scene_of(DESKTOP)
+    scene.agent_listens()
+    open_more(scene.member)
+    call = scene.offer_of_agent(scene.member).get_by_role("button")
+    expect(call).to_have_count(1)
+    try_again = kit_text("de", "agent.tryAgain")
+
+    with groups_unreadable(e2e_server):
+        call.click()
+        expect(scene.member.get_by_role("alert")).to_contain_text(try_again)
+        expect(call).to_have_count(1)
+    call.click()
+    scene.agent.accept(scene.agent.invitation_within(INVITATION_WAKE_SECONDS))
+
+    send_away = send_away_button(scene.member, scene.agent.name)
+    expect(send_away).to_have_count(1)
+    with groups_unreadable(e2e_server):
+        send_away.click()
+        expect(scene.member.get_by_role("alert")).to_contain_text(try_again)
+        expect(send_away).to_have_count(1)
+    send_away.click()
+
+    for person in scene.everyone:
+        expect(person.locator(AGENT_TILE)).to_have_count(0)
+
+
 def test_a_refusal_leaves_when_the_offers_change_after_it(
     scene_of: Callable[[dict[str, Any]], Scene], e2e_server: RunningServer
 ) -> None:
@@ -284,13 +316,9 @@ def test_a_refusal_leaves_when_the_offers_change_after_it(
     scene.agent_listens()
     open_more(scene.member)
     expect(scene.offer_of_agent(scene.member)).to_have_count(1)
-    held_refresh_tokens = dict(e2e_server.issuer.refresh_tokens)
-    e2e_server.issuer.end_sso_session()
-    try:
+    with groups_unreadable(e2e_server):
         scene.offer_of_agent(scene.member).get_by_role("button").click()
         expect(scene.member.get_by_role("alert")).to_be_visible()
-    finally:
-        e2e_server.issuer.refresh_tokens.update(held_refresh_tokens)
     second = OwnAccountAgent(e2e_server, OWNER_SUBJECT, f"{AGENT_NAME}-{secrets.token_hex(3)}")
     try:
         second.listen()
@@ -299,6 +327,17 @@ def test_a_refusal_leaves_when_the_offers_change_after_it(
         expect(scene.member.get_by_role("alert")).to_have_count(0)
     finally:
         second.close()
+
+
+@contextmanager
+def groups_unreadable(server: RunningServer) -> Iterator[None]:
+    """Every read of a person's groups fails inside the block: the issuer has ended their sign-in sessions."""
+    held_refresh_tokens = dict(server.issuer.refresh_tokens)
+    server.issuer.end_sso_session()
+    try:
+        yield
+    finally:
+        server.issuer.refresh_tokens.update(held_refresh_tokens)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)

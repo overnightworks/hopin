@@ -112,6 +112,12 @@ export enum HOLD_OUTCOME {
     OVERTAKEN = "overtaken",
 }
 
+export interface SpokenSound {
+    ipa: string;
+    start: number;
+    end: number;
+}
+
 export interface HeardSeat {
     seat: string;
     agent_ids: string[];
@@ -268,6 +274,7 @@ export type ParticipationFrameByType = {
 
 export const HEARING_PATH = "/ws/hearing";
 export const VOICE_PATH = "/api/game/voice";
+export const VOICE_SOUNDS_SEGMENT = "sounds";
 export const LOOK_MAX_PIXELS = 1280;
 export const LOOK_ANSWER_SECONDS = 10;
 export const LOOK_MAX_BYTES = 524288;
