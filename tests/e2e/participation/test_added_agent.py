@@ -20,7 +20,14 @@ from tests.e2e.support.dialed_agent import (
 )
 from tests.e2e.support.media import share_the_screen
 from tests.e2e.support.participation_scene import INVITATION_WAKE_SECONDS
-from tests.e2e.support.people import DESKTOP, FORM_FACTORS, SHORT_PHONE, SHORTEST_PHONE, SMALL_PHONE_LANDSCAPE
+from tests.e2e.support.people import (
+    DESKTOP,
+    FORM_FACTORS,
+    NARROW_SHORT_LANDSCAPE,
+    SHORT_PHONE,
+    SHORTEST_PHONE,
+    SMALL_PHONE_LANDSCAPE,
+)
 from tests.support.issuer import grant_groups
 
 if TYPE_CHECKING:
@@ -36,16 +43,22 @@ END_SCREEN = "[data-screen=end]"
 QUIET_SECONDS = 2
 LAPSE_WITHIN_MILLISECONDS = (LISTEN_ALLOWANCE_SECONDS + 10) * 1000
 
-# Whether the tile holds the name, the AI mark, the keep period and the sponsor, the period leaves the name free, and
-# the caption leaves the avatar and state dots free.
+# Whether the tile holds the name, the AI mark, the keep period and the sponsor.
+CAPTION_STAYS_IN_THE_TILE = """(tile) => {
+    const outer = tile.getBoundingClientRect();
+    return [".name-text", ".ai-badge", ".keeps", ".sponsor"].every((part) => {
+        const box = tile.querySelector(part).getBoundingClientRect();
+        return box.width > 1 && box.left >= outer.left && box.right <= outer.right
+            && box.top >= outer.top && box.bottom <= outer.bottom;
+    });
+}"""
+
+# Whether the period leaves the name free, and the caption leaves the avatar and state dots free.
 KEEPS_CLEAR_OF_THE_NAME_AND_STATE = """(tile) => {
     const box = (part) => tile.querySelector(part).getBoundingClientRect();
     const apart = (a, b) => a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top;
     const keeps = box(".keeps");
-    const tileBox = tile.getBoundingClientRect();
-    const held = (part) => box(part).width > 1 && box(part).top >= tileBox.top && box(part).bottom <= tileBox.bottom;
-    return [".name-text", ".ai-badge", ".keeps", ".sponsor"].every(held)
-        && apart(keeps, box(".name-text"))
+    return apart(keeps, box(".name-text"))
         && [".av", ".agent-activity"].every((part) => apart(box(".name"), box(part)));
 }"""
 
@@ -113,10 +126,25 @@ def test_call_486_the_tile_says_the_keep_period_the_accept_named_beside_the_mark
             expect(tile.locator(".keeps")).to_have_count(0)
         else:
             expect(tile.locator(".keeps")).to_have_text(sentence)
+            assert tile.evaluate(CAPTION_STAYS_IN_THE_TILE)
             assert tile.evaluate(KEEPS_CLEAR_OF_THE_NAME_AND_STATE)
     if sentence is not None:
         later = scene.person_joins_late().locator(AGENT_TILE)
         expect(later.locator(".keeps")).to_have_text(sentence)
+
+
+def test_call_486_a_narrow_very_low_tile_holds_the_name_the_mark_the_keep_period_and_the_sponsor(
+    scene_of: Callable[[dict[str, Any]], Scene],
+) -> None:
+    """CALL-486: A tile this narrow has the caption over the state dots, so only its parts' place in it is asked."""
+    scene = scene_of(NARROW_SHORT_LANDSCAPE)
+
+    scene.member_adds_and_the_agent_accepts(keep_days=30)
+
+    for person in scene.everyone:
+        tile = person.locator(AGENT_TILE)
+        expect(tile.locator(".keeps")).to_have_text(kit_text("de", "aiMark.keeps", count=30))
+        assert tile.evaluate(CAPTION_STAYS_IN_THE_TILE)
 
 
 def test_call_486_a_tile_of_a_strip_draws_no_mark_and_holds_the_keep_period_in_its_title(
