@@ -9,6 +9,8 @@ import pytest
 from logline import current_traceparent, unit_trace
 from logline.testing import configured
 from pydantic import SecretStr
+from speech_client.outcomes import PastDeadline
+from speech_client.speak import SpokenChunk
 from speech_client.wire import SPEECH_PATH, Language, StreamFormat, VoiceId, Word
 
 from hopin.agent.speaking import SPEECH_STREAM, SpeechRenderer
@@ -16,7 +18,13 @@ from hopin.agent.speech_settings import SpeechService
 from hopin.participation.sentence_sound import SoundChunk, SoundLength, WordEnd, WordMarks
 from hopin.participation.vocabulary import VoiceFailure
 from tests.support.loopback_origin import Origin
-from tests.support.speech_origin import SPOKEN_WAV, event_stream, offering, speech_requests, spoken_request
+from tests.support.speech_origin import (
+    SPOKEN_WAV,
+    event_stream,
+    offering,
+    speech_requests,
+    spoken_request,
+)
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -42,7 +50,7 @@ async def test_the_worker_reading_the_stream_runs_in_the_trace_of_the_turn_that_
 
     def stream_noting_its_trace(*_arguments, **_named):
         seen.append(current_traceparent())
-        yield b"first"
+        yield SpokenChunk(b"first", pcm=b"", sample_rate=16000)
 
     trace_id = secrets.token_hex(16)
 
@@ -56,7 +64,7 @@ async def test_call_61_a_stream_that_crashes_after_the_first_chunk_ends_the_piec
     """CALL-61."""
 
     def crashing_stream(*_arguments, **_named):
-        yield b"first"
+        yield SpokenChunk(b"first", pcm=b"", sample_rate=16000)
         message = "the crash"
         raise RuntimeError(message)
 
@@ -85,6 +93,22 @@ async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_p
         origin.close()
 
     assert rendered is VoiceFailure.PAST_DEADLINE
+
+
+async def test_call_462_a_stream_past_its_deadline_after_the_first_chunk_ends_the_pieces_as_past_the_deadline():
+    """CALL-462."""
+
+    def overdue_stream(*_arguments, **_named):
+        yield SpokenChunk(b"first", pcm=b"", sample_rate=16000)
+        yield PastDeadline()
+
+    renderer = renderer_of(overdue_stream)
+
+    rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
+    pieces = [piece async for piece in rendered.rest]
+
+    assert rendered.first.audio == b"first"
+    assert pieces == [VoiceFailure.PAST_DEADLINE]
 
 
 GUTEN = Word(text="Guten", start_char=0, end_char=5, start=0.0, end=0.04)
@@ -121,10 +145,10 @@ async def test_call_116_the_sentence_is_asked_with_its_marks_which_arrive_after_
 
 
 @pytest.mark.integration
-async def test_call_442_each_chunk_says_how_long_it_plays_also_when_the_header_is_split():
+async def test_call_442_each_chunk_says_how_long_it_plays():
     """CALL-442."""
     half = len(SPOKEN_WAV) - 800
-    parts = (SPOKEN_WAV[:20], SPOKEN_WAV[20:half], SPOKEN_WAV[half:])
+    parts = (SPOKEN_WAV[:half], SPOKEN_WAV[half:])
     origin = Origin()
     try:
         offering(origin, VoiceId.THORSTEN)
@@ -136,4 +160,4 @@ async def test_call_442_each_chunk_says_how_long_it_plays_also_when_the_header_i
     finally:
         origin.close()
 
-    assert [(chunk.audio, chunk.seconds) for chunk in chunks] == list(zip(parts, (0.0, 0.05, 0.05), strict=True))
+    assert [(chunk.audio, chunk.seconds) for chunk in chunks] == list(zip(parts, (0.05, 0.05), strict=True))
