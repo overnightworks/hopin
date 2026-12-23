@@ -167,8 +167,6 @@ class Scene:
         """The owner also adds the second agent from its own seat and it accepts with `more`; `second_token` is the
         second agent's and `second_agent_id` the id the seats are told."""
         self.offer_second_agent()
-        self.owner.adds_the_offered_agent(self.second_agent_name)
-        [standing] = self.call.standing(self.second_token)
-        self.call.call(self.second_token, ACCEPT_INVITATION_TOOL, accept_arguments(standing) | more)
-        self.second_agent_id = self.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)["agent_id"]
+        key = self.key_offered_to(self.owner, self.second_agent_name)
+        self.second_agent_id = self.brings_in(self.owner, self.second_token, key, self.second_agent_name, **more)
         return self
