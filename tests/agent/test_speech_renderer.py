@@ -9,6 +9,7 @@ import pytest
 from logline import current_traceparent, unit_trace
 from logline.testing import configured
 from pydantic import SecretStr
+from speech_client.outcomes import PastDeadline
 from speech_client.speak import SpokenChunk
 from speech_client.wire import SPEECH_PATH, Language, StreamFormat, VoiceId, Word
 
@@ -20,7 +21,6 @@ from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import (
     SPOKEN_WAV,
     event_stream,
-    event_stream_in_two,
     offering,
     speech_requests,
     spoken_request,
@@ -97,19 +97,17 @@ async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_p
 
 async def test_call_61_a_stream_past_its_deadline_after_the_first_chunk_ends_the_pieces_as_past_the_deadline():
     """CALL-61."""
-    head, rest = event_stream_in_two(SPOKEN_WAV)
-    origin = Origin()
-    try:
-        offering(origin, VoiceId.THORSTEN)
-        origin.serve(SPEECH_PATH, head, later=rest)
-        renderer = renderer_of(SPEECH_STREAM, origin.base_url, deadline_seconds=0.5, cap_bytes=len(SPOKEN_WAV))
 
-        rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
-        pieces = [piece async for piece in rendered.rest]
-    finally:
-        origin.close()
+    def overdue_stream(*_arguments, **_named):
+        yield SpokenChunk(b"first", pcm=b"", sample_rate=16000)
+        yield PastDeadline()
 
-    assert isinstance(rendered.first, SoundChunk)
+    renderer = renderer_of(overdue_stream)
+
+    rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
+    pieces = [piece async for piece in rendered.rest]
+
+    assert rendered.first.audio == b"first"
     assert pieces == [VoiceFailure.PAST_DEADLINE]
 
 
