@@ -17,7 +17,14 @@ from hopin.agent.speech_settings import SpeechService
 from hopin.participation.sentence_sound import SoundChunk, SoundLength, WordEnd, WordMarks
 from hopin.participation.vocabulary import VoiceFailure
 from tests.support.loopback_origin import Origin
-from tests.support.speech_origin import SPOKEN_WAV, event_stream, offering, speech_requests, spoken_request
+from tests.support.speech_origin import (
+    SPOKEN_WAV,
+    event_stream,
+    event_stream_in_two,
+    offering,
+    speech_requests,
+    spoken_request,
+)
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -86,6 +93,24 @@ async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_p
         origin.close()
 
     assert rendered is VoiceFailure.PAST_DEADLINE
+
+
+async def test_call_61_a_stream_past_its_deadline_after_the_first_chunk_ends_the_pieces_as_past_the_deadline():
+    """CALL-61."""
+    head, rest = event_stream_in_two(SPOKEN_WAV)
+    origin = Origin()
+    try:
+        offering(origin, VoiceId.THORSTEN)
+        origin.serve(SPEECH_PATH, head, later=rest)
+        renderer = renderer_of(SPEECH_STREAM, origin.base_url, deadline_seconds=0.5, cap_bytes=len(SPOKEN_WAV))
+
+        rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
+        pieces = [piece async for piece in rendered.rest]
+    finally:
+        origin.close()
+
+    assert isinstance(rendered.first, SoundChunk)
+    assert pieces == [VoiceFailure.PAST_DEADLINE]
 
 
 GUTEN = Word(text="Guten", start_char=0, end_char=5, start=0.0, end=0.04)
