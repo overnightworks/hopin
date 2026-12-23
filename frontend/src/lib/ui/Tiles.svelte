@@ -10,6 +10,7 @@
         agentTiles,
         atChair,
         chairStyles,
+        chipsGoInOneRow,
         compactChips,
         hearingMarksOf,
         isNarrowTile,
@@ -31,19 +32,25 @@
 
     let kitWords = $state<KitWords>();
     let agentTileWidths = $state<Record<string, number>>({});
+    let agentTileHeights = $state<Record<string, number>>({});
+    let agentCaptionHeights = $state<Record<string, number>>({});
     let remoteTileWidths = $state<Record<string, number>>({});
     let remoteTileHeights = $state<Record<string, number>>({});
+
+    function onlyShown(sizes: Record<string, number>, shown: { has(key: string): boolean }) {
+        return Object.fromEntries(Object.entries(sizes).filter(([key]) => shown.has(key)));
+    }
 
     // A record of sizes keeps only the tiles still shown; the effect follows the tiles, not the sizes it prunes.
     $effect(() => {
         const shown = new Set(remoteTiles.map((tile) => tile.id));
         const shownAgents = new Set(agentTiles.keys());
         untrack(() => {
-            remoteTileWidths = Object.fromEntries(Object.entries(remoteTileWidths).filter(([id]) => shown.has(id)));
-            remoteTileHeights = Object.fromEntries(Object.entries(remoteTileHeights).filter(([id]) => shown.has(id)));
-            agentTileWidths = Object.fromEntries(
-                Object.entries(agentTileWidths).filter(([key]) => shownAgents.has(key)),
-            );
+            remoteTileWidths = onlyShown(remoteTileWidths, shown);
+            remoteTileHeights = onlyShown(remoteTileHeights, shown);
+            agentTileWidths = onlyShown(agentTileWidths, shownAgents);
+            agentTileHeights = onlyShown(agentTileHeights, shownAgents);
+            agentCaptionHeights = onlyShown(agentCaptionHeights, shownAgents);
         });
     });
     onMount(async () => {
@@ -109,16 +116,23 @@
     {@const tileId = tileIdOf(key)}
     {@const tileLabel = ACTIVITY_LABEL[agent.activity]({ name: agent.name })}
     {@const narrow = isNarrowTile(agentTileWidths[key])}
+    {@const keeps = agent.keepDays === undefined ? undefined : kitWords?.["aiMark.keeps"](agent.keepDays)}
+    {@const inOneRow =
+        keeps !== undefined &&
+        !narrow &&
+        chipsGoInOneRow({ height: agentTileHeights[key], captionHeight: agentCaptionHeights[key] })}
     {@const chips = compactChips({
         figured: agent.figure !== undefined,
         narrow,
         spacious: Number(agentTileWidths[key]) >= SPACIOUS_TILE_WIDTH,
         seeing: agent.seeing !== undefined,
+        inOneRow,
     })}
-    {@const keeps = agent.keepDays === undefined ? undefined : kitWords?.["aiMark.keeps"](agent.keepDays)}
     <div
         bind:clientWidth={agentTileWidths[key]}
+        bind:clientHeight={agentTileHeights[key]}
         class={tileClass}
+        class:chips-in-a-row={inOneRow}
         class:speaking={agent.activity === AGENT_ACTIVITY.SPEAKING}
         id={tileId}
         role="status"
@@ -210,7 +224,7 @@
                 </svg>
             </span>
         {/if}
-        <span class="name" class:stated={agent.turnState !== undefined}>
+        <span bind:offsetHeight={agentCaptionHeights[key]} class="name" class:stated={agent.turnState !== undefined}>
             <span class="wave" class:hidden={agent.activity !== AGENT_ACTIVITY.SPEAKING} aria-hidden="true">
                 <i></i><i></i><i></i>
             </span><span class="name-text">{agent.name}</span><span class="ai-badge">

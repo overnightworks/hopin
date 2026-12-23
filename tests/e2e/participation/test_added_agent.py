@@ -7,6 +7,7 @@ import pytest
 from agents.member import LISTEN_ALLOWANCE_SECONDS, StandingState
 from design.words import text as kit_text
 from playwright.sync_api import Page, expect
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from hopin.words import text
 from tests.e2e.support.calls import join_by_link, open_more, press_through_the_prejoin, record_page_errors
@@ -23,8 +24,11 @@ from tests.e2e.support.participation_scene import INVITATION_WAKE_SECONDS
 from tests.e2e.support.people import (
     DESKTOP,
     FORM_FACTORS,
+    NARROW_PHONE,
     NARROW_SHORT_LANDSCAPE,
+    PHONE_LANDSCAPE,
     SHORT_PHONE,
+    SHORT_PHONE_LANDSCAPE,
     SHORTEST_PHONE,
     SMALL_PHONE_LANDSCAPE,
 )
@@ -62,12 +66,27 @@ KEEPS_CLEAR_OF_THE_NAME_AND_STATE = """(tile) => {
         && [".av", ".agent-activity"].every((part) => apart(box(".name"), box(part)));
 }"""
 
+# The parts of the tile's caption, avatar and state dots that one of its switches lies over, once the tile has settled.
+SWITCHED_OVER = """(tile) => {
+    const switches = [...tile.querySelectorAll(".hear-set [role=switch]")].map((each) => each.getBoundingClientRect());
+    const under = (box) => switches.some((over) => over.left < box.right && box.left < over.right
+        && over.top < box.bottom && box.top < over.bottom);
+    return [".name-text", ".ai-badge", ".keeps", ".sponsor", ".turn-state", ".av", ".agent-activity"].filter((part) => {
+        const box = tile.querySelector(part).getBoundingClientRect();
+        return box.width > 0 && under(box);
+    });
+}"""
+NO_SWITCH_OVER_THE_TILE = f"(tile) => ({SWITCHED_OVER})(tile).length === 0"
+
 # Whether the agent's avatar stands where a tile without a keep period has it.
 AVATAR_IS_CENTRED = """(tile) => {
     const middle = (box) => box.top + box.height / 2;
     const avatar = tile.querySelector(".av").getBoundingClientRect();
     return Math.abs(middle(avatar) - middle(tile.getBoundingClientRect())) < 1;
 }"""
+
+# A tile measures itself after its first paint and places its switches then.
+SETTLE_TIMEOUT_MILLISECONDS = 5_000
 
 # The kit shows an outcome for a few seconds before the row changes; the wait is a generous bound, not its duration.
 OUTCOME_LAPSE_TIMEOUT_MILLISECONDS = 15_000
@@ -131,6 +150,40 @@ def test_call_486_the_tile_says_the_keep_period_the_accept_named_beside_the_mark
     if sentence is not None:
         later = scene.person_joins_late().locator(AGENT_TILE)
         expect(later.locator(".keeps")).to_have_text(sentence)
+
+
+@pytest.mark.speaking
+@pytest.mark.parametrize(
+    "form_factor",
+    [
+        pytest.param(NARROW_PHONE, id="narrow_phone"),
+        pytest.param(PHONE_LANDSCAPE, id="phone_landscape"),
+        pytest.param(SHORT_PHONE_LANDSCAPE, id="short_phone_landscape"),
+    ],
+)
+def test_call_487_no_switch_lies_over_the_caption_or_the_symbol_of_a_tile_that_says_a_keep_period(
+    scene_of: Callable[..., Scene], form_factor: dict[str, Any], second_own_account_agent: OwnAccountAgent
+) -> None:
+    """CALL-487: With every switch a seat has and a stated turn state, the name, the AI mark, the keep period, the
+    sponsor, the state and the agent's symbol with its dots are all free, on the sponsor's seat and on the others."""
+    scene = scene_of(form_factor, owner_adds=True)
+    for agent in (scene.agent, second_own_account_agent):
+        scene.member_adds_and_accepts(agent, keep_days=30)
+        agent.state_turn(stopped="budget_spent")
+
+    for person in scene.everyone:
+        tiles = person.locator(AGENT_TILE)
+        expect(tiles).to_have_count(2)
+        for tile in tiles.all():
+            expect(tile.locator(".keeps")).to_be_visible()
+            expect(tile.locator(".turn-state")).to_be_visible()
+            expect(tile.locator(".hear-set [role=switch]")).not_to_have_count(0)
+            handle = tile.element_handle()
+            assert handle is not None
+            try:
+                person.wait_for_function(NO_SWITCH_OVER_THE_TILE, arg=handle, timeout=SETTLE_TIMEOUT_MILLISECONDS)
+            except PlaywrightTimeoutError:
+                pytest.fail(f"a switch lies over {tile.evaluate(SWITCHED_OVER)}")
 
 
 def test_call_486_a_narrow_very_low_tile_holds_the_name_the_mark_the_keep_period_and_the_sponsor(

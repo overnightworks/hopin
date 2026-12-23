@@ -28,6 +28,11 @@ SHORT_PHONE = {"viewport": {"width": 390, "height": 568}, "is_mobile": True, "ha
 SHORTEST_PHONE = {"viewport": {"width": 390, "height": 420}, "is_mobile": True, "has_touch": True}
 
 SMALL_PHONE_LANDSCAPE = {"viewport": {"width": 568, "height": 320}, "is_mobile": True, "has_touch": True}
+# Phones upright and on their side, whose five tiles are about as narrow or low as those of two people and four agents.
+NARROW_PHONE = {"viewport": {"width": 360, "height": 740}, "is_mobile": True, "has_touch": True}
+PHONE_LANDSCAPE = {"viewport": {"width": 844, "height": 390}, "is_mobile": True, "has_touch": True}
+SHORT_PHONE_LANDSCAPE = {"viewport": {"width": 667, "height": 375}, "is_mobile": True, "has_touch": True}
+
 # A short window whose four tiles are each about 120px by 70px, about as those of nine on a phone on its side.
 NARROW_SHORT_LANDSCAPE = {"viewport": {"width": 640, "height": 306}, "is_mobile": True, "has_touch": True}
 

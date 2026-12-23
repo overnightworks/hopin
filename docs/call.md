@@ -93,6 +93,7 @@ Ruled by the operator:
   - CALL-268: The invitation stands while the wall clock is before its `expires_at`.
   - CALL-269: The agent accepts it with its own call, which may name its voices in order of preference (CALL-110, CALL-150), and then shows as a tile under its own name with the AI mark and the owner as sponsor.
   - CALL-486: An agent's accept may name `keep_days` (CALLING-53, CALLING-69); every tile that draws the AI mark says so beside it; a strip tile, which draws none (CALL-55), holds it in its title. None is invented; a person's own agent names none.
+  - CALL-487: Where the caption holding the keep period would reach under the stacked switches and one row fits above it, the switches stand compact in that row; under 200 px of height the symbol stands right.
   - CALL-270: The joined agent takes a place of the call (CALL-47); an accept into a call with no place free is refused as busy.
   - CALL-271: An accept of a standing invitation refused as `two_seats`, `sponsor_away` or `busy` ends it as a decline does, and the agent still receives its refusal code.
   - CALL-272: A `stale_invitation` accept changes nothing; a removal, a withdrawal or an expiry makes an older invitation stale, so an accept after it changes nothing.
@@ -325,7 +326,7 @@ Ruled by the operator:
   - CALL-302: A see frame from a seat that does not sponsor the agent, or a frame for an agent not joined there (`gone`), is refused and records nothing; a frame with no agent id or no boolean is an invalid message.
   - CALL-303: The see switch leaves the hearing switch as it is, and works whatever the setting that lets agents hear says.
   - CALL-304: Only the sponsor's browser gets the record and shows it as design's see chip (`HearingSwitch` of kind `see`) „Agent darf mich sehen“ on the agent's tile; a browser that gets no record shows no switch.
-  - CALL-305: Outside a chair it stands where CALL-313, CALL-317 and CALL-306 place it, its visible label shortened to „Sehen“ so that it reads whole on a phone, while the switch keeps the full words as its name.
+  - CALL-305: Outside a chair it stands where CALL-313, CALL-317 and CALL-306 place it, its visible label shortened to „Sehen“ so that it reads whole on a phone, while the switch keeps the full words as its name (CALL-487 excepts).
   - CALL-306: Outside a chair, a tile narrower than 97 px (a strip tile beside a Skat table, as the tile component measures it) keeps the see switch, in the upper left corner clear of the hearing switch.
   - CALL-307: There it takes the chip's compact form, shrunk to its track with its eye icon on the knob, so the sponsor takes the consent back as easily as they gave it.
   - CALL-308: There, under a coarse pointer, the two switches' 44 px targets overlap and the tile clips them; each keeps a press area of at least 24 by 24 px that is not the other's.
@@ -338,7 +339,7 @@ Ruled by the operator:
   - CALL-310: Off, that browser's player of the agent (CALL-60) ends its playing sound at once and fetches and plays none of the agent's later sentences; the tile and the figure follow what the browser plays, so they show no speaking.
   - CALL-311: Muting leaves the other browsers untouched, sends no frame, stores nothing on the device and keeps the chat line of each sentence; on again, the agent plays from its next sentence on.
   - CALL-312: The state lives in the page only, as the quiz master's mute does (GM-37): a reload, a rejoin, a new seat's announcement and a new call start with the voice on, and the agent's leave ends it with its player.
-  - CALL-313: Outside a chair it stands under the hearing switch where the call lets agents hear, and on the sponsor's tile it is a compact chip in one row with the see switch.
+  - CALL-313: Outside a chair it stands under the hearing switch where the call lets agents hear, and on the sponsor's tile it is a compact chip in one row with the see switch (CALL-487 excepts).
   - CALL-317: The see switch wraps below the listen chip where the row is too narrow to keep both labels whole (CALL-62).
   - CALL-314: The exception is a strip tile beside a shown surface, which has no height for a third row: a sponsor's narrow strip tile (CALL-55) shows each of its switches compact, none overlapping another.
   - CALL-315: There the listen chip stands lower left, the see chip upper left and, where the call lets agents hear, the hearing chip lower right.
