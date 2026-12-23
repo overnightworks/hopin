@@ -29,7 +29,6 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 
 [adapter_imports]
 "tests/config" = 1
-"tests/participation" = 1
 "tests/signaling" = 1
 
 [test_twins]
