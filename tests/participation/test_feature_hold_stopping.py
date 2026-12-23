@@ -46,6 +46,7 @@ from tests.participation.support.speaking import (
     stops,
     talks_over,
     voice_ids,
+    voicing,
     waiting_to_speak,
     window_texts,
 )
@@ -145,7 +146,7 @@ class TestAHoldOverAPlayingSentenceStopsItInEverySeat:
         room_id = room_of(host)
         rendered, entered = asyncio.Event(), asyncio.Event()
         rendering_sentence = asyncio.create_task(
-            participation.speak(GUEST, room_id, "Eins", still_rendering(rendered, entered))
+            participation.speak(GUEST, room_id, "Eins", voicing(still_rendering(rendered, entered)))
         )
         try:
             await entered.wait()
@@ -295,7 +296,7 @@ class TestWhileTheAgentIsStopping:
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
-        await participation.speak(GUEST, room_id, "Eins", streamed.render)
+        await participation.speak(GUEST, room_id, "Eins", voicing(streamed.render))
         await talks_over(participation, hops, room_id, guest.peer_id)
 
         await streamed.breaks_off()
@@ -315,7 +316,7 @@ class TestWhileTheAgentIsStopping:
         host, guest, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
-        await participation.speak(GUEST, room_id, "Eins", streamed.render)
+        await participation.speak(GUEST, room_id, "Eins", voicing(streamed.render))
         await talks_over(participation, hops, room_id, guest.peer_id)
 
         await streamed.ends_after(500)

@@ -93,9 +93,9 @@ class Scene:
         self.owner.drop()
         assert seat_changes.wait(timeout=10)
 
-    def window(self):
-        """The agent's chat window in the owner's call, as the agent reads it."""
-        answer = self.call.window(self.token, self.owner.room_id)
+    def window(self, token=None):
+        """The agent's chat window in the owner's call, as the agent reads it; another agent's with its `token`."""
+        answer = self.call.window(self.token if token is None else token, self.owner.room_id)
         return json.loads(answer["result"]["contents"][0]["text"])
 
     def entries(self):

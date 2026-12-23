@@ -9,7 +9,13 @@ from logline.testing import captured
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.participation.support.ends import remove_by_the_host
 from tests.participation.support.people import person_named, room_of
-from tests.participation.support.speaking import SENTENCE_MS, a_sentence, speak, waiting_to_speak
+from tests.participation.support.speaking import (
+    SENTENCE_MS,
+    a_sentence,
+    speak,
+    voicing,
+    waiting_to_speak,
+)
 from tests.signaling.support.browsers import HeldWrite
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -66,7 +72,7 @@ class TestAnEndWhileTheSentenceRenders:
             await returns.wait()
             return a_sentence(b"sound", SENTENCE_MS)
 
-        speaking = asyncio.create_task(participation.speak(GUEST, room_id, "Guten Tag", render_until_released))
+        speaking = asyncio.create_task(participation.speak(GUEST, room_id, "Guten Tag", voicing(render_until_released)))
         await rendering.wait()
 
         await participation.leave(GUEST, room_id)
@@ -122,7 +128,7 @@ class TestAnEndWhileTheSentenceIsAnnounced:
             ending.append(asyncio.ensure_future(end_the_agent()))
             return a_sentence(b"sound", SENTENCE_MS)
 
-        await participation.speak(GUEST, room_id, "Guten Tag", render_then_end_next_turn)
+        await participation.speak(GUEST, room_id, "Guten Tag", voicing(render_then_end_next_turn))
         await asyncio.gather(*ending)
 
         assert (host.frames(VOICE, LINE), guest.frames(VOICE, LINE)) == ([], [])
