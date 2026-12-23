@@ -23,6 +23,7 @@ from tests.participation.support.own_accounts import (
     let_reads_start,
     offers_sent_to,
 )
+from tests.support.callers import callers_of
 from tests.support.signaling_fakes import ROOM_LIMIT
 
 pytestmark = [
@@ -148,18 +149,41 @@ class TestAMemberSendsTheAgentAway:
             len(await call.participation.standings_of(AGENT)),
         ) == ([OFFERS.value, REFUSED.value], [ControlRefusal.NOT_ALLOWED.value], [], 1)
 
-    async def test_a_failed_read_refuses_send_away_unavailable_and_the_agent_stays(self, call, groups_of_seat):
-        """CALL-349, CALL-450: a failed read refuses send away unavailable and the agent stays."""
+    async def test_a_failed_read_refuses_send_away_unavailable_and_the_row_stays_for_the_next_press(
+        self, call, groups_of_seat
+    ):
+        """CALL-349, CALL-348, CALL-450, CALL-485: a failed read refuses each press, the agent and its here row stay,
+        and a press once the read succeeds sends it away."""
         groups_of_seat["guest"] = None
         seen = len(call.member.frames(OFFERS, REFUSED))
 
+        await call.press(call.member)
         await call.press(call.member)
 
         assert (
             kinds_sent_after(call.member, seen),
             refusals_sent_to(call.member),
+            here_told_to(call.member),
             len(await call.participation.standings_of(AGENT)),
-        ) == ([OFFERS.value, REFUSED.value], [ControlRefusal.TRY_AGAIN.value], 1)
+        ) == ([REFUSED.value] * 2, [ControlRefusal.TRY_AGAIN.value] * 2, [call.agent.agent_id], 1)
+
+        groups_of_seat["guest"] = callers_of(OWNER)
+        await call.press(call.member)
+
+        assert await call.participation.standings_of(AGENT) == ()
+
+    async def test_the_next_read_after_a_failed_one_takes_the_here_row_of_a_revoked_member(
+        self, link, call, groups_of_seat
+    ):
+        """CALL-485: the groups a failed read leaves are due, and a read that finds the group gone takes the row."""
+        groups_of_seat["guest"] = None
+        await call.press(call.member)
+        groups_of_seat["guest"] = frozenset()
+
+        await link.join("stranger", call.room_id)
+        await let_reads_finish()
+
+        assert here_told_to(call.member) == []
 
     async def test_a_member_sends_away_an_agent_whose_owners_seat_waits_to_resume(self, call):
         """CALL-344: a member sends away an agent whose owners seat waits to resume."""

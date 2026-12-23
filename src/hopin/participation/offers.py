@@ -2,7 +2,7 @@
 agents it may send away, and the facts the calling standard decides an add and a send-away on, as the seats' accounts,
 the groups a read of them found and the call's seats give them."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -28,7 +28,7 @@ from hopin.errors import InvalidMessageError
 from hopin.participation.frames import AgentOffersFrame, AgentRefusedFrame, HereRow, Offer
 from hopin.participation.group_reads import GroupReads
 from hopin.participation.invitations import TOLD_FOR
-from hopin.participation.memberships import callers_groups_in
+from hopin.participation.memberships import CallersGroups, callers_groups_in
 from hopin.participation.participants import DialedAgent
 from hopin.participation.vocabulary import AgentRefusal, control_refusal_of
 
@@ -101,26 +101,30 @@ class Offers:
         self.group_reads = GroupReads()
 
     def keep(self, read: GroupsRead, groups: frozenset[str] | None, room_id: str, transition: Transition) -> None:
-        """Keep the owners' callers groups a read found, none for a failed read, once the transition has committed. They
-        decide the display alone: the read's act decides on what the read found."""
+        """Keep the owners' callers groups a read found once the transition has committed; a failed read, `None`, keeps
+        those of the last successful one and leaves the seat due. They decide the display alone: the read's act decides
+        on what the read found."""
         kept = None if groups is None else callers_groups_in(groups)
         transition.after_commit(partial(self._keep_callers_groups, read.seat, room_id, kept))
 
     def _keep_callers_groups(self, peer_id: PeerId, room_id: str, groups: frozenset[str] | None) -> None:
-        self._seat_views.of(peer_id, room_id).callers_groups = groups
+        seat = self._seat_views.of(peer_id, room_id)
+        seat.callers_groups = (
+            replace(seat.callers_groups, due=True) if groups is None else CallersGroups(groups, due=False)
+        )
 
     def send(
         self, view: RoomView, transition: Transition, agents: LiveAgents, *, now: datetime, read: bool = True
     ) -> None:
         """Send each seat the agents it may add, whether its control shows, whether no place is free for an agent and
         the joined agents it may send away, when they differ from what it was last sent; what it sent is kept once the
-        transition has committed. `read` starts the reads of groups still unknown or failed; the read that just ended
+        transition has committed. `read` starts the reads of groups that are due; the read that just ended
         asks for none, so a failure retries at the next trigger."""
         if read:
             self._read_groups(view, transition)
         for peer_id in view.members:
             seat = self._seat_views.read(peer_id, view.room_id)
-            groups = seat.callers_groups or frozenset()
+            groups = seat.callers_groups.found
             called = (self._row_of_call(view, peer_id, live, groups, now) for live in agents.by_person.values())
             offers = tuple(row for row in called if row is not None)
             here = tuple(
@@ -230,11 +234,11 @@ class Offers:
         return isinstance(self._places.get(live.person, room_id), DialedAgent)
 
     def _read_groups(self, view: RoomView, transition: Transition) -> None:
-        """Read the groups of each seat whose groups are unknown or failed to read, unless a read of them runs."""
+        """Read the groups of each seat that is due, unless a read of them runs."""
         for peer_id in view.members:
-            unknown = self._seat_views.read(peer_id, view.room_id).callers_groups is None
+            due = self._seat_views.read(peer_id, view.room_id).callers_groups.due
             read = self.group_reads.for_offers(peer_id)
-            if unknown and not self._is_working(read.key) and read not in transition.dispatched:
+            if due and not self._is_working(read.key) and read not in transition.dispatched:
                 transition.dispatch(read)
 
     def _call_facts(self, view: RoomView, inviter: PeerId, live: LiveAgent, groups: frozenset[str]) -> CallFacts:
