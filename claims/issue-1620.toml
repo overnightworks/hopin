@@ -1,0 +1,8 @@
+claim_id = "0b78aaabfefe4329b0e63ed17e5bf54f"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "b4b9079763987b9a73a26d0b1a4d973159fb7a0a"
+branch = "claude/issue-1620-callers-by-owner"
+scope = ["docs/ARCHITECTURE.md", "docs/agent-endpoint.md", "docs/call.md", "docs/game-master.md", "docs/person-data.md", "pyproject.toml", "src/hopin/agent", "src/hopin/participation", "tests/e2e", "tests/participation", "tests/stores", "tests/support", "uv.lock"]
+opened_commit = "68123b816fc418a4767c46e967268e806f3f5cbc"
+whole_reason = "One rights decision: with the new pin the old call sites do not run, and a half switch would leave two rules for one right."
