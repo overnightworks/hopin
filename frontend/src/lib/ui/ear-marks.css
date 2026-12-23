@@ -13,3 +13,14 @@
     gap: 4px;
     pointer-events: none;
 }
+/* Where the tile shows its connection-quality icon (a stage view's tiles hide it), the column ends left of it. On a
+   tile too narrow for the longest reason beside the icon, the column begins below the icon at the tile's full width. */
+.stage:not([data-surface]) .tile:has(> .connection-quality) .ear-marks {
+    max-width: calc(100% - 8px - var(--quality-width) - var(--quality-right) - 4px);
+}
+@container (width < 200px) {
+    .stage:not([data-surface]) .tile:has(> .connection-quality) .ear-marks {
+        top: calc(var(--quality-top) + var(--quality-height) + 4px);
+        max-width: calc(100% - 16px);
+    }
+}

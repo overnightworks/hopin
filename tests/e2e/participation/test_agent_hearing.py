@@ -18,6 +18,7 @@ from tests.e2e.support.dialed_agent import (
     assert_the_pill_is_whole_and_clear_of_the_chips,
     box_of,
     ear_mark,
+    lies_inside,
     offset_in,
     person_name_on,
 )
@@ -49,6 +50,18 @@ COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS = 40
 CHIP_WIDTH_SETTLED_SCRIPT = "([chip, maximum, compact]) => (chip.getBoundingClientRect().width <= maximum) === compact"
 MINIMUM_NON_TEXT_CONTRAST = 3
 CHANNELS = re.compile(r"[\d.]+")
+# Each word of the reason lies on one line, so no word is cut in two.
+WORDS_ON_ONE_LINE = """
+(reason) => {
+    const text = reason.firstChild;
+    return [...text.data.matchAll(/\\S+/g)].every((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        return range.getClientRects().length === 1;
+    });
+}
+"""
 STYLE_COLORS = """
 (chip) => {
     const track = chip.querySelector(':scope > [aria-hidden="true"]');
@@ -250,11 +263,47 @@ def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on
         mark = the_ear_mark_on_the_heard_persons_tile(other, name)
         expect(mark).to_be_visible()
         tile = other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
-        assert offset_in(mark, tile) == pytest.approx((CHIP_INSET_PIXELS,) * 2, abs=TOLERANCE_PIXELS)
+        assert offset_in(mark, tile)[0] == pytest.approx(CHIP_INSET_PIXELS, abs=TOLERANCE_PIXELS)
         expect(other.locator(OWN_TILE).locator(EAR_MARKS)).to_have_count(0)
     for person in scene.everyone:
         expect(person.locator(f"{AGENT_TILE} {EAR_MARKS}")).to_have_count(0)
         expect(person.locator(f"#stage {EAR_MARKS}")).to_have_count(1)
+
+
+@pytest.mark.parametrize(
+    ("form_factor", "icon_is_beside"),
+    [
+        pytest.param(PHONE, False, id="phone"),
+        pytest.param(DESKTOP, True, id="desktop"),
+    ],
+)
+def test_the_ear_mark_begins_below_the_quality_icon_on_a_narrow_tile_and_ends_left_of_it_on_a_wide_one(
+    open_person: Callable[..., Page],
+    e2e_server: RunningServer,
+    page_errors: list[str],
+    agent_of: Callable[[Page], Agent],
+    form_factor: dict[str, Any],
+    icon_is_beside: bool,
+) -> None:
+    """CALL-363: The ear mark with its longest not-hearing reason and the connection-quality icon of the same tile
+    share no area, and both show whole; the mark stands beside the icon where the tile is wide, else below it."""
+    host, _guest, _sponsor = dial_in_by_the_third_person(
+        open_person, e2e_server, page_errors, agent_of, form_factor, muted=True
+    )
+    mark = the_ear_mark_on_the_heard_persons_tile(host, AGENT_NAME, reason=NO_ACCESS_REASON)
+    tile = host.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
+    column, icon = tile.locator(EAR_MARKS), tile.locator(".connection-quality")
+    reason = mark.locator(".reason")
+    expect(reason).to_be_visible()
+    expect(icon).to_be_visible()
+
+    assert not boxes_overlap(column, icon)
+    tile_box, column_box, icon_box = box_of(tile), box_of(column), box_of(icon)
+    assert lies_inside(column_box, tile_box)
+    assert lies_inside(icon_box, tile_box)
+    assert all(lies_inside(box_of(bar), icon_box) for bar in icon.locator(".quality-bar").all())
+    assert reason.evaluate(WORDS_ON_ONE_LINE)
+    assert (column_box["y"] < icon_box["y"] + icon_box["height"]) == icon_is_beside
 
 
 def test_a_screen_share_of_the_heard_person_carries_no_ear_mark(
