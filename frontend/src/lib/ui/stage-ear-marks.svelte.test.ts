@@ -58,8 +58,8 @@ describe("ear marks", () => {
     });
 
     it("CALL-365: a strip tile, which shows no name pill, keeps its pill however short", async () => {
-        const { isCompactEarMark, stageSurface } = await freshStage();
-        stageSurface.view = (() => undefined) as unknown as NonNullable<typeof stageSurface.view>;
+        const { isCompactEarMark, showStage } = await freshStage();
+        showStage((() => undefined) as unknown as Parameters<typeof showStage>[0]);
 
         expect(isCompactEarMark(sized(140, 88), [mark], true)).toBe(false);
     });
