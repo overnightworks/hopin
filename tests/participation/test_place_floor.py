@@ -12,6 +12,8 @@ from hopin.participation.place_floor import PlaceFloors
 from hopin.signaling.frames import PeerId
 from tests.participation.support.people import person_named
 
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+
 ROOM = "room"
 
 
@@ -24,7 +26,6 @@ async def passes_of_the_loop(count):
         await asyncio.sleep(0)
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("passes_before_the_end", [0, 5], ids=["in the same pass", "passes later"])
 async def test_call_459_an_agent_refused_while_the_speaker_began_is_told_when_the_speaker_ends(passes_before_the_end):
     """CALL-459: the speaker begins, the other agent is refused and the speaker's floor stops."""
