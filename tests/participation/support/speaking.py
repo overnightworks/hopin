@@ -474,21 +474,31 @@ class OpenSpeak:
     release: asyncio.Event
 
 
-async def _open_speak(participation, room_id, *, rendering_it):
+async def speaking_while_it_renders(
+    participation, room_id, render=None, *, text="Guten Tag", who=GUEST, interrupted=None
+):
+    """A `speak` whose render stays open until its `release` is set, then ends as `render` does; `interrupted` names
+    the hold the sentence answers."""
     release = asyncio.Event()
     entered = asyncio.Event()
-    if not rendering_it:
-        return OpenSpeak(await waiting_to_speak(participation, room_id=room_id), release)
+    outcome = rendering() if render is None else render
 
-    async def gated(text, voice):
+    async def gated(sentence, voice):
         entered.set()
         await release.wait()
-        return a_sentence()
+        return await outcome(sentence, voice)
 
-    answer = asyncio.create_task(participation.speak(GUEST, room_id, "Guten Tag", voicing(gated)))
+    named = None if interrupted is None else NamedHold(interrupted)
+    answer = asyncio.create_task(participation.speak(who, room_id, text, voicing(gated), interrupted=named))
     async with asyncio.timeout(SETTLE_TIMEOUT_SECONDS):
         await entered.wait()
     return OpenSpeak(answer, release)
+
+
+async def _open_speak(participation, room_id, *, rendering_it):
+    if rendering_it:
+        return await speaking_while_it_renders(participation, room_id)
+    return OpenSpeak(await waiting_to_speak(participation, room_id=room_id), asyncio.Event())
 
 
 async def queued_behind_a_playing_sentence(participation, hops, host, guest):

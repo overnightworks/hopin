@@ -56,8 +56,8 @@ class WallClock:
         self._stepped_seconds += seconds
 
 
-async def agent_calls(participation, *, owner=OWNER, name=NAME):
-    await participation.agent_called(AGENT, OwnAccount(owner, name))
+async def agent_calls(participation, *, owner=OWNER, name=NAME, agent=AGENT):
+    await participation.agent_called(agent, OwnAccount(owner, name))
 
 
 async def agent_calls_and_listens(participation, listeners, **options):
@@ -200,12 +200,12 @@ async def owner_and_member_offered_the_agent(link, participation, listeners):
     return owner, member
 
 
-async def add_the_offered_agent(participation, adder):
-    """The adder adds the agent it was offered: the agent's standing, which holds the invitation then."""
-    [offer] = offers_sent_to(adder)
+async def add_the_offered_agent(participation, adder, *, name=NAME, agent=AGENT):
+    """The adder adds the agent of that name it was offered: the agent's standing, which holds the invitation then."""
+    [offer] = [offer for offer in offers_sent_to(adder) if offer["name"] == name]
     await adder.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
     await let_reads_finish()
-    [standing] = await participation.standings_of(AGENT)
+    [standing] = await participation.standings_of(agent)
     return standing
 
 
