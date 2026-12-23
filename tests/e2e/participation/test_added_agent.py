@@ -41,8 +41,8 @@ OUTCOME_LAPSE_TIMEOUT_MILLISECONDS = 15_000
 def test_a_member_adds_the_owners_agent_its_tile_shows_the_name_and_the_mark_and_the_host_sends_it_away(
     scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any]
 ) -> None:
-    """CALL-51: A member of the adders group adds the owner's agent; it shows with its name, the AI mark and its
-    sponsor, and the host sends it away from its here row in More."""
+    """CALL-51: A holder of the owner's callers group adds the owner's agent; it shows with its name, the AI mark and
+    its sponsor, and the host sends it away from its here row in More."""
     scene = scene_of(form_factor)
 
     scene.member_adds_and_the_agent_accepts()
@@ -176,10 +176,10 @@ def test_an_owner_away_row_of_an_agent_that_is_not_listed_goes_when_its_outcome_
     expect(scene.offer_of_agent(scene.member)).to_have_count(0, timeout=OUTCOME_LAPSE_TIMEOUT_MILLISECONDS)
 
 
-def test_a_member_outside_the_adders_group_is_offered_no_add(
+def test_a_member_in_no_callers_group_is_offered_no_add(
     scene_of: Callable[[dict[str, Any]], Scene], open_person: Callable[..., Page], page_errors: list[str]
 ) -> None:
-    """CALL-51: A seat outside the adders group shows no add, where a member's seat shows it."""
+    """CALL-51: A seat in no callers group shows no add, where the seat of the owner's callers group shows it."""
     scene = scene_of(DESKTOP)
     outsider = record_page_errors(open_person(**DESKTOP), page_errors)
     join_by_link(outsider, scene.link)
@@ -193,7 +193,7 @@ def test_a_member_outside_the_adders_group_is_offered_no_add(
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
-def test_a_refusal_after_the_adders_right_was_revoked_shows_alone_and_leaves_when_more_is_closed(
+def test_a_refusal_after_the_callers_right_was_revoked_shows_alone_and_leaves_when_more_is_closed(
     scene_of: Callable[[dict[str, Any]], Scene],
     e2e_server: RunningServer,
     member_of: Callable[[Page], Any],
@@ -248,8 +248,8 @@ def test_a_refusal_leaves_when_the_offers_change_after_it(
 def test_a_member_sends_the_owners_agent_away_and_an_outsider_sees_the_tile_and_no_here_row(
     scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any]
 ) -> None:
-    """CALL-84, CALL-73: A member of the adders group sees the owner's agent as here in More and sends it away; a
-    person outside the group sees its tile and no here row; the page does not overflow."""
+    """CALL-84, CALL-73: A holder of the owner's callers group sees the owner's agent as here in More and sends it
+    away; a person outside the group sees its tile and no here row; the page does not overflow."""
     scene = scene_of(form_factor)
     scene.member_adds_and_the_agent_accepts()
     scene.member.keyboard.press("Escape")
@@ -297,7 +297,7 @@ def test_a_member_whose_group_was_revoked_is_refused_above_the_rows_and_the_row_
 
 
 def test_the_owner_sends_its_agent_away(scene_of: Callable[[dict[str, Any]], Scene]) -> None:
-    """CALL-84: The owner, who holds no right of the adders group, sends its agent away from its own seat."""
+    """CALL-84: The owner, who holds no callers group, sends its agent away from its own seat."""
     scene = scene_of(DESKTOP)
     scene.member_adds_and_the_agent_accepts()
 

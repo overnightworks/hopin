@@ -9,7 +9,6 @@ from agents.member import INVITATION_SECONDS, LEASE_SECONDS, DeclineInvitationRe
 
 from hopin.config.constants import SESSION_RECHECK_SECONDS, SignalType
 from hopin.participation.invitations import INVITATION_CLOSED_EVENT, TOLD_FOR
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.participants import DialedAgent
 from hopin.participation.places import PlaceState
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
@@ -33,6 +32,7 @@ from tests.participation.support.own_accounts import (
 )
 from tests.participation.support.people import person_named
 from tests.signaling.support.browsers import HeldClose, HeldWrite
+from tests.support.callers import callers_of
 from tests.support.signaling_fakes import ROOM_LIMIT, text_frame
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -40,7 +40,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 @pytest.fixture(autouse=True)
 def members(groups_of_seat):
-    groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
+    groups_of_seat["guest"] = callers_of(OWNER)
 
 
 class Invited:
@@ -488,7 +488,7 @@ async def _stops_listening_then_declined(invited, *, listeners, **_):
 
 
 async def _called_first_by_another_seat(invited, *, link, groups_of_seat, wall_clock, **_):
-    groups_of_seat["second"] = frozenset({AGENT_ADDERS_GROUP})
+    groups_of_seat["second"] = callers_of(OWNER)
     second = await link.join("second", invited.owner.room_id)
     await let_reads_finish()
     wall_clock.step(INVITATION_SECONDS)
@@ -525,6 +525,24 @@ class TestTheEndedRowOfTheAdder:
         expected = [ended(ControlOutcome.BUSY, calls_again=False)]
         await invited.member.socket.wait_until(lambda: rows_told_to(invited.member) == expected)
         assert rows_told_to(invited.member) == expected
+
+    async def test_the_adders_second_seat_shares_the_invitation_and_both_seats_are_told_its_end(self, invited, link):
+        """CALL-277, CALL-338, CALL-339: The person who called is told at each of their seats."""
+        second = await link.join("guest", invited.owner.room_id)
+        await let_reads_finish()
+        [offer] = offers_sent_to(second)
+
+        await second.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
+        await let_reads_finish()
+        standing_after = await invited.participation.standings_of(AGENT)
+        await invited.decline()
+
+        assert (offer["state"], second.frames(ParticipationSignal.AGENT_REFUSED), standing_after) == (
+            ControlRowState.INVITING.value,
+            [],
+            (invited.standing,),
+        )
+        assert [rows_told_to(seat) for seat in (invited.member, second)] == [[ended(ControlOutcome.BUSY)]] * 2
 
     async def test_it_is_listed_ended_for_the_told_window_and_then_the_agent_is_available_without_an_outcome(
         self, invited, scheduler

@@ -55,7 +55,7 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.asyncio,
     pytest.mark.hears,
-    pytest.mark.usefixtures("owner_and_guest_add_agents"),
+    pytest.mark.usefixtures("guest_may_call_the_owners_agents"),
 ]
 
 HOST = person_named("host")

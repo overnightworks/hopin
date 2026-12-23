@@ -27,7 +27,7 @@ from hopin.participation.hold_reports import report_in
 from hopin.participation.invitations import INVITATION_CLOSED_EVENT, Invitations
 from hopin.participation.leases import Leases
 from hopin.participation.looking import answer_in
-from hopin.participation.memberships import Membership, SeatViews
+from hopin.participation.memberships import SeatViews
 from hopin.participation.offers import AddAsked, Offers, SendAwayAsked, add_in, send_away_in
 from hopin.participation.participants import DialedAgent, DialOutcome, OwnAccount
 from hopin.participation.person_holdings import PersonHoldings
@@ -135,8 +135,8 @@ def _frame_row[Asked](
 
 
 class Participation(TransitionFeature):
-    """The agents in calls: dialed in by a person's own agent or added by a member of the realm group of agent adders,
-    whichever seat sponsors them; each takes a place of the call like a person."""
+    """The agents in calls: dialed in by a person's own agent, whichever seat sponsors them, or added by their owner or
+    a holder of that owner's callers group; each takes a place of the call like a person."""
 
     def __init__(
         self,
@@ -458,9 +458,9 @@ class Participation(TransitionFeature):
         sponsor = PeerId(invitation.bound_to)
         agent_id = secrets.token_hex(AGENT_ID_BYTES)
         agent = DialedAgent(agent_id, live.name, person, sponsor, room_id, verdict.shown, voices, invitation.owner)
+        calling_seat = self._places.calling_seat(person, room_id)
         transition.after_commit(partial(self._invitations.close_with, person, room_id, decided.entry))
-        inviter = PeerId(invitation.inviter)
-        self._seat(view, agent, transition, bringer=inviter if view.room_of(inviter) == room_id else None)
+        self._seat(view, agent, transition, bringer=calling_seat if view.room_of(calling_seat) == room_id else None)
         return agent
 
     async def decline(self, person: Person, declined: DeclineInvitationArguments) -> DeclineInvitationRefusal | None:
@@ -512,7 +512,7 @@ class Participation(TransitionFeature):
         return True
 
     def _on_send_away(self, peer_id: PeerId, asked: SendAwayAsked, view: RoomView, transition: Transition) -> None:
-        if agent := self._offers.on_send_away(peer_id, asked, view, transition, now=self._now()):
+        if agent := self._offers.on_send_away(peer_id, asked, view, transition):
             self._send_away(view, agent, transition)
 
     def _on_add(self, peer_id: PeerId, asked: AddAsked, _view: RoomView, transition: Transition) -> None:
@@ -659,39 +659,44 @@ class Participation(TransitionFeature):
     def _groups_read(
         self, read: GroupsRead, groups: frozenset[str] | None, view: RoomView, transition: Transition
     ) -> None:
-        """Keep the memberships a read found and let the act it was for decide on them, unless the seat has left
-        meanwhile; a read for the offers asks for no act, so a failure retries at the next trigger."""
+        """Keep what a read of the seat's groups found and let the act it was for decide on the read, unless the seat
+        has left meanwhile; a read for the offers asks for no act, so a failure retries at the next trigger."""
         if view.room_of(read.seat) is None:
             return
-        membership = self._offers.keep(read, groups, view.room_id, transition)
+        self._offers.keep(read, groups, view.room_id, transition)
         match read.act:
             case Adding() as adding:
-                self._added(view, read.seat, adding, membership, transition)
+                self._added(view, read.seat, adding, groups, transition)
             case SendingAway() as sending:
-                self._sent_away(view, read.seat, sending, membership, transition)
+                self._sent_away(view, read.seat, sending, groups, transition)
             case _:
                 transition.follow(partial(self._offer, read=False))
 
     def _added(
-        self, view: RoomView, seat: PeerId, adding: Adding, membership: Membership, transition: Transition
+        self, view: RoomView, seat: PeerId, adding: Adding, groups: frozenset[str] | None, transition: Transition
     ) -> None:
-        refusal: AgentRefusal | InviteRefusal | None
-        if membership is Membership.FAILED:
+        """Call the agent on the groups the fresh read found. A failed read, `None`, decides with none, so the owner
+        still calls their agent and everybody else is told to try again."""
+        now = self._now()
+        lapsed = self._invitations.close_lapsed(view, adding.agent.person, now, transition)
+        entry = lapsed.entry if lapsed is not None else self._places.entry(adding.agent.person, view.room_id)
+        refusal: AgentRefusal | InviteRefusal | None = self._invite(
+            view, seat, adding.agent, now, entry, transition, inviter_groups=groups or frozenset()
+        )
+        if refusal is InviteRefusal.NOT_A_MEMBER and groups is None:
             refusal = AgentRefusal.UNAVAILABLE
-        else:
-            now = self._now()
-            lapsed = self._invitations.close_lapsed(view, adding.agent.person, now, transition)
-            entry = lapsed.entry if lapsed is not None else self._places.entry(adding.agent.person, view.room_id)
-            refusal = self._invite(
-                view, seat, adding.agent, now, entry, transition, inviter_is_member=membership is Membership.MEMBER
-            )
         transition.follow(partial(self._offered_then_refused, seat, refusal))
 
     def _sent_away(
-        self, view: RoomView, seat: PeerId, sending: SendingAway, membership: Membership, transition: Transition
+        self,
+        view: RoomView,
+        seat: PeerId,
+        sending: SendingAway,
+        groups: frozenset[str] | None,
+        transition: Transition,
     ) -> None:
         """Send the agent away when the call as the read leaves it allows it, else the offers go before any refusal."""
-        decided = self._offers.after_send_away_read(view, seat, sending.agent, membership, now=self._now())
+        decided = self._offers.after_send_away_read(view, seat, sending.agent, groups)
         if isinstance(decided, DialedAgent):
             self._send_away(view, decided, transition)
             return
@@ -719,18 +724,18 @@ class Participation(TransitionFeature):
         entry: BookEntry,
         transition: Transition,
         *,
-        inviter_is_member: bool,
+        inviter_groups: frozenset[str],
     ) -> AgentRefusal | InviteRefusal | None:
         """Call the agent as the calling standard decides on the facts of the call now and its row `entry`: the refusal,
-        or nothing when an invitation stands. A repeated call by the seat that made the open invitation changes nothing;
-        a new invitation is kept once the transition has committed."""
+        or nothing when an invitation stands. A repeated call by the person who made the open invitation changes
+        nothing; a new invitation is kept, with the seat that made it, once the transition has committed."""
         decided = self._offers.call(
             view,
             inviter,
             live,
             self._leases.agents,
             entry=entry,
-            inviter_is_member=inviter_is_member,
+            inviter_groups=inviter_groups,
             invitation_id=secrets.token_hex(AGENT_ID_BYTES),
             now=now,
         )
@@ -738,7 +743,7 @@ class Participation(TransitionFeature):
             return decided
         if decided.entry != entry:
             transition.after_commit(
-                partial(self._places.write, live.person, view.room_id, decided.entry),
+                partial(self._places.open, live.person, view.room_id, decided.entry, inviter),
                 partial(self._invitations.arm, live.person, view.room_id, decided.invitation.expires_at, now),
                 partial(self._on_changed, live.person),
                 partial(logger.info, "agent.invited", room_ref=room_reference(view.room_id)),

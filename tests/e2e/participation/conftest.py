@@ -6,7 +6,6 @@ import pytest
 from speech_client.wire import VoiceId
 
 from hopin.agent.speech_settings import SpeechService
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.settings import ParticipationSettings
 from tests.e2e.support.dialed_agent import (
     AGENT_NAME,
@@ -19,6 +18,7 @@ from tests.e2e.support.participation_scene import Scene
 from tests.e2e.support.server import UNREACHABLE_HEARING, RunningServer, loopback_sign_in, running_hopin
 from tests.e2e.support.speaker import Speaker, speaking_hopin
 from tests.participation.support.figures import SOURCE_PREFIX, FigureOrigin
+from tests.support.callers import callers_of
 from tests.support.fake_speech import FakeSpeech, running_fake_speech
 from tests.support.issuer import grant_groups
 from tests.support.loopback_origin import Origin
@@ -103,11 +103,11 @@ def second_own_account_agent(e2e_server: RunningServer) -> Iterator[OwnAccountAg
 
 
 @pytest.fixture
-def grant_adders(e2e_server: RunningServer) -> Callable[[str], None]:
-    """Make the issuer hold the adders group for the subject."""
+def grant_callers(e2e_server: RunningServer) -> Callable[[str], None]:
+    """Make the issuer hold the callers group of the owner, `OWNER_SUBJECT` unless one is named, for the subject."""
 
-    def grant(subject: str) -> None:
-        grant_groups(e2e_server.issuer, subject, (AGENT_ADDERS_GROUP,))
+    def grant(subject: str, owner: str = OWNER_SUBJECT) -> None:
+        grant_groups(e2e_server.issuer, subject, tuple(callers_of(owner)))
 
     return grant
 
@@ -172,7 +172,7 @@ def scene_of(
     member_of: Callable[[Page], Any],
     e2e_server: RunningServer,
     page_errors: list[str],
-    grant_adders: Callable[[str], None],
+    grant_callers: Callable[[str], None],
     own_account_agent: OwnAccountAgent,
 ) -> Callable[..., Scene]:
     def build(form_factor: dict[str, Any], *, owner_adds: bool = False) -> Scene:
@@ -182,7 +182,7 @@ def scene_of(
             e2e_server,
             page_errors,
             form_factor,
-            grant_adders,
+            grant_callers,
             own_account_agent,
             owner_adds=owner_adds,
         )

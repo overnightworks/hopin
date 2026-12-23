@@ -8,7 +8,6 @@ import pytest_asyncio
 from agents.calling import ControlRefusal
 from agents.member import LEASE_SECONDS
 
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.participation.support.own_accounts import (
     AGENT,
@@ -24,6 +23,7 @@ from tests.participation.support.own_accounts import (
     let_reads_start,
     offers_sent_to,
 )
+from tests.support.callers import callers_of
 from tests.support.signaling_fakes import ROOM_LIMIT
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -36,7 +36,7 @@ REFUSED = ParticipationSignal.AGENT_REFUSED
 @pytest.fixture(autouse=True)
 def members(groups_of_seat):
     """The seat of `guest` belongs to the adders group; the host, the owner and a bystander do not."""
-    groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
+    groups_of_seat["guest"] = callers_of(OWNER)
 
 
 @dataclass
