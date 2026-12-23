@@ -141,15 +141,20 @@ class CallOwner:
             nonlocal known
             if hold.generation != known:
                 known = hold.generation
+                self._lease.held_as(hold)
                 await self.close_sockets_of_old_generations()
 
         return step
 
     async def _serve_lapses(self) -> None:
-        async def handle(lapse: Lapse) -> None:
-            await self.free(lapse.generation)
+        await self._lease.leases.serve_lapses(self.serve_lapse, every=timedelta(seconds=CALL_LAPSE_SWEEP_SECONDS))
 
-        await self._lease.leases.serve_lapses(handle, every=timedelta(seconds=CALL_LAPSE_SWEEP_SECONDS))
+    async def serve_lapse(self, lapse: Lapse) -> None:
+        """Free a lapsed generation. This process's own waits until its lease holds a new one: only then do its leaves
+        commit, so the sockets this lapse closes do not close before a page can be served again."""
+        if lapse.holder == self._lease.holder:
+            await self._lease.moved_past(lapse.generation)
+        await self.free(lapse.generation)
 
     def _note_lapse_service_end(self, lapse_service: asyncio.Task[None]) -> None:
         """The lapse service runs until its stop; it ending otherwise is loud, and the process stops being live."""
