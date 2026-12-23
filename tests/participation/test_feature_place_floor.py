@@ -44,7 +44,6 @@ from tests.participation.support.speaking import (
     speak,
     speaking_while_it_renders,
     talks_over,
-    voicing,
     waiting_to_speak,
 )
 from tests.participation.support.speaking_scene import LINE
@@ -144,21 +143,19 @@ class TestTheFloorFallsFree:
         assert refused_one(participation, window_changes, room_id) == (1, PlaceFloor.FREE, [])
 
     async def test_call_460_reads_free_beside_the_line_when_neither_its_voice_nor_its_chat_write_works(
-        self, participation, call, call_store, monkeypatch
+        self, participation, call, window_changes, call_store, monkeypatch
     ):
         """CALL-459, CALL-460; row 24 of the scenario matrix."""
         host, *_ = call
         room_id = room_of(host)
+        rendering_one = await refused_while_the_speaker_renders(participation, window_changes, room_id, renders_failing)
         fail_next_commit(call_store, monkeypatch, when=carrying(LINE))
 
-        with pytest.raises(RedisError):
-            await participation.speak(GUEST, room_id, "Zwei", voicing(renders_failing))
-        await settled()
+        await ends_its_render(rendering_one)
 
-        assert (floor_of(participation, HOST, room_id), lines_of(participation, HOST, room_id)) == (
-            PlaceFloor.FREE,
-            ["Zwei"],
-        )
+        with pytest.raises(RedisError):
+            await rendering_one.answer
+        assert refused_one(participation, window_changes, room_id) == (2, PlaceFloor.FREE, ["Guten Tag"])
 
     @pytest.mark.parametrize(
         ("end", "passes"),
