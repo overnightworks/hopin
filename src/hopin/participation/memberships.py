@@ -14,15 +14,23 @@ def callers_groups_in(groups: frozenset[str]) -> frozenset[str]:
     return frozenset(group for group in groups if holds_a_callers_group(frozenset({group})))
 
 
+@dataclass(frozen=True)
+class CallersGroups:
+    """The owners' callers groups the last successful read of a seat found, none before one, and whether the seat is
+    due to be read: until a read succeeds, and again after one fails."""
+
+    found: frozenset[str] = frozenset()
+    due: bool = True
+
+
 @dataclass
 class SeatView:
-    """What participation keeps of a seat in a room: the owners' callers groups its last read found, none while no read
-    has answered, the offers and here rows last sent and, once it wrote a line for the agents, the budget of its
-    lines."""
+    """What participation keeps of a seat in a room: its callers groups, the offers and here rows last sent and, once
+    it wrote a line for the agents, the budget of its lines."""
 
     room_id: str
     line_budget: LineBudget | None = None
-    callers_groups: frozenset[str] | None = None
+    callers_groups: CallersGroups = CallersGroups()
     offered: tuple[Offer, ...] = ()
     shown: bool = False
     full: bool = False
