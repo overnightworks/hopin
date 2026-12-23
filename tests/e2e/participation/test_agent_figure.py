@@ -85,19 +85,20 @@ def figure_faked() -> bool:
 
 
 # Stands in for figure's drawing chunk: it draws nothing and records the framing it is mounted in and each the page
-# hands `frame`, the id of each element the page hands `listen`, null for nobody, and of each sentence the page hands
-# `speak` whether its voice is an audio node and its mood, null for none.
+# hands `frame`, the id of each element the page hands `listen`, null for nobody, of each sentence the page hands
+# `speak` whether its voice is an audio node and its mood, null for none, and each value it hands `think`.
 FAKE_FIGURE = """
 export async function mount(canvas, bytes, options) {
     window.figureListens = [];
     window.figureSentences = [];
+    window.figureThoughts = [];
     window.figureFramings = [options.framing ?? null];
     options.onSignal?.("drawn");
     const ignore = () => undefined;
     return {
         signal: "drawn",
         dispose: ignore,
-        think: ignore,
+        think: (working) => void window.figureThoughts.push(working),
         speak: (sentence) => void window.figureSentences.push(
             sentence === null ? null : { voice: sentence.voice instanceof AudioNode, mood: sentence.mood ?? null },
         ),
@@ -108,6 +109,7 @@ export async function mount(canvas, bytes, options) {
 }
 """
 LISTENS_LAST_TO = "(tileId) => window.figureListens?.at(-1) === tileId"
+THINKS_LAST = "(working) => window.figureThoughts?.at(-1) === working"
 
 
 def figure_drawing_chunk_urls(base_url: str) -> set[str]:
@@ -438,38 +440,12 @@ def test_the_figure_speaks_an_agents_sentence_with_its_voice_and_mood_on_every_p
 # half speech withholds does not last: the tile stops speaking once the page played the first half.
 LONG_SENTENCE_SECONDS = 120.0
 THINKING_TILE = re.compile(r"\bactivity-thinking\b")
-# The thinking look moves the arm far more than the idle sway does.
-THINKING_SHIFT = 0.04
-THINKING_EASE_MILLISECONDS = 2_000
-# A page with its clock held is polled by the clock of the test, not the page's.
-POLL_MILLISECONDS = 100
-
-
-def arm_shifted_from(rest: float, person: Page) -> bool:
-    top = arm_top(person)
-    return top is not None and abs(top - rest) > THINKING_SHIFT
-
-
-def wait_until_arm_shifted_from(rest: float, person: Page) -> None:
-    """Steps the held page clock until the arm shows the thinking look, as far as the look takes to ease in."""
-    for _ in range(SETTLING_STEPS):
-        person.clock.run_for(STEP_MILLISECONDS)
-        if arm_shifted_from(rest, person):
-            return
-    pytest.fail("the figure never showed the thinking look")
-
-
-def arm_stays_while_the_look_eases(rest: float, person: Page) -> bool:
-    """Whether the arm stays where it rests through the time the thinking look takes to ease in, on the held clock."""
-    for _ in range(THINKING_EASE_MILLISECONDS // STEP_MILLISECONDS):
-        person.clock.run_for(STEP_MILLISECONDS)
-        if arm_shifted_from(rest, person):
-            return False
-    return True
+SENTENCES_SEEN = "() => window.figureSentences"
+SOUNDING = {"voice": True, "mood": None}
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
-@pytest.mark.parametrize("clock_faked", [True])
+@pytest.mark.parametrize("figure_faked", [True])
 def test_an_agent_that_states_thinking_while_its_sentence_sounds_keeps_speaking_and_thinks_once_it_ended(
     scene_of: Callable[..., Scene],
     speech_origin: Origin,
@@ -477,35 +453,46 @@ def test_an_agent_that_states_thinking_while_its_sentence_sounds_keeps_speaking_
     e2e_server: RunningServer,
     expected_request_failures: list[str],
 ) -> None:
-    """CALL-68: An agent that states thinking while a sentence of it sounds keeps its speaking tile and its figure
-    still, on every seat where the sound plays, and shows thinking once the sound ended; a seat that joined meanwhile,
-    where nothing plays, shows a tile that does not speak and thinks at once. Every page's clock is held, so no figure
-    ends as too slow, and the sound outlasts the test's looking, which ends it by stopping the agent."""
+    """CALL-68: An agent that states thinking while a sentence of it sounds has every seat's figure told to think while
+    it still holds the sentence, and its tile keeps speaking; once the sound ended, the sentence is taken from the
+    figure, which stays told to think, and the tile shows thinking. A seat that joined meanwhile, where nothing plays,
+    has its figure told to think with no sentence and its tile thinking at once. The agent ending the thought is told
+    to every seat's figure."""
     expected_request_failures.append(f"{e2e_server.base_url}{VOICE_PATH}/")
     scene = scene_of(form_factor)
     speaker = Speaker(scene, speech_origin, looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
     for person in scene.everyone:
-        held_once_drawn(person)
-    rest = {person: arm_top_at_rest(person) for person in scene.everyone}
+        expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
     speaker.speak(LONG_SENTENCE_SECONDS)
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
 
     scene.agent.state_turn(thinking=True)
-    still_while_sounding = [arm_stays_while_the_look_eases(rest[person], person) for person in scene.everyone]
-    late = scene.person_joins_late()
-    held_once_drawn(late)
-    wait_until_arm_shifted_from(rest[scene.host], late)
-
-    assert still_while_sounding == [True] * len(scene.everyone)
     for person in scene.everyone:
-        expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
+        person.wait_for_function(THINKS_LAST, arg=True)
+    late = scene.person_joins_late()
+    late.wait_for_function(THINKS_LAST, arg=True)
+
     expect(late.locator(AGENT_TILE)).to_have_class(THINKING_TILE)
     expect(late.locator(AGENT_TILE)).not_to_have_class(SPEAKING_TILE)
-    speaker.stop()
+    assert late.evaluate(SENTENCES_SEEN) == []
     for person in scene.everyone:
+        expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
+        expect(person.locator(AGENT_TILE)).not_to_have_class(THINKING_TILE)
+        assert person.evaluate(SENTENCES_SEEN) == [SOUNDING]
+
+    speaker.stop()
+
+    for person in scene.everyone:
+        expect(person.locator(AGENT_TILE)).to_have_class(THINKING_TILE)
         expect(person.locator(AGENT_TILE)).not_to_have_class(SPEAKING_TILE)
-        wait_until_arm_shifted_from(rest[person], person)
+        person.wait_for_function("() => window.figureSentences.at(-1) === null")
+        assert person.evaluate(THINKS_LAST, True)
+
+    scene.agent.state_turn(thinking=False)
+
+    for person in [*scene.everyone, late]:
+        person.wait_for_function(THINKS_LAST, arg=False)
 
 
 FRAMINGS = ["face", "shoulders", "upperBody", "fullBody"]
