@@ -353,6 +353,20 @@ describe("losing the connection", () => {
         expect(signaling.statusLine).toEqual({ text: words["call.statusConnectionLost"], type: "error" });
     });
 
+    it.each([
+        { close: "a drop it reconnects from", code: 1006 },
+        { close: "a session the server ended", code: SESSION_ENDED_CLOSE_CODE },
+    ])("tells the page the session is down on $close", async ({ code }) => {
+        const signaling = await freshSignaling();
+        const down = vi.fn();
+        signaling.onSessionDown(down);
+        const socket = seatedSocket(signaling);
+
+        socket.closeWith(code);
+
+        expect(down).toHaveBeenCalledOnce();
+    });
+
     it("ignores the events of a socket that is no longer the current one", async () => {
         const signaling = await freshSignaling();
         signaling.connect();

@@ -25,6 +25,7 @@ function marksBySeat(
     shown: ReadonlyMap<string, { readonly joined: AgentJoinedFrame }>,
     tileKey: (agentId: string) => string,
     ownSeat: string,
+    showsOwn: boolean,
 ) {
     const marksOfSeats = new Map<string | null, HearingMark[]>();
     for (const { seat, agent_ids: agentIds, not_hearing: notHearing } of heardSeats) {
@@ -36,12 +37,13 @@ function marksBySeat(
                 agent: joined.name,
                 ...(notHearingReason !== undefined && { notHearingReason }),
             }));
-        if (marks.length > 0) marksOfSeats.set(seat === ownSeat ? null : seat, marks);
+        const isOwn = seat === ownSeat;
+        if (marks.length > 0 && (showsOwn || !isOwn)) marksOfSeats.set(isOwn ? null : seat, marks);
     }
     return marksOfSeats;
 }
 
-/** Shows the ear marks of the agents `shown` holds, in the order they were shown, on the tile of each person they hear, as the server's last `heard_seats` snapshot says; the marks follow `shown` after the handlers of the feature that fills it, which also holds the own seat `ownSeat` reads. A seat the snapshot says is not heard shows the reason on each of its marks, and `showOwnReason` is told the own seat's reason, or none; a snapshot that lists the own seat heard tells `capture` that the service is free. */
+/** Shows the ear marks of the agents `shown` holds, in the order they were shown, on the tile of each person they hear, as the server's last `heard_seats` snapshot says; the marks follow `shown` after the handlers of the feature that fills it, which also holds the own seat `ownSeat` reads. A seat the snapshot says is not heard shows the reason on each of its marks; the own tile shows none while the page's session is not live. `showOwnReason` is told the own seat's reason, or none; a snapshot that lists the own seat heard tells `capture` that the service is free. */
 export function installEarMarks(
     core: FeatureCore<ParticipationFrameByType>,
     shown: ReadonlyMap<string, { readonly joined: AgentJoinedFrame }>,
@@ -57,7 +59,7 @@ export function installEarMarks(
 
     const ownEntry = () => heardSeats.find(({ seat }) => seat === ownSeat());
     function draw() {
-        const next = marksBySeat(heardSeats, shown, tileKey, ownSeat());
+        const next = marksBySeat(heardSeats, shown, tileKey, ownSeat(), core.isSessionLive());
         const own = ownEntry();
         const reasonOfOwnSeat = own === undefined ? undefined : reasonOf(own.not_hearing);
         if (reasonOfOwnSeat !== ownReason) {
@@ -79,6 +81,9 @@ export function installEarMarks(
     };
     core.on(SIGNAL_TYPE.ROOM_CREATED, seated);
     core.on(SIGNAL_TYPE.EXISTING_PARTICIPANTS, seated);
+    core.onSessionDown(draw);
+    core.onSessionLive(draw);
+    core.onSessionLost(seated);
     core.on(PARTICIPATION_SIGNAL.AGENT_JOINED, draw);
     core.on(PARTICIPATION_SIGNAL.AGENT_LEFT, draw);
     core.on(PARTICIPATION_SIGNAL.HEARD_SEATS, (frame) => {

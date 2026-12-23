@@ -60,14 +60,16 @@ class HearingRecord(Protocol):
 
 @dataclass(frozen=True, eq=False)
 class HearingHandle:
-    """The sound session of one seat: the account that holds it, the joined agent that serves it, and an event set when
-    the session ends. Of the agents that hear the seat when it opens, the one that serves it holds a token, which the
-    speech service takes; the session ends with that agent's hearing."""
+    """The sound session of one seat: the account that holds it, the joined agent that serves it, the number the seat's
+    page gave the capture that opened it, none from a page that numbers none, and an event set when the session ends. Of
+    the agents that hear the seat when it opens, the one that serves it holds a token, which the speech service takes;
+    the session ends with that agent's hearing."""
 
     account: Person
     agent: Person
     seat: PeerId
     room_id: str
+    capture: int | None = None
     ended: asyncio.Event = field(default_factory=asyncio.Event)
 
 
@@ -122,7 +124,13 @@ class Hearing:
         return self.refusal_to_hear(view, room_id, seat) is None
 
     def open(
-        self, account: Person, view: RoomView, room_id: str, seat: PeerId, holds_token: Callable[[Person], bool]
+        self,
+        account: Person,
+        view: RoomView,
+        room_id: str,
+        seat: PeerId,
+        holds_token: Callable[[Person], bool],
+        capture: int | None,
     ) -> HearingHandle | HearingRefusal:
         """The sound session of the seat, which ends an older one; refused when the seat is not heard now. It is served
         by an agent that holds a token, else by the first of the agents that hear."""
@@ -131,7 +139,7 @@ class Hearing:
         self.end_sound(seat)
         hearers = self._record.sensing(room_id, seat, Sense.HEARING)
         agent = min(hearers, key=lambda hearer: (not holds_token(hearer), hearer.issuer, hearer.subject))
-        handle = HearingHandle(account, agent, seat, room_id)
+        handle = HearingHandle(account, agent, seat, room_id, capture)
         self._handles[seat] = handle
         return handle
 

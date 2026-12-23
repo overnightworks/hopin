@@ -125,10 +125,19 @@ class ProcessLease:
         self.leases = leases
         self.holder = holder
         self._hold: Hold | None = None
+        self._held = asyncio.Event()
 
     def held_as(self, hold: Hold) -> None:
-        """Commit under the generation of this hold, which its renewals move."""
+        """Commit under the generation of this hold, which its renewals move. Said again once one has, which wakes
+        whoever waits for the process to move on."""
         self._hold = hold
+        self._held.set()
+        self._held.clear()
+
+    async def moved_past(self, generation: str) -> None:
+        """Return once this process holds a generation other than this one."""
+        while not self.serving or self.generation == generation:
+            await self._held.wait()
 
     @property
     def serving(self) -> bool:

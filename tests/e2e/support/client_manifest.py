@@ -21,3 +21,12 @@ def urls_of_the_chunks_of(feature: str) -> set[str]:
     manifest = _manifest()
     entry = entry_of(feature)
     return {f"/{entry['file']}", *(f"/{manifest[key]['file']}" for key in entry.get("dynamicImports", []))}
+
+
+def urls_of_the_chunks_shared_within(feature: str) -> set[str]:
+    """Where the page build serves every chunk that a feature's own chunk and one it imports on demand both import."""
+    manifest = _manifest()
+    entry = entry_of(feature)
+    on_demand = entry.get("dynamicImports", [])
+    imported_on_demand = {key for chunk in on_demand for key in manifest[chunk].get("imports", [])}
+    return {f"/{manifest[key]['file']}" for key in imported_on_demand.intersection(entry.get("imports", []))}

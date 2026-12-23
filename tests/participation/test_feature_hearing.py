@@ -63,9 +63,11 @@ def hearing_frames(browser):
     return [(frame["agent_id"], frame["on"]) for frame in browser.frames(ParticipationSignal.AGENT_HEARING)]
 
 
-def capture_closed(closed):
-    """The frame in which a seat's page says its hearing capture stays closed, or runs again."""
-    return {"type": ParticipationSignal.HEARING_CAPTURE.value, "closed": closed}
+def capture_closed(closed, capture=None):
+    """The frame in which a seat's page says its hearing capture stays closed, or runs again; a page loaded before the
+    captures were numbered names none."""
+    named = {} if capture is None else {"capture": capture}
+    return {"type": ParticipationSignal.HEARING_CAPTURE.value, "closed": closed, **named}
 
 
 def heard_seats(browser):
@@ -99,9 +101,9 @@ def hearers(member_hearing, room_id, seat):
     }
 
 
-async def open_hearing(participation, account, seat, *, holding=lambda agent: True):
+async def open_hearing(participation, account, seat, *, holding=lambda agent: True, capture=None):
     """The sound session of the seat, opened as the route opens it: `holding` says which agents hold a token."""
-    return await participation.open_hearing(account, seat, holding)
+    return await participation.open_hearing(account, seat, holding, capture)
 
 
 @pytest_asyncio.fixture
@@ -588,8 +590,8 @@ async def _beside_an_own_account_agent(link, participation, invitation_of):
     return (owner, member), owner, [added, await dial(participation, owner)]
 
 
-async def _opened_for(participation, owner):
-    return await open_hearing(participation, person_named(OWNER), owner.peer_id)
+async def _opened_for(participation, owner, capture=None):
+    return await open_hearing(participation, person_named(OWNER), owner.peer_id, capture=capture)
 
 
 async def _replaced_by_a_newer_hop(participation, owner, _handle):
@@ -838,6 +840,84 @@ class TestNotHearing:
 
         assert during_the_wait == [[a_seat(owner, [agent], HearingFailure.BUSY)]] * 2
         assert [newest_seats(browser) for browser in (owner, member)] == [[a_seat(owner, [agent], after_the_wait)]] * 2
+
+    @pytest.mark.parametrize(
+        ("reported_capture", "before_the_refusal", "after_the_wait"),
+        [
+            (1, True, None),
+            (2, True, HearingFailure.FAILED),
+            (3, True, HearingFailure.FAILED),
+            (1, False, None),
+            (3, False, HearingFailure.FAILED),
+        ],
+        ids=[
+            "an_older_captures_report_before_it_is_dropped",
+            "the_refused_captures_own_report_before_it_stands",
+            "a_newer_captures_report_before_it_stands",
+            "an_older_captures_report_after_it_is_dropped",
+            "a_newer_captures_report_after_it_shows_once_the_wait_is_over",
+        ],
+    )
+    async def test_call_474_a_busy_refusal_drops_only_the_report_of_an_older_capture(
+        self, scheduler, participation, invitation_of, reported_capture, before_the_refusal, after_the_wait
+    ):
+        """CALL-372, CALL-474: The seat's second capture is refused busy; only the report of a capture older than it
+        says nothing."""
+        owner, member, agent = await invitation_of(OWNER)
+        report = capture_closed(closed=True, capture=reported_capture)
+        if before_the_refusal:
+            await owner.say(report)
+        await reported(participation.hop_failed, await _opened_for(participation, owner, 2), ServiceBusy(5))
+        if not before_the_refusal:
+            await owner.say(report)
+        during_the_wait = newest_seats(member)
+
+        await advanced(scheduler, 5)
+
+        assert during_the_wait == [a_seat(owner, [agent], HearingFailure.BUSY)]
+        assert newest_seats(member) == [a_seat(owner, [agent], after_the_wait)]
+
+    @pytest.mark.parametrize("report_first", [True, False], ids=["report_then_opening", "opening_then_report"])
+    async def test_call_475_a_capture_that_fails_after_its_hop_opened_leaves_the_busy_standing_until_its_wait_is_over(
+        self, scheduler, participation, invitation_of, report_first
+    ):
+        """CALL-372, CALL-475: A newer capture's hop clears the busy look, and the page's report that this very capture
+        stays closed brings it back, whichever reaches the server first."""
+        owner, member, agent = await invitation_of(OWNER)
+        await reported(participation.hop_failed, await _opened_for(participation, owner, 1), ServiceBusy(5))
+        report = capture_closed(closed=True, capture=2)
+        if report_first:
+            await owner.say(report)
+        await reported(participation.hop_opened, await _opened_for(participation, owner, 2))
+        if not report_first:
+            await owner.say(report)
+        during_the_wait = newest_seats(member)
+
+        await advanced(scheduler, 5)
+
+        assert during_the_wait == [a_seat(owner, [agent], HearingFailure.BUSY)]
+        assert newest_seats(member) == [a_seat(owner, [agent], HearingFailure.FAILED)]
+
+    async def test_call_475_a_newer_captures_opening_hop_clears_the_busy_look(self, participation, invitation_of):
+        """CALL-475: With no report of it, the hop of a newer capture ends the busy look."""
+        owner, member, agent = await invitation_of(OWNER)
+        await reported(participation.hop_failed, await _opened_for(participation, owner, 1), ServiceBusy(5))
+
+        await reported(participation.hop_opened, await _opened_for(participation, owner, 2))
+
+        assert newest_seats(member) == [a_seat(owner, [agent], None)]
+
+    async def test_call_381_475_an_older_captures_report_shows_once_a_newer_hop_ends_the_busy_look(
+        self, participation, invitation_of
+    ):
+        """CALL-381, CALL-475: A report the page has not taken back still shows after a newer hop ends the busy look."""
+        owner, member, agent = await invitation_of(OWNER)
+        await reported(participation.hop_failed, await _opened_for(participation, owner, 1), ServiceBusy(5))
+        await owner.say(capture_closed(closed=True, capture=2))
+
+        await reported(participation.hop_opened, await _opened_for(participation, owner, 3))
+
+        assert newest_seats(member) == [a_seat(owner, [agent], HearingFailure.FAILED)]
 
     async def test_call_382_374_the_derived_no_access_shows_before_the_report(self, link, participation, invitation_of):
         """CALL-374, CALL-382: A seat only persons' own agents hear shows `no_access` whatever its page reports."""

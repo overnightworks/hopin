@@ -34,6 +34,7 @@ from hopin.participation.frames import BROWSER_FRAMES as PARTICIPATION_FRAMES  #
 from hopin.participation.sentence_sound import SpokenSound  # participation
 from hopin.participation.vocabulary import BROWSER_ENUMS as PARTICIPATION_BROWSER_ENUMS
 from hopin.participation.vocabulary import (
+    HEARING_CAPTURE_PARAMETER,
     HEARING_PATH,
     LOOK_ANSWER_SECONDS,
     LOOK_MAX_BYTES,
@@ -328,6 +329,7 @@ def render_core() -> str:
 def render_participation() -> str:
     constants = (
         f'export const HEARING_PATH = "{HEARING_PATH}";\nexport const VOICE_PATH = "{VOICE_PATH}";\n'
+        f'export const HEARING_CAPTURE_PARAMETER = "{HEARING_CAPTURE_PARAMETER}";\n'
         f'export const VOICE_SOUNDS_SEGMENT = "{VOICE_SOUNDS_SEGMENT}";\n'
         f"export const LOOK_MAX_PIXELS = {LOOK_MAX_PIXELS};\n"
         f"export const LOOK_ANSWER_SECONDS = {LOOK_ANSWER_SECONDS};\n"
