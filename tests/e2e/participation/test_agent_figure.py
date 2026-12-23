@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import pytest
 from agents.member import SET_FRAMING_TOOL, SPEAK_TOOL, PlaceRef
 from playwright.sync_api import expect
+from speech_client.testing import AudioAnswer, Sentence
 from speech_client.wire import Sound
 
 from hopin.agent.tools import CALL_KIND
@@ -21,16 +22,16 @@ from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker
 from tests.participation.support.figure_scene import figure_look, figure_of
 from tests.participation.support.figures import Answer, FigureOrigin, figure_url, glb, ok
-from tests.support.speech_origin import event_stream, silent_wav, speaking
+from tests.support.speech_origin import silent_wav
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from playwright.sync_api import Page
+    from speech_client.testing import FakeSpeechService
 
     from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
-    from tests.support.loopback_origin import Origin
 
 pytestmark = pytest.mark.e2e
 
@@ -432,7 +433,7 @@ SOUNDING = {"voice": True, "mood": None}
 
 @pytest.mark.parametrize("figure_faked", [True])
 def test_the_figure_speaks_an_agents_sentence_with_its_voice_and_mood_on_every_page_and_stops_at_its_end(
-    scene_of: Callable[[dict[str, Any]], Scene], speech_origin: Origin
+    scene_of: Callable[[dict[str, Any]], Scene], speech_service: FakeSpeechService
 ) -> None:
     """CALL-67: While an agent's sentence plays, its figure on every seat's page is handed the sound's audio node and
     the mood the agent named, and once the sentence ended, no sentence."""
@@ -440,7 +441,7 @@ def test_the_figure_speaks_an_agents_sentence_with_its_voice_and_mood_on_every_p
     scene.member_adds_and_the_agent_accepts(looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
-    speaking(speech_origin, event_stream(silent_wav(SENTENCE_SECONDS)))
+    speech_service.answer_speech(AudioAnswer(Sentence((silent_wav(SENTENCE_SECONDS),))))
     place = PlaceRef(kind=CALL_KIND, id=room_of_link(scene.link))
 
     spoken = scene.agent.call(
@@ -468,9 +469,9 @@ BOTH_SENTENCES_ENDED = (
 )
 
 
-def speaker_with_a_figure(scene: Scene, speech_origin: Origin) -> Speaker:
+def speaker_with_a_figure(scene: Scene, speech_service: FakeSpeechService) -> Speaker:
     """The call where the agent shows a figure, drawn on every page."""
-    speaker = Speaker(scene, speech_origin, looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
+    speaker = Speaker(scene, speech_service, looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
     return speaker
@@ -478,12 +479,12 @@ def speaker_with_a_figure(scene: Scene, speech_origin: Origin) -> Speaker:
 
 @pytest.mark.parametrize("figure_faked", [True])
 def test_the_figure_gets_each_sentences_sounds_and_the_seconds_of_it_that_have_played_on_every_page(
-    scene_of: Callable[[dict[str, Any]], Scene], speech_origin: Origin
+    scene_of: Callable[[dict[str, Any]], Scene], speech_service: FakeSpeechService
 ) -> None:
     """CALL-466: Of two sentences, the second waiting behind the first, the figure on every seat's page is handed each
     one's sounds with a read of its own played seconds, which rises while it sounds."""
     scene = scene_of(DESKTOP)
-    speaker = speaker_with_a_figure(scene, speech_origin)
+    speaker = speaker_with_a_figure(scene, speech_service)
 
     speaker.speak(FIRST_SOUNDS_SECONDS, sounds=FIRST_SOUNDS)
     second = speaker.speak_behind(SECOND_SOUNDS_SECONDS, "Zwei", sounds=SECOND_SOUNDS)
@@ -502,12 +503,12 @@ def test_the_figure_gets_each_sentences_sounds_and_the_seconds_of_it_that_have_p
 
 @pytest.mark.parametrize("figure_faked", [True])
 def test_the_figure_of_a_playing_sentence_gets_its_sounds_as_speech_sends_them_on_every_page(
-    scene_of: Callable[[dict[str, Any]], Scene], speech_origin: Origin
+    scene_of: Callable[[dict[str, Any]], Scene], speech_service: FakeSpeechService
 ) -> None:
     """CALL-464, CALL-466: While speech withholds the second half of a sentence with its marks, the figure on every
     seat's page speaks it without sounds, then with them once speech sends them, with no end between."""
     scene = scene_of(DESKTOP)
-    speaker = speaker_with_a_figure(scene, speech_origin)
+    speaker = speaker_with_a_figure(scene, speech_service)
     answered = speaker.speak_while_speech_pauses(FIRST_SOUNDS_SECONDS, sounds=FIRST_SOUNDS)
     for person in scene.everyone:
         person.wait_for_function("() => window.figureSentences.length === 1", timeout=SPOKEN_WAIT_MILLISECONDS)
@@ -532,7 +533,7 @@ THINKING_TILE = re.compile(r"\bactivity-thinking\b")
 @pytest.mark.parametrize("figure_faked", [True])
 def test_an_agent_that_states_thinking_while_its_sentence_sounds_keeps_speaking_and_thinks_once_it_ended(
     scene_of: Callable[..., Scene],
-    speech_origin: Origin,
+    speech_service: FakeSpeechService,
     form_factor: dict[str, Any],
     e2e_server: RunningServer,
     expected_request_failures: list[str],
@@ -544,7 +545,7 @@ def test_an_agent_that_states_thinking_while_its_sentence_sounds_keeps_speaking_
     to every seat's figure."""
     expected_request_failures.append(f"{e2e_server.base_url}{VOICE_PATH}/")
     scene = scene_of(form_factor)
-    speaker = speaker_with_a_figure(scene, speech_origin)
+    speaker = speaker_with_a_figure(scene, speech_service)
     speaker.speak(LONG_SENTENCE_SECONDS)
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)

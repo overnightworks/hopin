@@ -13,6 +13,7 @@ from agents.calling import row_key
 from agents.mcp_server.hearing import MemberHearing
 from agents.mcp_server.redis_place_store import RedisPlaceStore
 from agents.member import LEASE_SECONDS
+from speech_client.testing import AudioAnswer, Sentence
 from speech_client.wire import VoiceId
 
 from hopin.agent.hearing import MemberHearingRecord
@@ -33,11 +34,9 @@ from tests.signaling.support.browsers import host_and_guest
 from tests.support.agent_speak import speak
 from tests.support.callers import callers_of
 from tests.support.dialed_call import serving_dialed_call
-from tests.support.fake_speech import running_fake_speech
 from tests.support.fake_turn import turn_on
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, next_token
-from tests.support.loopback_origin import Origin
 from tests.support.own_account_scene import Scene
 from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signaling_fakes import (
@@ -47,7 +46,6 @@ from tests.support.signaling_fakes import (
     SocketAccountResolver,
     WitnessFeatureBuilder,
 )
-from tests.support.speech_origin import event_stream, offering, speaking
 
 UNREACHABLE_HEARING = SpeechService("http://speech.invalid:8090", VoiceId.THORSTEN, AUDIENCE_SCOPE)
 HOST = person_named("host")
@@ -161,11 +159,15 @@ def fake_speech_hearing(fake_speech):
 
 @pytest.fixture
 def speaking_service(request):
-    """The speech service agents speak through; none until a module names one, as a module that speaks through its
-    speech origin does with the `speaks_through_speech_origin` marker."""
-    if request.node.get_closest_marker("speaks_through_speech_origin"):
-        return SpeechService(request.getfixturevalue("speech_origin").base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE)
-    return None
+    """The speech service agents speak through; none until a module names one: the `speaks_through_fake_speech`
+    marker names the fake speech service, the `speaks_through_raw_origin` marker, which wins, the raw origin."""
+    if request.node.get_closest_marker("speaks_through_raw_origin"):
+        origin = request.getfixturevalue("raw_speech_origin").base_url
+    elif request.node.get_closest_marker("speaks_through_fake_speech"):
+        origin = request.getfixturevalue("fake_speech").origin
+    else:
+        return None
+    return SpeechService(origin, VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
 
 @pytest.fixture
@@ -464,15 +466,6 @@ def hops(participation, call):
 
 
 @pytest.fixture
-def speech_origin():
-    origin = Origin()
-    offering(origin, *VoiceId)
-    speaking(origin, event_stream(SOUND))
-    yield origin
-    origin.close()
-
-
-@pytest.fixture
 def speaking_behind(joined_agent):
     """The agent's `speak` call that waits behind its playing sentence, or another agent's with `named`, on a worker
     thread of its own because a call answers only when its sentence starts. It returns the call's future once the
@@ -492,9 +485,10 @@ def speaking_behind(joined_agent):
 
 
 @pytest.fixture
-def fake_speech():
-    with running_fake_speech() as service:
-        yield service
+def fake_speech(fake_speech):
+    """The fake speech service, which speaks the scenes' sentence."""
+    fake_speech.answer_speech(AudioAnswer(Sentence((SOUND,))))
+    return fake_speech
 
 
 @pytest.fixture

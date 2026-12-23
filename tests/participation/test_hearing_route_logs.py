@@ -8,14 +8,15 @@ from logline import Outcome
 from logline.testing import captured
 from speech_client.outcomes import Cut, Refused, Unreachable
 from speech_client.relay import HopClose, RuleBroken
+from speech_client.testing import Close, RefusalAnswer, Say
 from speech_client.wire import RefusalCode, refusal
 
 from hopin.agent import hearing_route
 from hopin.rooms.reference import room_reference
 from tests.participation.support.hearing_scene import hear_one_sentence, switch_off
-from tests.support.fake_speech import WAIT_SECONDS, a_sentence, refused_with
-from tests.support.hearing_socket import SOUND, closed_with, hop
+from tests.support.hearing_socket import SOUND, a_sentence, closed_with, hop, session_number, wait_for_audio
 from tests.support.log_fields import is_logged
+from tests.support.waiting import WAIT_SECONDS
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
 
@@ -25,7 +26,7 @@ def the_browser_leaves(_scene, _session, socket):
 
 
 def the_service_closes(_scene, session, socket):
-    session.hang_up()
+    session.play(Close())
     closed_with(socket)
 
 
@@ -46,8 +47,8 @@ class TestHowAHopEndsInTheLog:
         """CALL-58, CALL-410."""
         with captured("hopin") as lines, hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
-            session.wait_for_audio(1)
+            session = session_number(fake_speech, 1)
+            wait_for_audio(session, 1)
             end(sponsored, session, socket)
             assert lines.wait_for("hearing.ended", timeout=WAIT_SECONDS), "the hop's ending was never logged"
 
@@ -113,16 +114,15 @@ class TestNothingIsLogged:
     ):
         """CALL-58, CALL-410."""
         if ending == "a_refusal":
-            fake_speech.refusal = refused_with(RefusalCode.FORBIDDEN)
+            fake_speech.answer_upgrades(RefusalAnswer(refusal(RefusalCode.FORBIDDEN)))
         text = "ein geheimer Satz"
 
         with caplog.at_level(logging.DEBUG), captured("hopin", level="debug") as logs, hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1) if ending == "a_sentence" else None
+            session = session_number(fake_speech, 1) if ending == "a_sentence" else None
             if session is not None:
-                for event in a_sentence(text):
-                    session.say(event)
-                session.hang_up()
+                session.play(Say(*a_sentence(text)))
+                session.play(Close())
             closed_with(socket)
 
         tokens = sponsored.call.issuer.issued_access_tokens

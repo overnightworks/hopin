@@ -18,16 +18,15 @@ from agents.member import (
     WentOn,
 )
 from playwright.sync_api import Page, expect
-from speech_client.wire import VoiceId, Word
+from speech_client.testing import Say
+from speech_client.wire import Word
 
 from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS
 from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS, call_place
 from tests.e2e.support.hearing_hops import settle, until
 from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker, speaking_hopin
-from tests.support.fake_speech import ITEM, FakeSpeech, a_sentence, a_voice_that_lasts, completed
-from tests.support.loopback_origin import Origin
-from tests.support.speech_origin import offering
+from tests.support.hearing_socket import ITEM, a_sentence, a_voice_that_lasts, completed, session_number, wait_for_audio
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -36,10 +35,10 @@ if TYPE_CHECKING:
     from agents.member import SpeakAnswer, SpeakRefusal
     from agents.tools import ToolOutcome
     from logline.testing import LogStream
+    from speech_client.testing import FakeSpeechService, ServedSession
 
     from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
-    from tests.support.fake_speech import Session
 
 pytestmark = [pytest.mark.e2e, pytest.mark.page_clock]
 
@@ -55,24 +54,9 @@ HOLD_ENDED = "agent_hold.ended"
 
 
 @pytest.fixture(scope="module")
-def speech_origin() -> Iterator[Origin]:
-    origin = Origin()
-    offering(origin, *VoiceId)
-    yield origin
-    origin.close()
-
-
-@pytest.fixture(scope="module")
-def speech_service(speech_origin: Origin) -> Iterator[FakeSpeech]:
-    """The speech service: it hears through its Realtime endpoint and speaks through `speech_origin`, on one origin."""
-    service = FakeSpeech(speech_origin.port)
-    service.start()
-    yield service
-    service.stop()
-
-
-@pytest.fixture(scope="module")
-def holding_server(tmp_path_factory: pytest.TempPathFactory, speech_service: FakeSpeech) -> Iterator[RunningServer]:
+def holding_server(
+    tmp_path_factory: pytest.TempPathFactory, speech_service: FakeSpeechService
+) -> Iterator[RunningServer]:
     """HopIn with participation, hearing and speaking on, through `speech_service`."""
     with speaking_hopin(tmp_path_factory, "hold", speech_service.origin, hears=True) as server:
         yield server
@@ -116,19 +100,18 @@ class HeldAgent:
     def __init__(
         self,
         scene_of: Callable[..., Scene],
-        speech_origin: Origin,
-        speech_service: FakeSpeech,
+        speech_service: FakeSpeechService,
         form_factor: dict[str, Any],
         sentence_seconds: float = SENTENCE_SECONDS,
         words: tuple[Word, ...] | None = None,
     ) -> None:
         self.sentence_seconds = sentence_seconds
         sessions_before = len(speech_service.sessions)
-        speaker = Speaker(scene_of(form_factor, owner_adds=True), speech_origin)
+        speaker = Speaker(scene_of(form_factor, owner_adds=True), speech_service)
         self.speaker = speaker
         self.everyone = speaker.scene.everyone
-        self.session: Session = speech_service.sessions.wait_for(sessions_before + 1)
-        self.session.wait_for_audio(1)
+        self.session: ServedSession = session_number(speech_service, sessions_before + 1)
+        wait_for_audio(self.session, 1)
         speaker.speak(sentence_seconds, HELD_SENTENCE, words=words)
         self.started_at = time.monotonic()
         self.second_answer = speaker.speak_behind(sentence_seconds, "Zweiter Satz")
@@ -142,8 +125,7 @@ class HeldAgent:
         self._voice_lasts(ITEM)
 
     def _voice_lasts(self, item_id: str) -> None:
-        for event in a_voice_that_lasts(item_id=item_id):
-            self.session.say(event)
+        self.session.play(Say(*a_voice_that_lasts(item_id=item_id)))
 
     def sponsor_voice_lasts(self, item_id: str = ITEM, hold: str = "1", heard_to: int | None = None) -> None:
         self._voice_lasts(item_id)
@@ -153,15 +135,14 @@ class HeldAgent:
 
     def sponsor_says_a_short_sound(self, text: str) -> None:
         """A voice that ends before the bound: the service sends its start and transcript, never the lasting voice."""
-        for event in a_sentence(text):
-            self.session.say(event)
+        self.session.play(Say(*a_sentence(text)))
         self.speaker.until_window(
             lambda window: [line.text for line in window.entries] == [text], "the short sound's line"
         )
 
     def sponsor_finishes_speaking(self) -> None:
         """The sponsor's turn ends with a word."""
-        self.session.say(completed("Ich bin fertig"))
+        self.session.play(Say(completed("Ich bin fertig")))
         self.speaker.until_window(lambda window: window.talked_over is None, "the end of the turn")
 
     def told_changes(self) -> int:
@@ -173,7 +154,7 @@ class HeldAgent:
 
     def sponsor_coughs(self) -> None:
         """The sponsor's turn ends with no word in it: the service's transcript of the sound is empty."""
-        self.session.say(completed(""))
+        self.session.play(Say(completed("")))
 
     def speak(
         self, text: str, interrupted: str | None = None, told_changes: int | None = None
@@ -226,19 +207,19 @@ WITHHOLD_HOLD_REPORTS = """
 
 @pytest.fixture
 def speaking(
-    scene_of: Callable[..., Scene], speech_origin: Origin, speech_service: FakeSpeech, form_factor: dict[str, Any]
+    scene_of: Callable[..., Scene], speech_service: FakeSpeechService, form_factor: dict[str, Any]
 ) -> HeldAgent:
     """The call whose agent plays its first sentence and has a second waiting, the owner silent."""
-    return HeldAgent(scene_of, speech_origin, speech_service, form_factor)
+    return HeldAgent(scene_of, speech_service, form_factor)
 
 
 @pytest.fixture
 def near_its_end(
-    scene_of: Callable[..., Scene], speech_origin: Origin, speech_service: FakeSpeech, form_factor: dict[str, Any]
+    scene_of: Callable[..., Scene], speech_service: FakeSpeechService, form_factor: dict[str, Any]
 ) -> HeldAgent:
     """The call whose agent plays a first sentence of which a lasting voice will find its last second, and has a second
     waiting."""
-    return HeldAgent(scene_of, speech_origin, speech_service, form_factor, FINISHING_SENTENCE_SECONDS)
+    return HeldAgent(scene_of, speech_service, form_factor, FINISHING_SENTENCE_SECONDS)
 
 
 @pytest.fixture
@@ -249,10 +230,10 @@ def held(speaking: HeldAgent) -> HeldAgent:
 
 @pytest.fixture
 def held_in_the_pausing_ramp(
-    scene_of: Callable[..., Scene], speech_origin: Origin, speech_service: FakeSpeech, form_factor: dict[str, Any]
+    scene_of: Callable[..., Scene], speech_service: FakeSpeechService, form_factor: dict[str, Any]
 ) -> HeldAgent:
     """The held agent, with every browser's players still in the ramp of their pause, not yet suspended."""
-    held_agent = HeldAgent(scene_of, speech_origin, speech_service, form_factor)
+    held_agent = HeldAgent(scene_of, speech_service, form_factor)
     for person in held_agent.everyone:
         person.wait_for_function(
             f"() => window.soundsStarted[0] > {SENTENCE_SECONDS - 0.1}", timeout=PLAYBACK_WAIT_MILLISECONDS
@@ -334,7 +315,7 @@ def test_a_hold_is_placed_only_once_the_seats_reported_or_the_report_bound_passe
     for person in speaking.everyone:
         person.evaluate(WITHHOLD_HOLD_REPORTS)
     for event in a_voice_that_lasts():
-        speaking.session.say(event)
+        speaking.session.play(Say(event))
     for person in speaking.everyone:
         person.wait_for_function("() => window.contextsSuspended > 0", timeout=PLAYBACK_WAIT_MILLISECONDS)
     stopping = speaking.speaker.window()
@@ -526,10 +507,10 @@ HEARD_TWO_WORDS = marked_words(0.01, 2.5, SENTENCE_SECONDS - 0.1)
 
 @pytest.fixture
 def held_after_two_words(
-    scene_of: Callable[..., Scene], speech_origin: Origin, speech_service: FakeSpeech, form_factor: dict[str, Any]
+    scene_of: Callable[..., Scene], speech_service: FakeSpeechService, form_factor: dict[str, Any]
 ) -> HeldAgent:
     """The held agent whose first sentence is marked so that the seats hold at the end of its second word."""
-    held_agent = HeldAgent(scene_of, speech_origin, speech_service, form_factor, words=HEARD_TWO_WORDS)
+    held_agent = HeldAgent(scene_of, speech_service, form_factor, words=HEARD_TWO_WORDS)
     held_agent.sponsor_voice_lasts(heard_to=TWO_WORDS_HEARD)
     return held_agent
 

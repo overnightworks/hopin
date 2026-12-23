@@ -6,7 +6,8 @@ from functools import partial
 
 import pytest
 from agents.member import CONTINUE_SPEAKING_TOOL, LEASE_SECONDS, SET_TURN_STATE_TOOL, STOP_SPEAKING_TOOL
-from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId
+from speech_client.testing import AudioAnswer, Close, RefusalAnswer, Sentence
+from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId, refusal
 
 from hopin.agent.tools import SPEAK_MAX_CHARACTERS
 from hopin.participation.vocabulary import ParticipationSignal
@@ -26,17 +27,14 @@ from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
 from tests.support.call_state import carrying
 from tests.support.dialed_call import RESOURCE_UPDATED, window_uri
 from tests.support.hearing_socket import SOUND as HEARD_SOUND
-from tests.support.hearing_socket import closed_with, hop
+from tests.support.hearing_socket import closed_with, hop, session_number
 from tests.support.loopback_origin import http_response
 from tests.support.speech_origin import (
-    event_stream,
-    event_stream_in_two,
-    refusal_answer,
-    speaking,
-    speech_requests,
+    split_wav,
 )
+from tests.support.waiting import wait_for
 
-pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_speech_origin]
+pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_fake_speech]
 
 SECOND_TEXT = "Und ich"
 TAKEN = (True, {"refused": "taken"})
@@ -68,21 +66,35 @@ def frames_about_agents(scene, seat, *types):
     return [(frame["type"], agents[frame["agent_id"]]) for frame in seat.received if frame["type"] in types]
 
 
+def refused_instructions():
+    """The wire's refusal of a style, as bytes for the raw origin, which can hold it."""
+    wired = refusal(RefusalCode.INVALID_REQUEST, "instructions")
+    status = f"{wired.status.value} {wired.status.phrase}"
+    return http_response(status, wired.model_dump_json().encode())
+
+
 def lines_of(window):
     return [(line["text"], line.get("cut", False)) for line in window["entries"]]
 
 
-def holds_the_speech(speech_origin):
-    """The speech service answers no sentence until it is released."""
-    speech_origin.serve(SPEECH_PATH, event_stream(SOUND), held=True)
+def holds_the_speech(fake_speech):
+    """The speech service speaks no sentence until it is released; the number of sentences it was asked for before."""
+    fake_speech.answer_speech(AudioAnswer(Sentence((SOUND,)), held_before=0))
+    return len(fake_speech.speech_requests)
 
 
-def asked_for_the_speech(speech_origin):
-    assert speech_origin.received[SPEECH_PATH].wait(ANSWER_SECONDS), "the sentence never reached speech"
+def asked_for_the_speech(fake_speech, asked_before):
+    wait_for(lambda: len(fake_speech.speech_requests), lambda asked: asked > asked_before, ANSWER_SECONDS)
+
+
+def speaks_again(fake_speech):
+    """The speech service speaks the sentences it holds and every later one."""
+    fake_speech.answer_speech(AudioAnswer(Sentence((SOUND,))))
+    fake_speech.release()
 
 
 @pytest.fixture(params=["its sentence plays", "a sentence of it waits", "its sentence renders", "it is stopping"])
-def first_has_the_floor(request, two_agents, speech_origin, fake_speech):
+def first_has_the_floor(request, two_agents, fake_speech):
     """The scene whose first agent keeps the floor in the way the param says."""
     match request.param:
         case "its sentence plays":
@@ -93,30 +105,30 @@ def first_has_the_floor(request, two_agents, speech_origin, fake_speech):
             request.getfixturevalue("speaking_behind")()
             yield two_agents
         case "its sentence renders":
-            holds_the_speech(speech_origin)
+            asked = holds_the_speech(fake_speech)
             with ThreadPoolExecutor(max_workers=1) as pool:
                 first = pool.submit(speak, two_agents)
-                asked_for_the_speech(speech_origin)
+                asked_for_the_speech(fake_speech, asked)
                 yield two_agents
-                speech_origin.release[SPEECH_PATH].set()
+                speaks_again(fake_speech)
                 assert first.result(ANSWER_SECONDS).outcome == SPOKEN
         case _:
             speak(two_agents)
             with hop(two_agents) as socket:
                 socket.send_bytes(HEARD_SOUND)
-                lasts(fake_speech.sessions.wait_for(1))
+                lasts(session_number(fake_speech, 1))
                 two_agents.owner.frame_of_type(HELD)
                 yield two_agents
-                fake_speech.sessions.wait_for(1).hang_up()
+                session_number(fake_speech, 1).play(Close())
                 closed_with(socket)
 
 
 class TestAnotherAgentHasTheFloor:
     def test_call_167_a_speak_is_refused_taken_and_nothing_of_it_sounds_or_is_written(
-        self, first_has_the_floor, speech_origin
+        self, first_has_the_floor, fake_speech
     ):
         """CALL-167, CALL-432, CALL-458; rows 1, 11 and 14 of the scenario matrix."""
-        requests_before = len(speech_requests(speech_origin))
+        requests_before = len(fake_speech.speech_requests)
 
         refused = second_speaks(first_has_the_floor)
 
@@ -126,24 +138,24 @@ class TestAnotherAgentHasTheFloor:
         assert (
             refusal_of(refused),
             [about for about in told if about[1] == "second" or about[0] == STOP],
-            len(speech_requests(speech_origin)),
+            len(fake_speech.speech_requests),
             [SECOND_TEXT in [text for text, _ in lines_of(window)] for window in windows],
             [window["place_floor"] for window in windows],
         ) == (TAKEN, [], requests_before, [False, False], ["free", "taken"])
 
     def test_call_167_of_two_speaks_at_once_the_first_handled_is_spoken_and_the_other_refused(
-        self, two_agents, speech_origin
+        self, two_agents, fake_speech
     ):
         """CALL-167; row 2 of the scenario matrix."""
-        holds_the_speech(speech_origin)
+        holds_the_speech(fake_speech)
         with ThreadPoolExecutor(max_workers=2) as pool:
             calls = [pool.submit(speak, two_agents), pool.submit(second_speaks, two_agents)]
             answered, unanswered = wait(calls, ANSWER_SECONDS, return_when=FIRST_COMPLETED)
-            speech_origin.release[SPEECH_PATH].set()
+            speaks_again(fake_speech)
             [refused], [handled] = answered, unanswered
             outcomes = (refusal_of(refused.result()), handled.result(ANSWER_SECONDS).outcome)
 
-        assert (outcomes, len(speech_requests(speech_origin))) == ((TAKEN, SPOKEN), 1)
+        assert (outcomes, len(fake_speech.speech_requests)) == ((TAKEN, SPOKEN), 1)
 
     def test_call_167_a_person_talking_over_the_speaker_holds_it_alone(self, two_agents, fake_speech):
         """CALL-167, CALL-69; row 4 of the scenario matrix."""
@@ -231,29 +243,29 @@ class TestAHeldAgentThatGivesWay:
         [
             pytest.param(
                 {"voices": [VoiceId.RYAN]},
-                refusal_answer(RefusalCode.INVALID_REQUEST, "instructions"),
+                RefusalAnswer(refusal(RefusalCode.INVALID_REQUEST, "instructions")),
                 {"style": "whispering"},
                 {"refused": "style_unavailable"},
                 id="speech refuses its style",
             ),
             pytest.param(
-                {}, http_response("500 Internal Server Error", b""), {}, {"written": True}, id="no sound comes"
+                {}, RefusalAnswer(refusal(RefusalCode.UNAVAILABLE)), {}, {"written": True}, id="no sound comes"
             ),
         ],
     )
     def test_call_433_the_floor_is_free_when_the_speak_it_gave_way_to_makes_no_sound(
-        self, joined_agent, fake_speech, speaking_behind, speech_origin, accepted, answer, named, outcome
+        self, joined_agent, fake_speech, speaking_behind, accepted, answer, named, outcome
     ):
         """CALL-433; row 9 of the scenario matrix."""
         joined_agent.add_second_agent(**accepted)
         speak(joined_agent)
         waiting = speaking_behind()
         talks_over_until_held(joined_agent, fake_speech, PLAYED_AT_THE_HOLD_SECONDS)
-        speaking(speech_origin, answer)
+        fake_speech.answer_speech(answer)
 
         unspoken = second_speaks(joined_agent, **named)
 
-        speaking(speech_origin, event_stream(SOUND))
+        fake_speech.answer_speech(AudioAnswer(Sentence((SOUND,))))
         again = speak(joined_agent)
         assert (
             unspoken.outcome,
@@ -264,18 +276,21 @@ class TestAHeldAgentThatGivesWay:
 
 
 class TestTheRefusedAgentIsWoken:
-    def test_call_459_its_open_listen_is_told_when_speech_refuses_the_speakers_style(self, joined_agent, speech_origin):
+    @pytest.mark.speaks_through_raw_origin
+    def test_call_459_its_open_listen_is_told_when_speech_refuses_the_speakers_style(
+        self, joined_agent, raw_speech_origin
+    ):
         """CALL-459; row 23 of the scenario matrix."""
         joined_agent.add_second_agent(voices=[VoiceId.RYAN])
-        speech_origin.serve(SPEECH_PATH, refusal_answer(RefusalCode.INVALID_REQUEST, "instructions"), held=True)
+        raw_speech_origin.serve(SPEECH_PATH, refused_instructions(), held=True)
         with ThreadPoolExecutor(max_workers=1) as pool:
             unspoken = pool.submit(second_speaks, joined_agent, style="whispering")
-            asked_for_the_speech(speech_origin)
+            assert raw_speech_origin.received[SPEECH_PATH].wait(ANSWER_SECONDS), "the sentence never reached speech"
             refused = speak(joined_agent)
             while_it_renders = joined_agent.window()["place_floor"]
             uri = window_uri(joined_agent.owner.room_id)
             with joined_agent.call.open_listen(joined_agent.token, [uri]) as listen:
-                speech_origin.release[SPEECH_PATH].set()
+                raw_speech_origin.release[SPEECH_PATH].set()
                 told = listen.wait_for(RESOURCE_UPDATED, ANSWER_SECONDS)
             outcome = unspoken.result(ANSWER_SECONDS).outcome
 
@@ -313,10 +328,10 @@ def it_is_held_after_two_words(scene, fake_speech):
     token, agent_id = it_is_held(scene, fake_speech)
     with hop(scene) as socket:
         socket.send_bytes(HEARD_SOUND)
-        session = fake_speech.sessions.wait_for(2)
+        session = session_number(fake_speech, 2)
         lasts(session)
         says_a_word(scene, session, "Halt")
-        session.hang_up()
+        session.play(Close())
         closed_with(socket)
     return token, agent_id
 
@@ -384,20 +399,20 @@ class TestARefusalKnownAtTheCall:
         ) == ([(True, {"refused": refusal})] * 2, True, True)
 
 
-def its_last_sentence_ends(scene, speech_origin):
+def its_last_sentence_ends(scene, fake_speech):
     speak(scene)
     scene.call.pass_time(SENTENCE_SECONDS)
 
 
-def it_stops(scene, speech_origin):
+def it_stops(scene, fake_speech):
     speak(scene)
     call_in(scene, tool=STOP_SPEAKING_TOOL)
 
 
-def its_voice_fails(scene, speech_origin):
-    speaking(speech_origin, http_response("500 Internal Server Error", b""))
+def its_voice_fails(scene, fake_speech):
+    fake_speech.answer_speech(RefusalAnswer(refusal(RefusalCode.UNAVAILABLE)))
     assert speak(scene).outcome == {"written": True}
-    speaking(speech_origin, event_stream(SOUND))
+    fake_speech.answer_speech(AudioAnswer(Sentence((SOUND,))))
 
 
 @pytest.fixture
@@ -432,25 +447,23 @@ def is_held_and_goes_on(scene, fake_speech):
 class TestASoundThatRanDry:
     @pytest.mark.parametrize("meanwhile", [plays_on, is_held_and_goes_on], ids=lambda case: case.__name__)
     def test_call_167_the_floor_is_kept_until_a_late_rest_has_had_its_time_to_play(
-        self, two_agents, speech_origin, fake_speech, meanwhile
+        self, two_agents, fake_speech, meanwhile
     ):
         """CALL-160, CALL-442, CALL-167, CALL-118, CALL-218: the second half arrives after the first played out, and
         sounds from then."""
         half = SENTENCE_SECONDS / 2
-        head, rest = event_stream_in_two(SOUND)
-        speech_origin.serve(SPEECH_PATH, head, later=rest)
+        fake_speech.answer_speech(AudioAnswer(Sentence(split_wav(SOUND)), held_before=1))
         speak(two_agents, seconds=None)
         two_agents.call.pass_time(SENTENCE_SECONDS)
         meanwhile(two_agents, fake_speech)
-        speech_origin.resume[SPEECH_PATH].set()
-        assert speech_origin.resumed[SPEECH_PATH].wait(ANSWER_SECONDS)
+        fake_speech.release()
         assert two_agents.call.scheduler.wait_for_timer(half)
 
         two_agents.call.pass_time(half / 2)
         while_the_rest_plays = second_speaks(two_agents, seconds=None)
         two_agents.call.pass_time(half / 2)
         drained(two_agents)
-        speaking(speech_origin, event_stream(SOUND))
+        fake_speech.answer_speech(AudioAnswer(Sentence((SOUND,))))
         after_it = second_speaks(two_agents)
 
         assert (refusal_of(while_the_rest_plays), after_it.outcome) == (TAKEN, SPOKEN)
@@ -462,9 +475,9 @@ class TestTheFloorIsFree:
         [its_last_sentence_ends, it_stops, its_voice_fails],
         ids=lambda case: case.__name__,
     )
-    def test_call_167_once_the_speaker_is_silent(self, two_agents, speech_origin, falls_silent):
+    def test_call_167_once_the_speaker_is_silent(self, two_agents, fake_speech, falls_silent):
         """CALL-167; rows 8 and 11 of the scenario matrix."""
-        falls_silent(two_agents, speech_origin)
+        falls_silent(two_agents, fake_speech)
 
         assert second_speaks(two_agents).outcome == SPOKEN
 
@@ -477,20 +490,20 @@ class TestTheFloorIsFree:
 
         assert answers == [SPOKEN] * 3
 
-    def test_call_167_not_between_two_sentences_while_the_speakers_next_one_renders(self, two_agents, speech_origin):
+    def test_call_167_not_between_two_sentences_while_the_speakers_next_one_renders(self, two_agents, fake_speech):
         """CALL-167, CALL-458; rows 12 and 29 of the scenario matrix."""
         speak(two_agents)
-        holds_the_speech(speech_origin)
+        asked = holds_the_speech(fake_speech)
         with ThreadPoolExecutor(max_workers=1) as pool:
             next_one = pool.submit(speak, two_agents)
-            asked_for_the_speech(speech_origin)
+            asked_for_the_speech(fake_speech, asked)
             two_agents.call.pass_time(SENTENCE_SECONDS)
 
             refused = second_speaks(two_agents)
 
             floor = two_agents.window(two_agents.second_token)["place_floor"]
             waits = still_waiting(two_agents, next_one)
-            speech_origin.release[SPEECH_PATH].set()
+            speaks_again(fake_speech)
             assert (refusal_of(refused), floor, waits, next_one.result(ANSWER_SECONDS).outcome) == (
                 TAKEN,
                 "taken",
@@ -500,7 +513,7 @@ class TestTheFloorIsFree:
 
     @pytest.mark.usefixtures("tokens_lapse_within_a_lease")
     def test_call_167_when_the_speakers_token_lapses_after_it_took_the_floor(
-        self, two_agents, speech_origin, monkeypatch
+        self, two_agents, fake_speech, monkeypatch
     ):
         """CALL-167, CALL-133: speech is never asked on a token that lapsed since the take."""
         call_in(two_agents, tool=SET_TURN_STATE_TOOL, thinking=True)
@@ -508,7 +521,7 @@ class TestTheFloorIsFree:
 
         refused = speak(two_agents)
 
-        asked = len(speech_requests(speech_origin))
+        asked = len(fake_speech.speech_requests)
         assert (refusal_of(refused), asked, second_speaks(two_agents).outcome) == (
             (True, {"refused": "unavailable"}),
             0,

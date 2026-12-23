@@ -20,15 +20,14 @@ from tests.e2e.support.server import UNREACHABLE_HEARING, RunningServer, loopbac
 from tests.e2e.support.speaker import Speaker, speaking_hopin
 from tests.participation.support.figures import SOURCE_PREFIX, FigureOrigin
 from tests.support.callers import callers_of
-from tests.support.fake_speech import FakeSpeech, running_fake_speech
 from tests.support.issuer import grant_groups
-from tests.support.loopback_origin import Origin
-from tests.support.speech_origin import AUDIENCE_SCOPE, offering
+from tests.support.speech_origin import AUDIENCE_SCOPE, running_speech_service
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from playwright.sync_api import Page
+    from speech_client.testing import FakeSpeechService
 
 
 @pytest.fixture(scope="session")
@@ -43,15 +42,14 @@ def participation_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[R
         yield server
 
 
-@pytest.fixture(scope="session")
-def fake_speech() -> Iterator[FakeSpeech]:
-    """A speech service on a loopback port, which records each hop's session and says what a test scripts."""
-    with running_fake_speech() as service:
-        yield service
+# The speech service of the server that hears, which records each hop's session and says what a test scripts.
+fake_speech = pytest.fixture(running_speech_service, scope="session", name="fake_speech")
 
 
 @pytest.fixture(scope="session")
-def speaking_server(tmp_path_factory: pytest.TempPathFactory, fake_speech: FakeSpeech) -> Iterator[RunningServer]:
+def speaking_server(
+    tmp_path_factory: pytest.TempPathFactory, fake_speech: FakeSpeechService
+) -> Iterator[RunningServer]:
     """A server with the setting that lets agents hear on, whose speech service is `fake_speech`."""
     loopback = loopback_sign_in(tmp_path_factory.mktemp("speaking-sign-in"))
     with running_hopin(
@@ -135,35 +133,32 @@ def own_agent_of(e2e_server: RunningServer) -> Iterator[Callable[[str], OwnAgent
         agent.close()
 
 
-@pytest.fixture(scope="module")
-def speech_origin() -> Iterator[Origin]:
-    """A speech origin that offers every voice."""
-    origin = Origin()
-    offering(origin, *VoiceId)
-    yield origin
-    origin.close()
+# The speech service of a module's server whose agents speak, which offers every voice.
+speech_service = pytest.fixture(running_speech_service, scope="module", name="speech_service")
 
 
 @pytest.fixture(scope="module")
-def voicing_server(tmp_path_factory: pytest.TempPathFactory, speech_origin: Origin) -> Iterator[RunningServer]:
-    """HopIn whose agents speak through `speech_origin`."""
-    with speaking_hopin(tmp_path_factory, "voice", speech_origin.base_url) as server:
+def voicing_server(
+    tmp_path_factory: pytest.TempPathFactory, speech_service: FakeSpeechService
+) -> Iterator[RunningServer]:
+    """HopIn whose agents speak through `speech_service`."""
+    with speaking_hopin(tmp_path_factory, "voice", speech_service.origin) as server:
         yield server
 
 
 @pytest.fixture(scope="module")
 def figure_server(
-    tmp_path_factory: pytest.TempPathFactory, figure_origin: FigureOrigin, speech_origin: Origin
+    tmp_path_factory: pytest.TempPathFactory, figure_origin: FigureOrigin, speech_service: FakeSpeechService
 ) -> Iterator[RunningServer]:
     """HopIn with participation that allows figures from the test source, fetched through `figure_origin`, and lets
-    agents speak through `speech_origin`."""
+    agents speak through `speech_service`."""
     loopback = loopback_sign_in(tmp_path_factory.mktemp("figure-sign-in"))
     with running_hopin(
         loopback,
         tmp_path_factory.mktemp("figure-tls"),
         participation=True,
         speaks=True,
-        speech=SpeechService(speech_origin.base_url, VoiceId.THORSTEN, AUDIENCE_SCOPE),
+        speech=SpeechService(speech_service.origin, VoiceId.THORSTEN, AUDIENCE_SCOPE),
         figure_sources=ParticipationSettings(figure_sources=[SOURCE_PREFIX]).figure_sources,
         figure_transport=figure_origin,
     ) as server:
@@ -171,8 +166,10 @@ def figure_server(
 
 
 @pytest.fixture
-def speaker(scene_of: Callable[[dict[str, Any]], Scene], speech_origin: Origin, form_factor: dict[str, Any]) -> Speaker:
-    return Speaker(scene_of(form_factor), speech_origin)
+def speaker(
+    scene_of: Callable[[dict[str, Any]], Scene], speech_service: FakeSpeechService, form_factor: dict[str, Any]
+) -> Speaker:
+    return Speaker(scene_of(form_factor), speech_service)
 
 
 @pytest.fixture
