@@ -435,7 +435,8 @@ Ruled by the operator:
   - CALL-345: A holder of the owner's callers group (CALL-444) sends it away when a read of the sender's groups at the press finds it among them (CALLING-19, CALLING-21: each press reads afresh, never the display's read).
   - CALL-346: The decision runs on the call as the read leaves it: a sender that left meanwhile sends nothing away, and an agent gone or joined again under a new id is sent away by no one, with nothing answered.
   - CALL-347: Two presses give one removal.
-  - CALL-348: A failed read, the issuer unreachable or refusing, the sender's ended sign-in included, decides a send-away and an add on the other facts with no groups, so it refuses only when that refuses: the owner still calls and sends away their own agent, and everyone else is told to try again; a person's own agent stays under CALL-49.
+  - CALL-348: A failed group read (issuer unreachable or refusing, or the sender's sign-in ended) decides a send-away and an add on the other facts with no groups, so it refuses only when that refuses.
+  - CALL-450: While reads fail, the owner still calls and sends away their own agent, the host still sends it away, and everyone else is told to try again; a person's own agent stays under CALL-49.
   - CALL-349: Anyone else is refused with the `not-allowed` token, answered above the rows through the agent control's `refusal`; a failed read that leaves the sender no other right is refused with the `try-again` token.
   - CALL-350: Both refusals leave the agent where it is, no toast is shown, and a refusal that changes the sender's offers is sent after the offers frame, so it stays above the rows that frame leaves.
   - CALL-351: A send-away takes effect at once (CALLING-10): every seat is told, the agent's older accept is stale and the agent can be called again at once (CALLING-12), because the place's epoch rises by the row `after_send_away` returns.

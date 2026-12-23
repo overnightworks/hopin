@@ -34,6 +34,7 @@ def view_of(*, hosts):
 
 
 def test_call_84_a_failed_read_decides_on_the_facts_of_the_call_so_a_seat_that_is_host_by_then_is_not_refused():
+    """CALL-348: a failed read decides the send-away on the other facts, as they are by then."""
     offers, agent = offers_with_the_agent_joined()
 
     decided = offers.after_send_away_read(view_of(hosts={SENDER}), SENDER, agent, None)

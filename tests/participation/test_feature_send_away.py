@@ -189,7 +189,7 @@ class TestTheOwnersAndTheHostsSeats:
     async def test_the_owner_and_the_host_send_it_away_while_reads_fail_and_start_none(
         self, call, groups_of_seat, group_reads, sender
     ):
-        """CALL-348: the owner and the host send it away while reads fail and start none."""
+        """CALL-450: the owner and the host send it away while reads fail and start none."""
         browser = getattr(call, sender)
         groups_of_seat[browser.name] = None
         reads_before = len(group_reads)

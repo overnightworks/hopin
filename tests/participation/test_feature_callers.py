@@ -157,7 +157,7 @@ def test_the_host_sends_an_agent_away_and_may_not_call_it(two_owners):
 
 
 def test_the_owner_calls_their_agent_while_no_read_of_groups_succeeds(scene):
-    """CALL-348: the owner needs no group, so an ended sign-in still leaves them their call."""
+    """CALL-348, CALL-450: the owner needs no group, so an ended sign-in still leaves them their call."""
     key = scene.key_offered_to(scene.owner, scene.agent_name)
     scene.call.issuer.end_sso_session()
 
