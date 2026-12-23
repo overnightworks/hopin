@@ -507,7 +507,7 @@ requires-dist = [
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
     { name = "overnightworks-speech-client", git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&tag=v0.37.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.20.0" },
-    { name = "overnightworks-video-client", git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.4.0" },
+    { name = "overnightworks-video-client", git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.5.0" },
     { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?tag=v0.61.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.10" },
@@ -1009,8 +1009,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-video-client"
-version = "0.4.0"
-source = { git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.4.0#7ee7ad4ea842b75ee5d6086b32a4fc687e302ebc" }
+version = "0.5.0"
+source = { git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.5.0#3162853329c8f37ccc50bba693ff677f6c8f4870" }
 dependencies = [
     { name = "pydantic" },
 ]
