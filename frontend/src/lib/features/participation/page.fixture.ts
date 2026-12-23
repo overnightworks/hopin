@@ -46,6 +46,21 @@ function moreReaders(moreItems: Element[]) {
     };
 }
 
+/** Hooks the page registers with the core: `add` takes one as the core's slot does, and `run` calls them all. */
+function hookList<Arguments extends unknown[] = []>() {
+    const hooks: ((...told: Arguments) => void)[] = [];
+    return {
+        add: (hook: (...told: Arguments) => void) => {
+            hooks.push(hook);
+        },
+        run: (...told: Arguments) => {
+            hooks.forEach((hook) => {
+                hook(...told);
+            });
+        },
+    };
+}
+
 export async function installedParticipation(installOn?: typeof install) {
     const players = fakePlayers();
     // The handlers of each frame type, in the order they registered, as the page's signaling calls them.
@@ -68,9 +83,9 @@ export async function installedParticipation(installOn?: typeof install) {
     // The link the page last handed the chat for the agents that read its lines.
     let lineReaders: AgentLink = { names: [], frameType: "", send: vi.fn() };
     const moreItems: Element[] = [];
-    const callEndedHooks: (() => void)[] = [];
-    const sessionLiveHooks: (() => void)[] = [];
-    const figureEndedHooks: ((key: string, reason: string) => void)[] = [];
+    const callEnded = hookList();
+    const sessionLive = hookList();
+    const figureEnded = hookList<[key: string, reason: string]>();
     // What the camera gives: a picture's base64 text, none or an error it fails with; the bounds each request named.
     let picture: string | Error | null | Promise<string | null> = null;
     const pictureBounds: PictureBounds[] = [];
@@ -96,9 +111,7 @@ export async function installedParticipation(installOn?: typeof install) {
             else hearingMarks.set(participantId, marks);
         },
         drawAgentFigures: vi.fn(),
-        onAgentFigureEnded: (hook) => {
-            figureEndedHooks.push(hook);
-        },
+        onAgentFigureEnded: figureEnded.add,
         gestureAgentFigure: (key, gesture) => {
             gestures.push([key, gesture]);
         },
@@ -136,12 +149,8 @@ export async function installedParticipation(installOn?: typeof install) {
             pictureBounds.push(bounds);
             return picture instanceof Error ? Promise.reject(picture) : Promise.resolve(picture);
         },
-        onCallEnded: (hook) => {
-            callEndedHooks.push(hook);
-        },
-        onSessionLive: (hook) => {
-            sessionLiveHooks.push(hook);
-        },
+        onCallEnded: callEnded.add,
+        onSessionLive: sessionLive.add,
         startLink: null,
     };
     await (installOn ?? ((on) => installWith(on, players.createPlayer)))(core);
@@ -168,21 +177,9 @@ export async function installedParticipation(installOn?: typeof install) {
         lineReaders: () => lineReaders,
         ...moreReaders(moreItems),
         // The tile under `key` ended its figure for `reason`, as the stage tells the feature.
-        endFigure: (key: string, reason: string) => {
-            figureEndedHooks.forEach((hook) => {
-                hook(key, reason);
-            });
-        },
-        turnLive: () => {
-            sessionLiveHooks.forEach((hook) => {
-                hook();
-            });
-        },
-        endCall: () => {
-            callEndedHooks.forEach((hook) => {
-                hook();
-            });
-        },
+        endFigure: figureEnded.run,
+        turnLive: sessionLive.run,
+        endCall: callEnded.run,
         pictureBounds,
         cameraGives: (base64: string | Error | null) => {
             picture = base64;

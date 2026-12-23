@@ -19,7 +19,7 @@
 "installWith" = 309
 
 [function_lines."frontend/src/lib/features/participation/page.fixture.ts"]
-"installedParticipation" = 148
+"installedParticipation" = 139
 
 [function_lines."frontend/src/lib/ui/pip.ts"]
 "pictureInPicture" = 68
