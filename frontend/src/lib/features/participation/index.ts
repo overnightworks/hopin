@@ -1,7 +1,7 @@
 import { loadKitWords } from "overnightworks-design";
 import { createPlayer as createSpeechPlayer, startCapture } from "overnightworks-speech-browser";
 import { mount } from "svelte";
-import { AGENT_ACTIVITY, type AgentHearing, type FeatureCore } from "#lib/call/feature-port.ts";
+import { AGENT_ACTIVITY, type AgentHearing, type AgentSeeing, type FeatureCore } from "#lib/call/feature-port.ts";
 import { featureView } from "#lib/ui/chat.svelte.ts";
 import { language } from "#lib/words.ts";
 import { SIGNAL_TYPE, type ServerFrameByType } from "#lib/wire.ts";
@@ -94,6 +94,11 @@ function hearingSwitch(
     if (on === undefined) return undefined;
     if (!on) return { on, onChange };
     return { on, onChange, ...(notHearingReason !== undefined && { notHearingReason }) };
+}
+
+/** The seeing switch of an agent's tile, absent until the server's record of it came. */
+function seeingSwitch(on: boolean | undefined, onChange: (on: boolean) => void): AgentSeeing | undefined {
+    return on === undefined ? undefined : { on, onChange };
 }
 
 function hearingUrlOf(seatId: string): string {
@@ -195,15 +200,9 @@ export async function installWith(
                         draw(shown.get(frame.agent_id) as ShownAgent);
                     },
                 },
-                seeing:
-                    seeing === undefined
-                        ? undefined
-                        : {
-                              on: seeing,
-                              onChange: (on: boolean) => {
-                                  core.send({ type: PARTICIPATION_SIGNAL.AGENT_SEEING, agent_id: frame.agent_id, on });
-                              },
-                          },
+                seeing: seeingSwitch(seeing, (on: boolean) => {
+                    core.send({ type: PARTICIPATION_SIGNAL.AGENT_SEEING, agent_id: frame.agent_id, on });
+                }),
                 looking,
                 turnState: turnStateOf(turnOutcome),
             },
