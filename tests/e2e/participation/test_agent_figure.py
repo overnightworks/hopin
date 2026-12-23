@@ -88,12 +88,14 @@ def figure_faked() -> bool:
 # Stands in for figure's drawing chunk: it draws nothing and records the framing it is mounted in and each the page
 # hands `frame`, the id of each element the page hands `listen`, null for nobody, of each sentence the page hands
 # `speak` whether its voice is an audio node, its mood, null for none, and where it has sounds their IPA and the played
-# seconds read then, and each value it hands `think`. It keeps the newest read of the played seconds.
+# seconds read then, and each value it hands `think`. It keeps each sentence's read of the played seconds, in the order
+# first handed.
 FAKE_FIGURE = """
 export async function mount(canvas, bytes, options) {
     window.figureListens = [];
     window.figureSentences = [];
     window.figureThoughts = [];
+    window.figurePlays = [];
     window.figureFramings = [options.framing ?? null];
     options.onSignal?.("drawn");
     const ignore = () => undefined;
@@ -105,7 +107,8 @@ export async function mount(canvas, bytes, options) {
             if (sentence === null) return void window.figureSentences.push(null);
             const told = { voice: sentence.voice instanceof AudioNode, mood: sentence.mood ?? null };
             if (sentence.sounds) {
-                window.figurePlayed = sentence.sounds.played;
+                const { played } = sentence.sounds;
+                if (!window.figurePlays.includes(played)) window.figurePlays.push(played);
                 told.sounds = sentence.sounds.sounds.map((sound) => sound.ipa);
                 told.played = sentence.sounds.played();
             }
@@ -477,7 +480,7 @@ def test_the_figure_gets_each_sentences_sounds_and_the_seconds_of_it_that_have_p
     second = speaker.speak_behind(1.0, "Zwei", sounds=SECOND_SOUNDS)
 
     for person in scene.everyone:
-        person.wait_for_function("() => window.figurePlayed?.() > 1", timeout=SPOKEN_WAIT_MILLISECONDS)
+        person.wait_for_function("() => window.figurePlays[0]?.() > 1", timeout=SPOKEN_WAIT_MILLISECONDS)
     second.result(SPOKEN_WAIT_MILLISECONDS / 1000)
     for person in scene.everyone:
         person.wait_for_function(BOTH_SENTENCES_ENDED, timeout=SPOKEN_WAIT_MILLISECONDS)
