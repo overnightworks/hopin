@@ -1,8 +1,0 @@
-claim_id = "bb9cfd2d5d6c4363b2de9e08eda764bc"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "bccc7da791fcbbcaaecf7eefcbd11931578b6e50"
-branch = "claude/issue-1667-own-lapse-waits-for-the-renewal"
-scope = ["docs/ARCHITECTURE.md", "src/hopin/signaling/call_owner.py", "src/hopin/signaling/handler.py", "tests/signaling"]
-opened_commit = "d404000d24bc5905020e8f3434a90fe2433c5d92"
-whole_reason = "The two changes meet in one incident and share its test arrangement in tests/signaling."
