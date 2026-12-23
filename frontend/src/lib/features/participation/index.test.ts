@@ -8,7 +8,14 @@ import { HopClose, type CaptureOptions } from "overnightworks-speech-browser";
 import { fakeCaptures } from "./capture.fixture.ts";
 import { install } from "./index.ts";
 import { ME, hereRowsOf, installedParticipation, joined, tileActivities } from "./page.fixture.ts";
-import { FIGURE_END, HEARING_FAILURE, HEARING_PATH, PARTICIPATION_SIGNAL, TURN_OUTCOME } from "./wire.ts";
+import {
+    FIGURE_END,
+    HEARING_CLOSE,
+    HEARING_FAILURE,
+    HEARING_PATH,
+    PARTICIPATION_SIGNAL,
+    TURN_OUTCOME,
+} from "./wire.ts";
 
 type Page = Awaited<ReturnType<typeof installedParticipation>>;
 
@@ -347,6 +354,21 @@ describe("a person's microphone capture", () => {
             { type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed: true },
             { type: PARTICIPATION_SIGNAL.HEARING_CAPTURE, closed: false },
         ]);
+    });
+
+    it("CALL-443, CALL-445: opens the hop again when the session turns live after one refused as away, and reports nothing", async () => {
+        const page = await joinedAgent();
+        record(page, true);
+        page.hear(MICROPHONE);
+        await captures.started[0]?.end({ kind: "socket", code: HEARING_CLOSE.SEAT_AWAY });
+
+        page.turnLive();
+
+        expect([live().map((capture) => capture.options.hopUrl), page.sent]).toEqual([
+            [captures.started[0]?.options.hopUrl],
+            [],
+        ]);
+        expect(captures.started).toHaveLength(2);
     });
 
     it("CALL-59, CALL-419: stops the capture on the person's own press of the switch, before the server answers", async () => {

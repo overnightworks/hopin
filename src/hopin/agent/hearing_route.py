@@ -78,12 +78,12 @@ _STEPS: Final = logging.getLogger(__name__)
 # A guest may speak English in a German call; the service decodes each sentence in the language it hears.
 HEARING_LANGUAGES: Final = (Language.DE, Language.EN)
 HEARING_DEADLINE_SECONDS: Final = 60 * 60
-# The client holds the sound it is sent until the service's session is open and reads it, and waits up to its opening
-# bound for that opening, or its reconnect bound while it reopens a drained or cut session; a smaller hold ends the hop
-# with `OverCap` on a session that opens slowly or stalls for a moment, and the person goes unheard. So the hold is the
-# client's own `NEEDED_HOLD_BYTES`, which covers both bounds. Audio held when a hop ends may
-# still be written to the service (speech#311): sound spoken while the switch was on, and CALL-58 keeps any sentence
-# that ends after a switch-off out of every window.
+# The client holds the sound it is sent until the service's session is open and reads it. It waits up to its opening
+# bound for that opening, up to its write bound for a write that stalls, and its reconnect bound while it reopens a
+# drained or cut session; a smaller hold ends the hop with `OverCap` on a session that opens slowly or stalls, and the
+# person goes unheard. So the hold is the client's own `NEEDED_HOLD_BYTES`, which covers those bounds together. Once a
+# hop ends, a switch off included, held sound is not sent to the service; only what the socket had already taken can
+# still arrive, and CALL-58 keeps any sentence that ends after a switch-off out of every window.
 HELD_FRAMES: Final = math.ceil(NEEDED_HOLD_BYTES / HOP_FRAME_BYTES)
 HELD_LIMIT_BYTES: Final = HOP_FRAME_BYTES * HELD_FRAMES
 MILLISECONDS_PER_SECOND: Final = 1000

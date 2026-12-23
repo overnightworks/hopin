@@ -2,6 +2,7 @@
 
 import pytest
 from logline.testing import captured
+from speech_client.testing import wait_until
 from speech_client.wire import WORKLOAD_TOKEN_HEADER
 
 from hopin.participation.vocabulary import HearingClose, HearingFailure
@@ -9,13 +10,14 @@ from tests.participation.support.hearing_scene import (
     a_hop_whose_service_stays_unavailable,
     endings_of,
     entries_of,
+    frames_taken_by_the_client,
     header_of,
     logged_before_a_hop_is_left,
     lose_the_held_token,
     told_before_a_hop_is_left,
 )
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
-from tests.support.fake_speech import a_sentence
+from tests.support.fake_speech import WAIT_SECONDS, a_sentence
 from tests.support.hearing_socket import SOUND, closed_with, hop
 from tests.support.issuer import TOKEN_LIFETIME_SECONDS, next_token
 
@@ -72,6 +74,31 @@ class TestAReopenedSession:
             HearingClose.NORMAL,
             ["erster Satz", "zweiter Satz"],
         )
+
+    def test_call_427_sound_held_while_the_session_reopens_reaches_the_new_session(
+        self, sponsored, fake_speech, monkeypatch
+    ):
+        """CALL-58, CALL-427."""
+        taken = frames_taken_by_the_client(monkeypatch)
+        with hop(sponsored) as socket:
+            socket.send_bytes(SOUND)
+            first = fake_speech.sessions.wait_for(1)
+            first.wait_for_audio(1)
+            fake_speech.opening.clear()
+            try:
+                first.drop()
+                assert fake_speech.upgrade_held.wait(WAIT_SECONDS), "the client reopened no session"
+                for _ in range(3):
+                    socket.send_bytes(SOUND)
+                wait_until(lambda: len(taken) == 4)
+            finally:
+                fake_speech.opening.set()
+            second = fake_speech.sessions.wait_for(2)
+            second.wait_for_audio(3)
+            second.hang_up()
+            closed = closed_with(socket)
+
+        assert (closed, second.audio_appends()) == (HearingClose.NORMAL, 3)
 
     def test_call_58_the_reopening_carries_the_workload_token_fetched_anew_once_the_first_lapsed(
         self, sponsored, fake_speech, issuer_clock
