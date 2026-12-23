@@ -189,7 +189,9 @@ class Speaker:
         voice is available, as a recovery read would take that last offer."""
         self.speech_service.answer_health(health_offering(VoiceId), health_offering([]))
         self._answers_next(refusal)
-        return self.scene.agent.speak_unawaited(self.room, text).result(REQUEST_SECONDS)
+        answered = self.scene.agent.speak_unawaited(self.room, text).result(REQUEST_SECONDS)
+        assert self.speech_was_asked()
+        return answered
 
     def speak_as_the_voices_go(
         self, answer: AudioAnswer, offer: Callable[..., None], text: str
