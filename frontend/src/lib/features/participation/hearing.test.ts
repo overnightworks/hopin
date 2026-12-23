@@ -507,7 +507,7 @@ describe("a capture when the session turns live", () => {
         expect(closedReports).toEqual([true, false]);
     });
 
-    it("CALL-444: leaves a running capture alone, and opens again when the server's end of its hop arrives", async () => {
+    it("CALL-443, CALL-444: leaves a running capture alone, and opens again when the server's end of its hop arrives", async () => {
         const capture = heardCapture();
         await captures.started[0]?.end(ENDED_IN_ORDER);
 
