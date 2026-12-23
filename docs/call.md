@@ -242,6 +242,7 @@ Ruled by the operator:
   - CALL-114: A sentence is rendered under the agent's own account and HopIn's workload token.
   - CALL-115: `speak` answers `Spoken(spoken)` at the moment its sentence starts (HEARING-15 of the agents' contract), not when it is queued and not when its sound is whole.
   - CALL-116: The speech client streams the WAV with each voice sentence's word marks after its audio (`speak_stream_with_preference`, `stream_format` `sse`); HopIn keeps each chunk and the marks as they arrive, and the sentence starts at its first chunk.
+  - CALL-468: A voice sentence with a word end that is no finite number of milliseconds counts as one whose words were not proven, and the sentence plays on (speech's client already refuses `NaN` and `Infinity`, CALL-462).
   - CALL-117: The sentence's length is the exact one the stream tells at its end, counted from the sound's PCM bytes, so a streaming WAV that declares no size is as long as the frames it holds.
   - CALL-118: The sentence ends once that length has played on the server's clock, dry time not counted (CALL-442), so a call waiting behind its agent's earlier sentences answers when the previous one ends and a refusal answers at once.
   - CALL-119: The agents library's floor (`agents.floor`) orders each agent's sentences, in memory only: HopIn enters a sentence at its first chunk and the floor starts the sentences in the order they were entered (HEARING-14 of the agents' contract).

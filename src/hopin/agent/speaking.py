@@ -218,10 +218,12 @@ class SpeechRenderer:
 
 
 def _word_marks(marks: SentenceMarks) -> WordMarks:
-    """The ends of the words speech proved for a voice sentence, none where it proved none."""
-    if marks.words is None:
+    """The ends of the words speech proved for a voice sentence, none where it proved none or an end has no finite
+    number of milliseconds."""
+    words = marks.words
+    if words is None or not all(math.isfinite(word.end * MILLISECONDS_PER_SECOND) for word in words):
         return WordMarks(None)
-    return WordMarks(tuple(WordEnd(word.end_char, milliseconds(word.end)) for word in marks.words))
+    return WordMarks(tuple(WordEnd(word.end_char, milliseconds(word.end)) for word in words))
 
 
 def _failure_of(outcome: StreamFailure) -> VoiceFailure:

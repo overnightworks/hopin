@@ -113,6 +113,8 @@ async def test_call_462_a_stream_past_its_deadline_after_the_first_chunk_ends_th
 
 GUTEN = Word(text="Guten", start_char=0, end_char=5, start=0.0, end=0.04)
 TAG = Word(text="Tag", start_char=6, end_char=9, start=0.05, end=0.09)
+# The largest times speech's client lets through have no finite number of milliseconds.
+ENDLESS_TAG = Word(text="Tag", start_char=6, end_char=9, start=0.05, end=1e306)
 
 
 @pytest.mark.parametrize(
@@ -120,11 +122,12 @@ TAG = Word(text="Tag", start_char=6, end_char=9, start=0.05, end=0.09)
     [
         pytest.param((GUTEN, TAG), WordMarks((WordEnd(5, 40), WordEnd(9, 90))), id="the words speech proved"),
         pytest.param(None, WordMarks(None), id="a voice that marks nothing"),
+        pytest.param((GUTEN, ENDLESS_TAG), WordMarks(None), id="a word time past every number of milliseconds"),
     ],
 )
 @pytest.mark.integration
 async def test_call_116_the_sentence_is_asked_with_its_marks_which_arrive_after_its_audio(words, marks):
-    """CALL-116."""
+    """CALL-116, CALL-468."""
     origin = Origin()
     try:
         offering(origin, VoiceId.THORSTEN)
