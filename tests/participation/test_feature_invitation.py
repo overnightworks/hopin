@@ -572,7 +572,6 @@ class TestTheEndedRowOfTheAdder:
             pytest.param(_stops_listening_then_declined, id="the agent does not listen"),
             pytest.param(_called_first_by_another_seat, id="another seat called first"),
             pytest.param(_adder_asks_again_once_its_groups_read_as(frozenset()), id="the adder is no longer a member"),
-            pytest.param(_adder_asks_again_once_its_groups_read_as(None), id="the read of the adder's groups failed"),
         ],
     )
     async def test_an_end_lists_no_row_for_the_adder_when(
@@ -583,6 +582,13 @@ class TestTheEndedRowOfTheAdder:
         await arrange(invited, link=link, groups_of_seat=groups_of_seat, wall_clock=wall_clock, listeners=listeners)
 
         assert rows_told_to(invited.member) == []
+
+    async def test_it_stays_listed_ended_when_the_read_of_the_adders_groups_fails(self, invited, groups_of_seat):
+        """CALL-449, CALL-485: A failed read leaves the adder who may call by the last successful one, so the end is
+        still told."""
+        await _adder_asks_again_once_its_groups_read_as(None)(invited, groups_of_seat=groups_of_seat)
+
+        assert rows_told_to(invited.member) == [ended(ControlOutcome.BUSY)]
 
     async def test_an_agent_that_listens_again_inside_the_told_window_lists_the_end_again(
         self, invited, participation, listeners

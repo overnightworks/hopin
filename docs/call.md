@@ -70,6 +70,7 @@ Ruled by the operator:
   - CALL-448: The token of an agent opens no person route, even where the agent's account is in an owner's callers group.
   - CALL-329: A holder of any owner's callers group (CALL-451) and the call's host are shown the control, and anyone for whom it lists an agent or a here row; with no agent to list it shows its sentence.
   - CALL-330: The display rests on one read of the person's groups per seat and never waits on a fresh one: the add reads fresh, and a person a stale display shows the control is refused as not allowed.
+  - CALL-485: A failed group read leaves the display on the groups the last successful read found, due to be read again; a successful read replaces them. No press decides on them (CALL-348).
   - CALL-331: The add is decided on the call as the fresh read leaves it.
   - CALL-332: While the owner holds exactly one live seat (CALL-324), the control lists the agent as available on each seat of those who may call it (CALL-451) and on no other, and an add request from any other seat is refused.
   - CALL-333: A seat sponsors every agent of its owner the call has places for (CALL-47): a joined agent does not hide the owner's other one, and only a call with no place free refuses an add as place full.

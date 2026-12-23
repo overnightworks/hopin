@@ -537,6 +537,49 @@ class TestAnAdd:
 
         assert (refusals_sent_to(member), refusals_sent_to(owner)) == ([ControlRefusal.TRY_AGAIN.value], [])
 
+    async def test_the_row_stays_after_a_failed_read_so_the_next_press_calls(
+        self, link, participation, groups_of_seat, listeners
+    ):
+        """CALL-485, CALL-348, CALL-450: a failed read refuses each press and keeps the offer, which calls the agent
+        once the read succeeds."""
+        _owner, member = await owner_and_member(link)
+        await agent_calls_and_listens(participation, listeners)
+        await let_reads_finish()
+        [offer] = offers_sent_to(member)
+        groups_of_seat["guest"] = None
+
+        await add(member, offer["agent_key"])
+        await add(member, offer["agent_key"])
+
+        assert (refusals_sent_to(member), offers_sent_to(member), await participation.standings_of(AGENT)) == (
+            [ControlRefusal.TRY_AGAIN.value] * 2,
+            [offer],
+            (),
+        )
+
+        groups_of_seat["guest"] = callers_of(OWNER)
+        await add(member, offer["agent_key"])
+
+        [standing] = await participation.standings_of(AGENT)
+        assert standing.invitation is not None
+
+    async def test_the_next_read_after_a_failed_one_takes_the_offer_of_a_revoked_member(
+        self, link, participation, groups_of_seat, listeners
+    ):
+        """CALL-485: the groups a failed read leaves are due, and a read that finds the group gone takes the row."""
+        owner, member = await owner_and_member(link)
+        await agent_calls_and_listens(participation, listeners)
+        await let_reads_finish()
+        [offer] = offers_sent_to(member)
+        groups_of_seat["guest"] = None
+        await add(member, offer["agent_key"])
+        groups_of_seat["guest"] = frozenset()
+
+        await link.join("stranger", owner.room_id)
+        await let_reads_finish()
+
+        assert offers_sent_to(member) == []
+
     async def test_an_add_after_the_member_left_the_group_is_not_adder_and_the_offer_goes(
         self, link, participation, groups_of_seat, listeners
     ):
