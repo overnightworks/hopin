@@ -120,6 +120,7 @@ def test_call_486_on_a_low_tile_that_says_a_keep_period_the_look_mark_stays_over
 
     sponsor.look().result(REQUEST_SECONDS)
 
+    sponsor.scene.host.wait_for_function("() => window.lookMarkCoversAvatar !== undefined")
     assert sponsor.scene.host.evaluate("window.lookMarkCoversAvatar") is True
 
 
