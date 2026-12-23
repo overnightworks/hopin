@@ -9,6 +9,7 @@ fixed endpoint; a failed or malformed answer gives a call STUN only.
 import json
 import re
 from dataclasses import dataclass, field
+from http import HTTPStatus
 from typing import TYPE_CHECKING, Protocol, cast
 
 import urllib3
@@ -30,6 +31,8 @@ CONNECT_TIMEOUT_SECONDS = 3
 READ_TIMEOUT_SECONDS = 5
 # Browsers cannot reach Cloudflare's alternate port 53, and Cloudflare advises filtering it out.
 UNREACHABLE_BROWSER_PORT = "53"
+# The answers that say the key is not accepted.
+KEY_REFUSING_STATUSES = frozenset({HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND})
 KEY_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]+")
 # RFC 6750 b64token: ASCII only, so the token is safe in a header.
 API_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9._~+/-]+=*")
@@ -50,8 +53,20 @@ def post_over_https(url: str, *, headers: Mapping[str, str], body: bytes, timeou
     try:
         with urllib3.PoolManager() as pool:
             response = pool.request(
-                "POST", url, body=body, headers=dict(headers), timeout=timeout, retries=False, redirect=False
+                "POST",
+                url,
+                body=body,
+                headers=dict(headers),
+                timeout=timeout,
+                retries=False,
+                redirect=False,
+                preload_content=False,
             )
+            try:
+                answer_body = response.data
+            # urllib3 lets a negative chunk size out as the ValueError of the read it asks for.
+            except ValueError:
+                raise TurnRelayUnavailableError(TurnRelayFailure.UNREACHABLE) from None
     # A refused connection is a NewConnectionError, which urllib3 derives from its connect timeout.
     except urllib3.exceptions.NewConnectionError:
         raise TurnRelayUnavailableError(TurnRelayFailure.UNREACHABLE) from None
@@ -59,7 +74,7 @@ def post_over_https(url: str, *, headers: Mapping[str, str], body: bytes, timeou
         raise TurnRelayUnavailableError(TurnRelayFailure.TIMED_OUT) from None
     except urllib3.exceptions.HTTPError:
         raise TurnRelayUnavailableError(TurnRelayFailure.UNREACHABLE) from None
-    return TurnAnswer(status=response.status, body=response.data)
+    return TurnAnswer(status=response.status, body=answer_body)
 
 
 TURN_OVER_HTTPS: TurnCredentialsPost = post_over_https
@@ -118,8 +133,10 @@ class CloudflareTurnRelay:
             body=json.dumps({"ttl": TURN_CREDENTIAL_TTL_SECONDS}).encode(),
             timeout=urllib3.Timeout(connect=CONNECT_TIMEOUT_SECONDS, read=READ_TIMEOUT_SECONDS),
         )
-        if not 200 <= answer.status < 300:
+        if answer.status in KEY_REFUSING_STATUSES:
             raise TurnRelayUnavailableError(TurnRelayFailure.REFUSED)
+        if not 200 <= answer.status < 300:
+            raise TurnRelayUnavailableError(TurnRelayFailure.NOT_OK)
         try:
             return _relay_entries(_ProviderAnswer.model_validate_json(answer.body))
         except ValueError:
