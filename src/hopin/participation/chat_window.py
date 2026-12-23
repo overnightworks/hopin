@@ -1,7 +1,7 @@
 """The window of a call's chat one joined agent reads: the lines said in its room since it joined, bounded, the
 record of people talking over the agent's sentence, the ids of the holds that record opens and the id of the latest
-hold that went on by itself; whether the agent is held and plays is its speaking's state, which a read takes from its
-caller.
+hold that went on by itself; whether the agent is held and plays and whether another agent has the floor is its
+speaking's state, which a read takes from its caller.
 
 Plain state with no clock and no I/O. It lives and dies with the agent's place and keeps no history beyond its
 bounds.
@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
-from agents.member import Interrupted, WentOn
+from agents.member import Interrupted, PlaceFloor, WentOn
 
 from hopin.utf8 import utf8_length
 
@@ -99,6 +99,7 @@ class WindowRead:
     generation: str
     starts_at: int
     lines: tuple[WindowLine, ...]
+    place_floor: PlaceFloor
     talked_over: WindowTalkedOver | None = None
     voice: WindowVoice | None = None
     interrupted: Interrupted | None = None
@@ -256,9 +257,9 @@ class ChatWindow:
             self._voice = WindowVoice.AVAILABLE
         return turned
 
-    def read(self, *, interrupted: Interrupted | None, playing: bool) -> WindowRead:
-        """The window, saying the agent is held as `interrupted` does and whether a sentence of it `playing`, which its
-        speaking knows."""
+    def read(self, *, interrupted: Interrupted | None, playing: bool, place_floor: PlaceFloor) -> WindowRead:
+        """The window, saying the agent is held as `interrupted` does, whether a sentence of it `playing` and whether
+        another agent has the floor (`place_floor`), which its speaking knows."""
         lines = tuple(line for line, _, _ in self._lines)
         record = self._talked_over
         talked_over = None if record is None else WindowTalkedOver(record.id, playing, tuple(record.partials.values()))
@@ -266,6 +267,7 @@ class ChatWindow:
             self._generation,
             lines[0].seq if lines else self._next_seq,
             lines,
+            place_floor,
             talked_over,
             self._voice,
             interrupted,

@@ -16,7 +16,10 @@ from hopin.participation.vocabulary import (
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     HELD,
+    LEFT_AT_THE_HOLD_SECONDS,
+    PLAYED_BEFORE_THE_HOLD_SECONDS,
     SENTENCE_MS,
+    SENTENCE_SECONDS,
     VOICE,
     StreamedSentence,
     announced_since,
@@ -28,6 +31,7 @@ from tests.participation.support.speaking import (
     speak,
     standing,
     stops,
+    talked_over_in_the_last_second,
     talks_over,
     voicing,
     waiting_to_speak,
@@ -37,25 +41,11 @@ from tests.participation.support.speaking import (
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
 GUEST = person_named("guest")
-SENTENCE_SECONDS = SENTENCE_MS / 1000
-LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
-PLAYED_BEFORE_THE_HOLD_SECONDS = SENTENCE_SECONDS - LEFT_AT_THE_HOLD_SECONDS
 PLAYING = (None, True)
 HELD_NOT_PLAYING = ("1", False)
 BETWEEN_SENTENCES = HoldPlace(at=HoldPoint.BETWEEN_SENTENCES)
 WHOLE_LINE = [("Guten Tag", True, False)]
 CUT_LINE = [("Guten Tag", True, True)]
-
-
-async def talked_over_in_the_last_second(participation, hops, call, scheduler, *, seats=()):
-    """The call's room where the guest's agent played `Guten Tag` until half the stop bound of it was left, and the
-    guest's voice lasted: the `seats` reported for the hold."""
-    host, guest, *_ = call
-    room_id = room_of(host)
-    await speak(participation, room_id=room_id)
-    await scheduler.advance(PLAYED_BEFORE_THE_HOLD_SECONDS)
-    await talks_over(participation, hops, room_id, guest.peer_id, seats=seats)
-    return room_id
 
 
 class TestASentenceWithLittleLeftPlaysToItsEnd:

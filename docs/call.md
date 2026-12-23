@@ -109,7 +109,7 @@ Ruled by the operator:
   - CALL-283: That answer is a tool error that names the failing field paths and never a value, with no refusal code, so the invitation stands and the agent can send a correct call.
 - CALL-53: An agent that holds a joined place in the call, a person's own or one with an account of its own, writes a line with `say`, and every seat reads it in the chat under the name its tile shows, with the AI mark, as plain text. A line holds 1 to 600 characters after trimming and no control character, a line break included; an agent's lines are never refused for how many it wrote in a time window. An empty or longer line (`bad_line`) and a line from an agent with no joined place there (`gone`, an invited agent included) are refused to the agent alone, and no seat sees anything. The call keeps no chat history for seats, so a seat that joins later reads none of the earlier lines; the agents joined in the call read it in their windows (CALL-54).
 - CALL-54: An agent that holds a joined place in the call, of either kind, reads every line a person says there after its join, as a person does and without being asked, through the resource of the call's window.
-  - CALL-85: It lists the resource, is woken through `subscriptions/listen` when a line is added and reads the window.
+  - CALL-85: It lists the resource, is woken through `subscriptions/listen` when a line is added or the place falls free (CALL-459) and reads the window.
   - CALL-86: The window holds only the newest lines, within a bound of count and size; evicted lines show as a `starts_at` beyond the last `seq` read plus one.
   - CALL-87: Each line has a `seq` counted from 1 within the window's `generation`, the person's or agent's name as the call showed it when the line was said, its kind (`person` or `agent`) and, for the agent's own line, `own`.
   - CALL-88: A person's line is added for the agents the sender's page shows as joined when it is said (CALL-71), so a line said before the page shows the join is not read.
@@ -172,9 +172,15 @@ Ruled by the operator:
   - CALL-360: The mark stands while the server's record (CALL-286) has the joined agent hearing a seat that is not parked, a muted microphone included; another seat of the same account never carries it. With the setting off, none shows (CALL-294).
   - CALL-361: Every seat, a later one included, is told a `heard_seats` frame, holding no token, sound or text: each heard seat with the ids of its agents, at an agent's join, a switch change and a seat's join, park and resume.
   - CALL-362: The mark goes at once with the switch off, the agent's removal, leave or lease end, the seat's leave or park and the call's end, and returns with the seat's resume. A re-added agent starts from the join default (CALL-284).
-  - CALL-363: Several agents' marks stack in one column at the tile's top left, at the switch's inset (CALL-296), in the order the agents joined, each with its name.
+  - CALL-363: Several agents' marks stack in one column at the tile's top left, at the switch's inset (CALL-296), in the order the agents joined, each with its name (CALL-452 excepts).
+  - CALL-452: Where marks on a tile at least 97 px wide are only ears because their column does not fit (CALL-455), the ears instead stand side by side in the order the agents joined and wrap where the width ends.
+  - CALL-453: The marks share no area with the tile's connection-quality icon; where the tile is wide enough, they end left of the icon.
+  - CALL-454: On a tile too narrow for that (under 200 px), the column begins below the icon at the tile's full width; marks that are only ears stay beside the icon.
   - CALL-364: No mark stands on an agent's tile, a screen-share tile or the own tile while it is the picture-in-picture window.
-  - CALL-365: On a tile under 97 px wide, as a strip tile can be, the mark is never hidden and is only its ear (the kit's compact form), with its sentence as its name.
+  - CALL-365: A mark that is only its ear (the kit's compact form) is never hidden and has its sentence, the reason included, as its name.
+  - CALL-455: Marks are only ears unless the tile is at least 97 px wide and their whole column fits in its place, above the name pill or inside a tile without one.
+  - CALL-456: For that fit, each mark with a reason takes the lines the longest reason needs at the column's width. A column with such a mark narrower than 134 px, too narrow for that reason's longest word, does not fit.
+  - CALL-457: On a tile at least 97 px wide, at least 76 px high and wide enough for its ears in one row, the ears leave the name pill's mute mark (CALL-23) and speaking wave (CALL-38) free.
   - CALL-366: At a chair (ST-24) the mark is only its ear, top left inside the chair, apart from CALL-233's mute mark. A tap on it reaches the table (ST-26).
   - CALL-368: While a seat goes unheard, every ear mark on its tile, in every seat, and its hearing switches that are on show design's not-hearing look with the reason: „Sprachdienst ausgelastet“ (`busy`), „technische Störung“ (`failed`) or „kein Zugang zum Sprachdienst“ (`no_access`).
   - CALL-369: A hop ends `busy` when the service is busy, and `failed` when the service refuses, fails, breaks its wire or cannot be reached or reopened, the issuer refuses HopIn's own token, or the page breaks the hop's rules.
@@ -246,7 +252,11 @@ Ruled by the operator:
   - CALL-117: The sentence's length is the exact one the stream tells at its end, counted from the sound's PCM bytes, so a streaming WAV that declares no size is as long as the frames it holds.
   - CALL-118: The sentence ends once that length has played on the server's clock, dry time not counted (CALL-442), so a call waiting behind its agent's earlier sentences answers when the previous one ends and a refusal answers at once.
   - CALL-119: The agents library's floor (`agents.floor`) orders each agent's sentences, in memory only: HopIn enters a sentence at its first chunk and the floor starts the sentences in the order they were entered (HEARING-14 of the agents' contract).
-  - CALL-167: In one call one agent speaks at a time: while another has the floor there, a `speak` is refused `taken` and nothing of it sounds (HEARING-160 to HEARING-184). A late or slow browser can still overlap the next agent.
+  - CALL-167: In one call one agent speaks at a time: while another has the floor there, a `speak` is refused `taken` and nothing of it sounds (HEARING-160 to HEARING-187). A late or slow browser can still overlap the next agent.
+  - CALL-458: Each window read states `place_floor`: `taken` while another agent of the call has the floor (CALL-167), else `free`, also to the speaker itself (HEARING-185, HEARING-186).
+  - CALL-459: When it turns `free` for an agent, however the other one gave up the floor, HopIn signals that agent's window; a turn to `taken` signals nobody (HEARING-187).
+  - CALL-460: The line of the sentence whose end frees the floor is in the windows no later than `free`.
+  - CALL-461: After an agent's sentence ends by itself with nothing waiting or rendering and no hold, its next `speak` asking for the floor writes one `agent_silence.ended` line: ids, duration, `refused` `taken` if another has it, no text. It ends with overnightworks/agents#1523.
   - CALL-432: A `speak` refused `taken` enters no window, writes no chat line and leaves the agent's stated thinking and outcome standing.
   - CALL-433: A held agent that gives way ends as at its own `stop_speaking`: its waiting `speak` calls answer `stopped`, the cut line enters every window, its window drops `interrupted` with no `went_on`, and every seat gets `agent_stop`.
   - CALL-434: A `speak` that HopIn can refuse at the call, for its language, a style none of its voices takes or a missing token, is refused so rather than `taken` and takes no floor; speech's own refusal comes after (HEARING-182, HEARING-183).

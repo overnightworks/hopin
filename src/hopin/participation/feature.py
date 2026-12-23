@@ -375,7 +375,9 @@ class Participation(TransitionFeature):
             return None
         joined = self._places.joined_at(person, room_id)
         return joined.window.read(
-            interrupted=self._agent_speech.hold_of(joined.agent), playing=self._agent_speech.plays(joined.agent)
+            interrupted=self._agent_speech.hold_of(joined.agent),
+            playing=self._agent_speech.plays(joined.agent),
+            place_floor=self._agent_speech.place_floor(joined.agent),
         )
 
     async def standings_of(self, person: Person) -> tuple[PlaceStanding, ...]:
