@@ -363,7 +363,7 @@ class TestAnAdd:
     async def test_an_add_into_a_full_call_is_busy_and_the_offer_is_gone_and_the_call_is_told_full(
         self, link, participation, listeners
     ):
-        """CALL-334: Place full is shown when no place of the call is free, for people and agents alike."""
+        """CALL-334, CALL-341: Place full is shown when no place of the call is free, for people and agents alike."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
@@ -389,7 +389,7 @@ class TestAnAdd:
         assert full_told_to(member) is False
 
     async def test_an_add_with_the_owner_on_two_seats_is_refused_owner_absent(self, link, participation, listeners):
-        """CALL-326: An add by a seat while the owner holds two seats in the call is refused owner absent."""
+        """CALL-326, CALL-341: An add by a seat while the owner holds two seats in the call is refused owner absent."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
@@ -482,8 +482,9 @@ class TestAnAdd:
     async def test_when_several_refusals_hold_the_first_in_the_standards_order_shows(
         self, link, participation, groups_of_seat, listeners, arrange, refusal
     ):
-        """CALL-337 (CALLING-1 to 6): The adder's membership, the agent's listen and the open invitation of another
-        seat come before the owner's seat and a free place."""
+        """CALL-337, CALL-340, CALL-341 (CALLING-1 to 6): The adder's membership, the agent's listen and the open
+        invitation of another seat come before the owner's seat and a free place, and the refused add carries that
+        refusal's token."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
@@ -504,6 +505,7 @@ class TestAnAdd:
     async def test_an_add_while_the_groups_cannot_be_read_is_unavailable_to_the_adder_alone(
         self, link, participation, groups_of_seat, listeners
     ):
+        """CALL-341: An add while the adder's groups cannot be read is refused try again, to the adder alone."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()
