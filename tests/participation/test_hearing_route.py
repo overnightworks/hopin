@@ -549,7 +549,13 @@ class TestASocketThatTakesNoMore:
             _wait_for(lambda: fake_speech.sessions and fake_speech.sessions[0].frames)
             [session], [connection] = fake_speech.sessions, service_connections
             connection.loop.call_soon_threadsafe(connection.pause_writing)
-            return session, partial(connection.loop.call_soon_threadsafe, connection.resume_writing)
+
+            def resume_if_still_paused():
+                # A connection lost meanwhile is no longer paused, and resuming it fails inside the loop.
+                if connection.paused:
+                    connection.resume_writing()
+
+            return session, partial(connection.loop.call_soon_threadsafe, resume_if_still_paused)
 
         return pause_the_hop
 
