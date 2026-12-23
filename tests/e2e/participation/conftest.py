@@ -3,7 +3,6 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from speech_client.testing import FakeSpeechService
 from speech_client.wire import VoiceId
 
 from hopin.agent.speech_settings import SpeechService
@@ -22,12 +21,13 @@ from tests.e2e.support.speaker import Speaker, speaking_hopin
 from tests.participation.support.figures import SOURCE_PREFIX, FigureOrigin
 from tests.support.callers import callers_of
 from tests.support.issuer import grant_groups
-from tests.support.speech_origin import AUDIENCE_SCOPE
+from tests.support.speech_origin import AUDIENCE_SCOPE, running_speech_service
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from playwright.sync_api import Page
+    from speech_client.testing import FakeSpeechService
 
 
 @pytest.fixture(scope="session")
@@ -42,11 +42,8 @@ def participation_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[R
         yield server
 
 
-@pytest.fixture(scope="session")
-def fake_speech() -> Iterator[FakeSpeechService]:
-    """The speech service of the server that hears, which records each hop's session and says what a test scripts."""
-    with FakeSpeechService() as service:
-        yield service
+# The speech service of the server that hears, which records each hop's session and says what a test scripts.
+fake_speech = pytest.fixture(running_speech_service, scope="session", name="fake_speech")
 
 
 @pytest.fixture(scope="session")
@@ -136,11 +133,8 @@ def own_agent_of(e2e_server: RunningServer) -> Iterator[Callable[[str], OwnAgent
         agent.close()
 
 
-@pytest.fixture(scope="module")
-def speech_service() -> Iterator[FakeSpeechService]:
-    """The speech service of a module's server whose agents speak, which offers every voice."""
-    with FakeSpeechService() as service:
-        yield service
+# The speech service of a module's server whose agents speak, which offers every voice.
+speech_service = pytest.fixture(running_speech_service, scope="module", name="speech_service")
 
 
 @pytest.fixture(scope="module")

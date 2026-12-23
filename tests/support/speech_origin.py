@@ -5,8 +5,10 @@ import io
 import struct
 import wave
 from http import HTTPStatus
+from typing import TYPE_CHECKING
 
 from logline import Outcome
+from speech_client.testing import FakeSpeechService
 from speech_client.wire import (
     AudioEventType,
     Health,
@@ -21,6 +23,9 @@ from speech_client.wire import (
 
 from tests.support.log_fields import fields_of
 from tests.support.loopback_origin import http_response
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 NOT_A_WAV = b"RIFF\x00\x00\x00\x00WAVE-spoken-by-the-fake-service"
 AUDIENCE_SCOPE = "speech-service-audience"
@@ -99,3 +104,10 @@ def speak_failures(lines) -> list[str]:
 def failures_in(logs, event: str) -> list[dict]:
     """What each log line of the event carries besides its name and level: the closed codes of a failure."""
     return fields_of(logs.events(event), "event", "level")
+
+
+def running_speech_service() -> Iterator[FakeSpeechService]:
+    """The speech client's fake of the speech service on a loopback port, which fails on anything off the wire: the
+    one body of every fixture that serves it, at whatever scope."""
+    with FakeSpeechService() as service:
+        yield service

@@ -8,6 +8,8 @@ import pytest
 
 from tests.e2e.support.dialed_agent import PortalAgent
 
+pytestmark = pytest.mark.e2e
+
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
 

@@ -25,7 +25,7 @@ from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Succeeds
 from tests.support.loopback_origin import ARRIVAL_CAP_SECONDS
-from tests.support.speech_origin import AUDIENCE_SCOPE, silent_wav
+from tests.support.speech_origin import AUDIENCE_SCOPE, running_speech_service, silent_wav
 from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
@@ -50,10 +50,7 @@ AudioBufferSourceNode.prototype.start = function (when, ...args) {
 """
 
 
-@pytest.fixture(scope="module")
-def speech_service() -> Iterator[FakeSpeechService]:
-    with FakeSpeechService() as service:
-        yield service
+speech_service = pytest.fixture(running_speech_service, scope="module", name="speech_service")
 
 
 @pytest.fixture(scope="module")

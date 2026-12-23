@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 import pytest
 import pytest_asyncio
 from logline.testing import captured, configured
-from speech_client.testing import FakeSpeechService
 
 from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.main import build_application, main, run_uvicorn, uvicorn_options
@@ -22,6 +21,7 @@ from tests.support.manual_scheduler import ManualScheduler
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import SignInSettings, build_sign_in_settings
 from tests.support.signaling_fakes import SocketAccountResolver
+from tests.support.speech_origin import running_speech_service
 from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:
@@ -39,11 +39,7 @@ pytest_plugins = [
 ]
 
 
-@pytest.fixture
-def fake_speech() -> Iterator[FakeSpeechService]:
-    """The speech client's fake of the speech service on a loopback port, which fails on anything off the wire."""
-    with FakeSpeechService() as service:
-        yield service
+fake_speech = pytest.fixture(running_speech_service, name="fake_speech")
 
 
 @pytest.fixture
