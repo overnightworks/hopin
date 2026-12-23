@@ -464,7 +464,7 @@ class Participation(TransitionFeature):
         return agent
 
     async def decline(self, person: Person, declined: DeclineInvitationArguments) -> DeclineInvitationRefusal | None:
-        """End the agent's standing invitation as its expiry does and tell the seat that made it the outcome of the
+        """End the agent's standing invitation as its expiry does and tell the person who made it the outcome of the
         reason; the refusal, or nothing when it ended. A decline seats nothing, so it needs no lease."""
         room_id = declined.place.id
         refusal = await self._transitions.apply(

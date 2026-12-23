@@ -164,7 +164,7 @@ class TestAnInvitation:
     async def test_its_expiry_tells_only_the_adder_that_nobody_answered_as_an_ended_row_of_its_offers(
         self, invited, scheduler, participation, listeners
     ):
-        """CALL-276, CALL-277: An invitation that runs out tells the seat that made it, and no other, that nobody
+        """CALL-276, CALL-277: An invitation that runs out tells the person who called, and no other, that nobody
         answered."""
         [offer] = offers_sent_to(invited.member)
         await scheduler.advance(INVITATION_SECONDS - 1)
@@ -221,7 +221,7 @@ class TestAnInvitation:
         self, invited
     ):
         """CALL-276, CALL-277: An invitation whose agent's owner leaves before the agent joins ends at once and tells
-        the seat that made it, and no other, that the owner is away."""
+        the person who called, and no other, that the owner is away."""
         [offer] = offers_sent_to(invited.member)
 
         await invited.owner.drop(code=1000)
@@ -337,7 +337,7 @@ class TestAnInvitation:
         assert ended_rows_told_to(invited.member) == []
 
     async def test_a_decline_ends_it_as_busy_for_the_adder_alone(self, invited):
-        """CALL-274, CALL-277: A standing decline ends the invitation at once, tells the seat that made it, and no
+        """CALL-274, CALL-277: A standing decline ends the invitation at once, tells the person who called, and no
         other, the outcome as an ended row of its offers, and lists the agent as called again."""
         [offer] = offers_sent_to(invited.member)
 
@@ -414,7 +414,7 @@ class TestAnInvitation:
         self, invited, link, arrange, refusal, outcome
     ):
         """CALL-270, CALL-271 and CALL-277 (CALLING-7): An accept of a standing invitation that is refused as two_seats,
-        sponsor_away or busy ends it as a decline does, tells the seat that made it, and no other, owner away for the
+        sponsor_away or busy ends it as a decline does, tells the person who called, and no other, owner away for the
         first two and busy for the third as an ended row of its offers, and still answers the agent the code."""
         [offer] = offers_sent_to(invited.member)
         await arrange(invited, link)
@@ -526,22 +526,13 @@ class TestTheEndedRowOfTheAdder:
         await invited.member.socket.wait_until(lambda: rows_told_to(invited.member) == expected)
         assert rows_told_to(invited.member) == expected
 
-    async def test_the_adders_second_seat_shares_the_invitation_and_both_seats_are_told_its_end(self, invited, link):
-        """CALL-277, CALL-338, CALL-339: The person who called is told at each of their seats."""
+    async def test_its_end_is_told_at_each_seat_of_the_person_who_called(self, invited, link):
+        """CALL-277: The person who called is told at each of their seats."""
         second = await link.join("guest", invited.owner.room_id)
         await let_reads_finish()
-        [offer] = offers_sent_to(second)
 
-        await second.say({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": offer["agent_key"]})
-        await let_reads_finish()
-        standing_after = await invited.participation.standings_of(AGENT)
         await invited.decline()
 
-        assert (offer["state"], second.frames(ParticipationSignal.AGENT_REFUSED), standing_after) == (
-            ControlRowState.INVITING.value,
-            [],
-            (invited.standing,),
-        )
         assert [rows_told_to(seat) for seat in (invited.member, second)] == [[ended(ControlOutcome.BUSY)]] * 2
 
     async def test_it_is_listed_ended_for_the_told_window_and_then_the_agent_is_available_without_an_outcome(

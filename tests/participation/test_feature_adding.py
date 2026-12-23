@@ -31,13 +31,13 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 @pytest.fixture
 def members(groups_of_seat):
-    """The seat of `guest` belongs to the adders group, the seat of `stranger` does not."""
+    """The seat of `guest` belongs to the owner's callers group, the seat of `stranger` does not."""
     groups_of_seat["guest"] = callers_of(OWNER)
     groups_of_seat["stranger"] = frozenset({"/apps/hopin"})
 
 
 async def owner_and_member(link):
-    """The owner hosts a call that a member of the adders group has joined."""
+    """The owner hosts a call that a member of the owner's callers group has joined."""
     owner = await link.join(OWNER)
     member = await link.join("guest", owner.room_id)
     return owner, member
@@ -59,7 +59,7 @@ async def add(browser, key):
 
 class TestWhoIsOfferedTheAgent:
     @pytest.mark.usefixtures("members")
-    async def test_a_member_of_the_adders_group_is_offered_the_agent_while_its_owner_sits_in_the_call(
+    async def test_a_member_of_the_owners_callers_group_is_offered_the_agent_while_its_owner_sits_in_the_call(
         self, link, participation, listeners
     ):
         _owner, member = await owner_and_member(link)
@@ -101,7 +101,7 @@ class TestWhoIsOfferedTheAgent:
         assert (offers_sent_to(first), offers_sent_to(second)) == ([], [])
 
     @pytest.mark.usefixtures("members")
-    async def test_a_seat_outside_the_adders_group_is_offered_nothing(self, link, participation, listeners):
+    async def test_a_seat_outside_the_owners_callers_group_is_offered_nothing(self, link, participation, listeners):
         owner = await link.join(OWNER)
         stranger = await link.join("stranger", owner.room_id)
 
@@ -258,7 +258,7 @@ class TestAnAdd:
     async def test_a_repeated_add_by_the_inviting_seat_returns_its_invitation_with_its_id_and_timer_and_no_refusal(
         self, link, participation, listeners, scheduler
     ):
-        """CALL-338 (CALLING-6): A repeated add by the seat that made the open invitation returns that invitation and
+        """CALL-338 (CALLING-6): A repeated add by the person who made the open invitation returns that invitation and
         changes nothing."""
         _owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
@@ -451,8 +451,8 @@ class TestAnAdd:
     async def test_the_inviters_row_stays_inviting_when_the_owner_takes_a_second_seat(
         self, link, participation, listeners
     ):
-        """CALL-325 (CALLING-5): The row of the seat whose invitation is open stays inviting, whatever the owner's
-        seats."""
+        """CALL-325 (CALLING-5): The row of the person whose invitation is open stays inviting at each of their seats,
+        whatever seats the owner holds."""
         owner, member = await owner_and_member(link)
         await agent_calls_and_listens(participation, listeners)
         await let_reads_finish()

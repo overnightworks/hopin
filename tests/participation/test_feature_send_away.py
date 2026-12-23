@@ -35,13 +35,13 @@ REFUSED = ParticipationSignal.AGENT_REFUSED
 
 @pytest.fixture(autouse=True)
 def members(groups_of_seat):
-    """The seat of `guest` belongs to the adders group; the host, the owner and a bystander do not."""
+    """The seat of `guest` belongs to the owner's callers group; the host, the owner and a bystander do not."""
     groups_of_seat["guest"] = callers_of(OWNER)
 
 
 @dataclass
 class Call:
-    """The host's call, the owner in it and a member of the adders group who called the owner's agent, which joined."""
+    """The host's call, the owner in it, and their agent, joined: a member of the owner's callers group called it."""
 
     participation: object
     host: object
@@ -237,7 +237,7 @@ class TestASeatThatMayNot:
 class TestAPressWhoseReadIsStillRunning:
     @pytest_asyncio.fixture
     async def pressing(self, call, link, groups_of_seat, group_reads):
-        """A second seat presses while its read, which finds it in the adders group, is held back."""
+        """A second seat presses while its read, which finds it in the owner's callers group, is held back."""
         second = await link.join("second", call.room_id)
         await let_reads_finish()
         groups_of_seat["second"] = held = HeldRead()
@@ -354,7 +354,7 @@ class TestWhoIsToldItMayBeSentAway:
             [],
         ]
 
-    async def test_the_control_shows_to_an_owner_who_may_only_send_its_agent_away(self, call, link):
+    async def test_the_control_shows_to_an_owner_in_no_callers_group_whose_agent_is_here(self, call, link):
         """CALL-367: The control shows to a seat that has a here row, and says the place is full when none is free."""
         assert (control_shown_to(call.owner), full_told_to(call.owner)) == (True, False)
 
