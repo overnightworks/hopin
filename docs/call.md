@@ -228,7 +228,7 @@ Ruled by the operator:
   - CALL-444: Turning live leaves a running capture alone and opens one after any earlier end but a busy one, which still waits for the server to free the service (CALL-372).
   - CALL-445: A hop refused because the seat is away (`seat_away`) spends no reopening: the capture waits for the session, and opens again at once if the session turned live while it ran.
   - CALL-446: A capture that was running when the session turned live and ends with a dropped socket (close 1006) is opened once more too, with the reopening that turn allowed.
-  - CALL-380: The page reports every end that leaves its seat unheard while an agent hears the person and the core holds the microphone, unless the server records that end as the seat's state (CALL-369, CALL-370) or it refused the hop because the seat was away (CALL-443).
+  - CALL-380: While an agent hears the person and the core holds the microphone, the page reports every end leaving its seat unheard, except ends the server records as the seat's state (CALL-369, CALL-370) and `seat_away` refusals (CALL-445).
 - CALL-60: An agent with an account of its own that holds an active joined place in the call (its sponsor's seat is connected) says one sentence aloud with `speak(place, text)`, while the setting that lets agents speak is on.
   - CALL-109: `speak` serves both kinds of agent but succeeds only for one HopIn holds an exchanged token for (CALL-58).
   - CALL-110: The speech service renders the sentence in the first voice of the list the agent's accept named (the ones speech's catalogue names, in the accept's order) that the service's health offers ready in the sentence's language.
