@@ -1,7 +1,0 @@
-claim_id = "f64b14e4154f439785e09fe53448c96c"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "44c8d413472dcdcacb313dc9aa715c95663470a7"
-branch = "claude/issue-1565-each-end-is-its-own-case"
-scope = ["frontend/src/lib/features/participation/hearing.test.ts"]
-opened_commit = "8d1ac76692ba40f0297bdc38e673288bdb24d7de"
