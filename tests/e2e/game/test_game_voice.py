@@ -1,10 +1,11 @@
-"""The quiz master's spoken lines in two real browsers, over a fake speech origin and a scripted agent backend."""
+"""The quiz master's spoken lines in two real browsers, over the fake speech service and a scripted agent backend."""
 
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from playwright.sync_api import Page, expect
-from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId
+from speech_client.testing import AudioAnswer, FakeSpeechService, RefusalAnswer, Sentence
+from speech_client.wire import RefusalCode, VoiceId, refusal
 
 from hopin.agent.feature import GameFeature
 from hopin.agent.speech_settings import SpeechSettings
@@ -23,8 +24,9 @@ from tests.e2e.support.media import RECORD_PEER_CONNECTIONS, wait_for_peer_count
 from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Succeeds
-from tests.support.loopback_origin import ARRIVAL_CAP_SECONDS, Origin
-from tests.support.speech_origin import AUDIENCE_SCOPE, chunked_wav, refusal_answer, silent_wav, speaking
+from tests.support.loopback_origin import ARRIVAL_CAP_SECONDS
+from tests.support.speech_origin import AUDIENCE_SCOPE, silent_wav
+from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -49,18 +51,17 @@ AudioBufferSourceNode.prototype.start = function (when, ...args) {
 
 
 @pytest.fixture(scope="module")
-def speech_origin() -> Iterator[Origin]:
-    origin = Origin()
-    yield origin
-    origin.close()
+def speech_service() -> Iterator[FakeSpeechService]:
+    with FakeSpeechService() as service:
+        yield service
 
 
 @pytest.fixture(scope="module")
 def speech_server(
-    speech_origin: Origin, agent_backend: FakeAgentBackend, tmp_path_factory: pytest.TempPathFactory
+    speech_service: FakeSpeechService, agent_backend: FakeAgentBackend, tmp_path_factory: pytest.TempPathFactory
 ) -> Iterator[RunningServer]:
     """HopIn with the game wired in and its voice on, the agent backend and the speech service fakes."""
-    speech = SpeechSettings(origin=speech_origin.base_url, voice=VoiceId.THORSTEN, audience_scope=AUDIENCE_SCOPE)
+    speech = SpeechSettings(origin=speech_service.origin, voice=VoiceId.THORSTEN, audience_scope=AUDIENCE_SCOPE)
     sign_in = loopback_sign_in(tmp_path_factory.mktemp("voice-sign-in"))
     voices = VoiceStore()
     with running_hopin(
@@ -92,13 +93,13 @@ def open_call_recording_voices(
 def test_both_browsers_start_the_voice_of_the_question(
     open_person: Callable[..., Page],
     e2e_server: RunningServer,
-    speech_origin: Origin,
+    speech_service: FakeSpeechService,
     agent_backend: FakeAgentBackend,
     page_errors: list[str],
     form_factor: dict[str, Any],
 ) -> None:
     """GM-32: Both browsers start the voice of the question."""
-    speaking(speech_origin, chunked_wav(silent_wav()))
+    speech_service.answer_speech(AudioAnswer(Sentence((silent_wav(),))))
     agent_backend.answer_next(Succeeds(QUESTION))
     host, guest = open_call_recording_voices(open_person, e2e_server.base_url, page_errors, form_factor)
 
@@ -113,13 +114,13 @@ def test_both_browsers_start_the_voice_of_the_question(
 def test_a_quiz_round_leaves_no_failed_voice_fetch_and_no_console_error(
     open_person: Callable[..., Page],
     e2e_server: RunningServer,
-    speech_origin: Origin,
+    speech_service: FakeSpeechService,
     agent_backend: FakeAgentBackend,
     page_errors: list[str],
     form_factor: dict[str, Any],
 ) -> None:
     """GM-38: A quiz round leaves no failed voice fetch and no console error on either browser, every line playing."""
-    speaking(speech_origin, chunked_wav(silent_wav()))
+    speech_service.answer_speech(AudioAnswer(Sentence((silent_wav(),))))
     agent_backend.answer_next(Succeeds(QUESTION), Succeeds(REVEAL), Succeeds(QUESTION))
     host, guest = open_call_recording_voices(open_person, e2e_server.base_url, page_errors, form_factor)
     failed_voice_fetches: list[str] = []
@@ -152,13 +153,14 @@ def test_a_quiz_round_leaves_no_failed_voice_fetch_and_no_console_error(
 def test_a_service_that_refuses_leaves_the_quiz_as_it_runs_without_a_voice(
     open_person: Callable[..., Page],
     e2e_server: RunningServer,
-    speech_origin: Origin,
+    speech_service: FakeSpeechService,
     agent_backend: FakeAgentBackend,
     page_errors: list[str],
     form_factor: dict[str, Any],
 ) -> None:
     """GM-34: A service that refuses leaves the quiz as it runs without a voice."""
-    speaking(speech_origin, refusal_answer(RefusalCode.BUSY, retry_after_seconds=1))
+    asked_before = len(speech_service.speech_requests)
+    speech_service.answer_speech(RefusalAnswer(refusal(RefusalCode.BUSY), retry_after_seconds=1))
     agent_backend.answer_next(Succeeds(QUESTION), Succeeds(REVEAL))
     host, guest = open_call_recording_voices(open_person, e2e_server.base_url, page_errors, form_factor)
 
@@ -167,7 +169,7 @@ def test_a_service_that_refuses_leaves_the_quiz_as_it_runs_without_a_voice(
     for person in (host, guest):
         open_chat(person)
         expect(person.locator(CARD)).to_contain_text(QUESTION)
-    assert speech_origin.received[SPEECH_PATH].wait(ARRIVAL_CAP_SECONDS)
+    wait_for(lambda: len(speech_service.speech_requests), lambda asked: asked > asked_before, ARRIVAL_CAP_SECONDS)
     # The reveal's run starts only after the question's voice was sent or failed, so its line follows the outcome.
     for person in (host, guest):
         answer_on_card(person, "Tejo")
@@ -181,13 +183,13 @@ def test_a_service_that_refuses_leaves_the_quiz_as_it_runs_without_a_voice(
 def test_a_muted_browser_fetches_no_voice_while_the_other_still_hears_it(
     open_person: Callable[..., Page],
     e2e_server: RunningServer,
-    speech_origin: Origin,
+    speech_service: FakeSpeechService,
     agent_backend: FakeAgentBackend,
     page_errors: list[str],
     form_factor: dict[str, Any],
 ) -> None:
     """GM-37: A muted browser fetches no voice while the other still hears it, and the text lines are the same."""
-    speaking(speech_origin, chunked_wav(silent_wav()))
+    speech_service.answer_speech(AudioAnswer(Sentence((silent_wav(),))))
     agent_backend.answer_next(Succeeds(QUESTION), Succeeds(REVEAL))
     host, guest = open_call_recording_voices(open_person, e2e_server.base_url, page_errors, form_factor)
     voice_fetches: dict[Page, list[str]] = {host: [], guest: []}

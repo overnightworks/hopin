@@ -1,4 +1,4 @@
-"""The call of three people with a recording player on each page and an agent that speaks through a speech origin,
+"""The call of three people with a recording player on each page and an agent that speaks through the speech fake,
 and the HopIn that serves it."""
 
 import re
@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Any
 
 from agents.member import STOP_SPEAKING_TOOL
 from playwright.sync_api import Page, expect
-from speech_client.wire import SPEECH_PATH, Sound, VoiceId, Word
+from speech_client.testing import AudioAnswer, RefusalAnswer, Sentence
+from speech_client.wire import SentenceMarks, Sound, VoiceId, Word
 
 from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import LEAVE_CALL
@@ -21,13 +22,8 @@ from tests.e2e.support.dialed_agent import (
 )
 from tests.e2e.support.hearing_hops import until
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
-from tests.support.speech_origin import (
-    AUDIENCE_SCOPE,
-    event_stream,
-    event_stream_in_two,
-    silent_wav,
-    speaking,
-)
+from tests.support.speech_origin import AUDIENCE_SCOPE, silent_wav, split_wav
+from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -35,9 +31,9 @@ if TYPE_CHECKING:
 
     import pytest
     from agents.member import PlaceWindow, SpeakAnswer, SpeakRefusal
+    from speech_client.testing import FakeSpeechService
 
     from tests.e2e.support.participation_scene import Scene
-    from tests.support.loopback_origin import Origin
 
 SPEAKING_TILE = re.compile(r"\bspeaking\b")
 
@@ -113,14 +109,15 @@ class Speaker:
     def __init__(
         self,
         scene: Scene,
-        speech_origin: Origin,
+        speech_service: FakeSpeechService,
         *,
         other: OwnAccountAgent | None = None,
         voices: Sequence[str] | None = None,
         looks: Sequence[dict[str, Any]] | None = None,
     ) -> None:
         self.scene = scene
-        self.speech_origin = speech_origin
+        self.speech_service = speech_service
+        self._asked_before = 0
         self.room = room_of_link(scene.link)
         scene.member_adds_and_the_agent_accepts(voices, looks)
         if other is not None:
@@ -151,7 +148,7 @@ class Speaker:
     ) -> Future[SpeakAnswer | SpeakRefusal]:
         """Say a sentence, whose sound speech marks with `words` and `sounds`, and return at once with its answer to
         come when it starts, behind the ones before it."""
-        speaking(self.speech_origin, event_stream(silent_wav(seconds), words=words, sounds=sounds))
+        self._answers_next(AudioAnswer(Sentence((silent_wav(seconds),), SentenceMarks(words=words, sounds=sounds))))
         return (self.scene.agent if agent is None else agent).speak_unawaited(self.room, text)
 
     def speak_while_speech_pauses(
@@ -159,44 +156,43 @@ class Speaker:
     ) -> Future[SpeakAnswer | SpeakRefusal]:
         """Say a sentence whose second half speech renders only once `finish_rendering` says so; its marks, with the
         `sounds`, come with that half."""
-        return self._speak_with_second_half(seconds, text, lambda rest: rest, sounds)
+        parts = split_wav(silent_wav(seconds))
+        self._answers_next(AudioAnswer(Sentence(parts, SentenceMarks(sounds=sounds)), held_before=1))
+        return self.scene.agent.speak_unawaited(self.room, text)
 
     def speak_while_speech_breaks(self, seconds: float, text: str = "Guten Tag") -> Future[SpeakAnswer | SpeakRefusal]:
-        """Say a sentence whose stream speech breaks in its second half once `finish_rendering` says so."""
-        return self._speak_with_second_half(seconds, text, lambda rest: rest[: len(rest) // 2])
-
-    def _speak_with_second_half(
-        self,
-        seconds: float,
-        text: str,
-        later_body: Callable[[bytes], bytes],
-        sounds: tuple[Sound, ...] | None = None,
-    ) -> Future[SpeakAnswer | SpeakRefusal]:
-        first, rest = event_stream_in_two(silent_wav(seconds), sounds=sounds)
-        self.speech_origin.serve(SPEECH_PATH, first, later=later_body(rest))
+        """Say a sentence whose stream speech breaks after its first half once `finish_rendering` says so."""
+        first_half, _ = split_wav(silent_wav(seconds))
+        self._answers_next(AudioAnswer(Sentence((first_half,)), cut=True, held_before=1))
         return self.scene.agent.speak_unawaited(self.room, text)
+
+    def _answers_next(self, answer: AudioAnswer | RefusalAnswer) -> None:
+        self._asked_before = len(self.speech_service.speech_requests)
+        self.speech_service.answer_speech(answer)
 
     def speech_was_asked(self) -> bool:
         """Whether the server asked speech to render the sentence of the latest answer speech was given to serve, so
         that what the test does next cannot overtake that request."""
-        return self.speech_origin.received[SPEECH_PATH].wait(REQUEST_SECONDS)
-
-    def speech_has_rendered_the_rest(self) -> bool:
-        return self.speech_origin.resumed[SPEECH_PATH].is_set()
+        wait_for(
+            lambda: len(self.speech_service.speech_requests),
+            lambda asked: asked > self._asked_before,
+            REQUEST_SECONDS,
+        )
+        return True
 
     def finish_rendering(self) -> None:
-        self.speech_origin.resume[SPEECH_PATH].set()
+        self.speech_service.release()
 
     def speak_as_the_voices_go(
-        self, answer: bytes, offer: Callable[..., None], text: str
+        self, answer: AudioAnswer | RefusalAnswer, offer: Callable[..., None], text: str
     ) -> SpeakAnswer | SpeakRefusal:
         """Say a sentence that speech answers with `answer` once its health, told by `offer`, offers no voice any
         more: the sentence still finds its voice, and no later read of health finds one to recover a window with."""
-        self.speech_origin.serve(SPEECH_PATH, answer, held=True)
+        self._answers_next(answer)
         answered = self.scene.agent.speak_unawaited(self.room, text)
         assert self.speech_was_asked()
         offer()
-        self.speech_origin.release[SPEECH_PATH].set()
+        self.speech_service.release()
         return answered.result(REQUEST_SECONDS)
 
     def window(self) -> PlaceWindow:

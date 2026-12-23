@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from design.words import text as kit_text
 from playwright.sync_api import Page, expect
-from speech_client.wire import RefusalCode
+from speech_client.testing import RefusalAnswer, Say, SessionAnswer
+from speech_client.wire import RefusalCode, refusal
 
 from hopin.words import text
 from tests.e2e.support.dialed_agent import (
@@ -19,15 +20,17 @@ from tests.e2e.support.dialed_agent import (
 from tests.e2e.support.hearing_hops import Hops, settle, until
 from tests.e2e.support.mesh_pair import CLOCK_PAUSE_LEAD, SignalingTap, cut_signaling, resume_signaling
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
-from tests.support.fake_speech import a_sentence, refused_with
+from tests.support.hearing_socket import a_sentence, audio_appends, session_number, wait_for_audio
+from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from playwright.sync_api import Locator, WebSocketRoute
+    from speech_client.testing import FakeSpeechService, ServedSession
 
     from tests.e2e.support.participation_scene import Scene
-    from tests.support.fake_speech import FakeSpeech, Session
+
 
 pytestmark = [pytest.mark.e2e, pytest.mark.page_clock, pytest.mark.speaking]
 
@@ -70,7 +73,7 @@ class Owner:
     refuses that hop, which the page has then opened and not kept."""
 
     def __init__(
-        self, scene: Scene, member_of: Callable[[Page], Any], speech: FakeSpeech, *, member_is_heard: bool = True
+        self, scene: Scene, member_of: Callable[[Page], Any], speech: FakeSpeechService, *, member_is_heard: bool = True
     ) -> None:
         self.scene = scene
         self.page = scene.owner
@@ -100,7 +103,8 @@ class Owner:
         self.scene.member.keyboard.press("Escape")  # the adder's more menu is still open over the tile
         self.scene.member.locator(SWITCH).click()
         until(self.scene.member, lambda: self.member_hops.opened[0].closed, "the member's hop to close")
-        self.speech.sessions.wait_for(self.sessions_before + 1).wait_until_closed()
+        member_session = session_number(self.speech, self.sessions_before + 1)
+        wait_for(lambda: member_session.closed)
 
     def shows_not_hearing(self, unheard: Page, others: tuple[Page, ...], reason_key: str) -> Locator:
         """The unheard seat's mark and switch, and its tile's mark in each of the other seats, show the not-hearing look
@@ -116,9 +120,9 @@ class Owner:
             expect(ear_mark(tile, self.agent.name, person_name_on(tile), reason=reason)).to_be_visible()
         return own
 
-    def session(self, number: int) -> Session:
+    def session(self, number: int) -> ServedSession:
         """The owner's `number`th session: the member's, which opened first, is the one before them."""
-        return self.speech.sessions.wait_for(self.sessions_before + 1 + number)
+        return session_number(self.speech, self.sessions_before + 1 + number)
 
     def heard(self) -> list[tuple[str, str, str, bool]]:
         return [(line.kind, line.name, line.text, line.spoken) for line in self.agent.window(self.room).entries]
@@ -128,7 +132,7 @@ class Owner:
 def owner(
     scene_of: Callable[[dict[str, Any]], Scene],
     member_of: Callable[[Page], Any],
-    fake_speech: FakeSpeech,
+    fake_speech: FakeSpeechService,
     form_factor: dict[str, Any],
 ) -> Owner:
     return Owner(scene_of(form_factor), member_of, fake_speech)
@@ -137,18 +141,18 @@ def owner(
 class BusyService:
     """The speech service's refusal of every new hop as busy, with a Retry-After of one second."""
 
-    def __init__(self, speech: FakeSpeech) -> None:
+    def __init__(self, speech: FakeSpeechService) -> None:
         self.speech = speech
 
     def refuse(self) -> None:
-        self.speech.refusal = refused_with(RefusalCode.BUSY, headers=(("Retry-After", "1"),))
+        self.speech.answer_upgrades(RefusalAnswer(refusal(RefusalCode.BUSY), retry_after_seconds=1))
 
     def clear(self) -> None:
-        self.speech.refusal = None
+        self.speech.answer_upgrades(SessionAnswer())
 
 
 @pytest.fixture
-def busy_service(fake_speech: FakeSpeech) -> Iterator[BusyService]:
+def busy_service(fake_speech: FakeSpeechService) -> Iterator[BusyService]:
     """The service's refusal, which the shared fake does not outlive the test with."""
     service = BusyService(fake_speech)
     try:
@@ -161,7 +165,7 @@ def busy_service(fake_speech: FakeSpeech) -> Iterator[BusyService]:
 def owner_of_a_busy_service(
     scene_of: Callable[[dict[str, Any]], Scene],
     member_of: Callable[[Page], Any],
-    fake_speech: FakeSpeech,
+    fake_speech: FakeSpeechService,
     busy_service: BusyService,
     form_factor: dict[str, Any],
 ) -> Owner:
@@ -224,7 +228,7 @@ def test_the_switch_and_the_microphone_each_end_the_sending_at_once_and_only_bot
 
     page.click(MUTE)
     until(page, lambda: len(owner.hops.opened) == 3, "a new hop after the microphone went on")
-    owner.session(3).wait_for_audio(1)
+    wait_for_audio(owner.session(3), 1)
     expect(page.locator(SWITCH)).to_have_attribute("aria-checked", "true")
 
 
@@ -237,7 +241,7 @@ def signaling_tap() -> SignalingTap:
 def owner_on_a_tapped_socket(
     scene_of: Callable[..., Scene],
     member_of: Callable[[Page], Any],
-    fake_speech: FakeSpeech,
+    fake_speech: FakeSpeechService,
     signaling_tap: SignalingTap,
 ) -> Owner:
     """An owner whose signaling socket the test can cut, on a page whose clock stands until the test moves it."""
@@ -262,7 +266,7 @@ def test_a_person_whose_signaling_connection_drops_and_returns_is_heard_again_wi
     owner.member_is_heard_no_more()
     owner.press_the_switch()
     until(page, lambda: len(owner.hops.opened) == 1, "the owner's hop")  # pumping the page relays its tapped socket
-    owner.session(1).wait_for_audio(1)
+    wait_for_audio(owner.session(1), 1)
 
     cut_signaling(signaling_tap, page)
     until(page, lambda: len(owner.hops.opened) == 2 and not owner.hops.open_ones(), "the parked seat's refused hop")
@@ -295,12 +299,12 @@ def test_a_hop_whose_audio_context_stops_twice_leaves_the_seat_showing_not_heari
     owner.member_is_heard_no_more()
     page.evaluate(RECORD_CAPTURE_CONTEXTS)
     owner.press_the_switch()
-    owner.session(1).wait_for_audio(1)
+    wait_for_audio(owner.session(1), 1)
 
     page.evaluate(STOP_THE_CAPTURE_CONTEXT, 0)
     until(page, lambda: owner.hops.opened[0].closed, "the hop's close after its audio context stopped")
     until(page, lambda: len(owner.hops.opened) == 2, "a new hop after the audio context stopped")
-    owner.session(2).wait_for_audio(1)
+    wait_for_audio(owner.session(2), 1)
 
     page.evaluate(STOP_THE_CAPTURE_CONTEXT, 1)
     until(page, lambda: owner.hops.opened[1].closed, "the new hop's close after its audio context stopped")
@@ -312,7 +316,7 @@ def test_a_hop_whose_audio_context_stops_twice_leaves_the_seat_showing_not_heari
 
     expect(own).to_have_count(0)
     until(page, lambda: len(owner.hops.opened) == 3, "a third hop after the microphone went off and on")
-    owner.session(3).wait_for_audio(1)
+    wait_for_audio(owner.session(3), 1)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
@@ -331,7 +335,7 @@ def test_a_busy_service_shows_not_hearing_in_every_seat_and_the_hop_opens_once_m
     busy_service.clear()
 
     expect(own).to_have_count(0)
-    owner.session(1).wait_for_audio(1)
+    wait_for_audio(owner.session(1), 1)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
@@ -353,7 +357,7 @@ def test_a_member_whose_hop_a_busy_service_refuses_shows_not_hearing_in_every_se
 
     expect(own).to_have_count(0)
     until(scene.member, lambda: len(owner.member_hops.open_ones()) == 1, "the member's hop after the refusal cleared")
-    owner.session(0).wait_for_audio(1)
+    wait_for_audio(owner.session(0), 1)
     assert (owner.hops.opened, owner.host_hops.opened) == ([], [])
 
 
@@ -404,7 +408,7 @@ def test_a_browser_that_refuses_audio_contexts_as_the_microphone_returns_shows_n
     page.on("pageerror", lambda error: errors.append(str(error)))
     owner.member_is_heard_no_more()
     owner.press_the_switch()
-    owner.session(1).wait_for_audio(1)
+    wait_for_audio(owner.session(1), 1)
     page.click(MUTE)
     until(page, lambda: owner.hops.opened[0].closed, "the hop's close after the microphone went off")
 
