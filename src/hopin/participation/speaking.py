@@ -31,11 +31,13 @@ from agents.floor import (
     Stale,
     Start,
     begin_sentence,
+    place_floor,
 )
 from agents.member import (
     ContinueSpeakingRefusal,
     DroppedSpeaking,
     Interrupted,
+    PlaceFloor,
     SpeakRefusal,
     StopSpeakingRefusal,
     hold_place,
@@ -282,12 +284,10 @@ class Speaking:
         """The render of a sentence of the queue's agent begins unless another agent of its room has the floor; each
         hold that gives way to it ends as at its agent's stop, whose sound ends at every seat."""
         speaker = queue.agent
-        room = {
-            agent_id: other for agent_id, other in self._queues.items() if other.agent.room_id == speaker.room_id
-        } | {speaker.agent_id: queue}
+        room = self._queues_in(speaker.room_id) | {speaker.agent_id: queue}
         # A floor names no hold once it gave way.
         holds = {agent_id: other.hold_id for agent_id, other in room.items()}
-        begun = begin_sentence(speaker.agent_id, {agent_id: other.floor for agent_id, other in room.items()})
+        begun = begin_sentence(speaker.agent_id, _floors_of(room))
         if begun is SpeakRefusal.TAKEN:
             return begun
         self._queues[speaker.agent_id] = queue
@@ -295,6 +295,13 @@ class Speaking:
             self._end_stopped(room[agent_id], holds[agent_id], dropped)
             self._sound_ended(room[agent_id].agent)
         return begun.ticket
+
+    def place_floor(self, agent: DialedAgent) -> PlaceFloor:
+        """Whether another agent of the agent's room has the floor, as `begin_sentence` would decide for it now."""
+        return place_floor(agent.agent_id, _floors_of(self._queues_in(agent.room_id)))
+
+    def _queues_in(self, room_id: str) -> dict[str, SpeakingQueue]:
+        return {agent_id: queue for agent_id, queue in self._queues.items() if queue.agent.room_id == room_id}
 
     async def _answered_the_hold(
         self,
@@ -787,6 +794,10 @@ def _resolve[Answer](answer: asyncio.Future[Answer], value: Answer) -> None:
     """Give the caller's answer, unless the caller gave up waiting: its choice stands as if it still waited."""
     if not answer.done():
         answer.set_result(value)
+
+
+def _floors_of(queues: dict[str, SpeakingQueue]) -> dict[str, Floor[WaitingSentence]]:
+    return {agent_id: queue.floor for agent_id, queue in queues.items()}
 
 
 def _nothing_stands(floor: Floor[WaitingSentence]) -> bool:

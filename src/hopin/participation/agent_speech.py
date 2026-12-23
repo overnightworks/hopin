@@ -7,7 +7,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 import structlog
-from agents.member import Interrupted, StopSpeakingRefusal
+from agents.member import Interrupted, PlaceFloor, StopSpeakingRefusal
 
 from hopin.participation.frames import (
     AgentContinuedFrame,
@@ -178,6 +178,10 @@ class AgentSpeech:
     def hold_of(self, agent: DialedAgent) -> Interrupted | None:
         """The hold that stands over the agent and where it stopped it, none while it is not held."""
         return self._speaking.hold_of(agent)
+
+    def place_floor(self, agent: DialedAgent) -> PlaceFloor:
+        """Whether another agent of the agent's room has the floor."""
+        return self._speaking.place_floor(agent)
 
     def plays(self, agent: DialedAgent) -> bool:
         """Whether a sentence of the agent plays now."""

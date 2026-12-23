@@ -24,6 +24,7 @@ from tests.participation.support.speaking_scene import (
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
 from tests.support.call_state import carrying
+from tests.support.dialed_call import RESOURCE_UPDATED, window_uri
 from tests.support.hearing_socket import SOUND as HEARD_SOUND
 from tests.support.hearing_socket import closed_with, hop
 from tests.support.loopback_origin import http_response
@@ -114,7 +115,7 @@ class TestAnotherAgentHasTheFloor:
     def test_call_167_a_speak_is_refused_taken_and_nothing_of_it_sounds_or_is_written(
         self, first_has_the_floor, speech_origin
     ):
-        """CALL-167, CALL-432; rows 1, 11 and 14 of the scenario matrix."""
+        """CALL-167, CALL-432, CALL-458; rows 1, 11 and 14 of the scenario matrix."""
         requests_before = len(speech_requests(speech_origin))
 
         refused = second_speaks(first_has_the_floor)
@@ -127,7 +128,8 @@ class TestAnotherAgentHasTheFloor:
             [about for about in told if about[1] == "second" or about[0] == STOP],
             len(speech_requests(speech_origin)),
             [SECOND_TEXT in [text for text, _ in lines_of(window)] for window in windows],
-        ) == (TAKEN, [], requests_before, [False, False])
+            [window["place_floor"] for window in windows],
+        ) == (TAKEN, [], requests_before, [False, False], ["free", "taken"])
 
     def test_call_167_of_two_speaks_at_once_the_first_handled_is_spoken_and_the_other_refused(
         self, two_agents, speech_origin
@@ -193,12 +195,13 @@ class TestAHeldAgentThatGivesWay:
         )
 
     def test_call_167_the_new_speaker_is_not_refused_its_next_sentence(self, first_gave_way, speaking_behind):
-        """CALL-167, CALL-433: the floor hears at once that the dropped sentence ended."""
+        """CALL-167, CALL-433, CALL-458: the floor hears at once that the dropped sentence ended."""
         scene, *_ = first_gave_way
+        floors = [scene.window(token)["place_floor"] for token in (scene.token, scene.second_token)]
 
         behind = speaking_behind(token=scene.second_token)
 
-        assert still_waiting(scene, behind)
+        assert (floors, still_waiting(scene, behind)) == (["taken", "free"], True)
 
     @pytest.mark.parametrize(
         ("decides", "refusal"),
@@ -258,6 +261,35 @@ class TestAHeldAgentThatGivesWay:
             refusal_of(waiting.result(ANSWER_SECONDS)),
             "interrupted" in joined_agent.window(),
         ) == (outcome, SPOKEN, (True, {"refused": "stopped"}), False)
+
+
+class TestTheRefusedAgentIsWoken:
+    def test_call_459_its_open_listen_is_told_when_speech_refuses_the_speakers_style(
+        self, joined_agent, speech_origin
+    ):
+        """CALL-459; row 23 of the scenario matrix."""
+        joined_agent.add_second_agent(voices=[VoiceId.RYAN])
+        speech_origin.serve(SPEECH_PATH, refusal_answer(RefusalCode.INVALID_REQUEST, "instructions"), held=True)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            unspoken = pool.submit(second_speaks, joined_agent, style="whispering")
+            asked_for_the_speech(speech_origin)
+            refused = speak(joined_agent)
+            while_it_renders = joined_agent.window()["place_floor"]
+            uri = window_uri(joined_agent.owner.room_id)
+            with joined_agent.call.open_listen(joined_agent.token, [uri]) as listen:
+                speech_origin.release[SPEECH_PATH].set()
+                told = listen.wait_for(RESOURCE_UPDATED, ANSWER_SECONDS)
+            outcome = unspoken.result(ANSWER_SECONDS).outcome
+
+        window = joined_agent.window()
+        assert (refusal_of(refused), while_it_renders, outcome, told, window["place_floor"], window["entries"]) == (
+            TAKEN,
+            "taken",
+            {"refused": "style_unavailable"},
+            True,
+            "free",
+            [],
+        )
 
 
 def it_is_silent(scene, fake_speech):
@@ -448,7 +480,7 @@ class TestTheFloorIsFree:
         assert answers == [SPOKEN] * 3
 
     def test_call_167_not_between_two_sentences_while_the_speakers_next_one_renders(self, two_agents, speech_origin):
-        """CALL-167; row 12 of the scenario matrix."""
+        """CALL-167, CALL-458; rows 12 and 29 of the scenario matrix."""
         speak(two_agents)
         holds_the_speech(speech_origin)
         with ThreadPoolExecutor(max_workers=1) as pool:
@@ -458,9 +490,15 @@ class TestTheFloorIsFree:
 
             refused = second_speaks(two_agents)
 
+            floor = two_agents.window(two_agents.second_token)["place_floor"]
             waits = still_waiting(two_agents, next_one)
             speech_origin.release[SPEECH_PATH].set()
-            assert (refusal_of(refused), waits, next_one.result(ANSWER_SECONDS).outcome) == (TAKEN, True, SPOKEN)
+            assert (refusal_of(refused), floor, waits, next_one.result(ANSWER_SECONDS).outcome) == (
+                TAKEN,
+                "taken",
+                True,
+                SPOKEN,
+            )
 
     @pytest.mark.usefixtures("tokens_lapse_within_a_lease")
     def test_call_167_when_the_speakers_token_lapses_after_it_took_the_floor(
