@@ -1,6 +1,7 @@
 """The hearing socket of a seat, opened as that seat's browser opens it, for the tests of the hearing route."""
 
-from contextlib import contextmanager
+from concurrent.futures import CancelledError
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
@@ -33,12 +34,19 @@ def hop(scene, *, seat=None, login=...):
     """The hearing socket of a seat, opened as that seat's browser opens it; the owner's seat and login by default, and
     no login at all for `None`."""
     seat = scene.owner if seat is None else seat
-    with scene.call.client.websocket_connect(
+    connection = scene.call.client.websocket_connect(
         f"{HEARING_PATH}/{seat.participant_id}", headers=handshake_headers(scene.owner_login if login is ... else login)
-    ) as socket:
+    )
+    socket = connection.__enter__()
+    try:
         yield socket
         if (wait := _BEFORE_LEAVING.get()) is not None:
             wait()
+    finally:
+        # Leaving cancels the route where it stands. A cancel that meets the speech client closing its session reaches
+        # the test client as the route's own, which it raises here; the block's own failure must stand.
+        with suppress(CancelledError):
+            connection.__exit__(None, None, None)
 
 
 def closed_with(socket):

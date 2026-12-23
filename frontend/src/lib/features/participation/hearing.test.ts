@@ -28,6 +28,8 @@ const TEXT_FRAME = { kind: "hop", close: HopClose.TEXT_FRAME } as const;
 const FRAME_TOO_LARGE = { kind: "hop", close: HopClose.FRAME_TOO_LARGE } as const;
 const NO_TOKEN = { kind: "socket", code: HEARING_CLOSE.NO_TOKEN } as const;
 const CONTEXT_STOPPED = { kind: "local", failure: "context-stopped" } as const;
+const SEAT_AWAY = { kind: "socket", code: HEARING_CLOSE.SEAT_AWAY } as const;
+const NETWORK_DROPPED = { kind: "socket", code: 1006 } as const;
 const ENDS_THAT_REOPEN = [
     { how: HopClose.NORMAL, end: ENDED_IN_ORDER },
     { how: HopClose.OVER_CAP, end: OVER_THE_HOLD },
@@ -288,7 +290,6 @@ describe("a capture the page leaves closed", () => {
         { how: "a socket that dropped", end: { kind: "socket", code: 1006 } },
         { how: "a socket refused for its session", end: { kind: "socket", code: 1008 } },
         { how: "the seat being unknown", end: { kind: "socket", code: HEARING_CLOSE.NO_SEAT } },
-        { how: "the seat being away", end: { kind: "socket", code: HEARING_CLOSE.SEAT_AWAY } },
         { how: "nobody hearing the seat", end: { kind: "socket", code: HEARING_CLOSE.NOBODY_HEARS } },
     ] as const)("CALL-380: reports itself closed once after $how", async ({ end }) => {
         const capture = freshCapture();
@@ -418,5 +419,126 @@ describe("a capture that streams after the page left one closed", () => {
         await source.started[0]?.stream();
 
         expect(closedReports).toEqual([]);
+    });
+});
+
+describe("a capture when the session turns live", () => {
+    function heardCapture() {
+        const capture = freshCapture();
+        capture.setStream(stream("microphone"));
+        capture.setHearers(1);
+        return capture;
+    }
+
+    it("CALL-380, CALL-445: waits for the session after a hop refused because the seat was away, which it does not report", async () => {
+        const capture = heardCapture();
+        await captures.started[0]?.end(SEAT_AWAY);
+        const whileAway = [live().length, captures.started.length, [...closedReports]];
+
+        capture.sessionLive();
+
+        expect([whileAway, live().length, captures.started.length, closedReports]).toEqual([[0, 1, []], 1, 2, []]);
+    });
+
+    it("CALL-445: opens once more when the refusal of the old attempt arrives after the session turned live, and waits at the next one", async () => {
+        const capture = heardCapture();
+        capture.sessionLive();
+
+        await captures.started[0]?.end(SEAT_AWAY);
+        const afterTheLateRefusal = [live().length, captures.started.length];
+        await captures.started[1]?.end(SEAT_AWAY);
+
+        expect([afterTheLateRefusal, live().length, captures.started.length, closedReports]).toEqual([
+            [1, 2],
+            0,
+            2,
+            [],
+        ]);
+    });
+
+    it("CALL-446: opens once more when the network's drop of its socket arrives after the session turned live, which spends the reopening that turn allowed", async () => {
+        const capture = heardCapture();
+        capture.sessionLive();
+
+        await captures.started[0]?.end(NETWORK_DROPPED);
+        const afterTheLateDrop = [live().length, captures.started.length, [...closedReports]];
+        await captures.started[1]?.end(OVER_THE_HOLD);
+
+        expect([afterTheLateDrop, live().length, captures.started.length, closedReports]).toEqual([
+            [1, 2, []],
+            0,
+            2,
+            [true],
+        ]);
+    });
+
+    it("CALL-445: spends no reopening on a capture opened after the late refusal", async () => {
+        const capture = heardCapture();
+        capture.sessionLive();
+        await captures.started[0]?.end(SEAT_AWAY);
+
+        await captures.started[1]?.end(OVER_THE_HOLD);
+
+        expect([live().length, captures.started.length]).toEqual([1, 3]);
+    });
+
+    it.each([
+        { how: "a socket that dropped with the network", ends: [NETWORK_DROPPED] },
+        { how: "the reopening spent", ends: [ENDED_IN_ORDER, ENDED_IN_ORDER] },
+        { how: "a worklet refused", ends: [{ kind: "local", failure: "worklet-refused" }] as const },
+        { how: "the service failing", ends: [SERVICE_FAILED] },
+    ])("CALL-426, CALL-444: opens a capture again after $how", async ({ ends }) => {
+        const capture = heardCapture();
+        for (const [index, end] of ends.entries()) await captures.started[index]?.end(end);
+        const whileClosed = live().length;
+
+        capture.sessionLive();
+
+        expect([whileClosed, live().length, captures.started.length]).toEqual([0, 1, ends.length + 1]);
+    });
+
+    it("CALL-443: reports the capture that streams again after one that dropped with the network", async () => {
+        const capture = heardCapture();
+        await captures.started[0]?.end(NETWORK_DROPPED);
+
+        capture.sessionLive();
+        await captures.started[1]?.stream();
+
+        expect(closedReports).toEqual([true, false]);
+    });
+
+    it("CALL-443, CALL-444: leaves a running capture alone, and opens again when the server's end of its hop arrives", async () => {
+        const capture = heardCapture();
+        await captures.started[0]?.end(ENDED_IN_ORDER);
+
+        capture.sessionLive();
+        const afterTheTurn = [live().length, captures.started.length];
+        await captures.started[1]?.end(ENDED_IN_ORDER);
+
+        expect([afterTheTurn, live().length, captures.started.length]).toEqual([[1, 2], 1, 3]);
+    });
+
+    it("CALL-372, CALL-444: keeps a capture that ended busy closed until the server frees the service", async () => {
+        const capture = heardCapture();
+        await captures.started[0]?.end(BUSY);
+
+        capture.sessionLive();
+        const afterTheTurn = captures.started.length;
+        capture.serviceFreed();
+
+        expect([afterTheTurn, live().length, captures.started.length]).toEqual([1, 1, 2]);
+    });
+
+    it.each([
+        { how: "no agent hears the person", hearers: 0, microphone: stream("microphone") },
+        { how: "the page holds no microphone", hearers: 1, microphone: null },
+    ])("CALL-443: opens nothing while $how", ({ hearers, microphone }) => {
+        const capture = freshCapture();
+        capture.setStream(microphone);
+        capture.setHearers(hearers);
+
+        capture.sessionLive();
+
+        expect(captures.started).toHaveLength(0);
     });
 });

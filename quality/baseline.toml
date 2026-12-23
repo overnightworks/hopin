@@ -16,10 +16,10 @@
 "installedGame" = 71
 
 [function_lines."frontend/src/lib/features/participation/index.ts"]
-"installWith" = 296
+"installWith" = 294
 
 [function_lines."frontend/src/lib/features/participation/page.fixture.ts"]
-"installedParticipation" = 148
+"installedParticipation" = 139
 
 [function_lines."frontend/src/lib/ui/pip.ts"]
 "pictureInPicture" = 68
@@ -29,7 +29,6 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 
 [adapter_imports]
 "tests/config" = 1
-"tests/participation" = 1
 "tests/signaling" = 1
 
 [test_twins]
