@@ -13,6 +13,7 @@ from hopin.participation.vocabulary import (
     LOOK_MAX_BYTES,
     LOOK_MAX_PIXELS,
     LOOK_PART_CHARACTERS,
+    VOICE_SOUNDS_SEGMENT,
     HearingClose,
     HoldOutcome,
 )
@@ -205,7 +206,7 @@ def test_render_frame_type_unmapped_field_type_fails_generation() -> None:
     class RoomClosedFrame:
         TYPE: ClassVar[SignalType] = SignalType.ROOM_CLOSED
 
-        wait_seconds: float
+        wait_seconds: bytes
 
     with pytest.raises(TypeError, match="wait_seconds"):
         generate_wire.render_frame_type(RoomClosedFrame)
@@ -362,6 +363,14 @@ def test_participation_wire_carries_the_bounds_of_a_look(tmp_path: Path) -> None
     assert f"export const LOOK_MAX_PIXELS = {LOOK_MAX_PIXELS};\n" in rendered
     assert f"export const LOOK_MAX_BYTES = {LOOK_MAX_BYTES};\n" in rendered
     assert f"export const LOOK_PART_CHARACTERS = {LOOK_PART_CHARACTERS};\n" in rendered
+
+
+def test_participation_wire_types_a_timed_sound_and_the_segment_its_lines_are_read_at(tmp_path: Path) -> None:
+    """CALL-464."""
+    rendered = participation_wire(tmp_path)
+
+    assert "export interface SpokenSound {\n    ipa: string;\n    start: number;\n    end: number;\n}\n" in rendered
+    assert f'export const VOICE_SOUNDS_SEGMENT = "{VOICE_SOUNDS_SEGMENT}";\n' in rendered
 
 
 def written_by_main(root: Path) -> dict[Path, str]:
