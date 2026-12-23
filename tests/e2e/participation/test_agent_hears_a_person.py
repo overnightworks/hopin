@@ -254,7 +254,7 @@ def owner_on_a_tapped_socket(
 def test_a_person_whose_signaling_connection_drops_and_returns_is_heard_again_without_touching_anything(
     owner_on_a_tapped_socket: Owner, signaling_tap: SignalingTap
 ) -> None:
-    """CALL-443, CALL-362: Cutting the signaling connection parks the seat, which ends its hop and refuses the one the
+    """CALL-443, CALL-445, CALL-362: Cutting the signaling connection parks the seat, which ends its hop and refuses the one the
     page opens in its place, and takes the seat's marks away; once the session is live again the page opens a hop by
     itself, the speech service hears the person, and every seat's mark shows the person heard."""
     owner = owner_on_a_tapped_socket

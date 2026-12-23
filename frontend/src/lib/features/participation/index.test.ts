@@ -356,7 +356,7 @@ describe("a person's microphone capture", () => {
         ]);
     });
 
-    it("CALL-443: opens the hop again when the session turns live after one refused as away, and reports nothing", async () => {
+    it("CALL-443, CALL-445: opens the hop again when the session turns live after one refused as away, and reports nothing", async () => {
         const page = await joinedAgent();
         record(page, true);
         page.hear(MICROPHONE);

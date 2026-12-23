@@ -430,7 +430,7 @@ describe("a capture when the session turns live", () => {
         return capture;
     }
 
-    it("CALL-380, CALL-443: waits for the session after a hop refused because the seat was away, which it does not report", async () => {
+    it("CALL-380, CALL-445: waits for the session after a hop refused because the seat was away, which it does not report", async () => {
         const capture = heardCapture();
         await captures.started[0]?.end(SEAT_AWAY);
         const whileAway = [live().length, captures.started.length, [...closedReports]];
@@ -440,7 +440,7 @@ describe("a capture when the session turns live", () => {
         expect([whileAway, live().length, captures.started.length, closedReports]).toEqual([[0, 1, []], 1, 2, []]);
     });
 
-    it("CALL-443: opens once more when the refusal of the old attempt arrives after the session turned live, and waits at the next one", async () => {
+    it("CALL-445: opens once more when the refusal of the old attempt arrives after the session turned live, and waits at the next one", async () => {
         const capture = heardCapture();
         capture.sessionLive();
 
@@ -456,7 +456,7 @@ describe("a capture when the session turns live", () => {
         ]);
     });
 
-    it("CALL-443: opens once more when the network's drop of its socket arrives after the session turned live, which spends the reopening that turn allowed", async () => {
+    it("CALL-446: opens once more when the network's drop of its socket arrives after the session turned live, which spends the reopening that turn allowed", async () => {
         const capture = heardCapture();
         capture.sessionLive();
 
@@ -472,7 +472,7 @@ describe("a capture when the session turns live", () => {
         ]);
     });
 
-    it("CALL-443: spends no reopening on a capture opened after the late refusal", async () => {
+    it("CALL-445: spends no reopening on a capture opened after the late refusal", async () => {
         const capture = heardCapture();
         capture.sessionLive();
         await captures.started[0]?.end(SEAT_AWAY);
@@ -487,7 +487,7 @@ describe("a capture when the session turns live", () => {
         { how: "the reopening spent", ends: [ENDED_IN_ORDER, ENDED_IN_ORDER] },
         { how: "a worklet refused", ends: [{ kind: "local", failure: "worklet-refused" }] as const },
         { how: "the service failing", ends: [SERVICE_FAILED] },
-    ])("CALL-426, CALL-443: opens a capture again after $how", async ({ ends }) => {
+    ])("CALL-426, CALL-444: opens a capture again after $how", async ({ ends }) => {
         const capture = heardCapture();
         for (const [index, end] of ends.entries()) await captures.started[index]?.end(end);
         const whileClosed = live().length;
@@ -507,7 +507,7 @@ describe("a capture when the session turns live", () => {
         expect(closedReports).toEqual([true, false]);
     });
 
-    it("CALL-443: leaves a running capture alone, and opens again when the server's end of its hop arrives", async () => {
+    it("CALL-444: leaves a running capture alone, and opens again when the server's end of its hop arrives", async () => {
         const capture = heardCapture();
         await captures.started[0]?.end(ENDED_IN_ORDER);
 
@@ -518,7 +518,7 @@ describe("a capture when the session turns live", () => {
         expect([afterTheTurn, live().length, captures.started.length]).toEqual([[1, 2], 1, 3]);
     });
 
-    it("CALL-372, CALL-443: keeps a capture that ended busy closed until the server frees the service", async () => {
+    it("CALL-372, CALL-444: keeps a capture that ended busy closed until the server frees the service", async () => {
         const capture = heardCapture();
         await captures.started[0]?.end(BUSY);
 
