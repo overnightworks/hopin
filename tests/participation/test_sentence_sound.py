@@ -1,8 +1,21 @@
-"""How far every seat heard a sentence, read from the word marks of its sound and the smallest played time."""
+"""How far every seat heard a sentence, read from the word marks of its sound and the smallest played time, and
+which of the sounds speech times are kept for the seats to read."""
+
+import asyncio
+import json
+import math
 
 import pytest
 
-from hopin.participation.sentence_sound import SoundMarks, WordEnd, WordMarks
+from hopin.participation.sentence_sound import (
+    SoundLength,
+    SoundMarks,
+    SpokenSound,
+    VoiceSentenceMarks,
+    WordEnd,
+    fill,
+)
+from hopin.participation.voice import VoiceStore
 
 pytestmark = pytest.mark.integration
 
@@ -17,7 +30,7 @@ def marked(*voice_sentences):
     sentence whose words were not proven."""
     marks = SoundMarks()
     for words in voice_sentences:
-        marks.add(WordMarks(None if words is None else tuple(WordEnd(*word) for word in words)))
+        marks.add(VoiceSentenceMarks(None if words is None else tuple(WordEnd(*word) for word in words)))
     return marks
 
 
@@ -133,3 +146,67 @@ def test_call_226_the_last_end_is_known_only_once_the_stream_finished_with_every
 def test_call_241_the_known_ends_are_the_marked_word_ends_in_milliseconds(voice_sentences, expected):
     """CALL-241."""
     assert marked(*voice_sentences).known_ends_ms(FOUR_WORDS_TEXT) == expected
+
+
+def sound(ipa="a", start=0.0, end=0.1):
+    return SpokenSound(ipa, start, end)
+
+
+def a_run_of(count, *, start=0.0):
+    return tuple(sound(start=start, end=start) for _ in range(count))
+
+
+@pytest.mark.parametrize(
+    ("voice_sentences", "kept"),
+    [
+        pytest.param([(sound("a"),)], [0], id="an-ipa-of-1-code-point"),
+        pytest.param([(sound("a" * 16),)], [0], id="an-ipa-of-16-code-points"),
+        pytest.param([(sound(""),)], [], id="an-empty-ipa"),
+        pytest.param([(sound("a" * 17),)], [], id="an-ipa-of-17-code-points"),
+        pytest.param([(sound(start=0.0),)], [0], id="a-start-of-0"),
+        pytest.param([(sound(start=-0.001),)], [], id="a-start-before-0"),
+        pytest.param([(sound(start=0.1, end=0.1),)], [0], id="an-end-at-its-start"),
+        pytest.param([(sound(start=0.1, end=0.099),)], [], id="an-end-before-its-start"),
+        pytest.param([(sound(start=math.nan),)], [], id="a-start-that-is-no-number"),
+        pytest.param([(sound(end=math.nan),)], [], id="an-end-that-is-no-number"),
+        pytest.param([(sound(end=math.inf),)], [], id="an-endless-end"),
+        pytest.param([(sound(start=math.inf, end=math.inf),)], [], id="an-endless-start"),
+        pytest.param(
+            [(sound(start=0.2, end=0.3), sound(start=0.2, end=0.3))], [0], id="two-sounds-that-start-together"
+        ),
+        pytest.param([(sound(start=0.2, end=0.3), sound(start=0.1, end=0.3))], [], id="a-fall-inside-a-voice-sentence"),
+        pytest.param(
+            [(sound(start=0.2, end=0.3),), (sound(start=0.1, end=0.3),)], [0], id="a-fall-against-the-last-kept-sound"
+        ),
+        pytest.param([(sound(""),), (sound(),)], [1], id="a-good-voice-sentence-after-a-bad-one"),
+        pytest.param(
+            [(sound(start=0.2, end=0.3), sound(start=0.1, end=0.3)), (sound(start=0.0, end=0.1),)],
+            [1],
+            id="a-refused-voice-sentence-moves-no-last-start",
+        ),
+        pytest.param([(), (sound(),)], [1], id="a-voice-sentence-without-sounds-has-no-line"),
+        pytest.param([a_run_of(4096)], [0], id="4096-sounds"),
+        pytest.param([a_run_of(4097)], [], id="4097-sounds"),
+        pytest.param([a_run_of(4095), a_run_of(1)], [0, 1], id="4096-sounds-over-two-voice-sentences"),
+        pytest.param([a_run_of(4096), a_run_of(1)], [0], id="a-voice-sentence-past-4096-sounds"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_call_465_a_voice_sentences_sounds_are_kept_only_within_the_bounds(voice_sentences, kept):
+    """CALL-465."""
+
+    async def pieces():
+        for sounds in voice_sentences:
+            yield VoiceSentenceMarks(None, sounds)
+        yield SoundLength(1500)
+
+    voice = VoiceStore().open("room", "agent")
+    ended = asyncio.get_running_loop().create_future()
+
+    await fill(voice, ended, SoundMarks(), pieces(), lambda seconds: None)
+
+    lines = [json.loads(line) async for line in voice.read_sounds()]
+    assert [[(each["ipa"], each["start"], each["end"]) for each in line] for line in lines] == [
+        [(each.ipa, each.start, each.end) for each in voice_sentences[index]] for index in kept
+    ]
+    assert ended.result() == 1500

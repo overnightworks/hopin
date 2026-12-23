@@ -2,6 +2,7 @@
 issuer, and the sound fetched at the route the seats are told."""
 
 import asyncio
+import json
 import secrets
 from functools import partial
 
@@ -16,6 +17,7 @@ from speech_client.wire import (
     WORKLOAD_TOKEN_HEADER,
     Language,
     RefusalCode,
+    Sound,
     VoiceId,
 )
 
@@ -24,7 +26,12 @@ from hopin.agent.speaking import HEALTH_MAX_BYTES
 from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import SPEAK_MAX_CHARACTERS
 from hopin.participation.feature import Participation
-from hopin.participation.vocabulary import VOICE_PATH, VOICE_RECOVERY_SECONDS, ParticipationSignal
+from hopin.participation.vocabulary import (
+    VOICE_PATH,
+    VOICE_RECOVERY_SECONDS,
+    VOICE_SOUNDS_SEGMENT,
+    ParticipationSignal,
+)
 from hopin.rooms.reference import room_reference
 from tests.participation.support.speaking_scene import (
     ANSWER_SECONDS,
@@ -653,20 +660,46 @@ class TestAVoiceSpeechDoesNotName:
         )
 
 
+def test_call_464_a_seat_reads_the_sounds_of_a_voice_as_ndjson_lines_no_store(joined_agent, speech_origin):
+    """CALL-464."""
+    sounds_of_hallo = (Sound(ipa="h", start=0.0, end=0.05), Sound(ipa="a", start=0.05, end=0.1))
+    speaking(speech_origin, event_stream(SOUND, sounds=sounds_of_hallo))
+    speak(joined_agent)
+    voice_id = joined_agent.member.frame_of_type(VOICE)["voice_id"]
+
+    fetched = joined_agent.call.voice(joined_agent.member_login, f"{VOICE_PATH}/{voice_id}/{VOICE_SOUNDS_SEGMENT}")
+
+    assert (
+        fetched.status_code,
+        fetched.headers["content-type"],
+        fetched.headers["cache-control"],
+        [json.loads(line) for line in fetched.text.splitlines()],
+    ) == (
+        200,
+        "application/x-ndjson",
+        "no-store",
+        [[{"ipa": "h", "start": 0.0, "end": 0.05}, {"ipa": "a", "start": 0.05, "end": 0.1}]],
+    )
+
+
 class TestTheVoiceRoute:
+    @pytest.fixture(params=["", f"/{VOICE_SOUNDS_SEGMENT}"], ids=["the-sound", "its-sounds"])
+    def answer_segment(self, request):
+        return request.param
+
     @pytest.fixture
-    def path(self, joined_agent):
+    def path(self, joined_agent, answer_segment):
         speak(joined_agent)
-        return f"{VOICE_PATH}/{joined_agent.member.frame_of_type(VOICE)['voice_id']}"
+        return f"{VOICE_PATH}/{joined_agent.member.frame_of_type(VOICE)['voice_id']}{answer_segment}"
 
     def test_call_60_a_signed_in_person_with_no_seat_in_the_room_gets_nothing(self, joined_agent, path):
-        """CALL-60, CALL-130."""
+        """CALL-60, CALL-130, CALL-464."""
         [_, stranger] = joined_agent.call.member()
 
         assert joined_agent.call.voice(stranger, path).status_code == 404
 
     def test_call_60_without_a_session_the_gate_answers_before_the_route(self, joined_agent, path):
-        """CALL-60."""
+        """CALL-60, CALL-464."""
         assert joined_agent.call.client.get(path, headers={"accept": "*/*"}).status_code == 401
 
     def test_call_60_the_seat_check_runs_on_the_event_loop_which_changes_the_seats(
@@ -691,8 +724,8 @@ class TestTheVoiceRoute:
 
         assert (fetched.status_code, runs_in_the_loop) == (200, [True])
 
-    def test_call_60_an_id_nobody_was_told_gets_nothing(self, joined_agent, path):
-        """CALL-60, CALL-130."""
-        unknown = f"{VOICE_PATH}/{secrets.token_urlsafe(16)}"
+    def test_call_60_an_id_nobody_was_told_gets_nothing(self, joined_agent, path, answer_segment):
+        """CALL-60, CALL-130, CALL-464."""
+        unknown = f"{VOICE_PATH}/{secrets.token_urlsafe(16)}{answer_segment}"
 
         assert joined_agent.call.voice(joined_agent.member_login, unknown).status_code == 404

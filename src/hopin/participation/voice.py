@@ -1,5 +1,5 @@
 """The sounds a call's seats fetch: each is kept under an unguessable id while it waits or plays, grows as its chunks
-arrive and is served to the seats of its room only."""
+arrive, with the timed sounds speech gave for it beside it, and is served to the seats of its room only."""
 
 import asyncio
 import secrets
@@ -18,47 +18,46 @@ if TYPE_CHECKING:
 
 ID_BYTES: Final = 16
 WAV_MEDIA_TYPE: Final = "audio/wav"
+NDJSON_MEDIA_TYPE: Final = "application/x-ndjson"
 
 
 class VoiceBrokenError(Exception):
     """A sound's stream failed before the whole of it was kept."""
 
 
-class StoredVoice:
-    """A kept sound: its id, the path it is fetched at and the chunks held so far. A reader gets them from the start
-    and then each one as it arrives, until the sound is finished, which ends the reader, or broken, which fails it."""
+class _GrowingBody:
+    """The pieces held so far of an answer that grows. A reader gets them from the start and then each one as it
+    arrives, until the body is finished, which ends the reader, or broken, which fails it."""
 
-    def __init__(self, voice_id: str) -> None:
-        self.id = voice_id
-        self.path = f"{VOICE_PATH}/{voice_id}"
-        self._chunks: list[bytes] = []
+    def __init__(self) -> None:
+        self._pieces: list[bytes] = []
         self._finished = False
         self._broken = False
         self._changed = asyncio.Event()
 
-    def append(self, chunk: bytes) -> None:
+    def append(self, piece: bytes) -> None:
         if not self._finished and not self._broken:
-            self._chunks.append(chunk)
+            self._pieces.append(piece)
             self._wake_readers()
 
     def finish(self) -> None:
-        """The sound ends here: whole, or dropped, which stops every reader without a failure, unless it broke off."""
+        """The body ends here, unless it broke off."""
         if not self._broken:
             self._finished = True
             self._wake_readers()
 
     def break_off(self) -> None:
-        """The sound's stream failed: every reader fails where it stands, unless the sound ended."""
+        """Every reader fails where it stands, unless the body ended."""
         if not self._finished:
             self._broken = True
             self._wake_readers()
 
     async def read(self) -> AsyncIterator[bytes]:
-        """Every chunk from the first, each as it arrives; raises `VoiceBrokenError` where the sound broke off."""
+        """Every piece from the first, each as it arrives; raises `VoiceBrokenError` where the body broke off."""
         position = 0
         while True:
-            while position < len(self._chunks):
-                yield self._chunks[position]
+            while position < len(self._pieces):
+                yield self._pieces[position]
                 position += 1
             if self._finished:
                 return
@@ -69,6 +68,42 @@ class StoredVoice:
     def _wake_readers(self) -> None:
         self._changed.set()
         self._changed = asyncio.Event()
+
+
+class StoredVoice:
+    """A kept sound: its id, the path it is fetched at, the chunks held so far and the lines of its timed sounds. A
+    reader of either gets it from its start and then each piece as it arrives, until the sound is finished, which ends
+    the reader. A sound that broke off fails its own readers and ends those of its lines."""
+
+    def __init__(self, voice_id: str) -> None:
+        self.id = voice_id
+        self.path = f"{VOICE_PATH}/{voice_id}"
+        self._sound = _GrowingBody()
+        self._sounds = _GrowingBody()
+
+    def append(self, chunk: bytes) -> None:
+        self._sound.append(chunk)
+
+    def append_sounds(self, line: bytes) -> None:
+        self._sounds.append(line)
+
+    def finish(self) -> None:
+        """The sound ends here: whole, or dropped, which stops every reader without a failure, unless it broke off."""
+        self._sound.finish()
+        self._sounds.finish()
+
+    def break_off(self) -> None:
+        """The sound's stream failed: every reader of the sound fails where it stands, unless the sound ended."""
+        self._sound.break_off()
+        self._sounds.finish()
+
+    def read(self) -> AsyncIterator[bytes]:
+        """Every chunk from the first, each as it arrives; raises `VoiceBrokenError` where the sound broke off."""
+        return self._sound.read()
+
+    def read_sounds(self) -> AsyncIterator[bytes]:
+        """Every line of the timed sounds from the first, each as it arrives."""
+        return self._sounds.read()
 
 
 @dataclass(frozen=True)
@@ -128,18 +163,44 @@ class VoiceStore:
             self._by_id.pop(voice_id).voice.finish()
 
 
+async def _admitted_voice(
+    store: VoiceStore, holds_seat: Callable[[str, str], Awaitable[bool]], request: Request, voice_id: str
+) -> StoredVoice:
+    """The sound a request asks for: only a signed-in account that holds a seat in the sound's room gets it, anyone else
+    the 404 an unknown id gets."""
+    user = admitted_user(request)
+    stored = store.get(voice_id)
+    room_id = store.room_of(voice_id)
+    if user is None or stored is None or room_id is None or not await holds_seat(user.id, room_id):
+        raise HTTPException(status_code=404)
+    return stored
+
+
+def _streamed(body: AsyncIterator[bytes], media_type: str) -> Response:
+    return StreamingResponse(body, media_type=media_type, headers={"Cache-Control": "no-store"})
+
+
 def voice_endpoint(
     store: VoiceStore, holds_seat: Callable[[str, str], Awaitable[bool]]
 ) -> Callable[[Request, str], Awaitable[Response]]:
-    """The route of a sound, at `VOICE_PATH` and the voice's id: a signed-in account that holds a seat in the sound's
-    room gets it from its start as it grows, no one else."""
+    """The route of a sound, at `VOICE_PATH` and the voice's id: the seats of its room get it from its start as it
+    grows, no one else."""
 
     async def voice(request: Request, voice_id: str) -> Response:
-        user = admitted_user(request)
-        stored = store.get(voice_id)
-        room_id = store.room_of(voice_id)
-        if user is None or stored is None or room_id is None or not await holds_seat(user.id, room_id):
-            raise HTTPException(status_code=404)
-        return StreamingResponse(stored.read(), media_type=WAV_MEDIA_TYPE, headers={"Cache-Control": "no-store"})
+        stored = await _admitted_voice(store, holds_seat, request, voice_id)
+        return _streamed(stored.read(), WAV_MEDIA_TYPE)
 
     return voice
+
+
+def voice_sounds_endpoint(
+    store: VoiceStore, holds_seat: Callable[[str, str], Awaitable[bool]]
+) -> Callable[[Request, str], Awaitable[Response]]:
+    """The route of a sound's timed sounds, at its route and `VOICE_SOUNDS_SEGMENT`: admitted as the sound is, one JSON
+    line for each voice sentence that has sounds."""
+
+    async def voice_sounds(request: Request, voice_id: str) -> Response:
+        stored = await _admitted_voice(store, holds_seat, request, voice_id)
+        return _streamed(stored.read_sounds(), NDJSON_MEDIA_TYPE)
+
+    return voice_sounds

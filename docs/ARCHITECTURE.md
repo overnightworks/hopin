@@ -118,11 +118,13 @@ sequenceDiagram
     participant B as Every seat's browser
     G->>H: POST /mcp, speak(text)
     H->>SP: the text, the agent's exchanged token, HopIn's workload token
-    SP-->>H: sound, chunk by chunk (kept in memory)
+    SP-->>H: sound, chunk by chunk, then the marks of its words and sounds (kept in memory)
     H-->>B: agent_voice frame over /ws
     H-->>G: answers when the sentence starts
     B->>H: GET /api/game/voice/id
     H-->>B: the sound, unchanged
+    B->>H: GET /api/game/voice/id/sounds, where the agent shows a figure
+    H-->>B: the timed sounds, line by line, for the figure's mouth
     Note over S,G: hearing hop, only while that person's switch for the agent is on
     S->>H: microphone sound over /ws/hearing
     H->>SP: the sound, forwarded unread
@@ -172,7 +174,7 @@ Each line: what the party sees and what HopIn trusts of it.
 - **An agent with an account of its own** is trusted for its standing alone: it accepts only an invitation its owner or a holder of its owner's callers group opened for it and never adds or hosts. Its token exchanged for the speech audience is held in memory; with the video on, a token exchanged for the video audience alone at its accept opens its video session and is held nowhere. Its row's key in the control is a keyed pseudonym of its account under the session signing key and grants no right: every add and send-away is decided on the facts of the call at the act, the owner's own by their account and everyone else's by a fresh read of the person's groups, so a failed read leaves only the owner's and the host's right.
 - **A figure source** (`HOPIN_FIGURE_SOURCES`) is a host the operator allows; HopIn sends it one credential-less GET for a figure, a clip or a persona's room and trusts none of the answer beyond the size bound (4 MiB for a room), the named sha256 and a glTF header; the source decides where its one redirect to https goes.
 - **The LiteLLM gateway** receives per run HopIn's key, the quiz prompt, the given answers with players' names and the tapper's fingerprint; HopIn trusts one cut line from it, shown as text.
-- **The speech service** is the operator's own, on an isolated network over plain HTTP; it receives a line's text, the starter's or agent's token, HopIn's workload token and, while an agent hears, a member's microphone sound. HopIn trusts it to answer one bounded sound, serves that unchanged and reads its word marks only where their ends lie inside the text and rise, else as no marks, and trusts the wait a busy answer names.
+- **The speech service** is the operator's own, on an isolated network over plain HTTP; it receives a line's text, the starter's or agent's token, HopIn's workload token and, while an agent hears, a member's microphone sound. HopIn trusts it to answer one bounded sound, serves that unchanged and reads its word marks only where their ends lie inside the text and rise, else as no marks, and trusts the wait a busy answer names. Its sounds are the sentence in phonetic writing: HopIn relays those of a voice sentence to the room's seats only within the bounds of CALL-465, never logs them and keeps them no longer than the sound.
 - **The video service** (`HOPIN_VIDEO__ORIGIN`) is the operator's own, on an isolated network over plain HTTP; it receives an agent's token exchanged for the video audience alone, HopIn's workload token and a TURN credential for the relay it is to use. HopIn trusts only its events and its health, never what the session shows. It holds the card's one place for a session's whole length, which is the agent's place in the call.
 - **The shared Redis** is trusted to hold the windows and every running call and to answer; it has no password and only the `hopin` namespace reaches it. For every running call it holds:
   - its rooms: host account id and name, lock, members, and the agent places with the ids of the accounts of the agents that have one of their own;

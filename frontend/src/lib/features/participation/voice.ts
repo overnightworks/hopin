@@ -1,5 +1,6 @@
 import type { Held, Playback, Player } from "overnightworks-speech-browser";
 import type { AgentSentence } from "#lib/call/feature-port.ts";
+import { spokenSounds } from "./spokenSounds.ts";
 import { HOLD_OUTCOME, VOICE_PATH, type FIGURE_MOOD } from "./wire.ts";
 
 export type PlayerFactory = () => Player;
@@ -16,10 +17,10 @@ export interface VoiceHold {
     readonly wordEndsMs: readonly number[];
 }
 
-/** What the person's browser plays of the agents' sentences: each agent's voices go to a player of its own, in the order they arrive, and the agent counts as speaking from the start of one of its sounds to its end, except while its player is paused. A sound plays while its route's body still arrives, and one whose body breaks off ends where it broke. */
+/** What the person's browser plays of the agents' sentences: each agent's voices go to a player of its own, in the order they arrive, and the agent counts as speaking from the start of one of its sounds to its end, except while its player is paused. A sound plays while its route's body still arrives, and one whose body breaks off ends where it broke. The sentence of a sound carries the timed sounds read for it so far. */
 export interface AgentVoices {
-    /** Queues the voice of the route's id, spoken with `mood`, behind the agent's earlier ones; the agent's first voice creates its player. */
-    play(agentId: string, voiceId: string, mood?: FIGURE_MOOD): void;
+    /** Queues the voice of the route's id, spoken with `mood`, behind the agent's earlier ones; the agent's first voice creates its player. Where the agent `drawsFigure` and is not muted, the voice's timed sounds are read for it until its playback ends. */
+    play(agentId: string, voiceId: string, mood?: FIGURE_MOOD, drawsFigure?: boolean): void;
     /** Holds the agent's player where the sound of the hold's `voiceId` is, which also holds the sounds that arrive meanwhile, and reports the agent silent until `resume`. The sound holds at the first of the hold's word ends after its played position, and at once when it has none, has not started here or is past the last end. When the sentence `playsOut` the sound ends on this browser's own clock first and the player holds before any next sound. The agent counts as speaking until the hold settles, and paused after it, unless a stop, a mute, a resume or a close came first; a hold at once pauses it from the call. Answers how the hold went: where the sound held, or that the sound had ended (also by a mute after its start) with the seconds it had played, and `overtaken` when no sound of that voice had started playing here by the hold: none was handed over, the agent was stopped or muted before the sound started, the sound ended before a later one ended, it was refused or failed before its start, it still waits behind an earlier sound, or `voiceId` is absent; the player then holds the sounds that start later and sets the pause. */
     hold(agentId: string, hold: VoiceHold): Promise<HoldAnswer>;
     /** Lets the agent's player go on from where it paused, and reports the agent speaking again when a sound plays. */
@@ -39,8 +40,8 @@ interface AgentPlayer {
     open: boolean;
     playing: number;
     paused: boolean;
-    /** The sentence of the sound that started last, while a sound plays. */
-    sentence: AgentSentence | null;
+    /** The sound that started last. */
+    latest: Handed | undefined;
     /** What was last reported: the sentence while one is heard, else null. */
     reported: AgentSentence | null;
     /** The sounds handed over that wait or play, and the last one that ended, by their route's id, until the agent is stopped or muted. */
@@ -51,10 +52,11 @@ interface AgentPlayer {
     heard: Heard | undefined;
 }
 
-/** A sound handed to the agent's player, and whether it had started playing here. */
+/** A sound handed to the agent's player, whether it had started playing here, and the sentence it speaks, which a line of its timed sounds replaces. */
 interface Handed {
     readonly playback: Playback;
     started: boolean;
+    sentence: AgentSentence;
 }
 
 interface Heard {
@@ -68,7 +70,7 @@ function agentPlayer(player: Player): AgentPlayer {
         open: true,
         playing: 0,
         paused: false,
-        sentence: null,
+        latest: undefined,
         reported: null,
         playbacks: new Map(),
         lastEnded: undefined,
@@ -78,7 +80,8 @@ function agentPlayer(player: Player): AgentPlayer {
 
 // The agent is heard speaking while a sound plays and its player is not paused; a sound that starts inside a pause's ramp is heard only once the player resumes.
 function show(report: SentenceReport, agentId: string, held: AgentPlayer) {
-    const heard = held.paused || held.playing === 0 ? null : held.sentence;
+    const sounding = held.paused || held.playing === 0 ? undefined : held.latest;
+    const heard = sounding?.sentence ?? null;
     if (heard === held.reported) return;
     held.reported = heard;
     report(agentId, heard);
@@ -91,10 +94,9 @@ function retire(held: AgentPlayer, voiceId: string) {
 }
 
 // A refused or failed sound never starts, so it neither makes the agent speak nor shows an error.
-async function follow(report: SentenceReport, agentId: string, held: AgentPlayer, sound: Sound) {
-    const { playback, voiceId, mood } = sound;
+async function follow(report: SentenceReport, agentId: string, held: AgentPlayer, voiceId: string, handed: Handed) {
+    const { playback } = handed;
     const isOpen = () => held.open;
-    const handed: Handed = { playback, started: false };
     held.playbacks.set(voiceId, handed);
     const start = await playback.started;
     if (!isOpen()) return;
@@ -104,13 +106,40 @@ async function follow(report: SentenceReport, agentId: string, held: AgentPlayer
     }
     handed.started = true;
     held.playing += 1;
-    held.sentence = { voice: held.player.tap, mood };
+    held.latest = handed;
     show(report, agentId, held);
     await playback.ended;
     if (!isOpen()) return;
     held.playing -= 1;
     retire(held, voiceId);
     show(report, agentId, held);
+}
+
+// The sounds are read from the handing over, so a sentence starts with those that are there. The read ends with the playback, also with that of a closed player or of a sound that never started.
+async function followSounds(
+    report: SentenceReport,
+    agentId: string,
+    held: AgentPlayer,
+    voiceId: string,
+    handed: Handed,
+) {
+    const reading = new AbortController();
+    void handed.playback.ended.then(() => {
+        reading.abort();
+    });
+    const played = () => handed.playback.playedSeconds();
+    for await (const sounds of spokenSounds(voiceId, reading.signal)) {
+        handed.sentence = { ...handed.sentence, sounds: { sounds, played } };
+        if (held.open) show(report, agentId, held);
+    }
+}
+
+// Hands the agent's player the voice of the route's id and follows its sound, and reads its timed sounds where `readsSounds`.
+function handOver(report: SentenceReport, agentId: string, held: AgentPlayer, { voiceId, mood, readsSounds }: Voice) {
+    const playback = held.player.play(`${VOICE_PATH}/${voiceId}`);
+    const handed: Handed = { playback, started: false, sentence: { voice: held.player.tap, mood } };
+    void follow(report, agentId, held, voiceId, handed);
+    if (readsSounds) void followSounds(report, agentId, held, voiceId, handed);
 }
 
 // A stop ends the player's pause and every sound handed over so far, and what this browser heard of them.
@@ -216,13 +245,13 @@ function holdPlayer(
 
 type SentenceReport = (agentId: string, sentence: AgentSentence | null) => void;
 
-interface Sound {
-    readonly playback: Playback;
+interface Voice {
     readonly voiceId: string;
     readonly mood: FIGURE_MOOD | undefined;
+    readonly readsSounds: boolean;
 }
 
-/** `createPlayer` makes one player for each agent, because a player has one audio node; `report` is told, at the start of each of the agent's sounds, the sentence it speaks: the player's node and the sound's mood, and null once the agent is silent. */
+/** `createPlayer` makes one player for each agent, because a player has one audio node; `report` is told, at the start of each of the agent's sounds and with each line of its timed sounds, the sentence it speaks: the player's node, the sound's mood and the sounds read so far, and null once the agent is silent. */
 export function createAgentVoices(createPlayer: PlayerFactory, report: SentenceReport): AgentVoices {
     const players = new Map<string, AgentPlayer>();
     // The agents this browser muted; an agent's player is made only at its first voice, so the choice is kept here.
@@ -239,10 +268,9 @@ export function createAgentVoices(createPlayer: PlayerFactory, report: SentenceR
     }
 
     return {
-        play(agentId, voiceId, mood) {
-            const held = playerOf(agentId);
-            const playback = held.player.play(`${VOICE_PATH}/${voiceId}`);
-            void follow(report, agentId, held, { playback, voiceId, mood });
+        play(agentId, voiceId, mood, drawsFigure) {
+            const readsSounds = drawsFigure === true && !muted.has(agentId);
+            handOver(report, agentId, playerOf(agentId), { voiceId, mood, readsSounds });
         },
         hold: (agentId, hold) => holdPlayer(report, agentId, playerOf(agentId), hold),
         resume(agentId) {

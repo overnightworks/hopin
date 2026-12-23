@@ -48,6 +48,7 @@ from speech_client.wire import (
     Speech,
     StreamFormat,
     VoiceId,
+    Word,
 )
 from webauth.oidc import OidcRefusal
 
@@ -59,8 +60,9 @@ from hopin.participation.sentence_sound import (
     SoundChunk,
     SoundLength,
     SoundPiece,
+    SpokenSound,
+    VoiceSentenceMarks,
     WordEnd,
-    WordMarks,
     milliseconds,
 )
 from hopin.participation.vocabulary import VoiceFailure, VoiceRefusedError
@@ -176,7 +178,7 @@ class SpeechRenderer:
         return workload.get_secret_value()
 
     async def _pieces(self, items: Generator[MarkedPreferenceStreamItem]) -> AsyncGenerator[SoundPiece]:
-        """The stream's chunks and the word marks that follow them, read in one worker thread as they arrive, and its
+        """The stream's chunks and the marks that follow them, read in one worker thread as they arrive, and its
         end: the sound's length, or the failure that broke it off."""
         arrived: asyncio.Queue[MarkedPreferenceStreamItem | Exception] = asyncio.Queue()
         stopped = threading.Event()
@@ -196,7 +198,7 @@ class SpeechRenderer:
                 if isinstance(item, SpokenChunk):
                     yield SoundChunk(item.wav, item.seconds)
                 elif isinstance(item, SentenceMarks):
-                    yield _word_marks(item)
+                    yield _voice_sentence_marks(item)
                 elif not isinstance(item, VoiceChosen):
                     yield self._end_of(item)
                     return
@@ -217,11 +219,17 @@ class SpeechRenderer:
         return _failure_of(ending)
 
 
-def _word_marks(marks: SentenceMarks) -> WordMarks:
-    """The ends of the words speech proved for a voice sentence, none where it proved none."""
-    if marks.words is None:
-        return WordMarks(None)
-    return WordMarks(tuple(WordEnd(word.end_char, milliseconds(word.end)) for word in marks.words))
+def _voice_sentence_marks(marks: SentenceMarks) -> VoiceSentenceMarks:
+    sounds = tuple(SpokenSound(sound.ipa, sound.start, sound.end) for sound in marks.sounds or ())
+    return VoiceSentenceMarks(_word_ends(marks.words), sounds)
+
+
+def _word_ends(words: tuple[Word, ...] | None) -> tuple[WordEnd, ...] | None:
+    """The ends of the words speech proved, none where it proved none or an end has no finite number of
+    milliseconds."""
+    if words is None or not all(math.isfinite(word.end * MILLISECONDS_PER_SECOND) for word in words):
+        return None
+    return tuple(WordEnd(word.end_char, milliseconds(word.end)) for word in words)
 
 
 def _failure_of(outcome: StreamFailure) -> VoiceFailure:
