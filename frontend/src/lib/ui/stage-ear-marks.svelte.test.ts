@@ -48,7 +48,7 @@ describe("ear marks", () => {
         ["three bare marks outgrow a shorter one", sized(184, 173), [mark, mark, mark], "ear-row"],
         ["a narrower tile wraps the reason over more lines", sized(149, 200), [wordy], "ear-row"],
         ["a tile as wide as the icon needs keeps its column however short", sized(200, 103), [wordy], "column"],
-    ] as const)("CALL-365: %s", async (_case, tile, marks, form) => {
+    ] as const)("CALL-365, CALL-454: %s", async (_case, tile, marks, form) => {
         const { earMarkForm } = await freshStage();
 
         expect(earMarkForm(tile, marks, true)).toBe(form);

@@ -309,10 +309,10 @@ def test_the_ear_mark_shares_no_area_with_the_quality_icon_or_the_name_pill(
     only_the_ear: bool,
     ears_wrap: bool,
 ) -> None:
-    """CALL-363, CALL-365: Each ear mark with its longest not-hearing reason, the connection-quality icon and the name
-    pill of the same tile share no area and show whole; the mark stands beside the icon where the tile is wide, else
-    below it, and is only its ear beside the icon where the tile is too short for that, the ears wrapping where the
-    width ends."""
+    """CALL-363, CALL-365, CALL-452, CALL-453, CALL-454: Each ear mark with its longest
+    not-hearing reason, the connection-quality icon and the name pill of the same tile share no area and show whole;
+    the mark stands beside the icon where the tile is wide, else below it, and is only its ear beside the icon where
+    the tile is too short for that, the ears wrapping where the width ends."""
     host, guest, sponsor = dial_in_by_the_third_person(
         open_person, e2e_server, page_errors, agent_of, form_factor, muted=True
     )
