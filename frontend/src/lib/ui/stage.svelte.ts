@@ -106,9 +106,51 @@ export function isNarrowTile(tileWidth: number | undefined) {
     return Number(tileWidth) < NARROW_TILE_WIDTH;
 }
 
-/** Whether a person's ear mark is only its ear: on a narrow tile and at a chair. */
-export function isCompactEarMark(tileWidth: number | undefined, placed: boolean) {
-    return placed || isNarrowTile(tileWidth);
+// Under this width the longest not-hearing reason has no room beside the connection-quality icon: the column's 8px inset, the mark's 30px ear, 6px gap and 20px pill padding, "Sprachdienst" in one piece (about 78px), a 4px gap and the icon's 29px at 10px from the edge come to 185px, rounded up.
+const NARROW_BESIDE_ICON_WIDTH = 200;
+// An ear mark column's top: at the tile's 8px inset, or below the icon (its 10px top, 24px height and a 4px gap).
+const EAR_MARKS_TOP = 8;
+const EAR_MARKS_TOP_BELOW_ICON = 38;
+// What the name pill takes at the tile's foot: 10px from the edge and 28px high.
+const NAME_PILL_REACH = 38;
+// A mark is its 30px ear, and with a reason a 4px margin and 22px lines: the agent's name and "kein Zugang zum Sprachdienst" wrapped word by word, the longest reason. Each row is the least tile width that holds them in that many lines; a narrower tile takes up to 10.
+const BARE_MARK_HEIGHT = 30;
+const REASON_LINES_BY_WIDTH = [
+    [173, 3],
+    [150, 4],
+    [113, 6],
+] as const;
+const MOST_REASON_LINES = 10;
+const EAR_MARKS_GAP = 4;
+
+/** A person's tile as its ear marks see it: the measured size, unknown before the first measure, and whether it sits at a chair. */
+export interface EarMarkTile {
+    readonly width: number | undefined;
+    readonly height: number | undefined;
+    readonly placed: boolean;
+}
+
+/** Whether a stage view or a shared screen has the stage, so that the camera tiles form a strip and show neither name pill nor connection-quality icon. */
+export function isStripStage() {
+    return stageSurface.view !== null || screenShares.length > 0;
+}
+
+/** Whether a tile is under `NARROW_BESIDE_ICON_WIDTH`; a tile not yet measured is not. */
+export function isNarrowBesideIcon(tileWidth: number | undefined) {
+    return Number(tileWidth) < NARROW_BESIDE_ICON_WIDTH;
+}
+
+/** Whether a person's ear marks are only their ears: at a chair, on a narrow tile, and on a tile too narrow for them beside the icon and too short for them above the name pill. `underIcon` says the tile shows a connection-quality icon, below which the column then begins. */
+export function isCompactEarMark(tile: EarMarkTile, marks: readonly HearingMark[], underIcon: boolean) {
+    if (tile.placed || isNarrowTile(tile.width)) return true;
+    if (isStripStage() || !isNarrowBesideIcon(tile.width)) return false;
+    const lines = REASON_LINES_BY_WIDTH.find(([width]) => Number(tile.width) >= width)?.[1] ?? MOST_REASON_LINES;
+    const column = marks.reduce(
+        (height, mark) => height + (mark.notHearingReason === undefined ? BARE_MARK_HEIGHT : 4 + 22 * lines),
+        EAR_MARKS_GAP * (marks.length - 1),
+    );
+    const top = underIcon ? EAR_MARKS_TOP_BELOW_ICON : EAR_MARKS_TOP;
+    return top + column + NAME_PILL_REACH > Number(tile.height);
 }
 
 /** The id of the person's own tile in the layout. */

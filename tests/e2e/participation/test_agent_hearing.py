@@ -271,39 +271,46 @@ def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on
 
 
 @pytest.mark.parametrize(
-    ("form_factor", "icon_is_beside"),
+    ("form_factor", "icon_is_beside", "only_the_ear"),
     [
-        pytest.param(PHONE, False, id="phone"),
+        pytest.param(PHONE, False, False, id="phone"),
         # Four tiles in this window are narrow enough that the longest reason would reach the icon beside it.
-        pytest.param({"viewport": {"width": 700, "height": 600}}, True, id="desktop"),
+        pytest.param({"viewport": {"width": 700, "height": 600}}, True, False, id="desktop"),
+        # Four tiles in this window are too short for the reason between the icon and the name pill.
+        pytest.param({"viewport": {"width": 667, "height": 375}}, True, True, id="short-window"),
     ],
 )
-def test_the_ear_mark_begins_below_the_quality_icon_on_a_narrow_tile_and_ends_left_of_it_on_a_wide_one(
+def test_the_ear_mark_shares_no_area_with_the_quality_icon_or_the_name_pill(
     open_person: Callable[..., Page],
     e2e_server: RunningServer,
     page_errors: list[str],
     agent_of: Callable[[Page], Agent],
     form_factor: dict[str, Any],
     icon_is_beside: bool,
+    only_the_ear: bool,
 ) -> None:
-    """CALL-363: The ear mark with its longest not-hearing reason and the connection-quality icon of the same tile
-    share no area, and both show whole; the mark stands beside the icon where the tile is wide, else below it."""
+    """CALL-363, CALL-365: The ear mark with its longest not-hearing reason, the connection-quality icon and the name
+    pill of the same tile share no area and show whole; the mark stands beside the icon where the tile is wide, else
+    below it, and is only its ear beside the icon where the tile is too short for that."""
     host, _guest, _sponsor = dial_in_by_the_third_person(
         open_person, e2e_server, page_errors, agent_of, form_factor, muted=True
     )
     mark = the_ear_mark_on_the_heard_persons_tile(host, AGENT_NAME, reason=NO_ACCESS_REASON)
     tile = host.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
-    column, icon = tile.locator(EAR_MARKS), tile.locator(".connection-quality")
+    column, icon, name = tile.locator(EAR_MARKS), tile.locator(".connection-quality"), tile.locator(".name")
     reason = mark.locator(".reason")
-    expect(reason).to_be_visible()
+    expect(mark).to_be_visible()
+    expect(reason).to_have_count(0 if only_the_ear else 1)
     expect(icon).to_be_visible()
 
     assert not boxes_overlap(column, icon)
+    assert not boxes_overlap(column, name)
     tile_box, column_box, icon_box = box_of(tile), box_of(column), box_of(icon)
     assert lies_inside(column_box, tile_box)
     assert lies_inside(icon_box, tile_box)
     assert all(lies_inside(box_of(bar), icon_box) for bar in icon.locator(".quality-bar").all())
-    assert reason.evaluate(WORDS_ON_ONE_LINE)
+    if not only_the_ear:
+        assert reason.evaluate(WORDS_ON_ONE_LINE)
     assert (column_box["y"] < icon_box["y"] + icon_box["height"]) == icon_is_beside
     if icon_is_beside:
         assert offset_in(mark, tile) == pytest.approx((CHIP_INSET_PIXELS,) * 2, abs=TOLERANCE_PIXELS)
