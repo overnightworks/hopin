@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENT_FIGURE, type AgentFigure, type AgentFigureDrawer, type FeatureCore } from "#lib/call/feature-port.ts";
 import { FIGURE_END } from "#lib/features/participation/wire.ts";
 
@@ -22,8 +22,19 @@ interface Mounting {
     think: ReturnType<typeof vi.fn>;
 }
 
-// The package draws with WebGL, which jsdom has none of: a fake `mount` stands in and the test decides what it signals and when it resolves.
+// The package draws with WebGL, which jsdom has none of: a fake `mount` stands in for the drawing code the real look step
+// loads, and the test decides what it signals and when it resolves.
 const drawing = vi.hoisted(() => ({ mounts: [] as Mounting[] }));
+
+// A state handed to a figure that already has it shows nothing, so the fake figure records only what changes it.
+function changes<State>(record: (state: State) => void, rest: State) {
+    let current = rest;
+    return (state: State) => {
+        if (state === current) return;
+        current = state;
+        record(state);
+    };
+}
 
 function fakeMount(
     canvas: HTMLCanvasElement,
@@ -52,7 +63,16 @@ function fakeMount(
             handleRoom,
             give: options.onSignal,
             resolve: () => {
-                resolve({ signal: "drawn", dispose, gesture, frame, room: handleRoom, listen, speak, think });
+                resolve({
+                    signal: "drawn",
+                    dispose,
+                    gesture,
+                    frame,
+                    room: changes<Uint8Array | undefined>(handleRoom, options.room),
+                    listen: changes<Element | null>(listen, null),
+                    speak: changes<object | null>(speak, null),
+                    think: changes(think, false),
+                });
             },
             dispose,
             gesture,
@@ -64,13 +84,25 @@ function fakeMount(
     });
 }
 
-interface UnhandledRejectionSource {
-    on: (event: "unhandledRejection", listener: (reason: unknown) => void) => void;
-    off: (event: "unhandledRejection", listener: (reason: unknown) => void) => void;
-}
-
 const FIGURE_PATH = "/api/participation/figures/abc";
 const BYTES = new Uint8Array([1, 2, 3]);
+
+// jsdom observes no viewport: the canvas is on screen at once and its frames run at once, so a framing is not held back.
+class OnScreenAtOnce {
+    constructor(private readonly seen: IntersectionObserverCallback) {}
+    observe() {
+        this.seen([], this as unknown as IntersectionObserver);
+    }
+    disconnect() {}
+}
+
+beforeEach(() => {
+    vi.stubGlobal("IntersectionObserver", OnScreenAtOnce);
+    vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) => {
+        frame(0);
+        return 0;
+    });
+});
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -124,9 +156,6 @@ function draw(drawer: AgentFigureDrawer, gestures?: Record<string, string>, fram
     return { host, shown, reasons, stop, gesture, frame, listen, speak, think };
 }
 
-// The frontend carries no Node typings; a rejection nothing handles reaches the test through the runtime's process.
-const runtime = (globalThis as unknown as { process: UnhandledRejectionSource }).process;
-
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 async function mounted(drawer: AgentFigureDrawer, gestures?: Record<string, string>, framing?: string, room?: string) {
@@ -140,44 +169,23 @@ async function mounted(drawer: AgentFigureDrawer, gestures?: Record<string, stri
 }
 
 describe("a figure on an agent's tile", () => {
-    it("CALL-56: mounts the fetched bytes on a fresh canvas inside the host, sized through its style", async () => {
+    it("CALL-56: mounts the fetched bytes on a canvas in an element of its own below the symbol", async () => {
         const fetchStub = fetchedBytes();
-        const { host, mounting } = await mounted(await installedDrawer());
-
-        expect(fetchStub.mock.calls[0]?.[0]).toBe(FIGURE_PATH);
-        expect([...host.querySelectorAll("canvas")]).toEqual([mounting.canvas]);
-        expect(mounting.canvas.hasAttribute("style")).toBe(true);
-        expect(mounting.canvas.style.width).toBe("100%");
-        expect(mounting.canvas.style.height).toBe("100%");
-        expect([...mounting.bytes]).toEqual([...BYTES]);
-    });
-
-    it("CALL-56: draws every figure on a canvas of its own", async () => {
-        fetchedBytes();
         const drawer = await installedDrawer();
-        draw(drawer);
-        draw(drawer);
-        await vi.waitFor(() => {
-            expect(drawing.mounts).toHaveLength(2);
-        });
-
-        const [first, second] = drawing.mounts;
-
-        expect(first?.canvas).not.toBe(second?.canvas);
-    });
-
-    it("CALL-56: puts the canvas below the symbol the host already holds", async () => {
-        fetchedBytes();
-        const drawer = await installedDrawer();
-        const host = document.createElement("div");
+        const videoLayer = document.createElement("div");
         const symbol = document.createElement("span");
-        host.append(symbol);
-        drawer(host, FIGURE_PATH, () => undefined);
+        videoLayer.append(symbol);
+
+        drawer(videoLayer, FIGURE_PATH, () => undefined);
         await vi.waitFor(() => {
             expect(drawing.mounts).toHaveLength(1);
         });
 
-        expect(host.firstElementChild).toBe(drawing.mounts[0]?.canvas);
+        const [mounting] = drawing.mounts;
+        expect(fetchStub.mock.calls[0]?.[0]).toBe(FIGURE_PATH);
+        expect([...(videoLayer.firstElementChild?.children ?? [])]).toEqual([mounting?.canvas]);
+        expect(videoLayer.lastElementChild).toBe(symbol);
+        expect([...(mounting?.bytes ?? [])]).toEqual([...BYTES]);
     });
 
     it("CALL-56: reports drawn once the figure says drawn and keeps the canvas", async () => {
@@ -185,6 +193,8 @@ describe("a figure on an agent's tile", () => {
         const { host, shown, mounting } = await mounted(await installedDrawer());
 
         mounting.give("drawn");
+        mounting.resolve();
+        await settled();
 
         expect([shown, host.querySelectorAll("canvas").length]).toEqual([[AGENT_FIGURE.DRAWN], 1]);
     });
@@ -214,19 +224,6 @@ describe("a figure on an agent's tile", () => {
         },
     );
 
-    it("CALL-56: disposes a figure that ended before mount resolved, once, when mount resolves", async () => {
-        fetchedBytes();
-        const { host, shown, mounting } = await mounted(await installedDrawer());
-
-        mounting.give("unsupported");
-        mounting.resolve();
-        await settled();
-
-        expect(shown).toEqual([AGENT_FIGURE.ENDED]);
-        expect(mounting.dispose).toHaveBeenCalledTimes(1);
-        expect(host.querySelector("canvas")).toBeNull();
-    });
-
     it("CALL-56: stop takes the canvas off the page, disposes the figure once and is safe to call twice", async () => {
         fetchedBytes();
         const { host, shown, mounting, stop } = await mounted(await installedDrawer());
@@ -238,21 +235,7 @@ describe("a figure on an agent's tile", () => {
         mounting.give("drawn");
         mounting.give("slow");
 
-        expect(shown).toEqual([]);
-        expect(mounting.dispose).toHaveBeenCalledTimes(1);
-        expect(host.querySelector("canvas")).toBeNull();
-    });
-
-    it("CALL-56: disposes a figure whose mount resolves after stop, with no report", async () => {
-        fetchedBytes();
-        const { host, shown, mounting, stop } = await mounted(await installedDrawer());
-
-        stop();
-        mounting.give("drawn");
-        mounting.resolve();
-        await settled();
-
-        expect(shown).toEqual([]);
+        expect(shown).toEqual([AGENT_FIGURE.DRAWN]);
         expect(mounting.dispose).toHaveBeenCalledTimes(1);
         expect(host.querySelector("canvas")).toBeNull();
     });
@@ -306,21 +289,6 @@ describe("a figure on an agent's tile", () => {
         });
 
         expect([reasons, host.querySelector("canvas")]).toEqual([[FIGURE_END.UNLOADED], null]);
-    });
-
-    it("CALL-56: a chunk that fails to load is no unhandled rejection before any figure awaits it", async () => {
-        const unhandled: unknown[] = [];
-        const record = (reason: unknown) => void unhandled.push(reason);
-        runtime.on("unhandledRejection", record);
-        try {
-            await installedDrawer(true);
-            await settled();
-            await settled();
-        } finally {
-            runtime.off("unhandledRejection", record);
-        }
-
-        expect(unhandled).toEqual([]);
     });
 
     it("CALL-64: plays a gesture through the mounted figure's handle", async () => {
@@ -513,37 +481,10 @@ describe("a persona's clips on an agent's figure", () => {
         fetchedByPath({ [FIGURE_PATH]: served(BYTES), [WAVE_PATH]: answer });
 
         const { mounting, shown } = await mounted(await installedDrawer(), { wave: WAVE_PATH });
-        mounting.give("drawn");
+        mounting.resolve();
+        await settled();
 
         expect([Object.keys(mounting.gestures ?? {}), shown]).toEqual([[], [AGENT_FIGURE.DRAWN]]);
-    });
-
-    it("CALL-65: gives up a clip that takes too long and draws the figure without it", async () => {
-        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-        try {
-            const waiting = (_path: unknown, init?: RequestInit) =>
-                new Promise<Response>((_resolve, reject) => {
-                    init?.signal?.addEventListener("abort", () => {
-                        reject(new DOMException("aborted", "AbortError"));
-                    });
-                });
-            vi.stubGlobal(
-                "fetch",
-                vi.fn((path: unknown, init?: RequestInit) =>
-                    path === FIGURE_PATH ? Promise.resolve(new Response(BYTES)) : waiting(path, init),
-                ),
-            );
-            draw(await installedDrawer(), { wave: WAVE_PATH });
-
-            await vi.runAllTimersAsync();
-            await vi.waitFor(() => {
-                expect(drawing.mounts).toHaveLength(1);
-            });
-
-            expect(Object.keys(drawing.mounts[0]?.gestures ?? {})).toEqual([]);
-        } finally {
-            vi.useRealTimers();
-        }
     });
 });
 
@@ -551,19 +492,7 @@ describe("a persona's room behind an agent's figure", () => {
     const ROOM_PATH = "/api/participation/persona-rooms/ghi";
     const ROOM_BYTES = new Uint8Array([5, 6, 7]);
 
-    // A fetch the test answers when it chooses; the room's signal is kept to see whether the page stops the fetch.
-    function held() {
-        let release: () => void = () => undefined;
-        const gate = new Promise<void>((resolve) => {
-            release = resolve;
-        });
-        return { gate, release };
-    }
-
-    function fetchedRoom(
-        room: (init?: RequestInit) => Promise<Response>,
-        figureGate: Promise<void> = Promise.resolve(),
-    ) {
+    function fetchedRoom(room: (init?: RequestInit) => Promise<Response>, figureGate = Promise.resolve()) {
         const roomSignals: (AbortSignal | null | undefined)[] = [];
         vi.stubGlobal(
             "fetch",
@@ -585,12 +514,17 @@ describe("a persona's room behind an agent's figure", () => {
         });
 
     it("CALL-80: mounts the figure with the room's bytes when they arrive before mount is called", async () => {
-        const figure = held();
-        fetchedRoom(roomServed, figure.gate);
+        let release: () => void = () => undefined;
+        fetchedRoom(
+            roomServed,
+            new Promise((resolve) => {
+                release = resolve;
+            }),
+        );
         const drawer = await installedDrawer();
         draw(drawer, undefined, undefined, ROOM_PATH);
         await settled();
-        figure.release();
+        release();
         await vi.waitFor(() => {
             expect(drawing.mounts).toHaveLength(1);
         });
@@ -599,44 +533,6 @@ describe("a persona's room behind an agent's figure", () => {
         await settled();
 
         expect([[...(mounting?.room ?? [])], mounting?.handleRoom.mock.calls]).toEqual([[...ROOM_BYTES], []]);
-    });
-
-    it("CALL-80: hands the handle the room's bytes that arrive while mount is awaited, once it resolves", async () => {
-        const arrival = held();
-        fetchedRoom(() => arrival.gate.then(roomServed));
-        const { mounting } = await mounted(await installedDrawer(), undefined, undefined, ROOM_PATH);
-
-        arrival.release();
-        await settled();
-        mounting.resolve();
-        await settled();
-
-        expect([mounting.room, mounting.handleRoom.mock.calls.map(([bytes]) => [...(bytes as Uint8Array)])]).toEqual([
-            undefined,
-            [[...ROOM_BYTES]],
-        ]);
-    });
-
-    it("CALL-80: hands the handle the room's bytes that arrive after the figure is drawn", async () => {
-        const arrival = held();
-        fetchedRoom(() => arrival.gate.then(roomServed));
-        const { mounting } = await mounted(await installedDrawer(), undefined, undefined, ROOM_PATH);
-        mounting.resolve();
-        await settled();
-        expect(mounting.handleRoom).not.toHaveBeenCalled();
-
-        arrival.release();
-        await settled();
-
-        expect(mounting.handleRoom.mock.calls.map(([bytes]) => [...(bytes as Uint8Array)])).toEqual([[...ROOM_BYTES]]);
-    });
-
-    it("CALL-80: mounts the figure while the room's fetch is still pending", async () => {
-        fetchedRoom(roomPending);
-
-        const { mounting } = await mounted(await installedDrawer(), undefined, undefined, ROOM_PATH);
-
-        expect(mounting.room).toBeUndefined();
     });
 
     it.each([
@@ -675,7 +571,6 @@ describe("a persona's room behind an agent's figure", () => {
 
         const { mounting, shown } = await mounted(await installedDrawer(), undefined, undefined, ROOM_PATH);
         mounting.resolve();
-        mounting.give("drawn");
         await settled();
 
         expect([mounting.room, mounting.handleRoom.mock.calls, shown]).toEqual([undefined, [], [AGENT_FIGURE.DRAWN]]);

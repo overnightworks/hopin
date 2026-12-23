@@ -88,7 +88,8 @@ def figure_faked() -> bool:
 # Stands in for figure's drawing chunk: it draws nothing and records the framing it is mounted in and each the page
 # hands `frame`, the id of each element the page hands `listen`, null for nobody, of each sentence the page hands
 # `speak` whether its voice is an audio node, its mood, null for none, and where it has sounds their IPA, and each value
-# it hands `think`. It keeps each sentence's read of the played seconds, in the order first handed.
+# it hands `think`. It keeps each sentence's read of the played seconds, in the order first handed. Like a figure, it
+# takes the framing it already has and the end of a sentence it does not speak as nothing to show.
 FAKE_FIGURE = """
 export async function mount(canvas, bytes, options) {
     window.figureListens = [];
@@ -103,7 +104,10 @@ export async function mount(canvas, bytes, options) {
         dispose: ignore,
         think: (working) => void window.figureThoughts.push(working),
         speak: (sentence) => {
-            if (sentence === null) return void window.figureSentences.push(null);
+            if (sentence === null) {
+                if (window.figureSentences.at(-1)) window.figureSentences.push(null);
+                return;
+            }
             const told = { voice: sentence.voice instanceof AudioNode, mood: sentence.mood ?? null };
             if (sentence.sounds) {
                 const { played } = sentence.sounds;
@@ -113,7 +117,9 @@ export async function mount(canvas, bytes, options) {
             window.figureSentences.push(told);
         },
         gesture: ignore,
-        frame: (name) => void window.figureFramings.push(name),
+        frame: (name) => {
+            if (window.figureFramings.at(-1) !== name) window.figureFramings.push(name);
+        },
         listen: (speaker) => void window.figureListens.push(speaker === null ? null : speaker.id),
     };
 }

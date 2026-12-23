@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => ({
         sequence: { shuffle: true },
         environment: "node",
         include: ["src/**/*.test.ts"],
+        // Vite resolves the package's own imports, so a test can stand in for the drawing code its look step loads.
+        server: { deps: { inline: ["overnightworks-figure"] } },
         coverage: {
             provider: "v8",
             include: ["src/lib/**/*.ts"],
