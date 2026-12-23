@@ -97,7 +97,7 @@ Ruled by the operator:
   - CALL-276: An invitation ends without the agent joining by running out (`no_answer`), by a decline (`busy`), by an accept the call refuses (`busy` for `busy`, else `owner_away`) or because the owner's seat left before the agent joined (`owner_away`).
   - CALL-277: Each such end is told only to the seat that made the invitation, as an ended row of its offers frames, for 60 seconds, while the agent listens, the seat is a member and no newer invitation has replaced it.
   - CALL-278: An invitation that a lease end, the call's end or an erasure (CALL-250) ends tells no seat.
-  - CALL-279: An ended row shows its outcome as the kit's no answer, busy or owner away for the kit's duration while offers frames list it ended; every ended row goes when the control is taken away or More is closed.
+  - CALL-279: An ended row shows its outcome as the kit's no answer, busy or owner away for the kit's duration while offers frames list it ended; every ended row goes when the control is taken away.
   - CALL-358: An ended row of the offers frame carries the calling standard's control outcome token, which the page shows as it comes.
   - CALL-280: Once the outcome has run out, the row shows the call key for an agent the seat is still offered, goes for any other and never shows that outcome again, so no row offers a call the server refuses.
   - CALL-281: An owner away row shows at once and for the kit's duration like any other ended row, also when the owner is back meanwhile.
