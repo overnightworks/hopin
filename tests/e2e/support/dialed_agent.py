@@ -1,7 +1,7 @@
 import json
 import secrets
 import threading
-from contextlib import ExitStack, asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager, suppress
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +24,7 @@ from agents.member import (
     place_window_uri,
 )
 from agents.member_outcomes import Delivery
+from anyio import BrokenResourceError, ClosedResourceError
 from anyio.from_thread import start_blocking_portal
 from design.words import text as kit_text
 from mcp import Client
@@ -206,7 +207,10 @@ class PortalAgent[Session]:
         self.stop_listening()
         for future in self._pending:
             future.cancel()
-        self._stack.close()
+        # The transport posts a call's request on a task of its own, which cancelling the call does not end: an answer
+        # that lands while the session closes finds its stream gone, the late-answer error agents' `CallFailure` names.
+        with suppress(BrokenResourceError, ClosedResourceError):
+            self._stack.close()
 
 
 class DialedMember(PortalAgent[MemberSession]):
