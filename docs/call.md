@@ -204,7 +204,7 @@ Ruled by the operator:
   - CALL-407: Once a hop ends, a switch off included, sound still held for the speech service is not sent to it; only what the socket had already taken can still arrive.
   - CALL-428: No text of that sound reaches the agent, so a sentence that ends after a switch-off enters no window.
   - CALL-408: The hold is the client's `NEEDED_HOLD_BYTES`, which covers its opening bound, its write bound and a whole reconnect together.
-  - CALL-409: A speech session that opens late within the client's opening bound, or a stall of the service shorter than the client's write bound, keeps the person heard, loses no sound and does not end the hop with `over_cap`; a longer stall may reopen the session.
+  - CALL-409: A speech session opening late within the client's opening bound, or a service stall shorter than its write bound, keeps the person heard, loses no sound and ends no hop with `over_cap`; a longer stall may reopen the session.
   - CALL-410: HopIn logs one closed outcome code per hop, and never sound, text or a token.
   - CALL-411: HopIn's own workload token is fetched at the issuer once for the hops that follow within its lifetime and anew once it is near its end; a refused fetch is not kept, so the next hop asks again.
 - CALL-59: The browser half of CALL-58: a person's browser sends its microphone sound to its own seat's hearing socket only while the server's record of its switch (CALL-57) is on for a joined agent and the call core holds its microphone.
