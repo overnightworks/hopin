@@ -1,8 +1,0 @@
-claim_id = "f16557cae9404afc9cfccd9a6260de5c"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "38a1e1d10b289aa7aa2850d9ea60a863e70dabb2"
-branch = "claude/issue-1661-row-stays-when-a-group-read-fails"
-scope = ["docs/call.md", "src/hopin/participation/memberships.py", "src/hopin/participation/offers.py", "tests/e2e/participation", "tests/participation"]
-opened_commit = "b0a27c228cd33010865870574c3df314a9cd1f6a"
-whole_reason = "One decision, what a failed read leaves of the display, with its tests at the server and in the page."
