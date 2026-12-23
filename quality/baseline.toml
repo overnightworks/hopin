@@ -9,9 +9,6 @@
 [function_lines."frontend/src/lib/call/mesh.ts"]
 "createPeerConnection" = 80
 
-[function_lines."frontend/src/lib/features/figure/index.ts"]
-"drawFigure" = 135
-
 [function_lines."frontend/src/lib/features/game/index.test.ts"]
 "installedGame" = 71
 
