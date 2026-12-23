@@ -1,0 +1,7 @@
+claim_id = "1c7c570041ff4fb2ae4699dfbdd042ed"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "7b18a8bf404fb8205d25fcea9d9882753c5174ec"
+branch = "claude/issue-1616-joint-stack-web-push-key"
+scope = ["scripts/skat_joint_stack.sh"]
+opened_commit = "abb8f53cba4b42854ef38f48f1df6ca820fb8ff8"
