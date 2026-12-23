@@ -1,8 +1,0 @@
-claim_id = "f68a32a75ab04727a03128da0f6eefc8"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "fd8e3012b438ab26fabc231d755c587e8f8fdd02"
-branch = "claude/issue-1645-hearing-marks-say-the-truth"
-scope = ["docs/call.md", "frontend/src/lib/features/participation", "src/hopin/participation", "tests/e2e/participation", "tests/participation"]
-opened_commit = "1d39efb9a1a94849eddbd5d11fbcbf08217581ed"
-whole_reason = "One question, whether a person's mark is true, with one owner on the page and one on the server."
