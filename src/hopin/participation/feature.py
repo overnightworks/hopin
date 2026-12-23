@@ -459,7 +459,9 @@ class Participation(TransitionFeature):
             return AgentRefusal(decided.refusal.value)
         sponsor = PeerId(invitation.bound_to)
         agent_id = secrets.token_hex(AGENT_ID_BYTES)
-        agent = DialedAgent(agent_id, live.name, person, sponsor, room_id, verdict.shown, voices, invitation.owner)
+        agent = DialedAgent(
+            agent_id, live.name, person, sponsor, room_id, verdict.shown, voices, invitation.owner, accepted.keep_days
+        )
         calling_seat = self._places.calling_seat(person, room_id)
         transition.after_commit(partial(self._invitations.close_with, person, room_id, decided.entry))
         self._seat(view, agent, transition, bringer=calling_seat if view.room_of(calling_seat) == room_id else None)

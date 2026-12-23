@@ -91,6 +91,7 @@ Ruled by the operator:
 - CALL-52: The invitation belongs to the owner's one seat and lasts the calling standard's `INVITATION_SECONDS` (the agents library's `agents.member`); `agents.calling` decides the accept, the decline, the expiry and the owner's leaving.
   - CALL-268: The invitation stands while the wall clock is before its `expires_at`.
   - CALL-269: The agent accepts it with its own call, which may name its voices in order of preference (CALL-110, CALL-150), and then shows as a tile under its own name with the AI mark and the owner as sponsor.
+  - CALL-486: An agent's accept may name `keep_days` (CALLING-53, CALLING-69); every seat's tile says so beside the AI mark, in the mark's description alone where no room. None is invented; a person's own agent names none.
   - CALL-270: The joined agent takes a place of the call (CALL-47); an accept into a call with no place free is refused as busy.
   - CALL-271: An accept of a standing invitation refused as `two_seats`, `sponsor_away` or `busy` ends it as a decline does, and the agent still receives its refusal code.
   - CALL-272: A `stale_invitation` accept changes nothing; a removal, a withdrawal or an expiry makes an older invitation stale, so an accept after it changes nothing.
@@ -120,7 +121,7 @@ Ruled by the operator:
   - CALL-250: An erasure ends, on its process, every agent place held under the account (its own agent's, or its own as an agent) as a lease end does, stopping that agent's speech before the lines leave, and drops the place's epoch.
   - CALL-251: A dry run counts as `agent_place`, once per room, each agent held under the account that has a place or an epoch there; a dry run after the erasure reads 0.
   - CALL-252: Once the account's seats have gone, the erasure ends at once its agent registration and each registration naming it as owner, with lease and held hearing token; a dry run counts `agent_registration`, `agent_owner` and `hearing_token` (`redact` when owned).
-  - CALL-320: An account's export lists in `agent_places` each agent place or epoch held under it on its process: call, state (`invited`, `active`, `paused`; `ended` for an epoch alone), epoch, a joined agent's name, voices and figure, an invitation's end.
+  - CALL-320: An account's export lists in `agent_places` each agent place or epoch held under it on its process: call, state (`invited`, `active`, `paused`; `ended` for an epoch alone), epoch, a joined agent's name, voices, keep period and figure, an invitation's end.
   - CALL-321: An account's export lists its own agent registration (name, lease end) in `agent_registrations`, and each registration naming it as owner (the agent's name) in `owned_agents`.
   - CALL-322: An account's export withholds a held hearing token as `hearing_token` `secret`, listing none of it, and each owner's subject in a registration or place held under it as `agent_owner` `others`.
   - CALL-91: The window is read only through the agent's own principal (a person's own agent through its person, an agent with an account of its own through that account), and holds no line of the game.

@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final
 
 import structlog
 from agents.member import (
@@ -188,24 +188,13 @@ _LEAVE_CALL_DECLARATION: Final = ToolDeclaration(
     effect=ToolEffect.SIDE_EFFECTING,
 )
 
-_KEEP_DAYS: Final = "keep_days"
-_KEEP_DAYS_NOT_SERVED: Final = f"{_KEEP_DAYS} is not served here"
-
-
-def _accept_parameters() -> JsonObject:
-    """The accept's record as a tool schema without the keep period, which no person is shown here."""
-    schema = tool_parameters(AcceptInvitationArguments)
-    properties = cast("JsonObject", schema["properties"])
-    return {**schema, "properties": {name: kind for name, kind in properties.items() if name != _KEEP_DAYS}}
-
-
 _ACCEPT_INVITATION_DECLARATION: Final = ToolDeclaration(
     name=ACCEPT_INVITATION_TOOL,
     description=(
         "Accept an invitation from your standing: you join the call as a participant of your own, under your name. "
         "Pass the standing's place and the invitation's id and epoch."
     ),
-    parameters=_accept_parameters(),
+    parameters=tool_parameters(AcceptInvitationArguments),
     effect=ToolEffect.SIDE_EFFECTING,
 )
 _DECLINE_INVITATION_DECLARATION: Final = ToolDeclaration(
@@ -429,8 +418,6 @@ def video_looks_of_accept(arguments: JsonObject) -> AcceptedVideoLooks:
 
 async def _accepted(participation: Participation, caller: Caller, arguments: JsonObject) -> ToolOutcome:
     accepted = member_arguments(AcceptInvitationArguments, arguments)
-    if accepted.keep_days is not None:
-        return ToolOutcome(_KEEP_DAYS_NOT_SERVED, is_error=True)
     if accepted.place.kind != CALL_KIND:
         return _accept_refused(AcceptInvitationRefusal.STALE_INVITATION)
     figure = _figure_of(accepted)

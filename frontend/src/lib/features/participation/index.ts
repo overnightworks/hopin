@@ -165,6 +165,7 @@ export async function installWith(
                 name: frame.name,
                 activity: activityOf(frame.agent_id),
                 sponsor: frame.sponsor,
+                keepDays: frame.keep_days,
                 figure: frame.figure,
                 gestures: frame.gestures,
                 room: frame.room,

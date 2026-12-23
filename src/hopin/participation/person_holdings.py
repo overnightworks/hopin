@@ -211,6 +211,7 @@ def _joined_entry(agent: DialedAgent) -> dict[str, ExportValue]:
     return {
         "name": agent.name,
         "voices": list(agent.voices),
+        "keep_days": agent.keep_days,
         "figure": None if agent.figure is None else _figure_entry(agent.figure),
     }
 
