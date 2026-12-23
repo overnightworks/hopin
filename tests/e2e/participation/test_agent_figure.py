@@ -408,6 +408,7 @@ def test_the_figure_turns_toward_the_tile_of_whoever_speaks_on_every_page_and_to
 
 SENTENCE_SECONDS = 1.0
 SPOKEN_WAIT_MILLISECONDS = 15_000
+SENTENCES_SEEN = "() => window.figureSentences"
 
 
 @pytest.mark.parametrize("figure_faked", [True])
@@ -430,7 +431,7 @@ def test_the_figure_speaks_an_agents_sentence_with_its_voice_and_mood_on_every_p
     assert spoken == {"spoken": True}
     for person in scene.everyone:
         person.wait_for_function("() => window.figureSentences.length === 2", timeout=SPOKEN_WAIT_MILLISECONDS)
-        assert person.evaluate("() => window.figureSentences") == [
+        assert person.evaluate(SENTENCES_SEEN) == [
             {"voice": True, "mood": FigureMood.HAPPY.value},
             None,
         ]
@@ -440,7 +441,6 @@ def test_the_figure_speaks_an_agents_sentence_with_its_voice_and_mood_on_every_p
 # half speech withholds does not last: the tile stops speaking once the page played the first half.
 LONG_SENTENCE_SECONDS = 120.0
 THINKING_TILE = re.compile(r"\bactivity-thinking\b")
-SENTENCES_SEEN = "() => window.figureSentences"
 SOUNDING = {"voice": True, "mood": None}
 
 
