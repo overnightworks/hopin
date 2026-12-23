@@ -209,10 +209,10 @@
         top: 22px;
     }
 }
-/* A tile too low for both has the caption in place of the avatar: smaller lines from the bottom edge, under the dots and,
-   beside them, a smaller mark of a look. */
+/* A tile this low has the caption in place of the avatar: smaller lines from the bottom edge, under the dots and, beside
+   them, a smaller mark of a look. */
 @container (max-height: 119px) {
-    .stage:not([data-surface]) .tile.agent:has(.keeps) .name {
+    .tile.agent.chips-in-a-row .name {
         left: 4px;
         bottom: 4px;
         max-width: calc(100% - 8px);
@@ -222,46 +222,47 @@
         font-size: 11px;
         line-height: 14px;
     }
-    .stage:not([data-surface]) .tile.agent:has(.keeps) .keeps {
+    .tile.agent.chips-in-a-row .keeps {
         line-height: 14px;
     }
-    .stage:not([data-surface]) .tile.agent:has(.keeps) .vid.off .av {
+    .tile.agent.chips-in-a-row .vid.off .av {
         display: none;
     }
-    .stage:not([data-surface]) .tile.agent:has(.keeps) .agent-activity {
+    .tile.agent.chips-in-a-row .agent-activity {
         top: 4px;
     }
-    .stage:not([data-surface]) .tile.agent:has(.keeps) .look-mark {
-        top: 11px;
-        left: calc(50% + 29px);
+    .tile.agent.chips-in-a-row .look-mark {
+        top: 27px;
         width: 18px;
         height: 18px;
     }
-    .stage:not([data-surface]) .tile.agent:has(.keeps) .look-mark .icon {
+    .tile.agent.chips-in-a-row .look-mark .icon {
         width: 12px;
         height: 12px;
     }
 }
-/* Where the caption of a tile that says a keep period reaches up under the stacked switches (stage.svelte.ts decides),
-   they stand in one row at the top, and on a low tile the avatar, its dots and the mark of a look stand at the right,
-   clear of that row. */
+/* A narrow or low tile's chips stand in one row at the top (Tiles.svelte decides). Without the touch margin's sides
+   the three take 86px, and each target keeps at least 24px of its own. On a low tile the avatar, its dots and the mark
+   of a look stand at the right, clear of that row. */
 .tile.agent.chips-in-a-row .hear-set {
     flex-direction: row;
-    flex-wrap: wrap;
 }
 .tile.agent.chips-in-a-row .hear-row {
     display: contents;
 }
-@container (max-height: 199px) {
-    .stage:not([data-surface]) .tile.agent.chips-in-a-row .vid.off .av,
-    .stage:not([data-surface]) .tile.agent.chips-in-a-row .agent-activity,
-    .stage:not([data-surface]) .tile.agent.chips-in-a-row .look-mark {
-        left: calc(100% - 24px);
+.tile.agent.chips-in-a-row .hear-set .compact {
+    margin-inline: 0;
+}
+@container (max-width: 93px) {
+    .tile.agent.chips-in-a-row .hear-set {
+        left: 0;
     }
 }
-@container (max-height: 119px) {
-    .stage:not([data-surface]) .tile.agent.chips-in-a-row .look-mark {
-        top: 27px;
+@container (max-height: 199px) {
+    .tile.agent.chips-in-a-row .vid.off .av,
+    .tile.agent.chips-in-a-row .agent-activity,
+    .tile.agent.chips-in-a-row .look-mark {
+        left: calc(100% - 24px);
     }
 }
 .tile.agent.activity-thinking .agent-activity i {

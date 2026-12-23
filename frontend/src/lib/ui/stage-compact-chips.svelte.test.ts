@@ -90,25 +90,3 @@ describe("an agent tile's compact chips", () => {
         },
     );
 });
-
-describe("an agent tile's chips in one row", () => {
-    it.each([
-        { height: undefined, captionHeight: 119, stackReach: 84, expected: false },
-        { height: 109, captionHeight: undefined, stackReach: 84, expected: false },
-        { height: 109, captionHeight: 0, stackReach: 84, expected: false },
-        { height: 109, captionHeight: 34, stackReach: undefined, expected: false },
-        { height: 73, captionHeight: 34, stackReach: 84, expected: false },
-        { height: 74, captionHeight: 34, stackReach: 84, expected: true },
-        { height: 212, captionHeight: 119, stackReach: 84, expected: true },
-        { height: 213, captionHeight: 119, stackReach: 84, expected: false },
-        { height: 191, captionHeight: 74, stackReach: 132, expected: true },
-        { height: 216, captionHeight: 74, stackReach: 132, expected: false },
-    ])(
-        "CALL-487: is $expected for a tile $height px high with a caption of $captionHeight px and switches reaching $stackReach px",
-        async ({ height, captionHeight, stackReach, expected }) => {
-            const stage = await freshStage();
-
-            expect(stage.chipsGoInOneRow({ height, captionHeight, stackReach })).toBe(expected);
-        },
-    );
-});

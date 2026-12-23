@@ -1,12 +1,13 @@
 from typing import TYPE_CHECKING, Any
 
 import pytest
+from design.words import text as kit_text
 from playwright.sync_api import expect
 
 from hopin.participation.jpeg import size_of
 from hopin.participation.vocabulary import LOOK_MAX_PIXELS
 from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS, SEE_SWITCH_ON_A_TILE, refusal_of, room_of_link
-from tests.e2e.support.people import DESKTOP, FORM_FACTORS, SHORTEST_PHONE
+from tests.e2e.support.people import DESKTOP, FORM_FACTORS, PHONE, SHORTEST_PHONE
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -71,12 +72,21 @@ def test_the_switch_starts_off_on_the_sponsors_tile_of_the_agent_and_no_other_pa
         expect(other.locator(SEE_SWITCH_ON_A_TILE)).to_have_count(0)
 
 
-@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+@pytest.mark.parametrize("form_factor", [DESKTOP])
 def test_the_see_switchs_visible_label_is_whole_on_the_sponsors_tile(sponsor: Sponsor) -> None:
-    """CALL-305: The sponsor's consent control reads whole on a phone and on a desktop, its label never cut."""
+    """CALL-305: The sponsor's consent control reads whole on a large tile, its label never cut."""
     label = sponsor.switch.locator(".label")
     expect(label).to_be_visible()
     assert label.evaluate("element => element.scrollWidth <= element.clientWidth")
+
+
+@pytest.mark.parametrize("form_factor", [PHONE])
+def test_the_see_switch_on_a_small_tile_shows_its_symbol_only_and_keeps_its_name(sponsor: Sponsor) -> None:
+    """CALL-487: On a phone's tile the sponsor's consent control is the compact switch, named in full."""
+    expect(sponsor.switch).to_contain_class("compact")
+    expect(sponsor.switch).to_have_accessible_name(
+        kit_text("de", "hearing.seeSwitchName", agent=sponsor.scene.agent.name)
+    )
 
 
 @pytest.mark.parametrize("form_factor", [DESKTOP])

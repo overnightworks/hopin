@@ -10,7 +10,6 @@
         agentTiles,
         atChair,
         chairStyles,
-        chipsGoInOneRow,
         compactChips,
         hearingMarksOf,
         isNarrowTile,
@@ -29,36 +28,17 @@
     // From this width the hearing chip's and the listen chip's whole label fit (the chip may take the tile's width less its two 8px insets);
     // a tile not yet measured is not spacious, so its chip starts compact.
     const SPACIOUS_TILE_WIDTH = 292;
+    // Stacked chips reach 84px down on a touch screen; a full caption takes 98px and stands 10px up.
+    const STACKED_CHIPS_HEIGHT = 192;
 
     let kitWords = $state<KitWords>();
     let agentTileWidths = $state<Record<string, number>>({});
     let agentTileHeights = $state<Record<string, number>>({});
-    let agentCaptionHeights = $state<Record<string, number>>({});
-    // How far down an agent tile's switches reach stacked, for the tile and the switches that `shape` names; a row cannot tell it.
-    let agentStacks = $state<Record<string, { shape: string; reach: number }>>({});
     let remoteTileWidths = $state<Record<string, number>>({});
     let remoteTileHeights = $state<Record<string, number>>({});
 
     function onlyShown<Size>(sizes: Record<string, Size>, shown: { has(key: string): boolean }) {
         return Object.fromEntries(Object.entries(sizes).filter(([key]) => shown.has(key)));
-    }
-
-    function measureStack(key: string, shape: string, inOneRow: boolean) {
-        return (switches: HTMLElement) => {
-            if (inOneRow) return;
-            const observer = new ResizeObserver(() => {
-                const top = (switches.parentElement as HTMLElement).getBoundingClientRect().top;
-                const bottoms = Array.from(
-                    switches.querySelectorAll('[role="switch"]'),
-                    (each) => each.getBoundingClientRect().bottom,
-                );
-                agentStacks[key] = { shape, reach: Math.max(...bottoms) - top };
-            });
-            observer.observe(switches);
-            return () => {
-                observer.disconnect();
-            };
-        };
     }
 
     // A record of sizes keeps only the tiles still shown; the effect follows the tiles, not the sizes it prunes.
@@ -70,8 +50,6 @@
             remoteTileHeights = onlyShown(remoteTileHeights, shown);
             agentTileWidths = onlyShown(agentTileWidths, shownAgents);
             agentTileHeights = onlyShown(agentTileHeights, shownAgents);
-            agentCaptionHeights = onlyShown(agentCaptionHeights, shownAgents);
-            agentStacks = onlyShown(agentStacks, shownAgents);
         });
     });
     onMount(async () => {
@@ -138,22 +116,10 @@
     {@const tileLabel = ACTIVITY_LABEL[agent.activity]({ name: agent.name })}
     {@const narrow = isNarrowTile(agentTileWidths[key])}
     {@const keeps = agent.keepDays === undefined ? undefined : kitWords?.["aiMark.keeps"](agent.keepDays)}
-    {@const stackShape = [
-        agentTileWidths[key],
-        agentTileHeights[key],
-        agent.hearing !== undefined,
-        agent.listening !== undefined,
-        agent.seeing !== undefined,
-        agent.figure !== undefined,
-    ].join()}
     {@const inOneRow =
-        keeps !== undefined &&
-        !narrow &&
-        chipsGoInOneRow({
-            height: agentTileHeights[key],
-            captionHeight: agentCaptionHeights[key],
-            stackReach: agentStacks[key]?.shape === stackShape ? agentStacks[key].reach : undefined,
-        })}
+        !chairStyles.has(tileId) &&
+        !isStripStage() &&
+        (Number(agentTileWidths[key]) < SPACIOUS_TILE_WIDTH || Number(agentTileHeights[key]) < STACKED_CHIPS_HEIGHT)}
     {@const chips = compactChips({
         figured: agent.figure !== undefined,
         narrow,
@@ -201,7 +167,7 @@
             <span class="agent-activity" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
         {#if kitWords !== undefined && (agent.hearing !== undefined || agent.listening !== undefined || agent.seeing !== undefined)}
-            <div class="hear-set" class:narrow {@attach measureStack(key, stackShape, inOneRow)}>
+            <div class="hear-set" class:narrow={narrow && !inOneRow}>
                 {#if agent.hearing !== undefined}
                     <HearingSwitch
                         kind="hear"
@@ -257,7 +223,7 @@
                 </svg>
             </span>
         {/if}
-        <span bind:offsetHeight={agentCaptionHeights[key]} class="name" class:stated={agent.turnState !== undefined}>
+        <span class="name" class:stated={agent.turnState !== undefined}>
             <span class="wave" class:hidden={agent.activity !== AGENT_ACTIVITY.SPEAKING} aria-hidden="true">
                 <i></i><i></i><i></i>
             </span><span class="name-text">{agent.name}</span><span class="ai-badge">

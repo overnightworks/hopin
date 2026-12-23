@@ -26,6 +26,7 @@ from tests.e2e.support.people import (
     FORM_FACTORS,
     NARROW_PHONE,
     NARROW_SHORT_LANDSCAPE,
+    PHONE,
     PHONE_LANDSCAPE,
     SHORT_PHONE,
     SHORT_PHONE_LANDSCAPE,
@@ -157,23 +158,26 @@ def test_call_486_the_tile_says_the_keep_period_the_accept_named_beside_the_mark
     "form_factor",
     [
         pytest.param(NARROW_PHONE, id="narrow_phone"),
+        pytest.param(PHONE, id="phone"),
         pytest.param(PHONE_LANDSCAPE, id="phone_landscape"),
         pytest.param(SHORT_PHONE_LANDSCAPE, id="short_phone_landscape"),
     ],
 )
 @pytest.mark.parametrize("stopped", ["budget_spent", None], ids=["stated", "unstated"])
-def test_call_487_no_switch_lies_over_the_caption_or_the_symbol_of_a_tile_that_says_a_keep_period(
+@pytest.mark.parametrize("keep_days", [30, None], ids=["named", "not_named"])
+def test_call_487_no_switch_lies_over_the_caption_or_the_symbol_of_a_small_tile(
     scene_of: Callable[..., Scene],
     form_factor: dict[str, Any],
     second_own_account_agent: OwnAccountAgent,
     stopped: str | None,
+    keep_days: int | None,
 ) -> None:
-    """CALL-487: With every switch a seat has, with a stated turn state and without one, the name, the AI mark, the keep
-    period, the sponsor, the state and the agent's symbol with its dots are all free, on the sponsor's seat and on the
-    others."""
+    """CALL-487: With every switch a seat has, with a stated turn state and without one, the name, the AI mark, a named
+    keep period, the sponsor, the state and the agent's symbol with its dots are all free, on the sponsor's seat and on
+    the others."""
     scene = scene_of(form_factor, owner_adds=True)
     for agent in (scene.agent, second_own_account_agent):
-        scene.member_adds_and_accepts(agent, keep_days=30)
+        scene.member_adds_and_accepts(agent, keep_days=keep_days)
         if stopped is not None:
             agent.state_turn(stopped=stopped)
 
@@ -181,7 +185,7 @@ def test_call_487_no_switch_lies_over_the_caption_or_the_symbol_of_a_tile_that_s
         tiles = person.locator(AGENT_TILE)
         expect(tiles).to_have_count(2)
         for tile in tiles.all():
-            expect(tile.locator(".keeps")).to_be_visible()
+            expect(tile.locator(".keeps")).to_be_visible(visible=keep_days is not None)
             expect(tile.locator(".turn-state")).to_be_visible(visible=stopped is not None)
             expect(tile.locator(".hear-set [role=switch]")).to_have_count(3 if person is scene.owner else 2)
             handle = tile.element_handle()
