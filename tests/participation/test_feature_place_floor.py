@@ -252,16 +252,25 @@ class TestTheFloorFallsFree:
 
         assert refused_one(participation, window_changes, room_id) == (1, PlaceFloor.FREE, [])
 
-    @pytest.mark.parametrize("behind_a_playing_one", [False, True], ids=["at once", "behind a playing sentence"])
-    async def test_call_460_no_read_says_free_without_the_line_of_the_sentence_whose_voice_failed(
-        self, participation, call, scheduler, behind_a_playing_one
+    @pytest.mark.parametrize(
+        ("render", "behind_a_playing_one", "answered"),
+        [
+            pytest.param(renders_failing, False, SpeakFallback.WRITTEN, id="its voice failed"),
+            pytest.param(renders_failing, True, SpeakFallback.WRITTEN, id="its voice failed behind a playing sentence"),
+            pytest.param(None, False, SpeakStarted.SPOKEN, id="it played to its end"),
+        ],
+    )
+    async def test_call_460_no_read_says_free_without_the_line_of_the_sentence_that_ends(
+        self, participation, call, window_changes, scheduler, render, behind_a_playing_one, answered
     ):
-        """CALL-460; row 28 of the scenario matrix."""
+        """CALL-459, CALL-460; row 28 of the scenario matrix for a voice that failed."""
         host, *_ = call
         room_id = room_of(host)
         if behind_a_playing_one:
             await speak(participation, "Eins", room_id=room_id)
-        rendering_one = await speaking_while_it_renders(participation, room_id, renders_failing, text="Zwei")
+        rendering_one = await speaking_while_it_renders(participation, room_id, render, text="Zwei")
+        assert await speak(participation, room_id=room_id, who=HOST) is SpeakRefusal.TAKEN
+        window_changes.clear()
         reads = []
 
         async def reads_on_every_pass():
@@ -274,14 +283,15 @@ class TestTheFloorFallsFree:
         rendering_one.release.set()
         await settled()
         await scheduler.advance(SENTENCE_SECONDS)
-        written = await rendering_one.answer
+        answer = await rendering_one.answer
         await settled()
         reader.cancel()
 
-        assert (written, (PlaceFloor.FREE, False) in reads, reads[-1]) == (
-            SpeakFallback.WRITTEN,
+        assert (answer, (PlaceFloor.FREE, False) in reads, reads[-1], (HOST, room_id) in window_changes) == (
+            answered,
             False,
             (PlaceFloor.FREE, True),
+            True,
         )
 
 
