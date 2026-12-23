@@ -23,22 +23,13 @@
     font-weight: 750;
     letter-spacing: 0.04em;
 }
-/* The keep period stands after the AI mark and breaks onto lines of its own, never into the name. Where the tile has no
-   room for it, it stays in the accessible text alone. */
+/* The keep period stands after the AI mark and breaks onto lines of its own, never into the name. */
 .tile.agent .keeps {
     min-width: 0;
     white-space: normal;
     line-height: 16px;
     font-weight: 500;
     opacity: 0.8;
-}
-.tile.agent .keeps.unshown {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
 }
 .tile.agent .sponsor {
     min-width: 0;
@@ -191,6 +182,31 @@
     height: 7px;
     border-radius: 50%;
     background: var(--accent-stage);
+}
+/* A keep period makes the caption taller. On a low tile the avatar, its dots and the mark of a look move up, so the
+   caption stays below them. */
+@container (max-height: 299px) {
+    .tile.agent:has(.keeps) :is(.vid.off .av, .look-mark) {
+        top: 33%;
+    }
+    .tile.agent:has(.keeps) .agent-activity {
+        top: calc(33% + clamp(22px, 15cqmin, 56px) + 14px);
+    }
+}
+/* Where the low tile is also too narrow for the caption's line, as of eight people on a phone, the avatar and its dots
+   shrink to the top. */
+@container (max-height: 199px) and (max-width: 299px) {
+    .tile.agent:has(.keeps) .vid.off .av {
+        top: 18px;
+        width: 28px;
+        height: 28px;
+    }
+    .tile.agent:has(.keeps) .agent-activity {
+        top: 35px;
+    }
+    .tile.agent:has(.keeps) .look-mark {
+        top: 22px;
+    }
 }
 .tile.agent.activity-thinking .agent-activity i {
     background: var(--busy-stage);

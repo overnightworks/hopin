@@ -23,6 +23,10 @@ PHONE = {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touc
 
 FORM_FACTORS = [pytest.param(DESKTOP, id="desktop"), pytest.param(PHONE, id="phone")]
 
+# Phones whose four tiles are each about 200px and about 130px high, as low as those of six and of nine on a larger one.
+SHORT_PHONE = {"viewport": {"width": 390, "height": 568}, "is_mobile": True, "has_touch": True}
+SHORTEST_PHONE = {"viewport": {"width": 390, "height": 420}, "is_mobile": True, "has_touch": True}
+
 SMALL_PHONE_LANDSCAPE = {"viewport": {"width": 568, "height": 320}, "is_mobile": True, "has_touch": True}
 
 

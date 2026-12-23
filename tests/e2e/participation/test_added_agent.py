@@ -20,7 +20,7 @@ from tests.e2e.support.dialed_agent import (
 )
 from tests.e2e.support.media import share_the_screen
 from tests.e2e.support.participation_scene import INVITATION_WAKE_SECONDS
-from tests.e2e.support.people import DESKTOP, FORM_FACTORS
+from tests.e2e.support.people import DESKTOP, FORM_FACTORS, SHORT_PHONE, SHORTEST_PHONE
 from tests.support.issuer import grant_groups
 
 if TYPE_CHECKING:
@@ -41,7 +41,9 @@ KEEPS_CLEAR_OF_THE_NAME_AND_STATE = """(tile) => {
     const box = (part) => tile.querySelector(part).getBoundingClientRect();
     const apart = (a, b) => a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top;
     const keeps = box(".keeps");
-    return keeps.width > 1 && apart(keeps, box(".name-text"))
+    const tileBox = tile.getBoundingClientRect();
+    return keeps.width > 1 && keeps.top >= tileBox.top && keeps.bottom <= tileBox.bottom
+        && apart(keeps, box(".name-text"))
         && [".av", ".agent-activity"].every((part) => apart(box(".name"), box(part)));
 }"""
 
@@ -75,7 +77,10 @@ def test_a_member_adds_the_owners_agent_its_tile_shows_the_name_and_the_mark_and
     assert scene.agent.standings() == ()
 
 
-@pytest.mark.parametrize("form_factor", FORM_FACTORS)
+@pytest.mark.parametrize(
+    "form_factor",
+    [*FORM_FACTORS, pytest.param(SHORT_PHONE, id="low_tiles"), pytest.param(SHORTEST_PHONE, id="lowest_tiles")],
+)
 @pytest.mark.parametrize("keep_days", [30, None], ids=["named", "not_named"])
 def test_call_486_the_tile_says_the_keep_period_the_accept_named_beside_the_mark_and_none_it_did_not(
     scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any], keep_days: int | None
@@ -92,19 +97,15 @@ def test_call_486_the_tile_says_the_keep_period_the_accept_named_beside_the_mark
         expect(tile).to_have_count(1)
         if sentence is None:
             expect(tile.locator(".keeps")).to_have_count(0)
-            expect(tile.locator(".ai-badge")).not_to_have_attribute("title", re.compile(""))
         else:
             expect(tile.locator(".keeps")).to_have_text(sentence)
-            expect(tile.locator(".keeps")).not_to_have_class(re.compile("unshown"))
-            expect(tile.locator(".ai-badge")).to_have_attribute("title", sentence)
             assert tile.evaluate(KEEPS_CLEAR_OF_THE_NAME_AND_STATE)
     if sentence is not None:
         later = scene.person_joins_late().locator(AGENT_TILE)
         expect(later.locator(".keeps")).to_have_text(sentence)
-        expect(later.locator(".ai-badge")).to_have_attribute("title", sentence)
 
 
-def test_call_486_a_tile_of_a_strip_has_no_room_for_the_keep_period_and_holds_it_in_its_title(
+def test_call_486_a_tile_of_a_strip_draws_no_mark_and_holds_the_keep_period_in_its_title(
     scene_of: Callable[[dict[str, Any]], Scene],
 ) -> None:
     """CALL-486."""
