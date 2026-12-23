@@ -180,7 +180,7 @@ Ruled by the operator:
   - CALL-365: A mark that is only its ear (the kit's compact form) is never hidden and has its sentence, the reason included, as its name.
   - CALL-455: Marks are only ears unless the tile is at least 97 px wide and their whole column fits in its place, above the name pill or inside a tile without one.
   - CALL-456: For that fit, each mark with a reason takes the lines the longest reason needs at the column's width. A column with such a mark that is narrower than 134 px, too narrow to hold that reason's longest word in one piece, does not fit.
-  - CALL-457: On a tile at least 76 px high and wide enough for its ears in one row, the ears leave the name pill's mute mark (CALL-23) and speaking wave (CALL-38) free.
+  - CALL-457: On a tile at least 97 px wide, at least 76 px high and wide enough for its ears in one row, the ears leave the name pill's mute mark (CALL-23) and speaking wave (CALL-38) free.
   - CALL-366: At a chair (ST-24) the mark is only its ear, top left inside the chair, apart from CALL-233's mute mark. A tap on it reaches the table (ST-26).
   - CALL-368: While a seat goes unheard, every ear mark on its tile, in every seat, and its hearing switches that are on show design's not-hearing look with the reason: „Sprachdienst ausgelastet“ (`busy`), „technische Störung“ (`failed`) or „kein Zugang zum Sprachdienst“ (`no_access`).
   - CALL-369: A hop ends `busy` when the service is busy, and `failed` when the service refuses, fails, breaks its wire or cannot be reached or reopened, the issuer refuses HopIn's own token, or the page breaks the hop's rules.
