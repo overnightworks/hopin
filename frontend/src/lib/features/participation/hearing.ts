@@ -106,6 +106,31 @@ function closedReporter(report: ReportClosed) {
     };
 }
 
+/** The one capture that runs, each started under the next number, which `hopUrl` gets; `ended` hears of an end only while that capture still runs. */
+function createCaptureRun(hopUrl: (capture: number) => string, startCapture: StartCapture) {
+    let captures = 0;
+    let running: Capture | null = null;
+    return {
+        isRunning: () => running !== null,
+        stop() {
+            running?.stop();
+            running = null;
+        },
+        start(microphone: MediaStream, ended: (end: CaptureEnd, number: number) => void): Capture["started"] {
+            captures += 1;
+            const number = captures;
+            const capture = startCapture({ stream: microphone, hopUrl: hopUrl(number), workletUrl });
+            running = capture;
+            void capture.ended.then((end) => {
+                if (running !== capture) return;
+                running = null;
+                ended(end, number);
+            });
+            return capture.started;
+        },
+    };
+}
+
 /** What the person's browser sends of their microphone: one capture of the stream into the seat's hop while the server's record has an agent hearing them and the core holds their microphone, and none otherwise. */
 export interface HearingCapture {
     /** The number of agents the server's record has hearing the person. */
@@ -126,35 +151,23 @@ export function createHearingCapture(
     reportClosed: ReportClosed,
 ): HearingCapture {
     let hearers = 0;
-    let captures = 0;
     let stream: MediaStream | null = null;
-    let running: Capture | null = null;
+    const run = createCaptureRun(hopUrl, startCapture);
     const reopening = createReopening();
     const closure = closedReporter(reportClosed);
 
-    function stop() {
-        running?.stop();
-        running = null;
-    }
-
     function start(microphone: MediaStream) {
-        captures += 1;
-        const number = captures;
-        const capture = startCapture({ stream: microphone, hopUrl: hopUrl(number), workletUrl });
-        running = capture;
         reopening.captureStarted();
-        closure.watch(capture.started);
-        void capture.ended.then((end) => {
-            if (running !== capture) return;
-            running = null;
+        const started = run.start(microphone, (end, number) => {
             const reaction = reopening.reactionAfter(end);
             if (reaction === "give-up") closure.gaveUp(number);
             if (reaction === "reopen" || reaction === "reopen-spending-one") reconcile();
         });
+        closure.watch(started);
     }
 
     function reconcile() {
-        stop();
+        run.stop();
         if (hearers > 0 && stream !== null) start(stream);
         else closure.takeBack();
     }
@@ -165,19 +178,19 @@ export function createHearingCapture(
             const wasHeard = hearers > 0;
             hearers = count;
             reopening.allowOne();
-            if (wasHeard !== hearers > 0 || running === null) reconcile();
+            if (wasHeard !== hearers > 0 || !run.isRunning()) reconcile();
         },
         sessionLive() {
             reopening.sessionLive();
-            if (running === null && !reopening.waitsForService()) reconcile();
+            if (!run.isRunning() && !reopening.waitsForService()) reconcile();
         },
         seatLost() {
             closure.forget();
             hearers = 0;
-            stop();
+            run.stop();
         },
         serviceFreed() {
-            if (running === null && reopening.takeServiceWait()) reconcile();
+            if (!run.isRunning() && reopening.takeServiceWait()) reconcile();
         },
         setStream(value) {
             if (value === stream) return;
