@@ -15,7 +15,6 @@ from agents.member import (
 from hopin.agent.tools import LEAVE_CALL, SAY
 from hopin.config.constants import CALL_FEATURES_PATH, IMMUTABLE_ASSET_CACHE_CONTROL
 from hopin.participation.figures import CLIP_FILES, FIGURE_FILES, figure_refusal
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import (
     FEATURE_NAME,
     FIGURE_MODULE,
@@ -309,12 +308,13 @@ class TestTheRoute:
         good = figure_origin.serve(figure_url("good.glb"), ok(FILE))
         first, second_url = (failing, good) if failing_first else (good, failing)
         path = joined_with(scene, first)
-        _, second_owner_login = scene.call.member(subject=SECOND_OWNER, groups=(AGENT_ADDERS_GROUP,))
-        scene.call.seat(second_owner_login, scene.owner.room_id)
+        _, second_owner_login = scene.call.member(subject=SECOND_OWNER, groups=())
+        second_owner = scene.call.seat(second_owner_login, scene.owner.room_id)
         second = scene.call.agent_token(owner=SECOND_OWNER, subject="second-agent", agent_name="Haydn")
         scene.call.standing(second)
         scene.call.listen(second, [STANDING_URI])
-        assert not accept_with(scene, looks=[figure_look(second_url)], token=second, name="Haydn").is_error
+        key = scene.key_offered_to(second_owner, "Haydn")
+        scene.brings_in(second_owner, second, key, "Haydn", looks=[figure_look(second_url)])
 
         assert read_figure(scene, path).content == FILE
 

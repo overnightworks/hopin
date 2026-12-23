@@ -53,13 +53,11 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/participation/test_feature_dial_in.py" = { helpers = 1 }
 "tests/participation/test_feature_figure.py" = { helpers = 1 }
 "tests/participation/test_feature_frames.py" = { helpers = 2 }
-"tests/participation/test_feature_invitation.py" = { helpers = 1 }
 "tests/participation/test_feature_lease_timer.py" = { helpers = 1 }
 "tests/participation/test_feature_look.py" = { helpers = 1 }
 "tests/participation/test_feature_persona_room.py" = { helpers = 1 }
 "tests/participation/test_feature_removal.py" = { helpers = 1 }
 "tests/participation/test_feature_seeing.py" = { helpers = 1 }
-"tests/participation/test_feature_send_away.py" = { helpers = 1 }
 "tests/participation/test_feature_video_looks.py" = { twins = 1 }
 "tests/participation/test_looking_tool.py" = { helpers = 2 }
 "tests/signaling/test_handler_resume.py" = { helpers = 1 }

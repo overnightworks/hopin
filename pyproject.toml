@@ -45,7 +45,7 @@ no-binary-package = [
 build-constraint-dependencies = ["setuptools==84.2.1", "wheel==0.48.0"]
 
 [tool.uv.sources]
-overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.114.0" }
+overnightworks-agents = { git = "https://github.com/overnightworks/agents", tag = "v0.116.0" }
 overnightworks-design = { url = "https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks_design-0.54.0-py3-none-any.whl" }
 overnightworks-logline = { git = "https://github.com/overnightworks/logline", tag = "v1.22.0" }
 overnightworks-speech-client = { git = "https://github.com/overnightworks/speech", tag = "v0.36.0", subdirectory = "packages/client" }

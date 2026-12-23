@@ -1,32 +1,28 @@
-from dataclasses import dataclass, field
-from enum import StrEnum
-from typing import TYPE_CHECKING, Final
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from agents.calling import holds_a_callers_group
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
-
     from hopin.participation.frames import HereRow, Offer
     from hopin.participation.line_budget import LineBudget
     from hopin.signaling.frames import PeerId
 
-AGENT_ADDERS_GROUP: Final = "/agent-adders"
-"""The realm group whose members may call any owner's agent into a call."""
 
-
-class Membership(StrEnum):
-    MEMBER = "member"
-    NOT_MEMBER = "not_member"
-    FAILED = "failed"
+def callers_groups_in(groups: frozenset[str]) -> frozenset[str]:
+    """The groups among these that are some owner's callers group, which the display alone decides on."""
+    return frozenset(group for group in groups if holds_a_callers_group(frozenset({group})))
 
 
 @dataclass
 class SeatView:
-    """What participation keeps of a seat in a room: its group memberships as last read, the offers and here rows last
-    sent and, once it wrote a line for the agents, the budget of its lines."""
+    """What participation keeps of a seat in a room: the owners' callers groups its last read found, none while no read
+    has answered, the offers and here rows last sent and, once it wrote a line for the agents, the budget of its
+    lines."""
 
     room_id: str
     line_budget: LineBudget | None = None
-    memberships: dict[str, Membership] = field(default_factory=dict)
+    callers_groups: frozenset[str] | None = None
     offered: tuple[Offer, ...] = ()
     shown: bool = False
     full: bool = False
@@ -77,10 +73,3 @@ class SeatViews:
     def rooms(self) -> list[str]:
         """The rooms with a seat, in a stable order."""
         return sorted({seat.room_id for seat in self._seats.values()})
-
-
-def membership_in(groups: Collection[str] | None, group: str) -> Membership:
-    """The membership a groups read shows: none when the read failed."""
-    if groups is None:
-        return Membership.FAILED
-    return Membership.MEMBER if group in groups else Membership.NOT_MEMBER

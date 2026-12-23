@@ -1,4 +1,4 @@
-"""An agent with an account of its own, an owner and the adders group, as the feature-level tests arrange them."""
+"""An agent with an account of its own, its owner and the owner's callers group, as the feature tests arrange them."""
 
 import asyncio
 from http import HTTPStatus
@@ -14,16 +14,17 @@ from agents.member import (
 
 from hopin.agent.tools import CALL_KIND
 from hopin.participation.group_reads import GROUPS_READ_TASK_NAME
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.participants import OwnAccount
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.people import person_named
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
+from tests.support.callers import callers_of
 
 OWNER = "owner"
 AGENT = person_named("agent-subject")
 NAME = "Claude"
 WALL_CLOCK_SECONDS = 1000.0
+_OWNERS_CALLERS = callers_of(OWNER)
 
 # What the agents' front refuses itself, past the bearer gate: each sends one request as the token's agent and names the
 # status the front answers.
@@ -78,10 +79,10 @@ async def agent_stops_listening(participation, listeners):
 
 
 class HeldRead(asyncio.Event):
-    """A read of a seat's groups that waits until it is set and then finds `groups`: the adders group, or none for a
-    read that fails."""
+    """A read of a seat's groups that waits until it is set and then finds `groups`: the owner's callers group unless
+    others are named, or nothing for a read that fails."""
 
-    def __init__(self, groups=frozenset({AGENT_ADDERS_GROUP})):
+    def __init__(self, groups=_OWNERS_CALLERS):
         super().__init__()
         self.groups = groups
 

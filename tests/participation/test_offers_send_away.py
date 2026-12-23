@@ -1,8 +1,6 @@
-from datetime import UTC, datetime
-
 import pytest
 
-from hopin.participation.memberships import Membership, SeatViews
+from hopin.participation.memberships import SeatViews
 from hopin.participation.offers import Offers
 from hopin.participation.participants import DialedAgent
 from hopin.participation.places import Places
@@ -13,7 +11,6 @@ from tests.participation.support.own_accounts import AGENT, OWNER
 pytestmark = pytest.mark.integration
 
 ROOM = "room"
-NOW = datetime(2026, 12, 1, tzinfo=UTC)
 SENDER = PeerId("sender")
 OWNERS_SEAT = PeerId("owners-seat")
 
@@ -37,8 +34,9 @@ def view_of(*, hosts):
 
 
 def test_call_84_a_failed_read_decides_on_the_facts_of_the_call_so_a_seat_that_is_host_by_then_is_not_refused():
+    """CALL-348: a failed read decides the send-away on the other facts, as they are by then."""
     offers, agent = offers_with_the_agent_joined()
 
-    decided = offers.after_send_away_read(view_of(hosts={SENDER}), SENDER, agent, Membership.FAILED, now=NOW)
+    decided = offers.after_send_away_read(view_of(hosts={SENDER}), SENDER, agent, None)
 
     assert decided is agent
