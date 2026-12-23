@@ -12,7 +12,7 @@ from pydantic import SecretStr
 from speech_client.outcomes import PastDeadline
 from speech_client.speak import SpokenChunk
 from speech_client.testing import AudioAnswer, Sentence
-from speech_client.wire import Language, SentenceMarks, Sound, StreamFormat, VoiceId, Word
+from speech_client.wire import SPEECH_PATH, Language, SentenceMarks, Sound, StreamFormat, VoiceId, Word
 
 from hopin.agent.speaking import SPEECH_STREAM, SpeechRenderer
 from hopin.agent.speech_settings import SpeechService
@@ -78,10 +78,10 @@ async def test_call_61_a_stream_that_crashes_after_the_first_chunk_ends_the_piec
 
 
 @pytest.mark.integration
-async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_past_the_deadline(fake_speech):
+async def test_call_223_a_speech_service_that_never_answers_ends_the_render_as_past_the_deadline(raw_speech_origin):
     """CALL-223."""
-    fake_speech.answer_speech(AudioAnswer(Sentence((SPOKEN_WAV,)), held_before=0))
-    renderer = renderer_of(SPEECH_STREAM, fake_speech.origin, deadline_seconds=0.2)
+    raw_speech_origin.serve(SPEECH_PATH, b"", held=True)
+    renderer = renderer_of(SPEECH_STREAM, raw_speech_origin.base_url, deadline_seconds=0.2)
 
     rendered = await asyncio.wait_for(
         renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,)), timeout=5
