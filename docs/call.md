@@ -189,7 +189,7 @@ Ruled by the operator:
   - CALL-393: It gets a hop only while HopIn holds the token exchanged for that agent, else it is closed with `no_token` and neither Keycloak nor the speech service is called.
   - CALL-394: HopIn forwards the browser's sound frames unread to the speech service, with the agent's exchanged token and its own workload token and with no loudness gate.
   - CALL-395: Both tokens are read afresh at every opening of the service's session, so a session the service drained or cut is reopened with the tokens HopIn holds then, and each sentence enters a window once.
-  - CALL-427: No sentence is dropped by the reopening.
+  - CALL-427: A reopening drops no sentence whose text has arrived and no sound still held; a sentence under way when the session was cut, or one whose text had not arrived, may be lost.
   - CALL-396: The hop ends in order when the hop has ended, the agent's token is gone or the issuer refuses the workload token (logged by its closed code), and with its service code when the client's reconnect bound runs out.
   - CALL-397: The speech service alone decides what is speech, in German or English.
   - CALL-398: Each finished sentence enters, as a spoken line of kind person under the speaker's shown name, the window of each agent whose switch for that seat is on (CALL-54), and of no other.
@@ -197,14 +197,14 @@ Ruled by the operator:
   - CALL-400: The start of speech only begins the person's turn; the session asks the speech service for its lasting-voice event with the service's own duration, which no setting changes.
   - CALL-401: The browser is sent no token and no text, only the code its socket closes with (`HearingClose`), a normal close when the hop ends in order, a switch off or any other end of CALL-57 included.
   - CALL-402: The socket closes with its own code when the speech service is busy or fails, when a frame is text or over one hop frame, and when the hop passes its deadline of one hour.
-  - CALL-403: It also closes with its own code when the sound held for the service passes the sound of the speech client's opening bound (`HELD_FRAMES` hop frames, derived from the client's `NEEDED_HOLD_BYTES` and its hop frame, not restated).
+  - CALL-403: It also closes with its own code when the sound held for the service passes `HELD_FRAMES` hop frames, which cover the speech client's opening bound, its write bound and a whole reconnect together.
   - CALL-404: Every end of CALL-57 ends the hop at once, the speech session with it, also while HopIn still awaits its own workload token.
   - CALL-405: A hop lives only while its agent's lease does, and a sentence that finishes after its end is not appended.
   - CALL-406: The socket's own session is checked again every `SESSION_RECHECK_SECONDS`, and a hop whose session has ended or cannot be checked ends like any other end.
-  - CALL-407: Frames the relay held at an end, at most `HELD_LIMIT_BYTES`, may still reach the speech service (speech#311); that sound was spoken while the switch was on.
+  - CALL-407: Once a hop ends, a switch off included, sound still held for the speech service is not sent to it; only what the socket had already taken can still arrive.
   - CALL-428: No text of that sound reaches the agent, so a sentence that ends after a switch-off enters no window.
-  - CALL-408: The hold is the client's `NEEDED_HOLD_BYTES`, which covers its opening bound and a whole reconnect.
-  - CALL-409: A speech session that opens late within the hold, or a stall of the service shorter than it, keeps the person heard and does not end the hop with `over_cap`.
+  - CALL-408: The hold is the client's `NEEDED_HOLD_BYTES`, which covers its opening bound, its write bound and a whole reconnect together.
+  - CALL-409: A speech session opening late within the client's opening bound, or a service stall shorter than the client's write bound, keeps the person heard, loses no sound and ends no hop with `over_cap`; a longer stall may reopen the session.
   - CALL-410: HopIn logs one closed outcome code per hop, and never sound, text or a token.
   - CALL-411: HopIn's own workload token is fetched at the issuer once for the hops that follow within its lifetime and anew once it is near its end; a refused fetch is not kept, so the next hop asks again.
 - CALL-59: The browser half of CALL-58: a person's browser sends its microphone sound to its own seat's hearing socket only while the server's record of its switch (CALL-57) is on for a joined agent and the call core holds its microphone.
