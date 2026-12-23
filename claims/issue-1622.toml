@@ -1,0 +1,8 @@
+claim_id = "31a1008b8fdc49089a6caedbcf131ae0"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "c98564edcf65b0a90b965544813cb354e69a0f86"
+branch = "claude/issue-1622-place-floor-in-the-window"
+scope = ["docs/ARCHITECTURE.md", "docs/agent-endpoint.md", "docs/call.md", "src/hopin/agent", "src/hopin/participation", "tests/agent", "tests/e2e/participation", "tests/participation", "tests/support"]
+opened_commit = "c08554a5ad50c776f231079d55456f195e9fa131"
+whole_reason = "One statement in the window and its signal: either without the other leaves a refused agent waiting for nothing."
