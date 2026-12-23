@@ -32,7 +32,7 @@
         "jsdom": "^31.3.0",
         "monocart-coverage-reports": "^3.3.1",
         "overnightworks-design": "https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks-design-0.54.0.tgz",
-        "overnightworks-figure": "https://github.com/overnightworks/figure/releases/download/v0.11.2/overnightworks-figure-0.11.2.tgz",
+        "overnightworks-figure": "https://github.com/overnightworks/figure/releases/download/v0.12.1/overnightworks-figure-0.12.1.tgz",
         "overnightworks-speech-browser": "https://github.com/overnightworks/speech/releases/download/v0.37.0/overnightworks-speech-browser-0.37.0.tgz",
         "prettier": "^3.10.3",
         "prettier-plugin-svelte": "^4.2.0",

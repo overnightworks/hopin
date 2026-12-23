@@ -206,8 +206,8 @@ importers:
         specifier: https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks-design-0.54.0.tgz
         version: https://github.com/overnightworks/design/releases/download/v0.54.0/overnightworks-design-0.54.0.tgz(svelte@5.61.1(@typescript-eslint/types@8.76.0))
       overnightworks-figure:
-        specifier: https://github.com/overnightworks/figure/releases/download/v0.11.2/overnightworks-figure-0.11.2.tgz
-        version: https://github.com/overnightworks/figure/releases/download/v0.11.2/overnightworks-figure-0.11.2.tgz
+        specifier: https://github.com/overnightworks/figure/releases/download/v0.12.1/overnightworks-figure-0.12.1.tgz
+        version: https://github.com/overnightworks/figure/releases/download/v0.12.1/overnightworks-figure-0.12.1.tgz
       overnightworks-speech-browser:
         specifier: https://github.com/overnightworks/speech/releases/download/v0.37.0/overnightworks-speech-browser-0.37.0.tgz
         version: https://github.com/overnightworks/speech/releases/download/v0.37.0/overnightworks-speech-browser-0.37.0.tgz
@@ -1255,9 +1255,9 @@ packages:
       svelte:
         optional: true
 
-  overnightworks-figure@https://github.com/overnightworks/figure/releases/download/v0.11.2/overnightworks-figure-0.11.2.tgz:
-    resolution: {integrity: sha512-7ubcRRiroZS35bRuh1rlIHqDJN5jWEp96v0U+kSH9sA0Tft6w9RacMm50kGyb9E9szcn/s4ZG3C8+GROHpQ5WQ==, tarball: https://github.com/overnightworks/figure/releases/download/v0.11.2/overnightworks-figure-0.11.2.tgz}
-    version: 0.11.2
+  overnightworks-figure@https://github.com/overnightworks/figure/releases/download/v0.12.1/overnightworks-figure-0.12.1.tgz:
+    resolution: {integrity: sha512-vtLYsxoH0U7DZtnlqlWxIRwKXSYptAhWw2gY8I9Zf1QS7dFrlN0Wc5l8MNcL41XiAZG0O7iVDUIOxI/lNMwAxA==, tarball: https://github.com/overnightworks/figure/releases/download/v0.12.1/overnightworks-figure-0.12.1.tgz}
+    version: 0.12.1
     hasBin: true
 
   overnightworks-speech-browser@https://github.com/overnightworks/speech/releases/download/v0.37.0/overnightworks-speech-browser-0.37.0.tgz:
@@ -2636,7 +2636,7 @@ snapshots:
     optionalDependencies:
       svelte: 5.61.1(@typescript-eslint/types@8.76.0)
 
-  overnightworks-figure@https://github.com/overnightworks/figure/releases/download/v0.11.2/overnightworks-figure-0.11.2.tgz:
+  overnightworks-figure@https://github.com/overnightworks/figure/releases/download/v0.12.1/overnightworks-figure-0.12.1.tgz:
     dependencies:
       '@pixiv/three-vrm': 3.6.1(three@0.187.0)
       '@pixiv/three-vrm-animation': 3.6.1(three@0.187.0)
