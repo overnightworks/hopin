@@ -1,0 +1,7 @@
+claim_id = "052ac5a603334f8f906d57f9e6d62ee6"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "0252df9a4a9629b7de43860e318190af5105f696"
+branch = "claude/issue-1637-video-client-v0-5-0"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "6cad51a3d9a30f160de55513fcfd529cf7bb5bb3"
