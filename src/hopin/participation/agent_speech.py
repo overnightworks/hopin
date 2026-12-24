@@ -247,7 +247,7 @@ class AgentSpeech:
         if window is None or not self._speaking.may_go_on(agent, hold_id) or not self._speech.may_go_on(agent):
             return
         window.hold_went_on(hold_id)
-        await self._tell_the_sound_goes_on(agent, self._speaking.go_on(agent, hold_id))
+        await self._speaking.go_on(agent, hold_id)
 
     async def _tell_the_sound_goes_on(self, agent: DialedAgent, replay: QueuedSentence | None) -> None:
         """Tell every seat that the held sentence plays on, or, with a `replay`, that it plays again from its start."""
