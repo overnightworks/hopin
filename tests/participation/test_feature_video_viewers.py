@@ -28,7 +28,7 @@ from tests.participation.support.video_scene import (
     viewers_of,
     watcher,
 )
-from tests.support.fake_turn import FakeTransport
+from tests.support.fake_turn import PROVIDER_CREDENTIAL, PROVIDER_USERNAME, FakeTransport
 from tests.support.fake_video import ANSWER_SDP, Reply, refused_reply
 from tests.support.issuer import TOKEN_LIFETIME_SECONDS
 from tests.support.log_fields import is_logged
@@ -771,8 +771,8 @@ def test_what_holds_an_id_of_the_service_keeps_it_out_of_its_repr(holding):
 
 
 class TestNothingSecretLeaves(AtThePeopleRoutesWithVideo):
-    def test_call_495_no_token_service_id_offer_or_answer_reaches_a_line_or_the_browser(
-        self, scene, face, viewer, fake_video, server_log
+    def test_call_495_no_token_credential_service_id_offer_or_answer_reaches_a_line_or_the_browser(
+        self, server_log, scene, face, viewer, fake_video
     ):
         """CALL-495."""
         _, video_token = face
@@ -781,7 +781,15 @@ class TestNothingSecretLeaves(AtThePeopleRoutesWithVideo):
         fake_video.add_reply = refused_reply(RefusalCode.BUSY)
         refused = posts_offer(scene, viewer)
         workload = fake_video.sessions[0].header(WORKLOAD_TOKEN_HEADER)
-        secrets_of_hopin = (video_token, workload, scene.token, "service-session", "service-viewer")
+        secrets_of_hopin = (
+            video_token,
+            workload,
+            scene.token,
+            PROVIDER_USERNAME,
+            PROVIDER_CREDENTIAL,
+            "service-session",
+            "service-viewer",
+        )
 
         assert [
             secret for secret in (*secrets_of_hopin, "offer-marker", "answer-marker") if is_logged(server_log, secret)
