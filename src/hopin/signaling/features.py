@@ -42,7 +42,6 @@ from hopin.signaling.transition import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
-    from enum import Enum
 
     from webauth.ports import ExportValue
 
@@ -50,11 +49,6 @@ if TYPE_CHECKING:
     from hopin.signaling.transition import Calls, LiveSeats, Work, WorkRoom
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
-
-
-def members_by_name[Vocabulary: Enum](vocabulary: type[Vocabulary]) -> dict[str, Vocabulary]:
-    """The enum's members by name, aliases included, in declaration order."""
-    return dict(vocabulary.__members__)
 
 
 @dataclass(frozen=True)

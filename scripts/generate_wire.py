@@ -43,7 +43,6 @@ from hopin.participation.vocabulary import (
     VOICE_PATH,
     VOICE_SOUNDS_SEGMENT,
 )
-from hopin.signaling.features import members_by_name
 from hopin.signaling.frames import (
     SEQUENCE_KEY,
     WIRE_FIELD_NAMES,
@@ -64,6 +63,7 @@ from hopin.signaling.frames import (
     RoomUnlockedFrame,
     WireFrame,
     is_omitted_when_none,
+    members_by_name,
 )
 from hopin.signaling.replay import DESCRIPTION_TYPES, SUPERSEDED_BY_A_DESCRIPTION
 from hopin.stage.frames import BROWSER_FRAMES as STAGE_FRAMES  # stage

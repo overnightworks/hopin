@@ -26,6 +26,11 @@ TYPE_KEY = "type"
 PeerId = NewType("PeerId", str)
 
 
+def members_by_name[Vocabulary: Enum](vocabulary: type[Vocabulary]) -> dict[str, Vocabulary]:
+    """The enum's members by name, aliases included, in declaration order."""
+    return dict(vocabulary.__members__)
+
+
 def _is_sequence_number(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 

@@ -1,6 +1,6 @@
 from enum import StrEnum
 
-from hopin.signaling.features import members_by_name
+from hopin.signaling.frames import members_by_name
 
 FEATURE_NAME = "game"
 GAME_ANSWER_MAX_CHARACTERS = 200

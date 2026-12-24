@@ -24,14 +24,11 @@
 [clones."tests/auth/test_sign_in_backchannel_erasure.py"]
 host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 
-[adapter_imports]
-"tests/config" = 1
-"tests/signaling" = 1
-
 [test_twins]
 "tests/agent/test_backend.py" = { helpers = 1 }
 "tests/agent/test_backend_runs.py" = { helpers = 1 }
 "tests/agent/test_speech_settings.py" = { twins = 1 }
+"tests/agent/test_tools_looking.py" = { helpers = 2 }
 "tests/auth/test_gate.py" = { twins = 1 }
 "tests/auth/test_sign_in_backchannel_erasure.py" = { helpers = 1 }
 "tests/auth/test_sign_in_rate_limit.py" = { helpers = 1 }
@@ -52,7 +49,6 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/participation/test_feature_removal.py" = { helpers = 1 }
 "tests/participation/test_feature_seeing.py" = { helpers = 1 }
 "tests/participation/test_feature_video_looks.py" = { twins = 1 }
-"tests/participation/test_looking_tool.py" = { helpers = 2 }
 "tests/signaling/test_handler_resume.py" = { helpers = 1 }
 "tests/stores/support/pod_pair.py" = { helpers = 1 }
 "tests/stores/test_redis_agent_place_signals.py" = { helpers = 2 }
