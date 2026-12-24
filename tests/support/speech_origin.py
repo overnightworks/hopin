@@ -1,5 +1,5 @@
-"""The WAVs a speech service speaks, the answers it gives off the wire as bytes for a loopback origin, and how a test
-reads the log of a failed voice."""
+"""The speech services a test configures, the WAVs a speech service speaks, the answers it gives off the wire as bytes
+for a loopback origin, and how a test reads the log of a failed voice."""
 
 import io
 import struct
@@ -16,12 +16,14 @@ from speech_client.wire import (
     ResponseFormat,
     SentenceMarks,
     StreamFormat,
+    VoiceId,
     answer_media_type,
     audio_delta_event,
     audio_event,
     marks_event,
 )
 
+from hopin.agent.speech_settings import SpeechService
 from tests.support.log_fields import fields_of
 from tests.support.loopback_origin import http_response
 
@@ -30,6 +32,8 @@ if TYPE_CHECKING:
 
 NOT_A_WAV = b"RIFF\x00\x00\x00\x00WAVE-spoken-by-the-fake-service"
 AUDIENCE_SCOPE = "speech-service-audience"
+# A speech service nothing answers: participation offers hearing and speaking, and no speech call reaches a server.
+UNREACHABLE_HEARING = SpeechService("http://speech.invalid:8090", VoiceId.THORSTEN, AUDIENCE_SCOPE)
 SAMPLE_RATE_OFFSET = 24  # in a canonical 44-byte header, after the format, channel count
 DATA_SIZE_OFFSET = 40  # in a canonical 44-byte header, the size field of the data chunk
 
