@@ -306,18 +306,24 @@ class _HeldHearingOf:
     """The tokens kept for one issuer's accounts, as participation reads and drops them by subject."""
 
     issuer: str
-    keepers: Mapping[HeldKind, HearingTokens]
+    hearing_tokens: HearingTokens
+    video_tokens: HearingTokens | None
 
     @property
     def kinds(self) -> tuple[HeldKind, ...]:
-        return tuple(self.keepers)
+        return tuple(self._keepers)
 
     def holds(self, kind: HeldKind, account: str) -> bool:
-        return self.keepers[kind].held(Person(self.issuer, account)) is not None
+        return self._keepers[kind].held(Person(self.issuer, account)) is not None
 
     def forget(self, account: str) -> None:
-        for tokens in self.keepers.values():
+        for tokens in self._keepers.values():
             tokens.forget(Person(self.issuer, account))
+
+    @property
+    def _keepers(self) -> dict[HeldKind, HearingTokens]:
+        video = {} if self.video_tokens is None else {HeldKind.VIDEO: self.video_tokens}
+        return {HeldKind.HEARING: self.hearing_tokens, **video}
 
 
 async def _agent_admitted(
@@ -515,16 +521,7 @@ class ParticipationFeature:
         turn_relay: TurnRelay | None,
     ) -> BuiltParticipationFeature:
         del request_language, page_shell
-        keeper = partial(
-            HearingTokens,
-            lease_seconds=LEASE_SECONDS,
-            deadlines=deadlines,
-            scheduler=scheduler,
-            wall_clock=auth_config.wall_clock,
-        )
-        hearing_tokens = self._hearing_tokens(keeper)
-        video_tokens = self._video_tokens(keeper, turn_relay)
-        keepers = {HeldKind.HEARING: hearing_tokens} | ({} if video_tokens is None else {HeldKind.VIDEO: video_tokens})
+        hearing_tokens, video_tokens = self._token_keepers(deadlines, scheduler, auth_config, turn_relay)
         built = _BuiltParticipation(
             deadlines,
             auth_config.wall_clock,
@@ -533,7 +530,7 @@ class ParticipationFeature:
             hears=self.hearing is not None,
             voices=self.voices,
             places=RedisPlaceStore(self.redis, key_prefix=REDIS_FAMILY_PREFIX),
-            held_hearing=_HeldHearingOf(relying_party.issuer, keepers),
+            held_hearing=_HeldHearingOf(relying_party.issuer, hearing_tokens, video_tokens),
             row_key_of=RowKeys(auth_config.signing_key),
         )
         voice = self._voice(relying_party, hearing_tokens)
@@ -675,6 +672,20 @@ class ParticipationFeature:
             SPEECH_STREAM,
         )
         return AgentVoice(renderer, tokens)
+
+    def _token_keepers(
+        self, deadlines: Deadlines, scheduler: Scheduler, auth_config: WebAuthConfig, turn_relay: TurnRelay | None
+    ) -> tuple[HearingTokens, HearingTokens | None]:
+        """The keeper of the tokens agents hear and speak under and, where HopIn opens video sessions, of the video
+        ones."""
+        keeper = partial(
+            HearingTokens,
+            lease_seconds=LEASE_SECONDS,
+            deadlines=deadlines,
+            scheduler=scheduler,
+            wall_clock=auth_config.wall_clock,
+        )
+        return self._hearing_tokens(keeper), self._video_tokens(keeper, turn_relay)
 
     def _hearing_tokens(self, keeper: partial[HearingTokens]) -> HearingTokens:
         """HopIn holds an agent's token for the scopes of each service the agent hears or speaks through."""

@@ -1,18 +1,41 @@
 """The scene of an agent that accepts with a video look: the audience its session's token is exchanged for, the accept
 that opens the session, and the same agent's accept in a second call."""
 
+import json
+
+import pytest
 from agents.member import STANDING_URI
 
+from hopin.agent.video_settings import VideoService
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
 from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED
+from tests.support.fake_turn import FakeTransport, provider_answer
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, next_token
+from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 
 VIDEO_SCOPE = "video-service-audience"
 ENDED_EVENT = "video_session.ended"
 ESTABLISHED = "mozart"
 OTHER = "salieri"
 FIRST = {"kind": "video", "name": ESTABLISHED}
+
+
+@pytest.mark.speaks_through_fake_speech
+class AtThePeopleRoutesWithVideo:
+    """A test class whose HopIn opens video sessions on the fake service and answers the people routes."""
+
+    @pytest.fixture
+    def realm(self):
+        return TEST_PEOPLE_REALM
+
+    @pytest.fixture
+    def video_service(self, fake_video):
+        return VideoService(fake_video.origin, VIDEO_SCOPE)
+
+    @pytest.fixture
+    def turn_provider(self):
+        return FakeTransport(body=json.dumps(provider_answer()).encode())
 
 
 def accepted(scene, looks):

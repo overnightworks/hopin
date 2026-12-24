@@ -2,3 +2,8 @@
 path = "src/hopin/stage/frames.py"
 item = "#1280"
 reason = "KeysFrame.agents reaches the page, which reads no agent's key until #1280's lane 2 places the agent's tile."
+
+[[code]]
+path = "src/hopin/agent/video_session.py"
+item = "#1602"
+reason = "The renewed video token has no request that carries it until #1602's viewer route (V2) relays an offer."

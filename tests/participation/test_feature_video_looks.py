@@ -513,7 +513,8 @@ class TestThePlaceEnds:
         assert (line["outcome"], len(fake_video.sessions)) == ("ok", 1)
 
     def test_call_81_a_parked_sponsor_keeps_the_session(self, scene, fake_video, with_a_figure_after, lines):
-        """CALL-81."""
+        """CALL-81, CALL-488: The session and the kept token stay."""
+        grant_video_tokens_for(scene, KEPT_SECONDS)
         accepted(scene, with_a_figure_after)
         session = fake_video.sessions.wait_for(1)
         session.wait_for_update()
@@ -521,7 +522,11 @@ class TestThePlaceEnds:
         scene.owner.drop()
         scene.call.pass_time(1)
 
-        assert (session.is_closed(), lines.events(ENDED_EVENT)) == (False, [])
+        assert (session.is_closed(), lines.events(ENDED_EVENT), lapse_is_pending(scene.call, KEPT_SECONDS)) == (
+            False,
+            [],
+            True,
+        )
 
     @pytest.mark.parametrize("agent_joins_again", [False, True], ids=["the-agent-stays-away", "the-agent-joins-again"])
     def test_call_81_a_place_that_ends_while_its_session_opens_closes_the_session_once_it_is_handed_over(
@@ -828,10 +833,14 @@ class TestTheTokenGoesWithTheLastSession:
                 lambda fake_video, issuer, turn: setattr(fake_video, "refusal", refused_with(RefusalCode.UNAVAILABLE)),
                 id="the-upgrade-is-refused",
             ),
+            pytest.param(
+                lambda fake_video, issuer, turn: setattr(fake_video, "updates", False),
+                id="the-open-runs-past-its-deadline",
+            ),
         ],
     )
     def test_call_488_an_opening_that_fails_after_its_exchange_keeps_no_token(
-        self, scene, fake_video, turn_provider, with_a_figure_after, break_it
+        self, scene, fake_video, turn_provider, with_a_figure_after, open_deadline_seconds, break_it
     ):
         """CALL-488."""
         grant_video_tokens_for(scene, KEPT_SECONDS)
@@ -918,7 +927,7 @@ class TestTheAgentsCallsRenewTheKeptToken:
             True,
         )
 
-    def test_call_488_a_refused_renewal_is_not_retried_for_a_lease_and_the_session_stays(
+    def test_call_488_a_refused_renewal_is_not_retried_for_a_lease_and_the_session_stays_until_the_lapse(
         self, scene, fake_video, with_a_figure_after, lines
     ):
         """CALL-488."""
@@ -934,11 +943,14 @@ class TestTheAgentsCallsRenewTheKeptToken:
 
         scene.call.standing(scene.token)
         scene.call.pass_time(0)
+        before_the_lapse = (len(exchanges_for(scene.call, VIDEO_SCOPE)), session.is_closed())
 
-        assert (len(exchanges_for(scene.call, VIDEO_SCOPE)), session.is_closed(), lines.events(ENDED_EVENT)) == (
-            2,
-            False,
-            [],
+        scene.call.pass_time(LEASE_SECONDS - 5)
+
+        session.wait_until_closed()
+        assert (before_the_lapse, [line["reason"] for line in lines.events(ENDED_EVENT)]) == (
+            (2, False),
+            ["token_lapsed"],
         )
 
     @pytest.mark.parametrize("opening", [False, True], ids=["no-session", "an-opening-still-under-way"])

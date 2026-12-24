@@ -2,16 +2,19 @@
 lists them in the export and takes them out, at participation's real feature and the real handler."""
 
 import asyncio
+import threading
 from collections import Counter
 from typing import NamedTuple
 
 import pytest
 import pytest_asyncio
 from agents.member import LEASE_SECONDS, DeclineInvitationRefusal
+from logline.testing import captured
 
 from hopin.participation.participants import DialedAgent
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from hopin.signaling.scheduler import DeadlineKind
+from tests.participation.support.figure_scene import accept_with
 from tests.participation.support.hearing_scene import heard
 from tests.participation.support.own_accounts import (
     AGENT,
@@ -27,13 +30,19 @@ from tests.participation.support.own_accounts import (
 )
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import LONG, SENTENCE_MS, speak, waiting_to_speak
+from tests.participation.support.video_scene import (
+    ENDED_EVENT,
+    FIRST,
+    VIDEO_SCOPE,
+    AtThePeopleRoutesWithVideo,
+    accepted,
+)
 from tests.participation.support.windows import chat, dial, said, window_of
 from tests.signaling.support.browsers import host_and_guest
-from tests.support.dialed_call import serving_dialed_call
-from tests.support.issuer import build_issuer
+from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants
 from tests.support.people_export import ask, counted, erase, exported, people_token, read_archive, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
-from tests.support.signaling_fakes import RoomGate, StagingFeature, WitnessFeatureBuilder
+from tests.support.signaling_fakes import RoomGate, StagingFeature
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears]
 
@@ -596,17 +605,14 @@ class TestAnEndThatOverlapsAnother:
 
 
 @pytest.fixture
-def adding_call(sign_in_settings, hearing_service):
-    """HopIn with participation and a feature that keeps a section in the room, as the quiz does."""
-    sign_in = sign_in_settings()
-    with serving_dialed_call(
-        sign_in,
-        build_issuer(sign_in),
-        more_call_features=(WitnessFeatureBuilder(StagingFeature()),),
-        hearing=hearing_service,
-        realm=TEST_PEOPLE_REALM,
-    ) as call:
-        yield call
+def realm():
+    return TEST_PEOPLE_REALM
+
+
+@pytest.fixture
+def call_feature():
+    """A feature that keeps a section in the room, as the quiz does."""
+    return StagingFeature()
 
 
 def counts_of(answer):
@@ -660,3 +666,60 @@ class TestTheHearingTokenOfAnOwnedAgent:
 
         assert (before["hearing_token"], counts_of(erased)[1][("hearing_token", "redact")]) == (1, 1)
         assert "hearing_token" not in after
+
+
+class TestTheKeptVideoTokenAndAnErasure(AtThePeopleRoutesWithVideo):
+    @pytest.fixture
+    def lines(self):
+        with captured("hopin") as stream:
+            yield stream
+
+    def test_call_490_dry_runs_count_the_agents_token_and_as_redact_that_of_an_owners_agent(self, scene):
+        """CALL-490."""
+        accepted(scene, [FIRST])
+        token = people_token(scene.call.issuer)
+
+        agents = erase(scene.call.client, scene.agent_subject, token, dry_run=True).json()
+        owners = erase(scene.call.client, scene.owner_subject, token, dry_run=True).json()
+
+        assert (counts_of(agents)[0]["video_token"], counts_of(owners)[1][("video_token", "redact")]) == (1, 1)
+
+    @pytest.mark.parametrize("erased", ["agent_subject", "owner_subject"], ids=["the-agent", "the-owner"])
+    def test_call_490_an_erasure_with_a_session_open_ends_it_and_drops_the_token(
+        self, scene, fake_video, lines, erased
+    ):
+        """CALL-490."""
+        accepted(scene, [FIRST])
+        session = fake_video.sessions.wait_for(1)
+        session.wait_for_update()
+
+        erase(scene.call.client, getattr(scene, erased), people_token(scene.call.issuer))
+
+        session.wait_until_closed()
+        assert lines.wait_for(ENDED_EVENT, timeout=10)
+        export = exported(scene.call.client, scene.agent_subject, people_token(scene.call.issuer))
+        assert ([line["outcome"] for line in lines.events(ENDED_EVENT)], "video_token" in withheld_counts(export)) == (
+            ["ok"],
+            False,
+        )
+
+    def test_call_490_an_erasure_during_the_exchange_keeps_nothing_and_the_opening_ends_ok(
+        self, scene, fake_video, lines
+    ):
+        """CALL-490."""
+        hold = hold_grants(scene.call.issuer, TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
+        assert not accept_with(scene, looks=[FIRST]).is_error
+        opening = threading.Thread(target=scene.call.pass_time, args=(0,))
+        opening.start()
+        assert hold.parked.wait(10)
+
+        erase(scene.call.client, scene.agent_subject, people_token(scene.call.issuer))
+        hold.release.set()
+        opening.join(10)
+
+        export = exported(scene.call.client, scene.agent_subject, people_token(scene.call.issuer))
+        assert (
+            [line["outcome"] for line in lines.events(ENDED_EVENT)],
+            fake_video.upgrades,
+            "video_token" in withheld_counts(export),
+        ) == (["ok"], 0, False)

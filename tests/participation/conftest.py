@@ -375,11 +375,17 @@ def person_token(adding_call):
 
 
 @pytest.fixture
+def call_feature(seat_changes):
+    """The call feature the adding call wires beside participation; a module that needs another names its own."""
+    return SeatChangeWitness(announced=seat_changes)
+
+
+@pytest.fixture
 def adding_call(
     shared_stores,
     issuer_clock,
     sign_in_settings,
-    seat_changes,
+    call_feature,
     figure_sources,
     figure_transport,
     hearing_service,
@@ -394,7 +400,7 @@ def adding_call(
     with serving_dialed_call(
         sign_in,
         build_issuer(sign_in),
-        more_call_features=(WitnessFeatureBuilder(SeatChangeWitness(announced=seat_changes)),),
+        more_call_features=(WitnessFeatureBuilder(call_feature),),
         figure_sources=figure_sources,
         figure_transport=figure_transport,
         hearing=hearing_service,
