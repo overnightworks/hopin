@@ -281,6 +281,19 @@ class TestAParkedSeat(AtThePeopleRoutesWithVideo):
 
         told_no_video(viewer.seat)
 
+    def test_call_498_a_resuming_seat_is_told_only_the_later_of_an_open_and_an_end_it_missed(
+        self, scene, fake_video, seat_changes
+    ):
+        """CALL-498."""
+        viewer, session = opens_while_a_seat_is_parked(scene, fake_video, seat_changes)
+
+        session.fail(RefusalCode.UNAVAILABLE)
+        told_no_video(scene.owner)
+        resumes(scene, viewer)
+
+        told_no_video(viewer.seat)
+        assert videos(viewer.seat) == [None]
+
     def test_call_498_a_parked_sponsors_agent_keeps_its_look_and_a_joiner_is_told_it(
         self, scene, agent_id, seat_changes
     ):
