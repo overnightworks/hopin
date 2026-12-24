@@ -6,13 +6,11 @@ import json
 import threading
 
 import pytest
-from agents.member import STANDING_URI
 
 from hopin.agent.video_settings import VideoService
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT
-from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED
 from tests.support.fake_turn import FakeTransport, provider_answer
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
@@ -61,10 +59,7 @@ def accepts_in_a_second_call(scene, looks):
         for offer in frame["offers"]
     )
     second = scene.call.seat(scene.owner_login)
-    with scene.call.open_listen(scene.token, [STANDING_URI]) as standing_changed:
-        second.send({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": key})
-        assert standing_changed.wait_for(RESOURCE_UPDATED, LISTEN_TIMEOUT_SECONDS)
-    second.until_offer_pending(scene.agent_name)
+    scene.add_awaiting_invitation(key, seat=second, name=scene.agent_name)
     assert not accept_invitation(scene, looks=looks).is_error
     return second
 

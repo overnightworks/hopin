@@ -90,26 +90,28 @@ class Scene:
             if all(name in keys for name in names):
                 return [keys[name] for name in names]
 
-    def add(self, key):
-        self.member.send({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": key})
+    def add(self, key, *, seat=None):
+        """The member adds the agent of the key, or `seat` does when one is given."""
+        (self.member if seat is None else seat).send({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": key})
 
     def invite(self):
         """The member adds the agent, and the invitation stands as invited once the agent's standing has changed and
         the offers show it as pending."""
         self.add_awaiting_invitation(self.key_of_offer())
 
-    def add_awaiting_invitation(self, key, *, name=None, token=None, timeout_seconds=LISTEN_TIMEOUT_SECONDS):
-        """The member adds the agent of the key (the one of that name and token, when given) and returns once the
-        invitation stands in the agent's standing and the member is told it is pending. The standing's own change is
-        awaited, as an offers frame the member was sent before the add was decided shows no invitation."""
+    def add_awaiting_invitation(self, key, *, seat=None, name=None, token=None, timeout_seconds=LISTEN_TIMEOUT_SECONDS):
+        """The member, or `seat` when given, adds the agent of the key (the one of that name and token, when given) and
+        returns once the invitation stands in the agent's standing and the seat that added is told it is pending. The
+        standing's own change is awaited, as an offers frame sent before the add was decided shows no invitation."""
         with self.call.open_listen(token or self.token, [STANDING_URI]) as standing_changed:
-            self.add(key)
+            self.add(key, seat=seat)
             assert standing_changed.wait_for(RESOURCE_UPDATED, timeout_seconds), STANDING_NOT_CHANGED
-        self.until_pending(name)
+        self.until_pending(name, seat=seat)
 
-    def until_pending(self, name=None):
-        """The member has been told the offer of the agent (the one of that name, when given) is pending."""
-        self.member.until_offer_pending(name)
+    def until_pending(self, name=None, *, seat=None):
+        """The member, or `seat` when given, has been told the offer of the agent (the one of that name, when given)
+        is pending."""
+        (self.member if seat is None else seat).until_offer_pending(name)
 
     def standings(self):
         return self.call.standing(self.token)
