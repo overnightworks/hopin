@@ -2,7 +2,6 @@
 features after it are still told of a seat's change."""
 
 import asyncio
-from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
@@ -48,6 +47,7 @@ from tests.participation.support.speaking import (
     speak,
     talks_over,
 )
+from tests.participation.support.video_scene import dialed_with_an_open_video
 from tests.participation.support.windows import chat, dial, window_of
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.call_state import agent_ids, carrying, fail_next_commit
@@ -446,10 +446,7 @@ class TestAFrameWhoseCommitFails:
     ):
         """CALL-499."""
         host, guest = await host_and_guest(link)
-        await dial(participation, guest)
-        looks = participation.video_looks
-        agent = looks.joined(GUEST, room_of(host))
-        looks.opened(agent, SimpleNamespace(close=lambda: None), looks.attempt(agent))
+        agent, _ = await dialed_with_an_open_video(participation, guest)
         ended = {
             "type": ParticipationSignal.AGENT_VIDEO_ENDED.value,
             "agent_id": agent.agent_id,

@@ -2,7 +2,6 @@
 face ended, at HopIn's real routes against a fake video service."""
 
 import threading
-from types import SimpleNamespace
 
 import pytest
 from video_client.wire import RefusalCode
@@ -20,12 +19,12 @@ from tests.participation.support.video_scene import (
     Watcher,
     accepted,
     accepts_in_a_second_call,
+    dialed_with_an_open_video,
     held_back,
     posts_offer,
     resumes,
     watcher,
 )
-from tests.participation.support.windows import dial
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.fake_video import Reply, refused_reply
 from tests.support.settling import until_every_other_task_is_blocked
@@ -259,15 +258,11 @@ class TestATellingTheAgentsLeaveOvertakes:
     async def test_call_498_it_tells_nothing_after_the_leave(self, link, participation, call_store, monkeypatch):
         """CALL-498."""
         host, guest = await host_and_guest(link)
-        await dial(participation, guest)
-        looks = participation.video_looks
-        agent = looks.joined(GUEST, room_of(host))
-        attempt = looks.attempt(agent)
-        looks.opened(agent, SimpleNamespace(close=lambda: None), attempt)
+        agent, attempt = await dialed_with_an_open_video(participation, guest)
         await until_every_other_task_is_blocked()
         # The next action of the room is the telling of the end, which the leave then overtakes.
         gate = RoomGate(call_store, monkeypatch, room_of(host), parks=1)
-        looks.refused(agent, attempt, VideoFailure.UNAVAILABLE)
+        participation.video_looks.refused(agent, attempt, VideoFailure.UNAVAILABLE)
         await gate.until_held(1)
 
         await participation.leave(GUEST, room_of(host))

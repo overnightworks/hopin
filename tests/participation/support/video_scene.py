@@ -5,6 +5,7 @@ import asyncio
 import secrets
 import threading
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,7 +14,9 @@ from hopin.agent.video_settings import VideoService
 from hopin.config.constants import WEBSOCKET_PATH
 from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
+from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT
+from tests.participation.support.windows import dial
 from tests.support.fake_turn import FakeTransport
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
@@ -126,6 +129,17 @@ def two_openings_on_one_exchange(scene, looks, openings_started):
         second.join(10)
 
     return go_on
+
+
+async def dialed_with_an_open_video(participation, browser):
+    """The browser's person dials an agent in, which holds an open stub video session at the participation feature; the
+    agent and the attempt that opened the session."""
+    await dial(participation, browser)
+    looks = participation.video_looks
+    agent = looks.joined(person_named(browser.name), room_of(browser))
+    attempt = looks.attempt(agent)
+    looks.opened(agent, SimpleNamespace(close=lambda: None), attempt)
+    return agent, attempt
 
 
 def exchanges_for(call, scope):
