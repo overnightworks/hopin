@@ -1,8 +1,0 @@
-claim_id = "3958c57609a44092b04d466b7b23bbfe"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "38a1e1d10b289aa7aa2850d9ea60a863e70dabb2"
-branch = "claude/issue-1486-tile-shows-the-keep-period"
-scope = ["docs/agent-endpoint.md", "docs/call.md", "frontend/src/lib/call/feature-port.ts", "frontend/src/lib/catalogs", "frontend/src/lib/features/participation", "frontend/src/lib/ui/Tiles.svelte", "frontend/src/lib/words", "src/hopin/agent/tools.py", "src/hopin/participation/feature.py", "src/hopin/participation/frames.py", "src/hopin/participation/participants.py", "src/hopin/words.py", "tests/e2e/participation/test_dialed_agent.py", "tests/participation/test_feature_own_account.py", "tests/participation/test_feature_tool_kinds.py", "tests/participation/test_frames_browser_wire.py"]
-opened_commit = "5b30bc3ce63817e5762479bd1a2603af1897f18e"
-whole_reason = "One wire field travels from the MCP accept through the feature and the joined frame to the tile; any part alone leaves a field nobody fills or nobody draws."
