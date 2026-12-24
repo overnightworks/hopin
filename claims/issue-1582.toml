@@ -1,0 +1,7 @@
+claim_id = "205b4b014d3540fe9c23fc4fee86102c"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "2b9046d6fc4796ee90a501a29595824953efa649"
+branch = "claude/issue-1582-the-unreachable-speech-service-the-tests"
+scope = ["tests/e2e/support/server.py", "tests/participation/conftest.py", "tests/support/speech_origin.py"]
+opened_commit = "76ede657c795a3278230255a8d286902a76a5237"
