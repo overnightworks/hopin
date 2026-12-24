@@ -779,6 +779,8 @@ class Speaking:
         asked, queue.asked_resume = queue.asked_resume, None
         queue.floor.sentence_ended()
         self._discard(agent, sentence)
+        if asked is not None:
+            _start_silence(queue)
         if line is not None:
             self._ended(agent, line, SentenceEnd.CUT)
         if asked is not None:

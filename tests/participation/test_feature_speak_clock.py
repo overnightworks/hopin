@@ -562,7 +562,7 @@ class TestAResumeThatWaits:
             pytest.param(pause_with_the_sponsors_seat, id="the sponsor's park"),
         ],
     )
-    async def test_call_260_an_end_answers_the_continue_not_active_and_drops_the_sentence(
+    async def test_call_260_an_end_answers_the_continue_not_active_and_cuts_it_at_the_heard_part(
         self, participation, hops, call, scheduler, sentence_clock, end
     ):
         """CALL-260."""
