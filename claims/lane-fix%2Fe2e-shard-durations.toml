@@ -1,7 +1,0 @@
-claim_id = "52782dfd57ef415f99d5a22409c452d1"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "5c4685522c0453c5e92d33f580d567f5fb5a0901"
-branch = "fix/e2e-shard-durations"
-scope = ["tests/e2e/durations/e2e.json"]
-opened_commit = "0d7cbe2c528e89c31ca3e85815e3500e12cf5075"
