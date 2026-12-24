@@ -1,0 +1,8 @@
+claim_id = "d9fbac5d068c459392957941acef24d2"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "cd720e4b53cd44d0866b94d96c296bc2a2e43c0e"
+branch = "claude/issue-1693-v2b-the-seats-are-told-an-agent-s-video"
+scope = [".aco/ahead-of-caller.toml", "docs/ARCHITECTURE.md", "docs/call.md", "frontend/src/lib/features/participation/wire.ts", "src/hopin/agent/video_viewers.py", "src/hopin/participation/feature.py", "src/hopin/participation/frames.py", "src/hopin/participation/offers.py", "src/hopin/participation/places.py", "src/hopin/participation/switches.py", "src/hopin/participation/telling.py", "src/hopin/participation/video_looks.py", "src/hopin/participation/vocabulary.py", "tests/participation/support/video_scene.py", "tests/participation/test_feature_commit_failure.py", "tests/participation/test_feature_frames.py", "tests/participation/test_feature_video_reports.py", "tests/participation/test_feature_video_viewers.py", "tests/participation/test_frames_browser_wire.py"]
+opened_commit = "5fabc5cfbdbd40115250be099113845365e0bc1e"
+whole_reason = "One wire contract between HopIn and its page, the look and the reason it ended; the page's slice needs both, and either half alone is a frame without its answer."
