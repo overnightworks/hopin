@@ -33,6 +33,7 @@ from tests.participation.support.own_accounts import (
 from tests.participation.support.people import person_named
 from tests.signaling.support.browsers import HeldClose, HeldWrite
 from tests.support.callers import callers_of
+from tests.support.settling import until_every_other_task_is_blocked
 from tests.support.signaling_fakes import ROOM_LIMIT, text_frame
 
 pytestmark = [
@@ -375,7 +376,7 @@ class TestAnInvitation:
         with structlog.testing.capture_logs() as logs:
             async with call_store.action(invited.owner.room_id):
                 due = asyncio.create_task(scheduler.advance(1))
-                await asyncio.sleep(0)  # the timer is due and waits for the room this task holds
+                await until_every_other_task_is_blocked()  # the due timer now waits for the room held here
                 accepted = await invited.accept()
             await due
 

@@ -35,6 +35,7 @@ from tests.game.support.world import (
 )
 from tests.support.issuer import grant_groups, grant_types, hold_grants
 from tests.support.log_fields import is_logged
+from tests.support.settling import until_every_other_task_is_blocked
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -180,7 +181,7 @@ class TestHeldGrants:
         await cancelled(run)
         hold.release.set()
         await wait_in_a_worker(world.sessions.stored_refresh_token)
-        await asyncio.sleep(0)
+        await until_every_other_task_is_blocked()
 
         assert (grant_types(world.issuer), world.backend.runs) == (["refresh_token"], [])
         assert world.stores.sessions.load(member.session.session_id).refresh_token.get_secret_value() != seeded

@@ -5,6 +5,7 @@ from logline import current_traceparent, unit_trace
 from logline.testing import captured
 
 from hopin.signaling.scheduler import AsyncioScheduler
+from tests.support.settling import until_every_other_task_is_blocked
 
 WAIT_CAP_SECONDS = 5
 
@@ -105,7 +106,7 @@ class TestAsyncioScheduler:
         with captured("hopin") as logs:
             scheduler.call_later(0, callback)
             await wait_for(raised)
-            await asyncio.sleep(0)
+            await until_every_other_task_is_blocked()
 
         [failure] = logs.events("timer.failed")
         assert failure["level"] == "error"
@@ -126,8 +127,7 @@ class TestAsyncioScheduler:
                 traces["scheduling"] = trace_id_now()
                 scheduler.call_later(0, callback)
             await wait_for(raised)
-            await asyncio.sleep(0)
-            await asyncio.sleep(0)
+            await until_every_other_task_is_blocked()
 
         [failure] = logs.events("timer.failed")
         assert failure["trace_id"] == traces["timer"]
@@ -146,7 +146,6 @@ class TestAsyncioScheduler:
             await wait_for(started)
             [timer_task] = [task for task in asyncio.all_tasks() if task is not asyncio.current_task()]
             timer_task.cancel()
-            await asyncio.sleep(0)
-            await asyncio.sleep(0)
+            await until_every_other_task_is_blocked()
 
         assert logs.events("timer.failed") == []
