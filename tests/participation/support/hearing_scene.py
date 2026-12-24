@@ -28,8 +28,6 @@ from tests.support.hearing_socket import (
 )
 from tests.support.waiting import wait_for
 
-AUDIENCE_SCOPE = "speech-audience"
-
 
 async def heard(participation, seat, text, began_at=0.0, *, ends_turn=True):
     """The speech service's finished sentence of the seat, under an item id of its own; `ends_turn` unless a later item

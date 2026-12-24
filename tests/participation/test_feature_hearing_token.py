@@ -10,13 +10,13 @@ from logline import Outcome
 from logline.testing import captured
 from speech_client.wire import AUTHORIZATION_HEADER
 
-from tests.participation.support.hearing_scene import AUDIENCE_SCOPE
 from tests.participation.support.own_accounts import FRONT_REFUSALS, OWNER
 from tests.support.agent_speak import SENTENCE_SECONDS, speak_until_it_ends
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, TOKEN_LIFETIME_SECONDS, hold_grants, next_token
 from tests.support.log_fields import is_logged
 from tests.support.people_export import erase, people_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
+from tests.support.speech_origin import AUDIENCE_SCOPE
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_unreachable_speech]
 
