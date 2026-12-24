@@ -1,16 +1,21 @@
 """An agent's video session on the video service: the open that follows an agent's accept and the session's life.
 
-The open reads the service's health, exchanges the accept's token for the video audience alone, asks HopIn's own
-workload token and a TURN credential, upgrades `WS /v1/sessions` (WIRE-2, WIRE-3) and sends `session.update` with the
-relay's servers alone under the `relay` policy (WIRE-4). The session is open once the service answers `session.updated`,
-within `VIDEO_SESSION_OPEN_SECONDS` of the upgrade, and participation's look owner keeps it; from then on a task of
-its own reads the service's events until an `error` or a close ends the session (WIRE-7) or the owner closes it.
+The open reads the service's health, takes the agent's token for the video audience from its keeper, which exchanges
+the accept's token for that audience alone where it holds none, asks HopIn's own workload token and a TURN credential,
+upgrades `WS /v1/sessions` (WIRE-2, WIRE-3) and sends `session.update` with the relay's servers alone under the `relay`
+policy (WIRE-4). The session is open once the service answers `session.updated`, within `VIDEO_SESSION_OPEN_SECONDS`
+of the upgrade, and participation's look owner keeps it; from then on a task of its own reads the service's events
+until an `error` or a close ends the session (WIRE-7) or the owner closes it.
+
+The keeper holds an agent's token while an opening or an open session of the agent uses it, and HopIn ends every open
+session of an agent whose token lapses.
 
 No token, ICE credential or frame reaches a log line: the connection's logger drops what it logs at DEBUG, and the
 steps' lines carry closed codes."""
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Final
 from urllib.parse import urlencode
@@ -35,7 +40,6 @@ from webauth.oidc import OidcRefusal
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
 
-from hopin.agent.hearing_token import exchange_step
 from hopin.agent.workload_token import workload_token
 from hopin.narrowing import held
 from hopin.participation.vocabulary import VideoFailure
@@ -48,6 +52,7 @@ if TYPE_CHECKING:
     from starlette.requests import HTTPConnection
     from webauth.oidc import OidcRelyingParty
 
+    from hopin.agent.hearing_token import HearingTokens
     from hopin.agent.tools import AcceptedVideoLooks
     from hopin.agent.video_settings import VideoService
     from hopin.participation.feature import Participation
@@ -154,7 +159,7 @@ async def open_connection(
             await connection.close()
         raise
     else:
-        # The connection keeps the upgrade's request, whose headers carry both tokens; the session holds them nowhere.
+        # The connection keeps the upgrade's request, whose headers carry both tokens, for its whole life.
         held(connection.request, "the upgrade's request").headers.clear()
         return connection
     if connection is not None:
@@ -167,17 +172,31 @@ class OpenSession:
     ends, then reports why, unless `close` ended it."""
 
     def __init__(
-        self, connection: ClientConnection, ended: Callable[[VideoFailure], None], tasks: set[asyncio.Task[None]]
+        self,
+        connection: ClientConnection,
+        ended: Callable[[VideoFailure], None],
+        closed: Callable[[], None],
+        tasks: set[asyncio.Task[None]],
     ) -> None:
+        """`ended` hears why the session ended unless its owner closed it, and `closed` that it is over, once."""
         self._connection = connection
         self._ended = ended
+        self._on_closed = closed
         self._tasks = tasks
         self._closed = False
         self._start(self._watch())
 
     def close(self) -> None:
+        if self._closed:
+            return
         self._closed = True
         self._start(self._connection.close())
+        self._on_closed()
+
+    def end(self, failure: VideoFailure) -> None:
+        """Close the session and report why it ended."""
+        self.close()
+        self._ended(failure)
 
     def _start(self, work: Coroutine[None, None, None]) -> None:
         task = asyncio.get_running_loop().create_task(work)
@@ -190,7 +209,7 @@ class OpenSession:
         finally:
             await self._connection.close()
         if not self._closed:
-            self._ended(failure)
+            self.end(failure)
 
     async def _until_ended(self) -> VideoFailure:
         try:
@@ -200,6 +219,13 @@ class OpenSession:
             return ended.failure
 
 
+@dataclass(eq=False)
+class _TokenUse:
+    """One opening, and then its open session, for which the agent's video token is kept."""
+
+    session: OpenSession | None = None
+
+
 class VideoOpening:
     """Opens an agent's video session after its accept, on the scheduler, and never before the accept has answered."""
 
@@ -207,18 +233,20 @@ class VideoOpening:
         self,
         service: VideoService,
         *,
+        tokens: HearingTokens,
         relying_party: OidcRelyingParty,
         turn_relay: TurnRelay,
         participation: Callable[[], Participation],
         scheduler: Scheduler,
-        wall_clock: Callable[[], float],
     ) -> None:
         self._service = service
+        self._tokens = tokens
+        tokens.on_lapse(self._token_lapsed)
+        self._token_uses: dict[Person, set[_TokenUse]] = {}
         self._relying_party = relying_party
         self._turn_relay = turn_relay
         self._participation = participation
         self._scheduler = scheduler
-        self._wall_clock = wall_clock
         self._opens: set[asyncio.Task[None]] = set()
         self._sessions: set[asyncio.Task[None]] = set()
 
@@ -255,11 +283,16 @@ class VideoOpening:
         if isinstance(look, VideoFailure):
             video_looks.refused(agent, attempt, look)
             return
+        use = _TokenUse()
+        self._token_uses.setdefault(agent.person, set()).add(use)
         try:
-            failure = await self._opened(agent, look, connection, attempt)
+            failure = await self._opened(agent, look, connection, attempt, use)
         except asyncio.CancelledError:
             attempt.end()
             raise
+        finally:
+            if use.session is None:
+                self._token_used_no_more(agent.person, use)
         if failure is not None:
             video_looks.refused(agent, attempt, failure)
 
@@ -273,26 +306,49 @@ class VideoOpening:
             return VideoFailure.HEALTH_UNREAD
         return next((name for name in names if name in health.looks and health.looks[name].ready), None)
 
+    def _token_used_no_more(self, person: Person, use: _TokenUse) -> None:
+        """Forget the agent's token once no opening and no open session uses it."""
+        uses = self._token_uses[person]
+        uses.remove(use)
+        if not uses:
+            del self._token_uses[person]
+            self._tokens.forget(person)
+
+    def _token_lapsed(self, person: Person) -> None:
+        """End every open session of the agent; an opening still under way ends once it has opened."""
+        for use in tuple(self._token_uses.get(person, ())):
+            if use.session is not None:
+                use.session.end(VideoFailure.TOKEN_LAPSED)
+
     async def _opened(
-        self, agent: DialedAgent, look: str, connection: HTTPConnection, attempt: StepTimer
+        self, agent: DialedAgent, look: str, connection: HTTPConnection, attempt: StepTimer, use: _TokenUse
     ) -> VideoFailure | None:
+        video_looks = self._participation().video_looks
+        token = await self._tokens.token_for_opening(agent.person, connection)
+        if token is None:
+            if video_looks.holds_place(agent):
+                return VideoFailure.TOKEN_EXCHANGE_REFUSED
+            attempt.end()
+            return None
         scope = self._service.audience_scope
-        exchanged = await exchange_step(connection, (scope,), self._wall_clock)
-        if isinstance(exchanged, OidcRefusal):
-            return VideoFailure.TOKEN_EXCHANGE_REFUSED
         workload = await workload_token(self._relying_party, scope)
         if isinstance(workload, OidcRefusal):
             return VideoFailure.WORKLOAD_TOKEN_REFUSED
         servers = await asyncio.to_thread(issued_relay_servers, self._turn_relay)
         if isinstance(servers, TurnRelayFailure):
             return VideoFailure.TURN_CREDENTIAL_UNAVAILABLE
-        headers = caller_headers(
-            workload_token=workload.get_secret_value(), person_token=exchanged.access_token.get_secret_value()
-        )
+        headers = caller_headers(workload_token=workload.get_secret_value(), person_token=token.get_secret_value())
         opened = await open_connection(self._service.origin, look, headers, servers)
         if isinstance(opened, VideoFailure):
             return opened
-        video_looks = self._participation().video_looks
-        session = OpenSession(opened, partial(video_looks.refused, agent, attempt), self._sessions)
-        video_looks.opened(agent, session, attempt)
+        use.session = OpenSession(
+            opened,
+            partial(video_looks.refused, agent, attempt),
+            partial(self._token_used_no_more, agent.person, use),
+            self._sessions,
+        )
+        if self._tokens.held(agent.person) is None and video_looks.holds_place(agent):
+            use.session.end(VideoFailure.TOKEN_LAPSED)
+        else:
+            video_looks.opened(agent, use.session, attempt)
         return None

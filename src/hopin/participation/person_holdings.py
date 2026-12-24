@@ -1,6 +1,6 @@
 """What an erasure and an export do with what participation holds of an account: the lines said under it in the joined
 agents' chat windows, the places of the agents held under it, and, beside any room, the registrations, leases and
-hearing token that name it.
+held tokens that name it.
 
 A line is found by the account in its saying, never by the name it shows. A saying that entered several windows counts
 and lists once. The windows of the account's own agent, and of every agent bound to one of the account's seats, go with
@@ -10,12 +10,12 @@ An agent is held under the account when its person's subject is the account: the
 account itself as an agent with an account of its own. A room's take-out ends each such place as a lease end does and
 drops the epochs of those agents there; what is left on the process (a registration, a place that landed after the
 room's take-out, an epoch of a room no other hook reaches) goes with `Participation.forget`. A registration that names
-the account as owner is something the owned agent keeps, so it counts as `redact`, as does the hearing token that agent
-holds, which the erasure ends with the registration.
+the account as owner is something the owned agent keeps, so it counts as `redact`, as does each token held for that
+agent, which the erasure ends with the registration.
 
 The export lists what the account holds: each row held under it (its call, state, epoch and, for a joined agent, what
 the call shows of it), its own registration and the names of the registrations that name it as owner. It withholds a
-held hearing token as a secret and, in each registration or place held under the account, the other account named as
+held token as a secret and, in each registration or place held under the account, the other account named as
 owner. Its random handles and guard state are not listed.
 """
 
@@ -52,7 +52,6 @@ WINDOW_KIND: Final = "chat_window"
 LINES_DATA_KEY: Final = "chat_lines"
 PLACE_KIND: Final = "agent_place"
 REGISTRATION_KIND: Final = "agent_registration"
-HEARING_KIND: Final = "hearing_token"
 OWNER_KIND: Final = "agent_owner"
 PLACES_DATA_KEY: Final = "agent_places"
 REGISTRATIONS_DATA_KEY: Final = "agent_registrations"
@@ -126,21 +125,27 @@ class PersonHoldings:
     def _part_beside_rooms(self, account: str) -> PersonPart:
         live = self._leases.agents
         registered, owned = live.registered_as(account), live.owned_by(account)
-        tokens = int(self._held_hearing.holds(account))
-        owned_tokens = sum(self._held_hearing.holds(agent.person.subject) for agent in owned)
+        kinds = self._held_hearing.kinds
+        tokens = {kind: int(self._held_hearing.holds(kind, account)) for kind in kinds}
+        owned_tokens = {
+            kind: sum(self._held_hearing.holds(kind, agent.person.subject) for agent in owned) for kind in kinds
+        }
         data: dict[str, list[ExportValue]] = {
             REGISTRATIONS_DATA_KEY: [self._registration_entry(agent) for agent in registered],
             OWNED_DATA_KEY: [{"name": agent.name} for agent in owned],
         }
         withheld = (
-            Withheld(HEARING_KIND, tokens, WithheldReason.SECRET),
+            *(Withheld(kind, count, WithheldReason.SECRET) for kind, count in tokens.items()),
             Withheld(OWNER_KIND, len(registered), WithheldReason.OTHERS),
         )
         return PersonPart(
-            kinds=(KindCount(REGISTRATION_KIND, len(registered)), KindCount(HEARING_KIND, tokens)),
+            kinds=(
+                KindCount(REGISTRATION_KIND, len(registered)),
+                *(KindCount(kind, count) for kind, count in tokens.items()),
+            ),
             affects_others=(
                 OthersCount(OWNER_KIND, len(owned), OthersAction.REDACT),
-                OthersCount(HEARING_KIND, owned_tokens, OthersAction.REDACT),
+                *(OthersCount(kind, count, OthersAction.REDACT) for kind, count in owned_tokens.items()),
             ),
             data=data,
             withheld=withheld,

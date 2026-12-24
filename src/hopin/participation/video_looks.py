@@ -47,6 +47,12 @@ class VideoLooks:
         place = self._places.get(person, room_id)
         return place if isinstance(place, DialedAgent) else None
 
+    def holds_place(self, agent: DialedAgent) -> bool:
+        """Whether the agent still holds the place it joined with; the same person's agent that joined again since
+        holds another one."""
+        current = self.joined(agent.person, agent.room_id)
+        return current is not None and current.agent_id == agent.agent_id
+
     @staticmethod
     def attempt(agent: DialedAgent) -> StepTimer:
         """The `video_session.ended` line of a new attempt, started now and written once, when the attempt ends."""
@@ -63,8 +69,7 @@ class VideoLooks:
     def opened(self, agent: DialedAgent, session: VideoSession, attempt: StepTimer) -> None:
         """Keep the session the attempt opened for the agent; a session handed over after the agent's place ended, even
         when the same person's agent joined again since, is closed at once."""
-        current = self.joined(agent.person, agent.room_id)
-        if current is None or current.agent_id != agent.agent_id:
+        if not self.holds_place(agent):
             session.close()
             attempt.end()
             return

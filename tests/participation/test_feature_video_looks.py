@@ -20,6 +20,7 @@ from video_client.wire import AUTHORIZATION_HEADER, WORKLOAD_TOKEN_HEADER, Refus
 from websockets.frames import CloseCode
 
 from hopin.agent import video_session
+from hopin.agent.hearing_token import HearingTokens
 from hopin.agent.mcp import ParticipationFeature
 from hopin.agent.tools import LEAVE_CALL, AcceptedVideoLooks
 from hopin.agent.video_settings import VideoService
@@ -29,7 +30,8 @@ from hopin.participation.places import Places
 from hopin.participation.video_looks import VideoLooks
 from hopin.participation.vocabulary import ParticipationSignal, VideoFailure
 from hopin.rooms.reference import room_reference
-from tests.participation.support.figure_scene import FILE, JOINED, accept_with, figure_look, read_figure
+from hopin.signaling.scheduler import DeadlineKind, InMemoryDeadlines
+from tests.participation.support.figure_scene import FILE, accept_with, figure_look, read_figure
 from tests.participation.support.figures import SOURCE_PREFIX, digest_of, figure_url, ok
 from tests.participation.support.scene_ends import lease_ends, leaves, shuts_down
 from tests.participation.support.speaking_scene import grants
@@ -51,7 +53,7 @@ from tests.support.fake_turn import (
     FakeTransport,
     provider_answer,
 )
-from tests.support.fake_video import PICTURE, WAIT_SECONDS, FakeVideo, Refusal, refused_with
+from tests.support.fake_video import PICTURE, WAIT_SECONDS, Refusal, refused_with
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.log_fields import is_logged
 from tests.support.manual_scheduler import ManualScheduler
@@ -586,13 +588,21 @@ class TestAnAcceptWhoseAgentHoldsNoPlace:
         """CALL-81."""
         scheduler = ManualScheduler()
         participation = SimpleNamespace(video_looks=VideoLooks(Places()))
+        tokens = HearingTokens(
+            (VIDEO_SCOPE,),
+            kind=DeadlineKind.VIDEO_LEASE,
+            lease_seconds=LEASE_SECONDS,
+            deadlines=InMemoryDeadlines(scheduler),
+            scheduler=scheduler,
+            wall_clock=time.time,
+        )
         opening = video_session.VideoOpening(
             None,
+            tokens=tokens,
             relying_party=None,
             turn_relay=None,
             participation=lambda: participation,
             scheduler=scheduler,
-            wall_clock=time.time,
         )
 
         opening.after_accept(Person("issuer", "anna"), AcceptedVideoLooks("room", (ESTABLISHED,)), None)
@@ -600,7 +610,7 @@ class TestAnAcceptWhoseAgentHoldsNoPlace:
         assert scheduler.pending_timers() == []
 
 
-class TestTheTokensAreHeldNowhereAfterTheUpgrade:
+class TestTheOpenConnectionHoldsNoToken:
     def test_the_open_connection_holds_none_of_the_headers_it_upgraded_with(self, fake_video):
         """CALL-81."""
         sent = caller_headers(workload_token="scenario-workload-token", person_token="scenario-person-token")
@@ -677,8 +687,8 @@ def lapse_is_pending(call, seconds):
 
 
 def open_sessions(scene, fake_video, looks):
-    """The agent accepted in the owner's call and in a second one, a session open in each; the second call's seat and the
-    two sessions."""
+    """The agent accepted in the owner's call and in a second one, a session open in each: the second call's seat and
+    the two sessions."""
     accepted(scene, looks)
     first = fake_video.sessions.wait_for(1)
     second_seat = accepts_in_a_second_call(scene, looks)
