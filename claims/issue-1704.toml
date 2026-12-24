@@ -1,0 +1,7 @@
+claim_id = "bd99549e38e1480aae4143415ada42dd"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "cd720e4b53cd44d0866b94d96c296bc2a2e43c0e"
+branch = "claude/issue-1704-the-figure-cases-take-fewer-pictures"
+scope = ["tests/e2e/participation/test_agent_figure.py"]
+opened_commit = "20c8f6ee99be877d3dcb4f28715e9a984621ef0f"
