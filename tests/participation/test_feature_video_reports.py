@@ -400,12 +400,13 @@ class TestAReport(AtThePeopleRoutesWithVideo):
 
     def test_call_499_a_report_after_a_refused_post_is_written(self, scene, viewer, fake_video, server_log, agent_id):
         """CALL-499."""
+        reports(viewer.seat, agent_id, VideoEnd.UNLOADED.value)
         fake_video.add_reply = refused_reply(RefusalCode.UNAVAILABLE)
         assert posts_offer(scene, viewer).status_code == 503
 
         reports(viewer.seat, agent_id)
 
-        assert written(server_log) == [VideoEnd.CLOSED.value]
+        assert written(server_log) == [VideoEnd.UNLOADED.value, VideoEnd.CLOSED.value]
 
     def test_call_499_a_report_repeated_after_the_seats_park_and_resume_is_dropped(
         self, scene, viewer, server_log, agent_id, seat_changes
