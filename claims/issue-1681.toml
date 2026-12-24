@@ -1,8 +1,0 @@
-claim_id = "73dbf5022abb44f5bee078b2bca84180"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "1ec3ffecb6da50f711dcf9104d3816af0a0660c6"
-branch = "claude/issue-1681-hopin-takes-figure-v0-14-0"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/features/figure/index.test.ts", "frontend/src/lib/features/figure/index.ts"]
-opened_commit = "c0ad042ee6691532d79f0da0f9c7206d22a943fb"
-whole_reason = "One pin move with its lockfile and the two files the new type stops at."
