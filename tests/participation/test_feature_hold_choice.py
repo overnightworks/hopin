@@ -564,7 +564,7 @@ class TestALaterChoiceOrAStopWhileAChoiceWaits:
         continuing = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
         await until_every_other_task_is_blocked()
         continuing.cancel()
-        await asyncio.wait([continuing])
+        await until_every_other_task_is_blocked()
         standing_while_waiting = standing(participation, room_id)
 
         await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
