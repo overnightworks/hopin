@@ -35,6 +35,7 @@ from tests.e2e.support.people import (
     SHORT_PHONE_LANDSCAPE,
     SHORTEST_PHONE,
     SMALL_PHONE_LANDSCAPE,
+    WIDE_LOW_TILES,
 )
 from tests.support.issuer import grant_groups
 
@@ -96,6 +97,14 @@ AVATAR_IS_CENTRED = """(tile) => {
     const middle = (box) => box.top + box.height / 2;
     const avatar = tile.querySelector(".av").getBoundingClientRect();
     return Math.abs(middle(avatar) - middle(tile.getBoundingClientRect())) < 1;
+}"""
+
+# Whether the avatar lies whole in the tile, in the middle of its width.
+AVATAR_STANDS_WHOLE_IN_THE_MIDDLE = """(tile) => {
+    const outer = tile.getBoundingClientRect();
+    const avatar = tile.querySelector(".av").getBoundingClientRect();
+    return avatar.left >= outer.left && avatar.right <= outer.right
+        && Math.abs((avatar.left + avatar.right) / 2 - (outer.left + outer.right) / 2) < 1;
 }"""
 
 # A tile measures itself after its first paint and places its switches then, a small one with this class.
@@ -248,6 +257,24 @@ def test_call_487_a_large_tile_that_names_a_keep_period_keeps_its_symbol_centred
             expect(tile).not_to_have_class(ONE_ROW_OF_CHIPS)
             assert tile.evaluate(AVATAR_IS_CENTRED)
             assert tile.evaluate(SWITCHED_OVER) == []
+
+
+@pytest.mark.speaking
+def test_call_486_a_wide_low_tile_that_names_a_keep_period_keeps_its_whole_symbol_in_the_middle(
+    scene_of: Callable[..., Scene], second_own_account_agent: OwnAccountAgent
+) -> None:
+    """CALL-486, CALL-487: A wide low tile shows its chips in one row and has room for its symbol in its middle."""
+    scene = scene_of(WIDE_LOW_TILES, owner_adds=True)
+    for agent in (scene.agent, second_own_account_agent):
+        scene.member_adds_and_accepts(agent, keep_days=30)
+
+    for person in scene.everyone:
+        tiles = person.locator(AGENT_TILE)
+        expect(tiles).to_have_count(2)
+        for tile in tiles.all():
+            expect(tile.locator(".keeps")).to_be_visible()
+            expect(tile).to_have_class(ONE_ROW_OF_CHIPS)
+            assert tile.evaluate(AVATAR_STANDS_WHOLE_IN_THE_MIDDLE)
 
 
 def test_call_486_a_tile_of_a_strip_draws_no_mark_and_holds_the_keep_period_in_its_title(
