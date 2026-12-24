@@ -17,6 +17,7 @@ from tests.participation.support.speaking import (
     waiting_to_speak,
 )
 from tests.signaling.support.browsers import HeldWrite
+from tests.support.settling import until_every_other_task_is_blocked
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
@@ -76,10 +77,11 @@ class TestAnEndWhileTheSentenceRenders:
         await rendering.wait()
 
         await participation.leave(GUEST, room_id)
-        answered_by_the_end, _ = await asyncio.wait({speaking}, timeout=0)
+        await until_every_other_task_is_blocked()
+        answered_by_the_end = speaking.done()
         returns.set()
 
-        assert (answered_by_the_end, await speaking) == (set(), AgentRefusal.GONE)
+        assert (answered_by_the_end, await speaking) == (False, AgentRefusal.GONE)
 
 
 async def removed_by_its_sponsor(participation, guest, mozart, room_id):

@@ -5,6 +5,7 @@ import asyncio
 import pytest
 
 from hopin.participation.voice import VoiceBrokenError, VoiceStore
+from tests.support.settling import until_every_other_task_is_blocked
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -15,7 +16,7 @@ SPEAKER = "agent"
 async def reading_next(reader):
     """The reader's next read, started and left waiting."""
     task = asyncio.ensure_future(anext(reader))
-    await asyncio.wait({task}, timeout=0)
+    await until_every_other_task_is_blocked()
     return task
 
 

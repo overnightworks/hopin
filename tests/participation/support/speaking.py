@@ -293,8 +293,8 @@ async def waiting_to_speak(participation, text="Guten Tag", render=None, *, who=
 async def answers_so_far(scheduler, seconds, *answers):
     """Which of the answers are in after the clock moved on by `seconds`."""
     await scheduler.advance(seconds)
-    done, _ = await asyncio.wait(answers, timeout=0)
-    return [answer in done for answer in answers]
+    await until_every_other_task_is_blocked()
+    return [answer.done() for answer in answers]
 
 
 LONG = rendering(duration_ms=LONG_MS)
