@@ -125,12 +125,14 @@ async def continuing(participation, room_id, *, hold="1"):
     return answer
 
 
-async def held_and_quiet(participation, hops, call, scheduler, render=LONG, *, heard_seconds=0.0):
+async def held_and_quiet(participation, hops, call, scheduler, render=LONG, *, heard_seconds=0.0, arrives=None):
     """The room where the agent's sentence played for a while and is held, and the person who held it says nothing
-    more, so a continue plays at once."""
+    more, so a continue plays at once. `arrives` hands out what reaches the sentence's stream while it plays."""
     host, guest, *_ = call
     room_id = room_of(host)
     await speak(participation, "Guten Tag", room_id=room_id, render=render)
+    if arrives is not None:
+        await arrives()
     await scheduler.advance(PLAYED_BEFORE_THE_HOLD)
     await talks_over(participation, hops, room_id, guest.peer_id)
     await seats_stop(host, guest, played_seconds=heard_seconds)
@@ -138,9 +140,13 @@ async def held_and_quiet(participation, hops, call, scheduler, render=LONG, *, h
     return room_id
 
 
-async def resume_asked(participation, hops, call, clock, scheduler, render=LONG, *, heard_seconds=0.0):
+async def resume_asked(
+    participation, hops, call, clock, scheduler, render=LONG, *, heard_seconds=0.0, arrives=None
+):
     """The room of `held_and_quiet` and the continue whose resume the clock was asked for."""
-    room_id = await held_and_quiet(participation, hops, call, scheduler, render, heard_seconds=heard_seconds)
+    room_id = await held_and_quiet(
+        participation, hops, call, scheduler, render, heard_seconds=heard_seconds, arrives=arrives
+    )
     clock.waits.add("resume")
     return room_id, await continuing(participation, room_id)
 
@@ -564,14 +570,24 @@ class TestAResumeThatWaits:
     ):
         """CALL-260."""
         host, guest, mozart, _ = call
-        _, continued = await resume_asked(participation, hops, call, sentence_clock, scheduler)
+        room_id, continued = await resume_asked(
+            participation,
+            hops,
+            call,
+            sentence_clock,
+            scheduler,
+            marked(WORDS, duration_ms=LONG_MS),
+            heard_seconds=0.4,
+        )
 
         await end(participation, host, guest, mozart)
         await settled()
         await answers(sentence_clock.resumes[0])
 
-        assert (await continued, sentence_clock.drops, CONTINUED.value in sounds(host)) == (
+        heard = window_texts(participation, HOST, room_id)
+        assert (await continued, heard, sentence_clock.drops, CONTINUED.value in sounds(host)) == (
             AgentRefusal.GONE,
+            [("Guten", False, True)],
             ["Guten Tag"],
             False,
         )
@@ -625,7 +641,16 @@ class TestAResumeThatWaits:
         """CALL-199."""
         host, *_ = call
         streamed = StreamedSentence()
-        room_id, continued = await resume_asked(participation, hops, call, sentence_clock, scheduler, streamed.render)
+        room_id, continued = await resume_asked(
+            participation,
+            hops,
+            call,
+            sentence_clock,
+            scheduler,
+            streamed.render,
+            heard_seconds=0.4,
+            arrives=lambda: streamed.marked(WORDS),
+        )
         sentence_clock.waits.clear()
         waiting = [await waiting_to_speak(participation, text, room_id=room_id) for text in waiting_texts]
 
@@ -638,7 +663,7 @@ class TestAResumeThatWaits:
             heard,
             ["Guten Tag"],
         )
-        assert window_texts(participation, GUEST, room_id)[0] == ("Guten Tag", True, True)
+        assert window_texts(participation, GUEST, room_id)[0] == ("Guten", True, True)
 
 
 class TestWhatTheClockIsTold:
