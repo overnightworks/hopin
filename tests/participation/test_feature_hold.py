@@ -46,7 +46,6 @@ from tests.participation.support.speaking import (
     holds,
     rendering,
     renders_failing,
-    settled,
     sounds,
     speak,
     standing,
@@ -59,6 +58,7 @@ from tests.participation.support.speaking import (
     window_texts,
 )
 from tests.signaling.support.browsers import HeldWrite
+from tests.support.settling import until_every_other_task_is_blocked
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -142,7 +142,7 @@ class TestAPersonStartsSpeaking:
             await talks_over(participation, hops, room_id, guest.peer_id)
 
             rendered.set()
-            await settled()
+            await until_every_other_task_is_blocked()
 
             assert (standing(participation, room_id), rendering_sentence.done(), voice_ids(host), stops(host)) == (
                 ("1", False),
@@ -640,10 +640,10 @@ class TestAHoldBeingToldWhileASeatsWriteBlocks:
         await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
 
         choosing = asyncio.create_task(choose(participation, room_id))
-        await settled()
+        await until_every_other_task_is_blocked()
         held.release.set()
         await starting
-        await settled()
+        await until_every_other_task_is_blocked()
         await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
         answered = await choosing
         await announced_since(known)

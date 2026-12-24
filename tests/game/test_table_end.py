@@ -24,7 +24,6 @@ from tests.game.support.table_world import (
     every_frame_sent_to,
     game_frames,
     hold_writes_from,
-    let_every_task_run,
     open_a_question,
     push_unsettled,
     refused,
@@ -38,6 +37,7 @@ from tests.game.support.table_world import (
 )
 from tests.game.support.world import runs_ended
 from tests.support.log_fields import is_logged
+from tests.support.settling import until_every_other_task_is_blocked
 from tests.support.signaling_fakes import broken_write, disconnect_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -69,7 +69,7 @@ class TestWhoMayEnd:
 
         await guest.say(END)
         await sent_to_all([host, guest], IDLE)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
         await open_a_question([host, guest], host)
 
         for browser in (host, guest):
@@ -83,7 +83,7 @@ class TestWhoMayEnd:
 
         await host.say(END)
         await sent_to_all([host, guest, third], IDLE)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         for browser in (host, guest, third):
             assert game_frames(browser) == [*asked(guest), ENDED, IDLE]
@@ -109,7 +109,7 @@ class TestWhoMayEnd:
         frames_before = every_frame_sent_to(guest)
 
         await guest.say(END)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         assert (game_frames(host), game_frames(guest), game_master.calls) == ([], [], [])
         assert every_frame_sent_to(guest) == frames_before
@@ -126,10 +126,10 @@ class TestEndAgainstAnEndInDelivery:
         push_unsettled(guest, END)
         await sent(host, ENDED)
         push_unsettled(host, END)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
         gate.set()
         await sent_to_all([host, guest, third], IDLE)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         for browser in (host, guest, third):
             assert game_frames(browser) == [*asked(guest), ENDED, IDLE]
@@ -145,10 +145,10 @@ class TestEndAgainstAnEndInDelivery:
         push_unsettled(guest, REVEAL)
         await sent(host, ENDED)
         push_unsettled(host, END)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
         gate.set()
         await sent_to_all([host, guest, third], IDLE)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         assert game_frames(guest) == [*asked(guest), thinking(guest), refused(GameRefusal.NO_ACCESS), IDLE]
         for browser in (host, third):
@@ -188,7 +188,7 @@ class TestEndWhileARunIsInFlight:
         await sent_to_all([host, guest], IDLE)
         await yield_until(lambda: call.finished)
         await scheduler.advance(GAME_RUN_DEADLINE_SECONDS)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         assert call.cancelled
         for browser in (host, guest):
@@ -207,7 +207,7 @@ class TestEndWhileARunIsInFlight:
         await sent(host, ENDED)
         gate.set()
         await sent_to_all([guest, third], IDLE)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         assert len(game_master.calls) == 1
         for browser in (host, guest, third):
@@ -227,7 +227,7 @@ class TestEndWhileARunIsInFlight:
         await host.say(START)
         await sent(host, refused(GameRefusal.ALREADY_ANSWERING))
         held.cleanup_release.set()
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
         await open_a_question([host, guest], host)
 
         first, second = game_master.calls
@@ -244,7 +244,7 @@ class TestAfterEnd:
         await sent_to_all([host, guest], IDLE)
 
         late = await link.join("late", host.socket.sent[0]["room_id"])
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         assert game_frames(late) == []
 

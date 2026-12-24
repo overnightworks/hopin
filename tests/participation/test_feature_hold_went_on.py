@@ -28,7 +28,6 @@ from tests.participation.support.speaking import (
     rendering,
     seats_overtake,
     seats_stop,
-    settled,
     sounds,
     speak,
     still_rendering,
@@ -39,6 +38,7 @@ from tests.participation.support.speaking import (
     voicing,
     word_marks,
 )
+from tests.support.settling import until_every_other_task_is_blocked
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -153,7 +153,7 @@ class TestTheWindowStatesWhetherNoWordWasHeard:
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
         continuing = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
-        await settled()
+        await until_every_other_task_is_blocked()
 
         await heard(participation, guest.peer_id, "Ja", ends_turn=False)
         waiting = (continuing.done(), hold_id(window_of(participation, room_id)), wordless_of(participation, room_id))
@@ -210,7 +210,7 @@ class TestAWordlessHoldGoesOn:
         window_changes.clear()
 
         await seats_stop(host, guest)
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert window_changes[0] == (("1", True), None)
         assert window_changes[-1] == (None, "1")
@@ -313,7 +313,7 @@ class TestAWordlessHoldGoesOn:
         streamed = StreamedSentence()
         await participation.speak(GUEST, room_id, "Eins", voicing(streamed.render))
         waiting = asyncio.create_task(participation.speak(GUEST, room_id, "Zwei", voicing(rendering())))
-        await settled()
+        await until_every_other_task_is_blocked()
         await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
         await streamed.breaks_off(VoiceFailure.CUT)
 
@@ -333,7 +333,7 @@ class TestAWordlessHoldGoesOn:
 
         participation.person_started(hosts_hop)
         await participation.voice_lasted(room_id, host.peer_id)
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert (hold_id(window_of(participation, room_id)), went_on_of(participation, room_id), continues(host)) == (
             "1",
@@ -471,7 +471,7 @@ class TestAHoldThatEndsAnotherWay:
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
 
         await ends(participation, guest, room_id)
-        await settled()
+        await until_every_other_task_is_blocked()
 
         window = window_of(participation, room_id)
         assert (None if window is None else (window.interrupted, window.went_on), continues(host)) == (

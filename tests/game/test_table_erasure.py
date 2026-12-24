@@ -15,7 +15,6 @@ from tests.game.support.table_world import (
     call_of,
     game_frames,
     game_of,
-    let_every_task_run,
     open_a_question,
     script_two_questions,
     sent,
@@ -25,6 +24,7 @@ from tests.game.support.table_world import (
 )
 from tests.support.call_state import fail_next_commit
 from tests.support.people_export import counted
+from tests.support.settling import until_every_other_task_is_blocked
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
@@ -134,7 +134,7 @@ class TestWhatTheRoomKeepsAfterTheTakeOut:
         assert (run.ended, run.quiz.answers, run.quiz.scores, run.quiz.transcript) == (True, (), (), ())
         assert voices.get(kept_voice.id) is None
         held.cleanup_release.set()
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
         assert game_frames(host) == [thinking(guest), ENDED, IDLE]
 
 

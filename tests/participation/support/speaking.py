@@ -26,6 +26,7 @@ from hopin.participation.vocabulary import (
 from hopin.participation.voice import VoiceStore
 from tests.participation.support.people import person_named, room_of
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS
+from tests.support.settling import until_every_other_task_is_blocked
 
 GUEST = person_named("guest")
 HOST = person_named("host")
@@ -264,7 +265,7 @@ async def speak(
         answer = await call
     else:
         pending = asyncio.create_task(call)
-        await settled()
+        await until_every_other_task_is_blocked()
         says_a_word_and_ends_the_turn(participation, after)
         answer = await pending
     await watch.until_settled()
@@ -366,7 +367,7 @@ async def seats_stop(*seats, played_seconds=0.0):
     """Each seat reports for the holds it was told that its player holds: at `played_seconds` in the sound a hold names,
     as held after the end where the hold lets the sentence play out, and as overtaken where a hold names none. The
     seats are told in a turn of the call's own, which has run."""
-    await settled()
+    await until_every_other_task_is_blocked()
     for seat in seats:
         for frame in seat.frames(HELD):
             if "voice_id" not in frame:
@@ -431,21 +432,15 @@ async def talked_over_in_the_last_second(participation, hops, call, scheduler, *
 async def seats_overtake(*seats):
     """Each seat reports that its player overtook the newest hold it was told. The seats are told in a turn of the
     call's own, which has run."""
-    await settled()
+    await until_every_other_task_is_blocked()
     for seat in seats:
         await seat_reports(seat, HoldOutcome.OVERTAKEN)
-
-
-async def settled(passes=20):
-    """Let the steps the feature runs in turns of their own, such as a hold's going on, run."""
-    for _ in range(passes):
-        await asyncio.sleep(0)
 
 
 async def turn_ends(participation, hops, seat):
     """The person's turn ends with no word heard in it, and the steps it started have run."""
     participation.speech.turn_ended(await hops.of(seat))
-    await settled()
+    await until_every_other_task_is_blocked()
 
 
 async def ends_a_turn_with_a_word(participation, hops, seat):
@@ -463,10 +458,10 @@ async def continues_after_the_talk_over(participation, hops, room_id, seat, hold
     """The agent's `continue_speaking` of the hold `hold` while the person at `seat` still talks over it: the call
     waits, then the person says a word and their turn ends, which plays the choice, answers it and tells the seats."""
     answer = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold(hold), finish=finish))
-    await settled()
+    await until_every_other_task_is_blocked()
     await ends_a_turn_with_a_word(participation, hops, seat)
     answered = await answer
-    await settled()
+    await until_every_other_task_is_blocked()
     return answered
 
 
@@ -547,7 +542,7 @@ async def waiting_continue_over_a_hold(participation, hops, host, guest):
     """A `continue_speaking` of the hold that waits while the guest talks over it."""
     room_id = await hold_of_a_playing_sentence(participation, hops, (host, guest))
     answer = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
-    await settled()
+    await until_every_other_task_is_blocked()
     return OpenSpeak(answer, asyncio.Event())
 
 

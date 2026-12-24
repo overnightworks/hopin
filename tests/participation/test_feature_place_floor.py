@@ -32,7 +32,6 @@ from tests.participation.support.speaking import (
     renders_nothing,
     seats_overtake,
     seats_stop,
-    settled,
     speak,
     speaking_while_it_renders,
     talked_over_in_the_last_second,
@@ -42,6 +41,7 @@ from tests.participation.support.speaking import (
 from tests.participation.support.speaking_scene import LINE
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.call_state import call_store_over, carrying, fail_next_commit
+from tests.support.settling import until_every_other_task_is_blocked
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -93,7 +93,7 @@ async def ends_its_render(rendering_one):
     """The held render returns and everything the speaker's call started has run."""
     rendering_one.release.set()
     await asyncio.wait([rendering_one.answer])
-    await settled()
+    await until_every_other_task_is_blocked()
 
 
 class TestTheWindowStatesTheFloor:
@@ -158,7 +158,7 @@ class TestTheFloorFallsFree:
 
         await end(participation, host, guest, mozart)
         await scheduler.advance(passes)
-        await settled()
+        await until_every_other_task_is_blocked()
         assert refused_one(participation, window_changes, room_id) == (1, PlaceFloor.FREE, [])
         await ends_its_render(rendering_one)
 
@@ -179,7 +179,7 @@ class TestTheFloorFallsFree:
         window_changes.clear()
 
         await participation.stop_speaking(GUEST, room_id)
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert refused_one(participation, window_changes, room_id) == (1, PlaceFloor.FREE, ["Eins"])
 
@@ -193,7 +193,7 @@ class TestTheFloorFallsFree:
         window_changes.clear()
 
         await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert refused_one(participation, window_changes, room_id) == (1, PlaceFloor.FREE, [])
 
@@ -204,7 +204,7 @@ class TestTheFloorFallsFree:
         _, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
         await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
-        await settled()
+        await until_every_other_task_is_blocked()
         rendering_one = await speaking_while_it_renders(participation, room_id, renders_nothing, interrupted="1")
         assert floor_of(participation, HOST, room_id) is PlaceFloor.TAKEN
         window_changes.clear()
@@ -220,12 +220,12 @@ class TestTheFloorFallsFree:
         host, guest, *_ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call, seats=())
         await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
-        await settled()
+        await until_every_other_task_is_blocked()
         assert floor_of(participation, HOST, room_id) is PlaceFloor.TAKEN
         window_changes.clear()
 
         await seats_stop(host, guest)
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert refused_one(participation, window_changes, room_id) == (1, PlaceFloor.FREE, [])
 
@@ -252,18 +252,21 @@ class TestTheFloorFallsFree:
         window_changes.clear()
         reads = []
 
-        async def reads_on_every_pass():
-            while True:
-                reads.append((floor_of(participation, HOST, room_id), "Zwei" in lines_of(participation, HOST, room_id)))
-                await asyncio.sleep(0)
+        loop = asyncio.get_running_loop()
 
-        reader = asyncio.create_task(reads_on_every_pass())
-        await settled()
+        # A timer of no delay runs on every pass of the loop and, unlike a task, lets the others count as blocked.
+        def read_on_every_pass():
+            nonlocal reader
+            reads.append((floor_of(participation, HOST, room_id), "Zwei" in lines_of(participation, HOST, room_id)))
+            reader = loop.call_later(0, read_on_every_pass)
+
+        reader = loop.call_later(0, read_on_every_pass)
+        await until_every_other_task_is_blocked()
         rendering_one.release.set()
-        await settled()
+        await until_every_other_task_is_blocked()
         await scheduler.advance(SENTENCE_SECONDS)
         answer = await rendering_one.answer
-        await settled()
+        await until_every_other_task_is_blocked()
         reader.cancel()
 
         assert (answer, (PlaceFloor.FREE, False) in reads, reads[-1], window_changes.count((HOST, room_id))) == (
@@ -326,7 +329,7 @@ class TestWhoIsSignalled:
         room_id = room_of(host)
 
         await speak(participation, room_id=room_id, render=LONG)
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert window_changes == []
 
@@ -339,11 +342,11 @@ class TestWhoIsSignalled:
         await speak(participation, room_id=room_id, render=LONG)
         await is_held_with_nobody_having_heard_a_word(participation, hops, call)
         await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
-        await settled()
+        await until_every_other_task_is_blocked()
         window_changes.clear()
 
         assert await speak(participation, room_id=room_id, who=HOST, render=LONG) is SpeakStarted.SPOKEN
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert refused_one(participation, window_changes, room_id) == (0, PlaceFloor.FREE, [])
 
@@ -358,7 +361,7 @@ class TestWhoIsSignalled:
         window_changes.clear()
 
         await scheduler.advance(SENTENCE_SECONDS)
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert refused_one(participation, window_changes, room_id) == (1, PlaceFloor.TAKEN, ["Eins"])
 

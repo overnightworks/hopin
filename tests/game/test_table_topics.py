@@ -2,7 +2,8 @@ import pytest
 
 from hopin.game.quiz import QUIZ_ROUNDS, QUIZ_TOPICS, question_request
 from hopin.game.table import Game, Line
-from tests.game.support.table_world import END, IDLE, call_of, let_every_task_run, open_a_question, sent_to_all
+from tests.game.support.table_world import END, IDLE, call_of, open_a_question, sent_to_all
+from tests.support.settling import until_every_other_task_is_blocked
 
 pytestmark = pytest.mark.integration
 
@@ -31,7 +32,7 @@ async def test_each_quiz_started_in_a_room_draws_its_own_topics(link, game_maste
     await open_a_question([host, guest], host)
     await host.say(END)
     await sent_to_all([host, guest], IDLE)
-    await let_every_task_run()
+    await until_every_other_task_is_blocked()
     await open_a_question([host, guest], host, times=2)
 
     first, second = game_master.calls

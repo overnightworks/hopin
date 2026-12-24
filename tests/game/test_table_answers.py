@@ -18,7 +18,6 @@ from tests.game.support.table_world import (
     call_of,
     game_frames,
     hold_writes_from,
-    let_every_task_run,
     line,
     open_a_question,
     push_unsettled,
@@ -36,6 +35,7 @@ from tests.game.support.table_world import (
     yield_until,
 )
 from tests.signaling.support.browsers import Browser
+from tests.support.settling import until_every_other_task_is_blocked
 from tests.support.signaling_fakes import account_named, broken_write, text_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -328,7 +328,7 @@ async def test_the_starters_reveal_while_the_last_counts_are_sent_runs_one_revea
     await host.say(REVEAL)
     gate.set()
     await sent_to_all([host, guest, third], answering(host, 2))
-    await let_every_task_run()
+    await until_every_other_task_is_blocked()
 
     assert len(game_master.calls) == 3
 

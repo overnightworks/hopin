@@ -20,7 +20,6 @@ from tests.game.support.table_world import (
     assert_no_driver_failed,
     call_of,
     game_frames,
-    let_every_task_run,
     line,
     question,
     refused,
@@ -33,6 +32,7 @@ from tests.game.support.table_world import (
     yield_until,
 )
 from tests.support.log_fields import fields_of
+from tests.support.settling import until_every_other_task_is_blocked
 from tests.support.stores import sound_of
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -121,7 +121,7 @@ class TestTheVoiceOfALine:
 
         held.release.set()
         await voice_sent([host, guest])
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         assert voice_ids(late) == []
 
@@ -135,7 +135,7 @@ class TestTheVoiceOfALine:
 
         held.release.set()
         await voice_sent([host, guest])
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         assert voice_ids(third) == []
 
@@ -177,7 +177,7 @@ class TestAVoiceThatTheTextDoesNotWaitFor:
         await sent_to_all([host, guest], answering(host))
         await host.say(REVEAL)
         await wait_within_cap(held.started)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
         asked_while_voice_was_made = len(game_master.calls)
         held.release.set()
         await sent_to_all([host, guest], voiced(question("Zweite?", 2)))
@@ -225,7 +225,7 @@ class TestAVoiceThatTheTextDoesNotWaitFor:
 
         await ending(call, starter, link)
         await yield_until(lambda: spoken.finished)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         assert spoken.cancelled
         assert voice_ids(host) == []
@@ -241,7 +241,7 @@ class TestAVoiceThatFails:
         with captured("hopin") as logs:
             await host.say(START)
             await sent_to_all([host, guest], answering(host))
-            await let_every_task_run()
+            await until_every_other_task_is_blocked()
             await guest.say(answer("Lissabon"))
             await sent_count_to_all([host, guest], 1, 2, answered_by=[guest])
 
@@ -271,11 +271,11 @@ class TestAVoiceThatFails:
         with captured("hopin") as logs:
             await host.say(START)
             await sent_to_all([host, guest], answering(host))
-            await let_every_task_run()
+            await until_every_other_task_is_blocked()
             waiting = [log["event"] for log in logs.all() if log["event"] in WAITING_EVENTS]
             held.release.set()
             await voice_sent([host, guest])
-            await let_every_task_run()
+            await until_every_other_task_is_blocked()
 
         ended = [log for log in logs.all() if log["event"] in WAITING_EVENTS]
         assert (waiting, [log["event"] for log in ended]) == ([], ["voice_wait.ended", "game_master_run.ended"])
@@ -290,11 +290,11 @@ class TestAVoiceThatFails:
 
         with captured("hopin") as logs:
             await host.say(REVEAL)
-            await let_every_task_run()
+            await until_every_other_task_is_blocked()
             waiting = logs.events("run_wait.ended")
             held.release.set()
             await sent_to_all([host, guest], answering(host, 2))
-            await let_every_task_run()
+            await until_every_other_task_is_blocked()
 
         waits = logs.events("run_wait.ended")
         assert waiting == []
@@ -339,7 +339,7 @@ class TestTheFrameThatEndsEveryVoice:
 
         await call[0].say(START)
         await voice_sent(call)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         for browser in call:
             [frame] = voice_frames(browser)
@@ -354,7 +354,7 @@ class TestTheFrameThatEndsEveryVoice:
         await call[0].say(START)
         for browser in call:
             await browser.socket.wait_until(lambda browser=browser: len(voice_frames(browser)) >= 1)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         for browser in call:
             assert voice_frames(browser) == [{"type": VOICE_TYPE}]
@@ -383,6 +383,6 @@ class TestTheFrameThatEndsEveryVoice:
             await sent_to_all([host, guest], answering(host, number))
             await host.say(REVEAL)
         await sent_to_all([host, guest], IDLE)
-        await let_every_task_run()
+        await until_every_other_task_is_blocked()
 
         assert shown(guest)[-3:] == [line(FINAL_LINE, final=True), IDLE, {"type": VOICE_TYPE}]
