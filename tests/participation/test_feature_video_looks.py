@@ -11,6 +11,7 @@ from http import HTTPStatus
 from types import SimpleNamespace
 
 import pytest
+from agents.member import LEASE_SECONDS
 from logline import unit_trace
 from logline.testing import captured, configured
 from speech_client.wire import TRACEPARENT_HEADER
@@ -20,7 +21,7 @@ from websockets.frames import CloseCode
 
 from hopin.agent import video_session
 from hopin.agent.mcp import ParticipationFeature
-from hopin.agent.tools import AcceptedVideoLooks
+from hopin.agent.tools import LEAVE_CALL, AcceptedVideoLooks
 from hopin.agent.video_settings import VideoService
 from hopin.participation.figures import FIGURE_FILES
 from hopin.participation.person import Person
@@ -32,6 +33,16 @@ from tests.participation.support.figure_scene import FILE, JOINED, accept_with, 
 from tests.participation.support.figures import SOURCE_PREFIX, digest_of, figure_url, ok
 from tests.participation.support.scene_ends import lease_ends, leaves, shuts_down
 from tests.participation.support.speaking_scene import grants
+from tests.participation.support.video_scene import (
+    ENDED_EVENT,
+    ESTABLISHED,
+    FIRST,
+    OTHER,
+    VIDEO_SCOPE,
+    accepted,
+    accepts_in_a_second_call,
+    exchanges_for,
+)
 from tests.support.agent_speak import SENTENCE_SECONDS, speak
 from tests.support.fake_turn import (
     PROVIDER_CREDENTIAL,
@@ -48,25 +59,13 @@ from tests.support.sign_in_settings import TEST_REALM
 
 pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_fake_speech]
 
-VIDEO_SCOPE = "video-service-audience"
-ENDED_EVENT = "video_session.ended"
 CLIENT_CREDENTIALS_GRANT = "client_credentials"
-ESTABLISHED = "mozart"
-OTHER = "salieri"
-FIRST, SECOND = {"kind": "video", "name": ESTABLISHED}, {"kind": "video", "name": OTHER}
+SECOND = {"kind": "video", "name": OTHER}
 
 
 @pytest.fixture
 def sources():
     return [SOURCE_PREFIX]
-
-
-@pytest.fixture
-def fake_video():
-    service = FakeVideo({ESTABLISHED: True, OTHER: True})
-    service.start()
-    yield service
-    service.stop()
 
 
 @pytest.fixture
@@ -114,24 +113,6 @@ def open_deadline_seconds(monkeypatch):
 @pytest.fixture
 def scene(person_token, scene):
     return scene
-
-
-def accepted(scene, looks):
-    """The member adds the agent and it accepts with the looks; the open starts when the app's scheduler runs. The
-    access token the exchange for the video audience is answered with."""
-    assert not accept_with(scene, looks=looks).is_error
-    scene.joined = scene.owner.frame_of_type(JOINED)
-    video_token = next_token(scene.call.issuer.exchange_answer_members)
-    scene.call.pass_time(0)
-    return video_token
-
-
-def exchanges_for(call, scope):
-    return [
-        request
-        for request in call.issuer.requests
-        if request.form["grant_type"] == TOKEN_EXCHANGE_GRANT and request.form["scope"] == scope
-    ]
 
 
 def figure_is_still_shown(scene):
@@ -677,6 +658,338 @@ def held_back(gate, call, fake_video, turn_gate):
         case _:
             fake_video.opening.clear()
             return fake_video.opening.set, fake_video.upgrade_asked
+
+
+# The lifetime the issuer grants the video token: one no other token or timer of a scene has, and longer or shorter than
+# the agent's lease as the case needs.
+KEPT_SECONDS = 250
+LAPSING_SECONDS = 100
+
+
+def grant_video_tokens_for(scene, seconds):
+    """The lifetime of every token exchanged from now on; the agent's hearing token is already held."""
+    scene.call.issuer.exchange_answer_members["expires_in"] = seconds
+
+
+def lapse_is_pending(call, seconds):
+    """Whether a token granted for `seconds` still waits for its lapse."""
+    return any(seconds - 10 < timer.delay <= seconds for timer in call.scheduler.pending_timers())
+
+
+def open_sessions(scene, fake_video, looks):
+    """The agent accepted in the owner's call and in a second one, a session open in each; the second call's seat and the
+    two sessions."""
+    accepted(scene, looks)
+    first = fake_video.sessions.wait_for(1)
+    second_seat = accepts_in_a_second_call(scene, looks)
+    scene.call.pass_time(0)
+    second = fake_video.sessions.wait_for(2)
+    for session in (first, second):
+        session.wait_for_update()
+    return second_seat, first, second
+
+
+@pytest.fixture
+def openings_started(monkeypatch):
+    """One permit per opening that has passed its health read, after which it asks for its token in the same turn of
+    the app's loop."""
+    started = threading.Semaphore(0)
+    attempt = VideoLooks.attempt
+
+    def counted(agent):
+        started.release()
+        return attempt(agent)
+
+    monkeypatch.setattr(VideoLooks, "attempt", staticmethod(counted))
+    return started
+
+
+class TestAnAgentsSessionsShareOneToken:
+    def test_call_488_a_second_session_opens_under_the_held_token_with_no_second_exchange(
+        self, scene, fake_video, with_a_figure_after
+    ):
+        """CALL-488."""
+        video_token = accepted(scene, with_a_figure_after)
+        fake_video.sessions.wait_for(1)
+        next_token(scene.call.issuer.exchange_answer_members)
+
+        accepts_in_a_second_call(scene, with_a_figure_after)
+        scene.call.pass_time(0)
+
+        second_presented_it = fake_video.sessions.wait_for(2).header(AUTHORIZATION_HEADER) == f"Bearer {video_token}"
+        assert (second_presented_it, len(exchanges_for(scene.call, VIDEO_SCOPE))) == (True, 1)
+
+    @pytest.mark.parametrize(
+        ("exchange_is_granted", "sessions", "reasons"),
+        [
+            pytest.param(True, 2, [], id="both-sessions-open"),
+            pytest.param(False, 0, [VideoFailure.TOKEN_EXCHANGE_REFUSED.value] * 2, id="a-refusal-ends-both-openings"),
+        ],
+    )
+    def test_call_488_a_second_opening_waits_for_the_exchange_in_flight_and_exchanges_nothing_of_its_own(
+        self, scene, fake_video, with_a_figure_after, lines, openings_started, exchange_is_granted, sessions, reasons
+    ):
+        """CALL-488."""
+        scene.call.issuer.standard_token_exchange_enabled = exchange_is_granted
+        hold = hold_grants(scene.call.issuer, TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
+        assert not accept_with(scene, looks=with_a_figure_after).is_error
+        first = threading.Thread(target=scene.call.pass_time, args=(0,))
+        first.start()
+        assert hold.parked.wait(10)
+        accepts_in_a_second_call(scene, with_a_figure_after)
+        second = threading.Thread(target=scene.call.pass_time, args=(0,))
+        second.start()
+        assert openings_started.acquire(timeout=10)
+        assert openings_started.acquire(timeout=10)
+        scene.call.client.portal.call(asyncio.sleep, 0)
+
+        hold.release.set()
+        first.join(10)
+        second.join(10)
+
+        assert (
+            len(exchanges_for(scene.call, VIDEO_SCOPE)),
+            len(fake_video.sessions),
+            [line["reason"] for line in lines.events(ENDED_EVENT)],
+        ) == (1, sessions, reasons)
+
+    def test_call_488_one_session_ends_and_the_other_keeps_the_token(self, scene, fake_video, with_a_figure_after):
+        """CALL-488."""
+        grant_video_tokens_for(scene, KEPT_SECONDS)
+        second_seat, first, second = open_sessions(scene, fake_video, with_a_figure_after)
+
+        scene.call.call(scene.token, LEAVE_CALL, {"room": second_seat.room_id})
+        second.wait_until_closed()
+
+        assert (first.is_closed(), lapse_is_pending(scene.call, KEPT_SECONDS)) == (False, True)
+
+    def test_call_488_the_last_of_two_sessions_drops_the_token(self, scene, fake_video, with_a_figure_after):
+        """CALL-488."""
+        grant_video_tokens_for(scene, KEPT_SECONDS)
+        second_seat, first, second = open_sessions(scene, fake_video, with_a_figure_after)
+
+        scene.call.call(scene.token, LEAVE_CALL, {"room": second_seat.room_id})
+        leaves(scene)
+        second.wait_until_closed()
+        first.wait_until_closed()
+
+        assert lapse_is_pending(scene.call, KEPT_SECONDS) is False
+
+
+class TestTheTokenGoesWithTheLastSession:
+    @pytest.mark.parametrize(
+        "ends",
+        [
+            pytest.param(lambda scene, session: leaves(scene), id="a-leave"),
+            pytest.param(lambda scene, session: is_removed(scene), id="a-removal"),
+            pytest.param(lambda scene, session: lease_ends(scene), id="a-lease-end"),
+            pytest.param(lambda scene, session: call_ends(scene), id="a-call-end"),
+            pytest.param(lambda scene, session: session.fail(RefusalCode.UNAVAILABLE), id="an-error"),
+            pytest.param(lambda scene, session: session.hang_up(), id="a-close-by-the-service"),
+        ],
+    )
+    def test_call_488_the_end_of_the_only_session_drops_the_token_at_once(
+        self, scene, fake_video, with_a_figure_after, lines, ends
+    ):
+        """CALL-488."""
+        grant_video_tokens_for(scene, KEPT_SECONDS)
+        accepted(scene, with_a_figure_after)
+        session = fake_video.sessions.wait_for(1)
+        session.wait_for_update()
+        held_while_open = lapse_is_pending(scene.call, KEPT_SECONDS)
+
+        ends(scene, session)
+        assert lines.wait_for(ENDED_EVENT, timeout=10)
+
+        assert (held_while_open, lapse_is_pending(scene.call, KEPT_SECONDS)) == (True, False)
+
+    @pytest.mark.parametrize(
+        "break_it",
+        [
+            pytest.param(
+                lambda fake_video, issuer, turn: setattr(issuer, "service_accounts_enabled", False),
+                id="the-workload-grant-is-refused",
+            ),
+            pytest.param(
+                lambda fake_video, issuer, turn: setattr(turn, "status", HTTPStatus.INTERNAL_SERVER_ERROR),
+                id="no-turn-credential-comes",
+            ),
+            pytest.param(
+                lambda fake_video, issuer, turn: setattr(fake_video, "refusal", refused_with(RefusalCode.UNAVAILABLE)),
+                id="the-upgrade-is-refused",
+            ),
+        ],
+    )
+    def test_call_488_an_opening_that_fails_after_its_exchange_keeps_no_token(
+        self, scene, fake_video, turn_provider, with_a_figure_after, break_it
+    ):
+        """CALL-488."""
+        grant_video_tokens_for(scene, KEPT_SECONDS)
+        break_it(fake_video, scene.call.issuer, turn_provider)
+
+        accepted(scene, with_a_figure_after)
+
+        assert (len(exchanges_for(scene.call, VIDEO_SCOPE)), lapse_is_pending(scene.call, KEPT_SECONDS)) == (1, False)
+
+    def test_call_488_a_second_opening_that_fails_leaves_the_open_sessions_token(
+        self, scene, fake_video, with_a_figure_after
+    ):
+        """CALL-488."""
+        grant_video_tokens_for(scene, KEPT_SECONDS)
+        accepted(scene, with_a_figure_after)
+        fake_video.sessions.wait_for(1).wait_for_update()
+        fake_video.refusal = refused_with(RefusalCode.UNAVAILABLE)
+
+        accepts_in_a_second_call(scene, with_a_figure_after)
+        scene.call.pass_time(0)
+
+        assert (fake_video.upgrades, lapse_is_pending(scene.call, KEPT_SECONDS)) == (2, True)
+
+    def test_call_488_an_accept_after_a_refused_exchange_exchanges_anew(self, scene, fake_video, with_a_figure_after):
+        """CALL-488."""
+        scene.call.issuer.standard_token_exchange_enabled = False
+        accepted(scene, with_a_figure_after)
+        leaves(scene)
+        scene.call.issuer.standard_token_exchange_enabled = True
+
+        accepts_in_a_second_call(scene, with_a_figure_after)
+        scene.call.pass_time(0)
+
+        fake_video.sessions.wait_for(1)
+        assert len(exchanges_for(scene.call, VIDEO_SCOPE)) == 2
+
+    def test_call_488_a_renewal_in_flight_when_the_last_session_ends_keeps_nothing(
+        self, scene, fake_video, with_a_figure_after
+    ):
+        """CALL-488."""
+        grant_video_tokens_for(scene, LAPSING_SECONDS)
+        accepted(scene, with_a_figure_after)
+        fake_video.sessions.wait_for(1).wait_for_update()
+        grant_video_tokens_for(scene, KEPT_SECONDS)
+        hold = hold_grants(scene.call.issuer, TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
+        scene.call.pass_time(LAPSING_SECONDS / 2)
+        scene.call.standing(scene.token)
+        renewal = threading.Thread(target=scene.call.pass_time, args=(0,))
+        renewal.start()
+        assert hold.parked.wait(10)
+
+        leaves(scene)
+        hold.release.set()
+        renewal.join(10)
+
+        assert lapse_is_pending(scene.call, KEPT_SECONDS) is False
+
+
+class TestTheAgentsCallsRenewTheKeptToken:
+    def test_call_488_a_call_in_the_renewal_window_is_served_at_once_and_its_exchange_follows(
+        self, scene, fake_video, with_a_figure_after
+    ):
+        """CALL-488."""
+        grant_video_tokens_for(scene, LAPSING_SECONDS)
+        accepted(scene, with_a_figure_after)
+        fake_video.sessions.wait_for(1).wait_for_update()
+        renewed = next_token(scene.call.issuer.exchange_answer_members)
+        scene.call.pass_time(LAPSING_SECONDS / 2)
+
+        scene.call.standing(scene.token)
+        before = len(exchanges_for(scene.call, VIDEO_SCOPE))
+        scene.call.pass_time(0)
+        accepts_in_a_second_call(scene, with_a_figure_after)
+        scene.call.pass_time(0)
+
+        renewal = exchanges_for(scene.call, VIDEO_SCOPE)[-1]
+        second = fake_video.sessions.wait_for(2)
+        of_that_call = renewal.form["subject_token"] == scene.token
+        presented_the_new_one = second.header(AUTHORIZATION_HEADER) == f"Bearer {renewed}"
+        assert (before, len(exchanges_for(scene.call, VIDEO_SCOPE)), of_that_call, presented_the_new_one) == (
+            1,
+            2,
+            True,
+            True,
+        )
+
+    def test_call_488_a_refused_renewal_is_not_retried_for_a_lease_and_the_session_stays(
+        self, scene, fake_video, with_a_figure_after, lines
+    ):
+        """CALL-488."""
+        grant_video_tokens_for(scene, KEPT_SECONDS)
+        accepted(scene, with_a_figure_after)
+        session = fake_video.sessions.wait_for(1)
+        session.wait_for_update()
+        scene.call.issuer.standard_token_exchange_enabled = False
+        for seconds in (LEASE_SECONDS - 5, KEPT_SECONDS - 2 * LEASE_SECONDS + 10):
+            scene.call.pass_time(seconds)
+            scene.call.standing(scene.token)
+        scene.call.pass_time(0)
+
+        scene.call.standing(scene.token)
+        scene.call.pass_time(0)
+
+        assert (len(exchanges_for(scene.call, VIDEO_SCOPE)), session.is_closed(), lines.events(ENDED_EVENT)) == (
+            2,
+            False,
+            [],
+        )
+
+    @pytest.mark.parametrize("opening", [False, True], ids=["no-session", "an-opening-still-under-way"])
+    def test_call_488_a_call_while_no_token_is_held_exchanges_nothing_for_the_video_audience(
+        self, scene, fake_video, with_a_figure_after, opening
+    ):
+        """CALL-488."""
+        hold = hold_grants(scene.call.issuer, TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
+        first = threading.Thread(target=scene.call.pass_time, args=(0,))
+        if opening:
+            assert not accept_with(scene, looks=with_a_figure_after).is_error
+            first.start()
+            assert hold.parked.wait(10)
+
+        answer = scene.call.request(scene.token, "resources/list")
+        scene.call.pass_time(0)
+
+        hold.release.set()
+        if opening:
+            first.join(10)
+        assert (answer.status_code, len(exchanges_for(scene.call, VIDEO_SCOPE))) == (200, int(opening))
+
+
+class TestTheKeptTokenLapses:
+    def test_call_489_a_lapse_ends_every_open_session_of_the_agent_and_its_figure_and_voice_go_on(
+        self, scene, fake_video, with_a_figure_after, lines
+    ):
+        """CALL-489."""
+        grant_video_tokens_for(scene, LAPSING_SECONDS)
+        _, first, second = open_sessions(scene, fake_video, with_a_figure_after)
+
+        scene.call.pass_time(LAPSING_SECONDS)
+        first.wait_until_closed()
+        second.wait_until_closed()
+        spoken = speak(scene)
+
+        assert (
+            [(line["outcome"], line["reason"]) for line in lines.events(ENDED_EVENT)],
+            figure_is_still_shown(scene),
+            spoken.is_error,
+        ) == ([("refused", "token_lapsed")] * 2, True, False)
+
+    def test_call_489_a_session_whose_token_lapsed_while_it_opened_closes_once_it_has_opened(
+        self, scene, fake_video, with_a_figure_after, lines
+    ):
+        """CALL-489."""
+        grant_video_tokens_for(scene, LAPSING_SECONDS)
+        fake_video.opening.clear()
+        assert not accept_with(scene, looks=with_a_figure_after).is_error
+        opening = threading.Thread(target=scene.call.pass_time, args=(0,))
+        opening.start()
+        assert fake_video.upgrade_asked.wait(10)
+
+        scene.call.pass_time(LAPSING_SECONDS)
+        fake_video.opening.set()
+        opening.join(10)
+
+        fake_video.sessions.wait_for(1).wait_until_closed()
+        assert [(line["outcome"], line["reason"]) for line in lines.events(ENDED_EVENT)] == [
+            ("refused", "token_lapsed")
+        ]
 
 
 class TestNoCredentialLeaksToALog:
