@@ -16,12 +16,14 @@ import {
 } from "overnightworks-figure/look";
 
 // Exhaustive, so an ending figure adds stops the type check instead of reaching the report.
-const ENDING: Record<LookEnd, FIGURE_END> = {
+const ENDING: Record<Exclude<LookEnd, "closed">, FIGURE_END> & Record<"closed", undefined> = {
     unsupported: FIGURE_END.UNSUPPORTED,
     refused: FIGURE_END.REFUSED,
     lost: FIGURE_END.LOST,
     slow: FIGURE_END.SLOW,
     unloaded: FIGURE_END.UNLOADED,
+    // Only a video look ends so, and CALL-56's codes are a figure's.
+    closed: undefined,
 };
 
 // One figure on one tile, drawn into an element of its own that holds nothing but what the step adds to it. A gesture,

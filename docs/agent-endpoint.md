@@ -21,7 +21,7 @@ Each tool serves one kind of agent or both; a call to the wrong kind is refused 
 | Tool | Serves | What it does |
 |---|---|---|
 | `join_call(room, name)` | a person's own agent; an own account gets `invitation_only` | Joins the call; a repeat join returns the same agent and keeps the first name |
-| `accept_invitation(place, invitation, epoch)` | an own account; a person's own agent gets `own_account_only` | Accepts an invitation of its standing (the runtime's shared arguments, the place's kind `call`) and answers `{room, name}`; the tool declares no `keep_days`, and an accept that sends one anyway is refused and takes no place |
+| `accept_invitation(place, invitation, epoch)` | an own account; a person's own agent gets `own_account_only` | Accepts an invitation of its standing (the runtime's shared arguments, the place's kind `call`) and answers `{room, name}`; a `keep_days` it names shows at the agent's tile (CALL-486) |
 | `decline_invitation(place, invitation, epoch, reason)` | an own account | Declines at once, with the reason `busy`; `stale_invitation` when the invitation is not its own or no longer stands |
 | `leave_call(room)` | both | Acts only on a joined place |
 | `say(room, text)` | both | Answers `{}`; every seat reads the line under the agent's name with the AI mark, 1 to 600 characters with no control character, else `bad_line` or (no joined place there, an invited agent included) `gone`, for the agent alone; no log line carries the text (CALL-53) |

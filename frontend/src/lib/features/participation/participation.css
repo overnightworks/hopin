@@ -23,6 +23,14 @@
     font-weight: 750;
     letter-spacing: 0.04em;
 }
+/* The keep period stands after the AI mark and breaks onto lines of its own, never into the name. */
+.tile.agent .keeps {
+    min-width: 0;
+    white-space: normal;
+    line-height: 16px;
+    font-weight: 500;
+    opacity: 0.8;
+}
 .tile.agent .sponsor {
     min-width: 0;
     overflow: hidden;
@@ -93,16 +101,10 @@
 .listen-slot {
     display: contents;
 }
-/* The see chip wraps below the listen chip rather than squeezing its label away on a tile too narrow for both; a strip
-   tile beside a shown surface has no height for a third row, so its row stays one. */
 .hear-row {
     display: flex;
-    flex-wrap: wrap;
     max-width: 100%;
     gap: 4px;
-}
-.stage[data-surface] .hear-row {
-    flex-wrap: nowrap;
 }
 .hear-set.narrow,
 .hear-set.narrow .hear-row {
@@ -174,6 +176,118 @@
     height: 7px;
     border-radius: 50%;
     background: var(--accent-stage);
+}
+/* A keep period makes the caption taller. On a low tile with its chips in one row the avatar, its dots and the mark of
+   a look move up, so the caption stays below them. A larger tile has room for both, and a strip tile and one at a chair
+   draw no caption: they keep their places. The one-row class stands in :where() so that it adds no specificity and the
+   rules for still lower tiles below keep winning. */
+@container (max-height: 299px) {
+    .stage:not([data-surface]) .tile.agent:where(.chips-in-a-row):has(.keeps) .vid.off .av,
+    .stage:not([data-surface]) .tile.agent:where(.chips-in-a-row):has(.keeps) .look-mark {
+        top: 33%;
+    }
+    .stage:not([data-surface]) .tile.agent:where(.chips-in-a-row):has(.keeps) .agent-activity {
+        top: calc(33% + clamp(22px, 15cqmin, 56px) + 14px);
+    }
+}
+/* Where the low tile is also too narrow for the caption's line, as of eight people on a phone, the avatar and its dots
+   shrink to the top. */
+@container (max-height: 199px) and (max-width: 299px) {
+    .stage:not([data-surface]) .tile.agent:where(.chips-in-a-row):has(.keeps) .vid.off .av {
+        top: 18px;
+        width: 28px;
+        height: 28px;
+    }
+    .stage:not([data-surface]) .tile.agent:where(.chips-in-a-row):has(.keeps) .agent-activity {
+        top: 35px;
+    }
+    .stage:not([data-surface]) .tile.agent:where(.chips-in-a-row):has(.keeps) .look-mark {
+        top: 22px;
+    }
+}
+/* The caption of a tile with its chips in one row ends below that row and is cut at its end, so no chip lies over it. */
+.stage:not([data-surface]) .tile.agent.chips-in-a-row .name {
+    max-height: calc(100% - 46px);
+    overflow: hidden;
+}
+/* Up to this height the caption below the row takes smaller lines, at every width: on a narrow tile it does not fit
+   there at its full size. */
+@container (max-height: 199px) {
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .name {
+        padding: 2px 6px;
+        row-gap: 0;
+        font-size: 11px;
+        line-height: 14px;
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .keeps {
+        line-height: 14px;
+    }
+}
+/* A tile this low has no room below the row for a caption whose AI mark stands on a line of its own, and lower still
+   none for the caption inside its usual margins: the row moves up, the caption ends closer to the tile's edges and the
+   name leaves the AI mark its line. */
+@container (max-height: 141px) {
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .hear-set {
+        top: 2px;
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .hear-set .compact {
+        margin-block: 0;
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .name {
+        left: 4px;
+        bottom: 4px;
+        max-width: calc(100% - 8px);
+        max-height: calc(100% - 34px);
+        min-height: 0;
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .name-text {
+        max-width: calc(100% - 32px);
+    }
+}
+/* A tile this low has the caption in place of the avatar, under the dots and, beside them, a smaller mark of a look. */
+@container (max-height: 119px) {
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .vid.off .av {
+        display: none;
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .agent-activity {
+        top: 4px;
+        left: calc(100% - 24px);
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .look-mark {
+        top: 27px;
+        left: calc(100% - 24px);
+        width: 18px;
+        height: 18px;
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .look-mark .icon {
+        width: 12px;
+        height: 12px;
+    }
+}
+/* A narrow or low tile's chips stand in one row at the top (Tiles.svelte decides). Without the touch margin's sides
+   the three take 86px, and each target keeps at least 24px of its own. The avatar a keep period shrinks to the top of a
+   low and narrow tile, its dots and the mark of a look stand at the right, clear of that row; a wider tile has room for
+   them in its middle, and at the right its edge would cut the full avatar. */
+.tile.agent.chips-in-a-row .hear-set {
+    flex-direction: row;
+}
+.tile.agent.chips-in-a-row .hear-row {
+    display: contents;
+}
+.tile.agent.chips-in-a-row .hear-set .compact {
+    margin-inline: 0;
+}
+@container (max-width: 93px) {
+    .tile.agent.chips-in-a-row .hear-set {
+        left: 0;
+    }
+}
+@container (max-height: 199px) and (max-width: 299px) {
+    .tile.agent.chips-in-a-row:has(.keeps) .vid.off .av,
+    .tile.agent.chips-in-a-row:has(.keeps) .agent-activity,
+    .tile.agent.chips-in-a-row:has(.keeps) .look-mark {
+        left: calc(100% - 24px);
+    }
 }
 .tile.agent.activity-thinking .agent-activity i {
     background: var(--busy-stage);

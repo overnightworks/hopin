@@ -104,7 +104,7 @@ class TestTheAgentPlaces:
         """The member adds the agent, which accepts naming voices and a figure with a clip and a persona room."""
         scene.invite()
         look = figure_look(figure["url"], room=room_of(figure["room"]), clips={WAVE: (figure["clip"], CLIP)})
-        assert not scene.accept(scene.standings()[0], looks=[look], voices=list(VOICES)).is_error
+        assert not scene.accept(scene.standings()[0], looks=[look], voices=list(VOICES), keep_days=7).is_error
         scene.owner.frame_of_type(JOINED)
         return scene
 
@@ -128,9 +128,9 @@ class TestTheAgentPlaces:
     def test_call_320_a_place_lists_its_state_and_epoch_and_a_joined_agent_what_the_call_shows_of_it(
         self, joined, figure, seat_changes, then, state, epoch, shown, owners
     ):
-        """CALL-320: A joined agent lists its name, voices, figure with clips and persona room, and no digest (the exact
-        equality keeps every digest out); once it left only its epoch is listed, as `ended`. CALL-322: Only a place
-        withholds its owner, so a row of an epoch alone adds none to the registration's."""
+        """CALL-320: A joined agent lists its name, voices, keep period, figure with clips and persona room, and no
+        digest (the exact equality keeps every digest out); once it left only its epoch is listed, as `ended`. CALL-322:
+        Only a place withholds its owner, so a row of an epoch alone adds none to the registration's."""
         then(joined, seat_changes)
 
         export = export_of(joined.call, joined.agent_subject)
@@ -140,6 +140,7 @@ class TestTheAgentPlaces:
             {
                 "name": joined.agent_name,
                 "voices": [*VOICES],
+                "keep_days": 7,
                 "figure": {
                     "url": figure["url"],
                     "clips": [{"gesture": WAVE, "url": figure["clip"]}],

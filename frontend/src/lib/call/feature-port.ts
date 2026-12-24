@@ -96,6 +96,7 @@ export interface AgentTile {
     name: string;
     activity: AgentActivity;
     sponsor?: string;
+    keepDays?: number;
     figure?: string;
     gestures?: AgentGestureClips;
     room?: string;

@@ -61,6 +61,7 @@ class AgentJoinedFrame(WireFrame):
     gestures: dict[str, str] | None = None
     room: str | None = None
     framing: FigureFraming | None = None
+    keep_days: int | None = None
 
 
 @dataclass(frozen=True)
@@ -240,4 +241,5 @@ def joined_frame(agent: DialedAgent, sponsor_name: str, framing: FigureFraming |
         if figure is None or figure.persona_room is None
         else PERSONA_ROOM_FILES.path_of(figure.persona_room.sha256),
         framing=framing,
+        keep_days=agent.keep_days,
     )

@@ -38,7 +38,8 @@ class DialedAgent:
     """An agent in a call. Its person is whose token it uses; its sponsor is the seat it is bound to. Today both are the
     one person who dialed it in; who sends it away is CALL-49 and CALL-84. Its voices are the speech voices its accept
     named and the connector knows, first choice first, or none, which keeps the configured one. Its owner is the
-    subject of the account an agent with an account of its own accepted for; a person's own agent has none."""
+    subject of the account an agent with an account of its own accepted for; a person's own agent has none. Its keep
+    days are how long its runner keeps what it remembers, none where its accept named none."""
 
     agent_id: str
     name: str
@@ -48,6 +49,7 @@ class DialedAgent:
     figure: Figure | None = None
     voices: tuple[str, ...] = ()
     owner: str | None = None
+    keep_days: int | None = None
 
     @property
     def own_account_person(self) -> Person | None:

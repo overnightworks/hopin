@@ -399,9 +399,10 @@ describe("shared screens in a component", () => {
 });
 
 describe("an agent tile's chips in a component", () => {
-    // A wide tile: jsdom lays nothing out, so its width is the one the test gives.
+    // A wide, high tile: jsdom lays nothing out, so its size is the one the test gives.
     beforeEach(() => {
         vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+        vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
         stubResizeObserver();
     });
 
@@ -429,8 +430,9 @@ describe("an agent tile's chips in a component", () => {
         });
         flushSync();
         const compact = document.querySelector(".hear-set .compact") !== null;
+        const inOneRow = document.querySelector(".tile.chips-in-a-row") !== null;
         void unmount(component);
-        return compact;
+        return { compact, inOneRow };
     }
 
     it.each(chips)(
@@ -440,7 +442,7 @@ describe("an agent tile's chips in a component", () => {
             document.body.innerHTML = "";
             const withoutFigure = await chipOf(chip, undefined);
 
-            expect([withFigure, withoutFigure]).toEqual(chip.expected);
+            expect([withFigure.compact, withoutFigure.compact]).toEqual(chip.expected);
         },
     );
 
@@ -454,7 +456,25 @@ describe("an agent tile's chips in a component", () => {
         async ({ width, expected, switch: chip }) => {
             vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
 
-            expect(await chipOf({ switch: chip }, undefined)).toBe(expected);
+            expect((await chipOf({ switch: chip }, undefined)).compact).toBe(expected);
+        },
+    );
+
+    it.each([
+        { width: 400, height: 300, expected: false },
+        { width: 292, height: 192, expected: false },
+        { width: 291, height: 300, expected: true },
+        { width: 96, height: 300, expected: true },
+        { width: 400, height: 191, expected: true },
+    ])(
+        "CALL-487: stands the chips of a tile $width by $height px in one row as $expected",
+        async ({ width, height, expected }) => {
+            vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+            vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+
+            const chip = await chipOf({ switch: "hearing" }, undefined);
+
+            expect(chip).toEqual({ compact: expected, inOneRow: expected });
         },
     );
 

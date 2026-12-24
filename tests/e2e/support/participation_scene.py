@@ -87,19 +87,22 @@ class Scene:
         self,
         voices: Sequence[str] | None = None,
         looks: Sequence[dict[str, Any]] | None = None,
+        keep_days: int | None = None,
     ) -> None:
-        self.member_adds_and_accepts(self.agent, voices, looks)
+        self.member_adds_and_accepts(self.agent, voices, looks, keep_days)
 
     def member_adds_and_accepts(
         self,
         agent: OwnAccountAgent,
         voices: Sequence[str] | None = None,
         looks: Sequence[dict[str, Any]] | None = None,
+        keep_days: int | None = None,
     ) -> None:
         """The member adds the agent from its offer and the agent accepts the invitation, naming the voices it would
-        speak with if it has some."""
+        speak with, its looks and its keep period if it has some."""
         self.member_adds(agent)
-        agent.accept(agent.invitation_within(INVITATION_WAKE_SECONDS), voices=voices, looks=looks)
+        invitation = agent.invitation_within(INVITATION_WAKE_SECONDS)
+        agent.accept(invitation, voices=voices, looks=looks, keep_days=keep_days)
 
     def member_adds(self, agent: OwnAccountAgent) -> None:
         """The agent opens its stream and the adder adds it from its offer, which then shows the invitation."""

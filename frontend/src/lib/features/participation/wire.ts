@@ -146,6 +146,7 @@ export type AgentJoinedFrame = {
     gestures?: Record<string, string>;
     room?: string;
     framing?: FIGURE_FRAMING;
+    keep_days?: number;
 };
 
 export type AgentLeftFrame = {

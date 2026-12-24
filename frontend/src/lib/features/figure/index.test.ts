@@ -18,6 +18,8 @@ function fakeHandle() {
         speak: vi.fn<LookHandle["speak"]>(),
         gesture: vi.fn<LookHandle["gesture"]>(),
         frame: vi.fn<LookHandle["frame"]>(),
+        order: vi.fn<LookHandle["order"]>(),
+        mute: vi.fn<LookHandle["mute"]>(),
         dispose: vi.fn<LookHandle["dispose"]>(),
     };
 }
@@ -112,27 +114,32 @@ describe("a figure on an agent's tile", () => {
         const [figure] = looks;
         if (figure === undefined) throw new Error("no look");
 
-        tell({ state: "shown", look: figure });
+        tell({ state: "shown", look: figure, carriesVoice: false });
 
         expect([shown, reasons]).toEqual([[AGENT_FIGURE.DRAWN], [undefined]]);
     });
 
-    it.each<[LookEnd, FIGURE_END]>([
-        ["unsupported", FIGURE_END.UNSUPPORTED],
-        ["refused", FIGURE_END.REFUSED],
-        ["lost", FIGURE_END.LOST],
-        ["slow", FIGURE_END.SLOW],
-        ["unloaded", FIGURE_END.UNLOADED],
-    ])("CALL-56: reports a look that ended as %s with that reason, and nothing more for none", async (end, reason) => {
-        const { tell, looks, shown, reasons } = await drawn();
-        const [figure] = looks;
-        if (figure === undefined) throw new Error("no look");
+    it.each<[LookEnd, boolean, FIGURE_END | undefined]>([
+        ["unsupported", true, FIGURE_END.UNSUPPORTED],
+        ["refused", true, FIGURE_END.REFUSED],
+        ["lost", true, FIGURE_END.LOST],
+        ["slow", true, FIGURE_END.SLOW],
+        ["unloaded", true, FIGURE_END.UNLOADED],
+        ["unloaded", false, FIGURE_END.UNLOADED],
+        ["closed", true, undefined],
+    ])(
+        "CALL-56: reports a look that ended as %s, shown before: %s, with the reason %s, and nothing more for none",
+        async (end, wasShown, reason) => {
+            const { tell, looks, shown, reasons } = await drawn();
+            const [figure] = looks;
+            if (figure === undefined) throw new Error("no look");
 
-        tell({ state: "ended", look: figure, reason: end });
-        tell({ state: "none" });
+            tell({ state: "ended", look: figure, reason: end, wasShown });
+            tell({ state: "none" });
 
-        expect([shown, reasons]).toEqual([[AGENT_FIGURE.ENDED], [reason]]);
-    });
+            expect([shown, reasons]).toEqual([[AGENT_FIGURE.ENDED], [reason]]);
+        },
+    );
 
     it("CALL-56: stop ends the look once and takes its element off the page", async () => {
         const { stop, videoLayer, symbol } = await drawn();

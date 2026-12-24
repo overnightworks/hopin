@@ -14,7 +14,6 @@ from tests.e2e.support.dialed_agent import (
     CHIP_INSET_PIXELS,
     EAR_MARK_PILL,
     EAR_MARKS,
-    LABEL_IS_WHOLE_OR_HIDDEN,
     PERSON_TILE,
     TOLERANCE_PIXELS,
     box_of,
@@ -208,7 +207,6 @@ CHIP_SET_LAYOUT_SCRIPT = """(chipSet) => {
         contentWidth: chipSet.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
         setRowGap: parseFloat(style.rowGap),
         rowColumnGap: parseFloat(row.columnGap),
-        rowRowGap: parseFloat(row.rowGap),
     };
 }"""
 
@@ -287,25 +285,31 @@ def test_the_listen_chip_stands_in_one_row_with_the_see_switch_under_the_hearing
 
 
 @pytest.mark.parametrize("form_factor", [pytest.param(REFLOW_PHONE, id="reflow-phone")])
-def test_the_see_switch_wraps_below_the_listen_chip_where_the_row_is_too_narrow(
+def test_the_switches_of_a_small_tile_stand_compact_in_one_row_at_the_top(
     call_with_an_agent: tuple[Page, Page, str],
     open_person: Callable[..., Page],
     page_errors: list[str],
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-317: Where the tile is too narrow for the listen chip and the see switch in one row, the see switch wraps
-    below the listen chip and its label reads whole."""
+    """CALL-487, CALL-308: On a tile too small for a labelled chip the sponsor's three switches are compact and stand
+    side by side at the tile's top, none overlapping another, and under a coarse pointer each keeps a press area of at
+    least 24 by 24 px."""
     host, _guest, invite_link = call_with_an_agent
     join(open_person, invite_link, form_factor, page_errors=page_errors)
     expect(host.locator("#stage .tile")).to_have_count(4)
     expect(host.locator(AGENT_LISTEN_SWITCH)).to_be_visible()
     wait_for_chips_to_follow_the_tile_width(host)
-    assert box_of(host.locator(AGENT_TILE))["width"] >= WHOLE_CHIP_FITS_FROM_PIXELS
-    layout, listen, see = row_measures(host)
-    assert listen["width"] + layout["rowColumnGap"] + see["width"] > layout["contentWidth"] + TOLERANCE_PIXELS
-    assert see["y"] == pytest.approx(listen["y"] + listen["height"] + layout["rowRowGap"], abs=TOLERANCE_PIXELS)
-    assert see["x"] == pytest.approx(listen["x"], abs=TOLERANCE_PIXELS)
-    assert host.locator(AGENT_SEE_SWITCH).evaluate(LABEL_IS_WHOLE_OR_HIDDEN)
+    tile = box_of(host.locator(AGENT_TILE))
+    switches = [host.locator(each) for each in (AGENT_HEARING_SWITCH, AGENT_LISTEN_SWITCH, AGENT_SEE_SWITCH)]
+    boxes = [box_of(each) for each in switches]
+    for switch, box in zip(switches, boxes, strict=True):
+        assert switch.evaluate(IS_COMPACT)
+        assert lies_inside(box, tile)
+        assert box["y"] == pytest.approx(boxes[0]["y"], abs=TOLERANCE_PIXELS)
+        assert switch.evaluate(PRESSABLE_SQUARE_SCRIPT, AGENT_TILE) >= MIN_TARGET_PIXELS
+    assert boxes[0]["y"] - tile["y"] == pytest.approx(CHIP_INSET_PIXELS, abs=TOLERANCE_PIXELS)
+    assert share_area(boxes[0], boxes[1]) == 0
+    assert share_area(boxes[1], boxes[2]) == 0
 
 
 def corner_cases() -> list[Any]:
