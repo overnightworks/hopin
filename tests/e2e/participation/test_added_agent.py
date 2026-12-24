@@ -23,6 +23,7 @@ from tests.e2e.support.participation_scene import INVITATION_WAKE_SECONDS
 from tests.e2e.support.people import (
     DESKTOP,
     FORM_FACTORS,
+    LARGE_DESKTOP,
     NARROW_PHONE,
     NARROW_SHORT_LANDSCAPE,
     NARROWER_SHORT_WINDOW,
@@ -226,6 +227,27 @@ def test_call_487_a_narrow_very_low_tile_holds_the_name_the_mark_and_the_keep_pe
         handle = tile.element_handle()
         assert handle is not None
         person.wait_for_function(NO_SWITCH_OVER_THE_NAME_AND_MARK, arg=handle, timeout=SETTLE_TIMEOUT_MILLISECONDS)
+
+
+@pytest.mark.speaking
+def test_call_487_a_large_tile_that_names_a_keep_period_keeps_its_symbol_centred_and_clear_of_its_switches(
+    scene_of: Callable[..., Scene], second_own_account_agent: OwnAccountAgent
+) -> None:
+    """CALL-486, CALL-487: A large tile has room for the caption with a keep period, so its symbol stays where a tile
+    without one has it, with no switch over it, on the sponsor's seat and on the others."""
+    scene = scene_of(LARGE_DESKTOP, owner_adds=True)
+    for agent in (scene.agent, second_own_account_agent):
+        scene.member_adds_and_accepts(agent, keep_days=30)
+
+    for person in scene.everyone:
+        tiles = person.locator(AGENT_TILE)
+        expect(tiles).to_have_count(2)
+        for tile in tiles.all():
+            expect(tile.locator(".keeps")).to_be_visible()
+            expect(tile.locator(".hear-set [role=switch]")).to_have_count(3 if person is scene.owner else 2)
+            expect(tile).not_to_have_class(ONE_ROW_OF_CHIPS)
+            assert tile.evaluate(AVATAR_IS_CENTRED)
+            assert tile.evaluate(SWITCHED_OVER) == []
 
 
 def test_call_486_a_tile_of_a_strip_draws_no_mark_and_holds_the_keep_period_in_its_title(
