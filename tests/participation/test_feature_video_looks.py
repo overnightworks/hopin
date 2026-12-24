@@ -44,6 +44,7 @@ from tests.participation.support.video_scene import (
     accepted,
     accepts_in_a_second_call,
     exchanges_for,
+    two_openings_on_one_exchange,
 )
 from tests.support.agent_speak import SENTENCE_SECONDS, speak
 from tests.support.fake_turn import (
@@ -704,21 +705,6 @@ def open_sessions(scene, fake_video, looks):
     return second_seat, first, second
 
 
-@pytest.fixture
-def openings_started(monkeypatch):
-    """One permit per opening that has passed its health read, after which it asks for its token in the same turn of
-    the app's loop."""
-    started = threading.Semaphore(0)
-    attempt = VideoLooks.attempt
-
-    def counted(agent):
-        started.release()
-        return attempt(agent)
-
-    monkeypatch.setattr(VideoLooks, "attempt", staticmethod(counted))
-    return started
-
-
 class TestAnAgentsSessionsShareOneToken:
     def test_call_488_a_second_session_opens_under_the_held_token_with_no_second_exchange(
         self, scene, fake_video, with_a_figure_after
@@ -746,21 +732,9 @@ class TestAnAgentsSessionsShareOneToken:
     ):
         """CALL-488."""
         scene.call.issuer.standard_token_exchange_enabled = exchange_is_granted
-        hold = hold_grants(scene.call.issuer, TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
-        assert not accept_with(scene, looks=with_a_figure_after).is_error
-        first = threading.Thread(target=scene.call.pass_time, args=(0,))
-        first.start()
-        assert hold.parked.wait(10)
-        accepts_in_a_second_call(scene, with_a_figure_after)
-        second = threading.Thread(target=scene.call.pass_time, args=(0,))
-        second.start()
-        assert openings_started.acquire(timeout=10)
-        assert openings_started.acquire(timeout=10)
-        scene.call.client.portal.call(asyncio.sleep, 0)
+        go_on = two_openings_on_one_exchange(scene, with_a_figure_after, openings_started)
 
-        hold.release.set()
-        first.join(10)
-        second.join(10)
+        go_on()
 
         assert (
             len(exchanges_for(scene.call, VIDEO_SCOPE)),

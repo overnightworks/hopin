@@ -21,6 +21,7 @@ from hopin.agent.speech_settings import SpeechService
 from hopin.participation.feature import Participation
 from hopin.participation.hearing import Hearing
 from hopin.participation.settings import ParticipationSettings
+from hopin.participation.video_looks import VideoLooks
 from hopin.participation.vocabulary import ParticipationSignal
 from hopin.signaling.handler import SignalingHandler
 from tests.participation.support.figure_scene import FILE, JOINED, joined_with
@@ -179,6 +180,21 @@ def fake_video():
     service.start()
     yield service
     service.stop()
+
+
+@pytest.fixture
+def openings_started(monkeypatch):
+    """One permit per opening that has passed its health read, after which it asks for its token in the same turn of
+    the app's loop."""
+    started = threading.Semaphore(0)
+    attempt = VideoLooks.attempt
+
+    def counted(agent):
+        started.release()
+        return attempt(agent)
+
+    monkeypatch.setattr(VideoLooks, "attempt", staticmethod(counted))
+    return started
 
 
 @pytest.fixture

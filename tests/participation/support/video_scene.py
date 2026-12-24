@@ -1,7 +1,9 @@
 """The scene of an agent that accepts with a video look: the audience its session's token is exchanged for, the accept
 that opens the session, and the same agent's accept in a second call."""
 
+import asyncio
 import json
+import threading
 
 import pytest
 from agents.member import STANDING_URI
@@ -11,7 +13,7 @@ from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
 from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED
 from tests.support.fake_turn import FakeTransport, provider_answer
-from tests.support.issuer import TOKEN_EXCHANGE_GRANT, next_token
+from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 
 VIDEO_SCOPE = "video-service-audience"
@@ -64,6 +66,30 @@ def accepts_in_a_second_call(scene, looks):
     second.until_offer_pending(scene.agent_name)
     assert not accept_invitation(scene, looks=looks).is_error
     return second
+
+
+def two_openings_on_one_exchange(scene, looks, openings_started):
+    """The agent accepted in the owner's call and in a second one while the exchange for the video audience is held
+    back, so one opening runs the exchange and the other waits for it. What lets the exchange go on and sees both
+    openings out."""
+    hold = hold_grants(scene.call.issuer, TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
+    assert not accept_with(scene, looks=looks).is_error
+    first = threading.Thread(target=scene.call.pass_time, args=(0,))
+    first.start()
+    assert hold.parked.wait(10)
+    accepts_in_a_second_call(scene, looks)
+    second = threading.Thread(target=scene.call.pass_time, args=(0,))
+    second.start()
+    assert openings_started.acquire(timeout=10)
+    assert openings_started.acquire(timeout=10)
+    scene.call.client.portal.call(asyncio.sleep, 0)
+
+    def go_on():
+        hold.release.set()
+        first.join(10)
+        second.join(10)
+
+    return go_on
 
 
 def exchanges_for(call, scope):

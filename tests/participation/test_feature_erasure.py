@@ -36,6 +36,8 @@ from tests.participation.support.video_scene import (
     VIDEO_SCOPE,
     AtThePeopleRoutesWithVideo,
     accepted,
+    exchanges_for,
+    two_openings_on_one_exchange,
 )
 from tests.participation.support.windows import chat, dial, said, window_of
 from tests.signaling.support.browsers import host_and_guest
@@ -723,3 +725,20 @@ class TestTheKeptVideoTokenAndAnErasure(AtThePeopleRoutesWithVideo):
             fake_video.upgrades,
             "video_token" in withheld_counts(export),
         ) == (["ok"], 0, False)
+
+    def test_call_490_an_opening_that_waits_on_the_exchange_when_the_agent_is_erased_exchanges_nothing(
+        self, scene, fake_video, lines, openings_started
+    ):
+        """CALL-490."""
+        go_on = two_openings_on_one_exchange(scene, [FIRST], openings_started)
+
+        erase(scene.call.client, scene.agent_subject, people_token(scene.call.issuer))
+        go_on()
+
+        export = exported(scene.call.client, scene.agent_subject, people_token(scene.call.issuer))
+        assert (
+            len(exchanges_for(scene.call, VIDEO_SCOPE)),
+            fake_video.upgrades,
+            [line["outcome"] for line in lines.events(ENDED_EVENT)],
+            "video_token" in withheld_counts(export),
+        ) == (1, 0, ["ok", "ok"], False)
