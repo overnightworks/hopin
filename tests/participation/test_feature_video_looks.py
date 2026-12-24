@@ -771,6 +771,32 @@ class TestTheTokenGoesWithTheLastSession:
 
         assert (held_while_open, lapse_is_pending(scene.call, KEPT_SECONDS)) == (True, False)
 
+    def test_call_488_a_failed_sessions_token_is_dropped_while_its_close_is_still_unanswered(
+        self, scene, fake_video, with_a_figure_after, lines
+    ):
+        """CALL-488."""
+        grant_video_tokens_for(scene, KEPT_SECONDS)
+        accepted(scene, with_a_figure_after)
+        session = fake_video.sessions.wait_for(1)
+        session.wait_for_update()
+        held_while_open = lapse_is_pending(scene.call, KEPT_SECONDS)
+        fake_video.closing.clear()
+
+        session.fail(RefusalCode.UNAVAILABLE)
+        # Well inside the 10 s the connection waits for the answer to its close.
+        assert lines.wait_for(ENDED_EVENT, timeout=5)
+
+        [line] = lines.events(ENDED_EVENT)
+        assert (
+            held_while_open,
+            line["outcome"],
+            line["reason"],
+            lapse_is_pending(scene.call, KEPT_SECONDS),
+            session.is_closed(),
+        ) == (True, "refused", VideoFailure.ERROR.value, False, False)
+        fake_video.closing.set()
+        session.wait_until_closed()
+
     @pytest.mark.parametrize(
         "break_it",
         [
