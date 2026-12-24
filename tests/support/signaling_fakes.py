@@ -13,6 +13,7 @@ from starlette.websockets import WebSocketState
 
 from hopin.config.constants import STORED_FRAME_MAX_BYTES, WEBSOCKET_DISCONNECT_EVENT
 from hopin.errors import InvalidMessageError
+from hopin.participation.held_hearing import HeldKind
 from hopin.rooms.models import Account
 from hopin.signaling.features import PersonPart, TransitionFeature
 from hopin.signaling.scheduler import InMemoryDeadlines
@@ -38,11 +39,13 @@ ADMITTED_ACCOUNT = Account(id="c1", name="c1")
 class HeldHearingFake:
     """The hearing tokens held for accounts, by subject, as the agent layer holds them; a test holds one by name."""
 
+    kinds = (HeldKind.HEARING,)
+
     def __init__(self):
         self.accounts = set()
 
-    def holds(self, account):
-        return account in self.accounts
+    def holds(self, kind, account):
+        return kind in self.kinds and account in self.accounts
 
     def forget(self, account):
         self.accounts.discard(account)

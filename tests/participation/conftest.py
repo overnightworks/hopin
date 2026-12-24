@@ -20,7 +20,9 @@ from hopin.agent.hearing import MemberHearingRecord
 from hopin.agent.speech_settings import SpeechService
 from hopin.participation.feature import Participation
 from hopin.participation.hearing import Hearing
+from hopin.participation.sentence_clock import AT_ONCE
 from hopin.participation.settings import ParticipationSettings
+from hopin.participation.video_looks import VideoLooks
 from hopin.participation.vocabulary import ParticipationSignal
 from hopin.signaling.handler import SignalingHandler
 from tests.participation.support.figure_scene import FILE, JOINED, joined_with
@@ -29,11 +31,13 @@ from tests.participation.support.own_accounts import OWNER, GroupReadLog, HeldRe
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import OpenedHops, RecordedVoices
 from tests.participation.support.speaking_scene import SOUND
+from tests.participation.support.video_scene import ESTABLISHED, OTHER
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.agent_speak import speak
 from tests.support.callers import callers_of
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.fake_turn import turn_on
+from tests.support.fake_video import FakeVideo
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, next_token
 from tests.support.own_account_scene import Scene
@@ -170,6 +174,30 @@ def speaking_service(request):
 
 
 @pytest.fixture
+def fake_video():
+    """The video service on a loopback port, with two looks ready; a module about video names it as `video_service`."""
+    service = FakeVideo({ESTABLISHED: True, OTHER: True})
+    service.start()
+    yield service
+    service.stop()
+
+
+@pytest.fixture
+def openings_started(monkeypatch):
+    """One permit per opening that has passed its health read, after which it asks for its token in the same turn of
+    the app's loop."""
+    started = threading.Semaphore(0)
+    attempt = VideoLooks.attempt
+
+    def counted(agent):
+        started.release()
+        return attempt(agent)
+
+    monkeypatch.setattr(VideoLooks, "attempt", staticmethod(counted))
+    return started
+
+
+@pytest.fixture
 def video_service():
     """The video service agents open sessions on; none until a module about video names one."""
     return
@@ -218,6 +246,12 @@ def features_before_participation():
 
 
 @pytest.fixture
+def sentence_clock():
+    """The clock of the agents' sentences, the one that answers now unless a module names its own."""
+    return AT_ONCE
+
+
+@pytest.fixture
 def handler(
     call_store,
     scheduler,
@@ -233,6 +267,7 @@ def handler(
     held_hearing,
     row_key_of,
     features_before_participation,
+    sentence_clock,
 ):
     async def groups_of(connection):
         group_reads.append(connection.account.name)
@@ -262,6 +297,7 @@ def handler(
                 voices=voices,
                 held_hearing=held_hearing,
                 row_key_of=row_key_of,
+                speech_clock=sentence_clock,
             ),
         ],
     )
@@ -363,11 +399,17 @@ def person_token(adding_call):
 
 
 @pytest.fixture
+def call_feature(seat_changes):
+    """The call feature the adding call wires beside participation; a module that needs another names its own."""
+    return SeatChangeWitness(announced=seat_changes)
+
+
+@pytest.fixture
 def adding_call(
     shared_stores,
     issuer_clock,
     sign_in_settings,
-    seat_changes,
+    call_feature,
     figure_sources,
     figure_transport,
     hearing_service,
@@ -382,7 +424,7 @@ def adding_call(
     with serving_dialed_call(
         sign_in,
         build_issuer(sign_in),
-        more_call_features=(WitnessFeatureBuilder(SeatChangeWitness(announced=seat_changes)),),
+        more_call_features=(WitnessFeatureBuilder(call_feature),),
         figure_sources=figure_sources,
         figure_transport=figure_transport,
         hearing=hearing_service,
