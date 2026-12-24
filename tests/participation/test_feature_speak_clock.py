@@ -5,6 +5,7 @@ import asyncio
 
 import pytest
 from agents.member import ContinueSpeakingRefusal, DroppedSpeaking, HoldPlace, HoldPoint, SpeakRefusal
+from logline.testing import captured
 
 from hopin.participation.vocabulary import (
     AgentRefusal,
@@ -661,6 +662,30 @@ class TestAResumeThatWaits:
             ["Guten Tag"],
         )
         assert window_texts(participation, GUEST, room_id)[0] == ("Guten", True, True)
+
+    async def test_call_461_a_sentence_that_broke_off_meanwhile_leaves_the_agent_silent_until_its_next_speak(
+        self, participation, hops, call, scheduler, sentence_clock
+    ):
+        """CALL-461."""
+        streamed = StreamedSentence()
+        room_id, continued = await resume_asked(
+            participation,
+            hops,
+            call,
+            sentence_clock,
+            scheduler,
+            streamed.render,
+            heard_seconds=0.4,
+            arrives=lambda: streamed.marked(WORDS),
+        )
+
+        with captured("hopin") as logs:
+            await streamed.breaks_off()
+            await settled()
+            await continued
+            await speak(participation, room_id=room_id)
+
+        assert [line["outcome"] for line in logs.events("agent_silence.ended")] == ["ok"]
 
 
 class TestWhatTheClockIsTold:
