@@ -24,10 +24,6 @@
 [clones."tests/auth/test_sign_in_backchannel_erasure.py"]
 host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 
-[adapter_imports]
-"tests/config" = 1
-"tests/signaling" = 1
-
 [test_twins]
 "tests/agent/test_backend.py" = { helpers = 1 }
 "tests/agent/test_backend_runs.py" = { helpers = 1 }

@@ -1,7 +1,7 @@
 import re
 from enum import StrEnum
 
-from hopin.signaling.features import members_by_name
+from hopin.signaling.frames import members_by_name
 
 FEATURE_NAME = "stage"
 APP_NAME_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,31}")

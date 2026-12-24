@@ -4,7 +4,7 @@ from typing import ClassVar, Final, Literal
 
 from agents.calling import ControlOutcome, ControlRefusal, ControlRowState, InviteRefusal, control_refusal
 
-from hopin.signaling.features import members_by_name
+from hopin.signaling.frames import members_by_name
 
 FEATURE_NAME = "participation"
 # The page installs this browser module beside the feature's own when agents may show figures.
