@@ -83,6 +83,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
 
     from hopin.participation.participants import DialedAgent
+    from hopin.participation.sentence_clock import SentenceClock
     from hopin.participation.voice import VoiceStore
     from hopin.signaling.frames import PeerId
     from hopin.signaling.scheduler import Deadlines
@@ -204,6 +205,7 @@ class Speaking:
         self,
         voices: VoiceStore,
         deadlines: Deadlines,
+        clock: SentenceClock,
         start: Callable[[DialedAgent, QueuedSentence, bool], Coroutine[None, None, None]],
         ended: Callable[[DialedAgent, str, SentenceEnd], None],
         write: Callable[[DialedAgent, str], Awaitable[None]],
@@ -217,6 +219,7 @@ class Speaking:
     ) -> None:
         self._voices = voices
         self._deadlines = deadlines
+        self._clock = clock
         self._timed_ends: dict[str, QueuedSentence] = {}
         self._stopping = Stopping(deadlines, StoppingCallbacks(self._sized, ended, hold_placed))
         deadlines.register(DeadlineKind.SENTENCE_END, self._played)

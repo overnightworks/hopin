@@ -39,6 +39,7 @@ from hopin.participation.places import (
     state_of,
 )
 from hopin.participation.seeing import Seeing
+from hopin.participation.sentence_clock import AT_ONCE
 from hopin.participation.shown_figures import ShownFigures, figure_end_in
 from hopin.participation.speech_in_windows import SpeechInWindows, line_in
 from hopin.participation.switches import Switches, switch_in
@@ -77,6 +78,7 @@ if TYPE_CHECKING:
     from hopin.participation.looking import LookAnswer, Picture
     from hopin.participation.person import Person
     from hopin.participation.places import Place
+    from hopin.participation.sentence_clock import SentenceClock
     from hopin.participation.speaking import StopResult, VoicesOffered, Voicing
     from hopin.participation.speaking_queue import ContinueResult, SpeakResult
     from hopin.participation.vocabulary import HopFailure
@@ -130,6 +132,7 @@ class Participation(TransitionFeature):
         voices: VoiceStore,
         held_hearing: HeldHearing,
         row_key_of: Callable[[str], str],
+        sentence_clock: SentenceClock = AT_ONCE,
     ) -> None:
         self._transitions: FeatureTransitions
         self._row_key_of = row_key_of
@@ -148,7 +151,14 @@ class Participation(TransitionFeature):
         )
         self.figures = ShownFigures(self._places, deadlines, self._active_agent, self._tell, self._recipients)
         self._agent_speech = AgentSpeech(
-            voices, deadlines, self._places, self.speech, self.figures, self._write_line, self._tell_room
+            voices,
+            deadlines,
+            sentence_clock,
+            self._places,
+            self.speech,
+            self.figures,
+            self._write_line,
+            self._tell_room,
         )
         self._seeing = Seeing(hearing, self._places, deadlines, self._tell, self._recipients)
         self.video_looks = VideoLooks(self._places)
