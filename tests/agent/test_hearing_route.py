@@ -51,7 +51,7 @@ from tests.participation.support.hearing_scene import (
     switch_on_and_hear_the_seats_told,
     told_before_a_hop_is_left,
 )
-from tests.participation.support.scene_ends import lease_ends, leaves, sent_away, shuts_down
+from tests.participation.support.scene_ends import lease_ends, leaves, seat_changes_by, sent_away, shuts_down
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
 from tests.support.dialed_call import join_arguments
 from tests.support.hearing_socket import (
@@ -65,6 +65,7 @@ from tests.support.hearing_socket import (
     wait_for_audio,
 )
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
+from tests.support.signaling_fakes import SeatRecordGate
 from tests.support.waiting import WAIT_SECONDS, wait_for
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
@@ -235,6 +236,38 @@ class TestAFinishedSentence:
             closed_with(socket)
 
         assert [entry["text"] for entry in entries_of(sponsored)] == ["Erster", "Zweiter"]
+
+
+class TestASeatThatLeavesWhileTheRoomIsRead:
+    def test_call_500_the_finished_sentence_enters_the_window_and_the_hearing_session_stays_open(
+        self, room_actions, sponsored, fake_speech, shared_stores, seat_changes, monkeypatch
+    ):
+        """CALL-500."""
+        with hop(sponsored) as socket:
+            socket.send_bytes(SOUND)
+            session = session_number(fake_speech, 1)
+            wait_for_audio(session, 1)
+            gate = SeatRecordGate(
+                shared_stores.async_redis,
+                monkeypatch,
+                sponsored.member.participant_id,
+                passes=0,
+                answered=False,
+                room_actions=room_actions,
+            )
+            session.play(Say(*a_sentence("first")))
+            sponsored.call.client.portal.call(gate.until_held, 1)
+
+            seat_changes_by(sponsored, seat_changes, lambda: sponsored.member.drop(code=1000))
+            sponsored.call.client.portal.call(gate.open)
+            session.play(Say(*a_sentence("second", item_id="item_two")))
+            session.play(Close())
+            closed = closed_with(socket)
+
+        assert (closed, [entry["text"] for entry in entries_of(sponsored)]) == (
+            HearingClose.NORMAL,
+            ["first", "second"],
+        )
 
 
 class TestOnlyTheSponsoredAgentHears:

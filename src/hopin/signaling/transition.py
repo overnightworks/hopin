@@ -45,6 +45,7 @@ from hopin.config.constants import RESUME_WINDOW_SECONDS
 from hopin.rooms.models import TakenPlace
 from hopin.signaling.call_store import (
     Commit,
+    CommitRefusedError,
     Edit,
     HostGraceCleared,
     HostGraceStarted,
@@ -352,9 +353,18 @@ class Calls:
         return self._store.action(room_id)
 
     async def load(self, room_id: str | None) -> RoomView | NoRoom:
-        """The room's view now; an ended room or none is the view of no room."""
+        """The room's view now; an ended room or none is the view of no room. A listed seat without a record has left
+        since the room was read, so the room is read again; one that is still listed is the store's fault."""
         room = None if room_id is None else await self._store.find_room(room_id)
-        return NoRoom() if room is None else await self._view_of(room)
+        while room is not None:
+            try:
+                return await self._view_of(room)
+            except CommitRefusedError:
+                latest = await self._store.find_room(room.room_id)
+                if latest is not None and set(room.participant_ids) <= set(latest.participant_ids):
+                    raise
+                room = latest
+        return NoRoom()
 
     async def standing(self, room_id: str) -> RoomView:
         """The view of a room the caller knows stands: the store refuses a room that has ended."""
@@ -384,8 +394,10 @@ class Calls:
         return await self._store.room_of(peer_id)
 
     async def load_seat(self, peer_id: PeerId) -> RoomView | NoRoom:
-        """The view of the room the seat sits in; a seat in no call sees no room."""
-        return await self.load(await self._store.room_of(peer_id))
+        """The view of the room the seat sits in; a seat in no call, one that left while it was read included, sees no
+        room."""
+        view = await self.load(await self._store.room_of(peer_id))
+        return view if peer_id in view.members else NoRoom()
 
     def receive(self, peer_id: PeerId, seq: int) -> None:
         """Note the seq of the browser's frame about to be applied. Only a commit made by the task that handles the

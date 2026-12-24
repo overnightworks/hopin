@@ -48,6 +48,7 @@ from hopin.participation.vocabulary import (
 )
 from hopin.rooms.reference import room_reference
 from hopin.signaling.scheduler import DeadlineKind
+from hopin.signaling.transition import RoomView
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator
@@ -64,7 +65,7 @@ if TYPE_CHECKING:
     from hopin.participation.speaking import CanBeAsked, Renderer, VoicesOffered
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.scheduler import Deadlines
-    from hopin.signaling.transition import NoRoom, RoomView, Transition
+    from hopin.signaling.transition import NoRoom, Transition
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
@@ -314,14 +315,14 @@ class SpeechInWindows:
             if changed:
                 self._on_window_changed(person, agent.room_id)
 
-    async def person_said(
-        self, room_id: str, seat: PeerId, text: str, began_at: float, item_id: str, *, ends_turn: bool
+    def person_said(
+        self, view: RoomView, seat: PeerId, text: str, began_at: float, item_id: str, *, ends_turn: bool
     ) -> None:
         """A sentence the seat said, which began at `began_at` and which the speech service knows as `item_id`, enters
         the window of each agent that hears the seat under the name the call shows. The line replaces the seat's words
         in the record: when `ends_turn` they go with the seat; a sentence of an earlier item than the seat's turn that
         stands leaves that turn in the record with no words."""
-        view = await self._seat_view(seat)
+        room_id = view.room_id
         heard = self._hearing.heard(room_id, seat, view.name_of(seat), text, began_at)
         if heard is None:
             return
@@ -380,9 +381,11 @@ class SpeechInWindows:
         """A person's voice has lasted the bound: each agent that hears the seat is talked over, a new record opening
         only when `opens` says a sentence of the agent plays or waits or it is held now and the turn began over it. The
         agent's speaking holds it and tells the seats (`AgentSpeech._turn`)."""
-        hearers = self._hearing.hearers(room_id, seat)
-        name = (await self._seat_view(seat)).name_of(seat) if hearers else ""
-        for person in hearers:
+        view = await self._seat_view(seat)
+        if not isinstance(view, RoomView):
+            return
+        name = view.name_of(seat)
+        for person in self._hearing.hearers(room_id, seat):
             joined = self._places.joined_at(person, room_id)
             if joined.window.voice_lasted(seat, name, opens=opens(joined.agent)):
                 self._on_window_changed(person, room_id)
