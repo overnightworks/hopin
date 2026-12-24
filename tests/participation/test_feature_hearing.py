@@ -20,6 +20,7 @@ from hopin.participation.feature import OFFERS_FAILED_EVENT
 from hopin.participation.hearing import Hearing, HearingHandle
 from hopin.participation.offers import Offers
 from hopin.participation.vocabulary import HearingFailure, HearingRefusal, ParticipationSignal, ServiceBusy
+from hopin.signaling.call_store import CommitRefusedError, seat_key
 from hopin.signaling.scheduler import DeadlineKind
 from tests.participation.support.ends import (
     end_by_the_host,
@@ -43,6 +44,7 @@ from tests.participation.support.speaking import LONG, announced_since, speak, t
 from tests.participation.support.windows import dial
 from tests.signaling.support.browsers import host_and_guest, sent_frames
 from tests.support.call_state import redis_client
+from tests.support.signaling_fakes import RoomReadGate, SeatReadGate
 
 pytestmark = [
     pytest.mark.integration,
@@ -1563,3 +1565,197 @@ class TestTheSettingOff:
         hearing.switch(agent, guest.peer_id, on=True)
 
         assert hearers(member_hearing, room_of(host), guest.peer_id) == set()
+
+
+@pytest_asyncio.fixture
+async def three_seats(link, participation):
+    """A call of a host, a guest with their own agent dialed in, and a third seat."""
+    host, guest = await host_and_guest(link)
+    third = await link.join("third", room_of(host))
+    agent = await dial(participation, guest)
+    return host, guest, third, agent
+
+
+async def held_at(gate, reading):
+    """The read, running and held at the gate."""
+    task = asyncio.create_task(reading)
+    await gate.until_held(1)
+    return task
+
+
+def talked_over_names(participation, person, room_id):
+    record = talked_over_record(participation, person, room_id)
+    return None if record is None else [name for name, _ in record[2]]
+
+
+class TestASeatThatLeavesWhileTheRoomIsRead:
+    async def test_call_500_two_others_leave_one_during_each_round_and_the_sentence_is_heard(
+        self, participation, call_store, monkeypatch, three_seats
+    ):
+        """CALL-500."""
+        host, guest, third, _ = three_seats
+        room_id = room_of(guest)
+        first = SeatReadGate(call_store, monkeypatch, host.peer_id, parks=1, answered=False)
+        hearing_it = await held_at(first, heard(participation, guest.peer_id, "Guten Tag"))
+
+        await host.drop(1000)
+        second = SeatReadGate(call_store, monkeypatch, third.peer_id, parks=1, answered=False)
+        first.open()
+        await second.until_held(1)
+        await third.drop(1000)
+        second.open()
+        await hearing_it
+
+        assert [line.text for line in lines_of(participation, GUEST, room_id)] == ["Guten Tag"]
+
+    async def test_call_500_a_hearing_session_opens(self, participation, call_store, monkeypatch, three_seats):
+        """CALL-500."""
+        host, guest, *_ = three_seats
+        gate = SeatReadGate(call_store, monkeypatch, host.peer_id, parks=1, answered=False)
+        opening = await held_at(gate, open_hearing(participation, GUEST, guest.peer_id))
+
+        await host.drop(1000)
+        gate.open()
+
+        assert isinstance(await opening, HearingHandle)
+
+    async def test_call_500_a_voice_that_lasted_is_told(self, participation, call_store, monkeypatch, three_seats):
+        """CALL-500."""
+        host, guest, *_ = three_seats
+        room_id = room_of(guest)
+        await speak(participation, "Eins", room_id=room_id, render=LONG)
+        participation.person_started(await open_hearing(participation, GUEST, guest.peer_id))
+        gate = SeatReadGate(call_store, monkeypatch, host.peer_id, parks=1, answered=False)
+        telling = await held_at(gate, participation.voice_lasted(room_id, guest.peer_id))
+
+        await host.drop(1000)
+        gate.open()
+        await telling
+
+        assert talked_over_names(participation, GUEST, room_id) == ["guest"]
+
+    async def test_call_500_an_agent_that_left_with_its_sponsor_and_served_nothing_is_not_told_and_the_other_is(
+        self, participation, call_store, monkeypatch, three_seats
+    ):
+        """CALL-500."""
+        host, guest, third, _ = three_seats
+        room_id = room_of(guest)
+        theirs = await dial(participation, host, "Salieri")
+        await guest.say(switch(theirs.agent_id, on=True))
+        await speak(participation, "Eins", room_id=room_id, render=LONG)
+        session = await open_hearing(participation, GUEST, guest.peer_id, holding=lambda agent: agent == GUEST)
+        participation.person_started(session)
+        gate = SeatReadGate(call_store, monkeypatch, third.peer_id, parks=1, answered=False)
+        telling = await held_at(gate, participation.voice_lasted(room_id, guest.peer_id))
+
+        await host.drop(1000)
+        gate.open()
+        await telling
+
+        assert (talked_over_names(participation, GUEST, room_id), session.ended.is_set()) == (["guest"], False)
+
+    @pytest.mark.parametrize(
+        "reading",
+        [
+            pytest.param(
+                lambda participation, room_id, seat: heard(participation, seat, "Guten Tag"), id="a-finished-sentence"
+            ),
+            pytest.param(
+                lambda participation, room_id, seat: participation.voice_lasted(room_id, seat), id="a-lasted-voice"
+            ),
+        ],
+    )
+    async def test_call_500_a_room_that_ends_while_it_is_read_raises_nothing(
+        self, participation, call_store, monkeypatch, three_seats, reading
+    ):
+        """CALL-500."""
+        host, guest, *_ = three_seats
+        gate = SeatReadGate(call_store, monkeypatch, host.peer_id, parks=1, answered=False)
+        task = await held_at(gate, reading(participation, room_of(guest), guest.peer_id))
+
+        await host.say({"type": SignalType.END_ROOM.value})
+        gate.open()
+
+        assert await task is None
+
+    @pytest.mark.parametrize(
+        "gate_of",
+        [
+            pytest.param(
+                lambda call_store, monkeypatch, speaker: RoomReadGate(
+                    call_store, monkeypatch, room_of(speaker), parks=1
+                ),
+                id="before-the-room-is-read",
+            ),
+            pytest.param(
+                lambda call_store, monkeypatch, speaker: SeatReadGate(
+                    call_store, monkeypatch, speaker.peer_id, parks=1, answered=False
+                ),
+                id="before-their-record-is-read",
+            ),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "reading",
+        [
+            pytest.param(
+                lambda participation, room_id, seat: heard(participation, seat, "Guten Tag"), id="a-finished-sentence"
+            ),
+            pytest.param(
+                lambda participation, room_id, seat: participation.voice_lasted(room_id, seat), id="a-lasted-voice"
+            ),
+        ],
+    )
+    async def test_call_500_a_speaker_who_left_is_neither_written_nor_told(
+        self, participation, call_store, monkeypatch, three_seats, reading, gate_of
+    ):
+        """CALL-500."""
+        host, guest, _, agent = three_seats
+        room_id = room_of(guest)
+        await host.say(switch(agent.agent_id, on=True))
+        await speak(participation, "Eins", room_id=room_id, render=LONG)
+        participation.person_started(await open_hearing(participation, HOST, host.peer_id))
+        lines_before = lines_of(participation, GUEST, room_id)
+        gate = gate_of(call_store, monkeypatch, host)
+        task = await held_at(gate, reading(participation, room_id, host.peer_id))
+
+        await host.drop(1000)
+        gate.open()
+        await task
+
+        assert (lines_of(participation, GUEST, room_id), talked_over_names(participation, GUEST, room_id)) == (
+            lines_before,
+            None,
+        )
+
+    @pytest.mark.parametrize(
+        ("break_the_store", "raised"),
+        [
+            pytest.param(
+                lambda redis, monkeypatch, call_store, seat: redis.delete(seat_key(seat)),
+                CommitRefusedError,
+                id="a-listed-seat-that-stays-listed-has-no-record",
+            ),
+            pytest.param(
+                lambda redis, monkeypatch, call_store, seat: refuses_to_answer(monkeypatch, call_store),
+                RedisConnectionError,
+                id="the-store-does-not-answer",
+            ),
+        ],
+    )
+    async def test_call_500_a_fault_of_the_store_raises(
+        self, participation, call_store, redis_server, monkeypatch, three_seats, break_the_store, raised
+    ):
+        """CALL-500."""
+        host, guest, *_ = three_seats
+        await break_the_store(redis_client(redis_server), monkeypatch, call_store, host.peer_id)
+
+        with pytest.raises(raised):
+            await heard(participation, guest.peer_id, "Guten Tag")
+
+
+async def refuses_to_answer(monkeypatch, call_store):
+    async def refuse(peer_id):
+        raise RedisConnectionError("refused")
+
+    monkeypatch.setattr(call_store, "record_of", refuse)

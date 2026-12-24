@@ -12,7 +12,7 @@ from hopin.agent.video_session import OpenedConnection
 from hopin.participation.video_looks import SeatViewer
 from hopin.participation.vocabulary import VOICE_PATH, VideoFailure, ViewerRelayFailure
 from hopin.rooms.reference import room_reference
-from tests.participation.support.scene_ends import leaves
+from tests.participation.support.scene_ends import leaves, seat_changes_by
 from tests.participation.support.video_scene import (
     ENDED_EVENT,
     FIRST,
@@ -54,14 +54,6 @@ def viewer(scene, face):
 
 def settle(scene):
     scene.call.client.portal.call(asyncio.sleep, 0)
-
-
-def seat_changes_by(scene, seat_changes, change):
-    """Make the change of a seat and return once the call has told it."""
-    seat_changes.clear()
-    change()
-    assert seat_changes.wait(10)
-    settle(scene)
 
 
 def leaves_the_call(scene, viewer, seat_changes):
@@ -227,7 +219,7 @@ class TestWhoGoesWhileItsPostIsUnderWay(AtThePeopleRoutesWithVideo):
 
         assert (post.status, len(fake_video.offers)) == (404, 0)
 
-    @pytest.mark.parametrize("answered", [True, False], ids=["with-an-old-view", "with-a-read-that-raises"])
+    @pytest.mark.parametrize("answered", [True, False], ids=["with-an-old-view", "with-a-read-that-finds-it-gone"])
     def test_call_493_a_seat_that_leaves_while_its_admission_is_read_again_gets_404_and_the_viewer_is_ended(
         self, scene, viewer, fake_video, shared_stores, seat_changes, monkeypatch, answered
     ):
@@ -246,6 +238,24 @@ class TestWhoGoesWhileItsPostIsUnderWay(AtThePeopleRoutesWithVideo):
         scene.call.client.portal.call(gate.open)
 
         assert (post.answer().status_code, fake_video.ended_viewers()) == (404, [offer.viewer_id])
+
+    def test_call_500_another_seat_that_leaves_while_the_admission_is_read_leaves_the_asking_seat_admitted(
+        self, scene, viewer, fake_video, shared_stores, seat_changes, monkeypatch
+    ):
+        """CALL-500."""
+        fake_video.adding.clear()
+        post = PostedInTheBackground(scene, viewer)
+        fake_video.offers.wait_for(1)
+        gate = SeatRecordGate(
+            shared_stores.async_redis, monkeypatch, scene.member.participant_id, passes=0, answered=False
+        )
+        fake_video.adding.set()
+        scene.call.client.portal.call(gate.until_held, 1)
+
+        seat_changes_by(scene, seat_changes, lambda: scene.member.drop(code=1000))
+        scene.call.client.portal.call(gate.open)
+
+        assert (post.answer().status_code, fake_video.ended_viewers()) == (201, [])
 
 
 class TestOneViewerASeat(AtThePeopleRoutesWithVideo):

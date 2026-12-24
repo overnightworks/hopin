@@ -135,15 +135,19 @@ class RoomReadGate(_Held):
 
 
 class SeatReadGate(_Held):
-    """Holds the answers of the next `parks` reads of one seat's record, which the read of its room waits for."""
+    """Holds the next `parks` reads of one seat's record, which the read of its room waits for: `answered`, so the
+    reader holds what stood before, or before the read is made, so it finds what has changed meanwhile."""
 
-    def __init__(self, call_store, monkeypatch, peer_id, parks):
+    def __init__(self, call_store, monkeypatch, peer_id, parks, *, answered=True):
         super().__init__(peer_id, parks)
         original = call_store.record_of
 
         async def gated(peer_id):
+            if not answered:
+                await self._holds(peer_id)
             record = await original(peer_id)
-            await self._holds(peer_id)
+            if answered:
+                await self._holds(peer_id)
             return record
 
         monkeypatch.setattr(call_store, "record_of", gated)
