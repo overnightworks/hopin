@@ -16,12 +16,12 @@ from tests.e2e.support.dialed_agent import (
     OwnAgent,
 )
 from tests.e2e.support.participation_scene import Scene
-from tests.e2e.support.server import UNREACHABLE_HEARING, RunningServer, loopback_sign_in, running_hopin
+from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.e2e.support.speaker import Speaker, speaking_hopin
 from tests.participation.support.figures import SOURCE_PREFIX, FigureOrigin
 from tests.support.callers import callers_of
 from tests.support.issuer import grant_groups
-from tests.support.speech_origin import AUDIENCE_SCOPE, running_speech_service
+from tests.support.speech_origin import AUDIENCE_SCOPE, UNREACHABLE_HEARING, running_speech_service
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

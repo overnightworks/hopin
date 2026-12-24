@@ -7,12 +7,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 import uvicorn
-from speech_client.wire import VoiceId
 from webauth.config import installed_web_auth_config
 
 from hopin.agent import hearing_route
 from hopin.agent.mcp import ParticipationFeature
-from hopin.agent.speech_settings import SpeechService
 from hopin.app import create_app
 from hopin.main import BUILD_DIRECTORY, uvicorn_config, uvicorn_options
 from hopin.participation.figure_transport import get_figure_over_https
@@ -22,6 +20,7 @@ from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.served_certificate import ServedCertificate
 from tests.support.sign_in_settings import TEST_ISSUER, TEST_REALM, build_sign_in_settings
+from tests.support.speech_origin import UNREACHABLE_HEARING
 from tests.support.stores import InThreadIdentity, single_process_stores
 
 if TYPE_CHECKING:
@@ -32,6 +31,7 @@ if TYPE_CHECKING:
     from webauth.config import WebAuthConfig
     from webauth.testing import FakeIssuer
 
+    from hopin.agent.speech_settings import SpeechService
     from hopin.app import CallFeatureBuilder
     from hopin.config.settings import ServerSettings
     from hopin.participation.figures import FigureSource, FigureTransport
@@ -39,9 +39,6 @@ if TYPE_CHECKING:
     from tests.support.sign_in_settings import SignInSettings
 
 LOOPBACK_HOST = "127.0.0.1"
-
-# A speech service no browser test reaches: the switch shows, and no speech call leaves the server.
-UNREACHABLE_HEARING = SpeechService("http://speech.invalid:8090", VoiceId.THORSTEN, "speech-audience")
 
 READINESS_POLL_INTERVAL_SECONDS = 0.1
 READINESS_DEADLINE_SECONDS = 20
