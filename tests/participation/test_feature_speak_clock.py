@@ -140,9 +140,7 @@ async def held_and_quiet(participation, hops, call, scheduler, render=LONG, *, h
     return room_id
 
 
-async def resume_asked(
-    participation, hops, call, clock, scheduler, render=LONG, *, heard_seconds=0.0, arrives=None
-):
+async def resume_asked(participation, hops, call, clock, scheduler, render=LONG, *, heard_seconds=0.0, arrives=None):
     """The room of `held_and_quiet` and the continue whose resume the clock was asked for."""
     room_id = await held_and_quiet(
         participation, hops, call, scheduler, render, heard_seconds=heard_seconds, arrives=arrives
