@@ -9,7 +9,7 @@ from speech_client.realtime_wire import SpeechStarted, TranscriptDelta
 from speech_client.testing import AudioAnswer, Close, Drop, Say, Sentence
 from speech_client.wire import SentenceMarks, Word
 
-from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS, ParticipationSignal
+from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.hearing_scene import (
     lasts,
     partial_of,
@@ -18,6 +18,7 @@ from tests.participation.support.hearing_scene import (
     talks_over_until_held,
     window_when,
 )
+from tests.participation.support.speaking import LEFT_AT_THE_HOLD_SECONDS
 from tests.participation.support.speaking_scene import refusal_of
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
@@ -43,7 +44,6 @@ LATER_ITEM = "item_two"
 # How long a call that must not be answered yet is watched, a bound on the check and no wait for an answer.
 ASKED_SECONDS = 0.3
 IN_THE_SENTENCE = {"at": "in_sentence", "sentence": TEXT}
-LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
 HEARD_FIRST_WORD_SECONDS = 0.4  # after the first word ends and before the second, with more left than the stop bound
 
 
