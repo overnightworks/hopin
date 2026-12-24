@@ -56,6 +56,7 @@ class Seat:
         self._socket = socket
         self._sent = 0
         self.participant_id = None
+        self.resume_token = None
         self.room_id = None
         self.received = []
         self.listen_timeout_seconds = LISTEN_TIMEOUT_SECONDS
@@ -68,6 +69,7 @@ class Seat:
         self._socket.send_json(join)
         joined = self._socket.receive_json()
         self.participant_id = joined["participant_id"]
+        self.resume_token = joined["resume_token"]
         self.room_id = joined.get("room_id", room_id)
         return joined
 
@@ -197,6 +199,35 @@ class OpenListen:
             return self._arrival.wait_for(lambda: sum(marker in frame for frame in self._frames) >= times, seconds)
 
 
+class HeldPost:
+    """A POST on the app's ASGI interface whose body arrives in two pieces, the second once the test hands it over."""
+
+    def __init__(self) -> None:
+        self.reading_on = threading.Event()
+        self._handed_over: anyio.Event | None = None
+        self.status: int | None = None
+
+    async def serve(self, app, scope, first: bytes, rest: bytes) -> None:
+        self._handed_over = anyio.Event()
+        pieces = [first]
+
+        async def receive():
+            if pieces:
+                return {"type": "http.request", "body": pieces.pop(), "more_body": True}
+            self.reading_on.set()
+            await self._handed_over.wait()
+            return {"type": "http.request", "body": rest, "more_body": False}
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                self.status = message["status"]
+
+        await app(scope, receive, send)
+
+    async def hand_over(self) -> None:
+        self._handed_over.set()
+
+
 @dataclass
 class Dialed:
     """What a tool call answered: the HTTP status and, for a call that ran, the tool's own answer."""
@@ -320,24 +351,7 @@ class DialedCall:
         method = "subscriptions/listen"
         notifications = {"resourceSubscriptions": list(uris)} | ({"toolsListChanged": True} if tools else {})
         body = self._request_body(method, {"notifications": notifications})
-        headers = {
-            **self._mcp_headers(token, self._routing(method, None)),
-            "host": urlsplit(str(self.client.base_url)).netloc,
-        }
-        scope = {
-            "type": "http",
-            "http_version": "1.1",
-            "method": "POST",
-            "path": "/mcp",
-            "raw_path": b"/mcp",
-            "root_path": "",
-            "scheme": urlsplit(str(self.client.base_url)).scheme,
-            "query_string": b"",
-            "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
-            "client": ("testclient", 50000),
-            "server": ("testserver", 443),
-            "state": self.client.app_state.copy(),
-        }
+        scope = self._posted_scope("/mcp", self._mcp_headers(token, self._routing(method, None)))
         stream = OpenListen()
         running = self.client.portal.start_task_soon(stream.serve, self.client.app, scope, body.encode())
         try:
@@ -346,6 +360,40 @@ class DialedCall:
         finally:
             self.client.portal.call(stream.disconnect)
             running.result(LISTEN_TIMEOUT_SECONDS)
+
+    @contextmanager
+    def held_post(self, path, headers, *, first: bytes, rest: bytes) -> Iterator[HeldPost]:
+        """A POST of `first` and `rest` that stands with the app waiting for `rest`; leaving the block hands it over and
+        returns once the app has answered."""
+        post = HeldPost()
+        running = self.client.portal.start_task_soon(
+            post.serve, self.client.app, self._posted_scope(path, headers), first, rest
+        )
+        try:
+            assert post.reading_on.wait(LISTEN_TIMEOUT_SECONDS), "the app never read on"
+            yield post
+        finally:
+            self.client.portal.call(post.hand_over)
+            running.result(LISTEN_TIMEOUT_SECONDS)
+
+    def _posted_scope(self, path, headers):
+        """The ASGI scope of a POST of the headers to the path, as the server would build it."""
+        host = urlsplit(str(self.client.base_url))
+        headers = {**headers, "host": host.netloc}
+        return {
+            "type": "http",
+            "http_version": "1.1",
+            "method": "POST",
+            "path": path,
+            "raw_path": path.encode(),
+            "root_path": "",
+            "scheme": host.scheme,
+            "query_string": b"",
+            "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
+            "client": ("testclient", 50000),
+            "server": ("testserver", 443),
+            "state": self.client.app_state.copy(),
+        }
 
     @staticmethod
     def _routing(method, routing_name):
