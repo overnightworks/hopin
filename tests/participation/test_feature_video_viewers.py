@@ -5,6 +5,7 @@ import asyncio
 
 import anyio
 import pytest
+from redis.exceptions import ConnectionError as RedisConnectionError
 from video_client.wire import AUTHORIZATION_HEADER, MAX_OFFER_BYTES, WORKLOAD_TOKEN_HEADER, RefusalCode
 
 from hopin.agent import video_viewers
@@ -12,6 +13,7 @@ from hopin.agent.video_session import OpenedConnection
 from hopin.participation.video_looks import SeatViewer
 from hopin.participation.vocabulary import VOICE_PATH, VideoFailure, ViewerRelayFailure
 from hopin.rooms.reference import room_reference
+from hopin.signaling.call_store import seat_key
 from tests.participation.support.scene_ends import leaves, seat_changes_by
 from tests.participation.support.video_scene import (
     ENDED_EVENT,
@@ -58,6 +60,18 @@ def settle(scene):
 
 def leaves_the_call(scene, viewer, seat_changes):
     seat_changes_by(scene, seat_changes, lambda: viewer.seat.drop(code=1000))
+
+
+def stops_answering_for(redis, monkeypatch, peer_id):
+    """Every later read of the seat's record in the shared Redis raises, as a store that does not answer does."""
+    original = redis.hgetall
+
+    async def refusing(name):
+        if name == seat_key(peer_id):
+            raise RedisConnectionError("refused")
+        return await original(name)
+
+    monkeypatch.setattr(redis, "hgetall", refusing)
 
 
 def parks(scene, viewer, seat_changes):
@@ -266,6 +280,27 @@ class TestWhoGoesWhileItsPostIsUnderWay(AtThePeopleRoutesWithVideo):
         scene.call.client.portal.call(gate.open)
 
         assert (post.answer().status_code, fake_video.ended_viewers()) == (201, [])
+
+    def test_call_491_a_store_that_does_not_answer_the_admission_gets_404_and_the_service_is_not_called(
+        self, scene, viewer, fake_video, shared_stores, monkeypatch
+    ):
+        """CALL-491."""
+        stops_answering_for(shared_stores.async_redis, monkeypatch, viewer.seat.participant_id)
+
+        assert (posts_offer(scene, viewer).status_code, len(fake_video.offers)) == (404, 0)
+
+    def test_call_493_a_store_that_does_not_answer_the_read_after_the_grant_gets_404_and_the_viewer_is_ended(
+        self, scene, viewer, fake_video, shared_stores, monkeypatch
+    ):
+        """CALL-493."""
+        fake_video.adding.clear()
+        post = PostedInTheBackground(scene, viewer)
+        offer = fake_video.offers.wait_for(1)
+
+        stops_answering_for(shared_stores.async_redis, monkeypatch, viewer.seat.participant_id)
+        fake_video.adding.set()
+
+        assert (post.answer().status_code, fake_video.ended_viewers()) == (404, [offer.viewer_id])
 
 
 class TestOneViewerASeat(AtThePeopleRoutesWithVideo):
