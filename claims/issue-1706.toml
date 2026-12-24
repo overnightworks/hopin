@@ -1,0 +1,8 @@
+claim_id = "8456a9128bfe4a848da216a6bc2dc0f7"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "04399b783903b69087a750899fb58712f5a22cdc"
+branch = "claude/issue-1706-the-ear-marks-leftovers-one-owner-per-va"
+scope = ["docs/call.md", "tests/agent/test_hearing_talked_over.py", "tests/e2e/participation/test_agent_figure.py", "tests/e2e/participation/test_agent_held.py", "tests/e2e/participation/test_agent_persona_room.py", "tests/e2e/support", "tests/participation/support", "tests/participation/test_feature_chat_window.py"]
+opened_commit = "4b6ef176bbd9ecf1c5aee7825cca25941fca3fe2"
+whole_reason = "Five small test leftovers of two reviews that touch the same helpers land as one change instead of five."
