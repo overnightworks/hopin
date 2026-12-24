@@ -221,10 +221,10 @@ class OpenSession:
 
     def end(self, failure: VideoFailure) -> None:
         """Close the session and report why it ended, unless it is closed."""
-        if self._closed:
-            return
+        was_open = not self._closed
         self.close()
-        self._ended(failure)
+        if was_open:
+            self._ended(failure)
 
     def end_viewer(self, viewer_id: str) -> asyncio.Task[None]:
         return self._start(self._end_viewer(viewer_id))
