@@ -64,7 +64,7 @@ def refused_with(code: RefusalCode) -> Refusal:
 class Session:
     """One session as the service saw it: what the app sent and when it ended."""
 
-    headers: dict[str, str]
+    headers: dict[str, str] = field(repr=False)
     look: str
     client_messages: list[str] = field(default_factory=list)
     closed: threading.Event = field(default_factory=threading.Event)
