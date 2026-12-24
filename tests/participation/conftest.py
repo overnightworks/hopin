@@ -1,9 +1,7 @@
 import asyncio
 import secrets
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from functools import partial
 from typing import NamedTuple
 
@@ -13,43 +11,53 @@ from agents.calling import row_key
 from agents.mcp_server.hearing import MemberHearing
 from agents.mcp_server.redis_place_store import RedisPlaceStore
 from agents.member import LEASE_SECONDS
-from speech_client.testing import AudioAnswer, Sentence
-from speech_client.wire import VoiceId
 
 from hopin.agent.hearing import MemberHearingRecord
-from hopin.agent.speech_settings import SpeechService
 from hopin.participation.feature import Participation
 from hopin.participation.hearing import Hearing
 from hopin.participation.sentence_clock import AT_ONCE
-from hopin.participation.settings import ParticipationSettings
 from hopin.participation.video_looks import VideoLooks
-from hopin.participation.vocabulary import ParticipationSignal
 from hopin.signaling.handler import SignalingHandler
+from tests.participation.support import scene_fixtures
 from tests.participation.support.figure_scene import FILE, JOINED, joined_with
-from tests.participation.support.figures import FigureOrigin, figure_url, ok
+from tests.participation.support.figures import figure_url, ok
 from tests.participation.support.own_accounts import OWNER, GroupReadLog, HeldRead, WallClock
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import OpenedHops, RecordedVoices
-from tests.participation.support.speaking_scene import SOUND
 from tests.participation.support.video_scene import ESTABLISHED, OTHER
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.agent_speak import speak
 from tests.support.callers import callers_of
-from tests.support.dialed_call import serving_dialed_call
-from tests.support.fake_turn import turn_on
 from tests.support.fake_video import FakeVideo
-from tests.support.in_thread_stores import in_thread_stores
-from tests.support.issuer import build_issuer, next_token
-from tests.support.own_account_scene import Scene
-from tests.support.sign_in_settings import TEST_REALM
 from tests.support.signaling_fakes import (
     HeldHearingFake,
     RecordingDeadlines,
-    RecordingFeature,
     SocketAccountResolver,
-    WitnessFeatureBuilder,
 )
-from tests.support.speech_origin import AUDIENCE_SCOPE, UNREACHABLE_HEARING
+
+# The fixtures tests/agent and tests/participation share.
+accepted_voices = scene_fixtures.accepted_voices
+adding_call = scene_fixtures.adding_call
+call_feature = scene_fixtures.call_feature
+fake_speech = scene_fixtures.fake_speech
+fake_speech_hearing = scene_fixtures.fake_speech_hearing
+figure_origin = scene_fixtures.figure_origin
+figure_sources = scene_fixtures.figure_sources
+figure_transport = scene_fixtures.figure_transport
+hearing_service = scene_fixtures.hearing_service
+issuer_clock = scene_fixtures.issuer_clock
+joined_agent = scene_fixtures.joined_agent
+person_token = scene_fixtures.person_token
+realm = scene_fixtures.realm
+scene = scene_fixtures.scene
+scene_of = scene_fixtures.scene_of
+seat_changes = scene_fixtures.seat_changes
+shared_stores = scene_fixtures.shared_stores
+sources = scene_fixtures.sources
+speaking_service = scene_fixtures.speaking_service
+sponsored = scene_fixtures.sponsored
+turn_provider = scene_fixtures.turn_provider
+video_service = scene_fixtures.video_service
 
 HOST = person_named("host")
 GUEST = person_named("guest")
@@ -143,37 +151,6 @@ def hears(request):
 
 
 @pytest.fixture
-def hearing_service(request):
-    """The speech service agents hear through, which also names the scope of the token HopIn exchanges for an agent
-    that hears; none until a module names one: the `hears_through_fake_speech` marker names the fake speech service,
-    the `hears_through_unreachable_speech` marker one nothing answers."""
-    if request.node.get_closest_marker("hears_through_fake_speech"):
-        return request.getfixturevalue("fake_speech_hearing")
-    if request.node.get_closest_marker("hears_through_unreachable_speech"):
-        return UNREACHABLE_HEARING
-    return None
-
-
-@pytest.fixture
-def fake_speech_hearing(fake_speech):
-    """The hearing setting that points at the fake speech service."""
-    return SpeechService(fake_speech.origin, VoiceId.THORSTEN, AUDIENCE_SCOPE)
-
-
-@pytest.fixture
-def speaking_service(request):
-    """The speech service agents speak through; none until a module names one: the `speaks_through_fake_speech`
-    marker names the fake speech service, the `speaks_through_raw_origin` marker, which wins, the raw origin."""
-    if request.node.get_closest_marker("speaks_through_raw_origin"):
-        origin = request.getfixturevalue("raw_speech_origin").base_url
-    elif request.node.get_closest_marker("speaks_through_fake_speech"):
-        origin = request.getfixturevalue("fake_speech").origin
-    else:
-        return None
-    return SpeechService(origin, VoiceId.THORSTEN, AUDIENCE_SCOPE)
-
-
-@pytest.fixture
 def fake_video():
     """The video service on a loopback port, with two looks ready; a module about video names it as `video_service`."""
     service = FakeVideo({ESTABLISHED: True, OTHER: True})
@@ -195,18 +172,6 @@ def openings_started(monkeypatch):
 
     monkeypatch.setattr(VideoLooks, "attempt", staticmethod(counted))
     return started
-
-
-@pytest.fixture
-def video_service():
-    """The video service agents open sessions on; none until a module about video names one."""
-    return
-
-
-@pytest.fixture
-def turn_provider():
-    """The TURN provider behind the transport port; none leaves TURN off."""
-    return
 
 
 @pytest.fixture
@@ -312,46 +277,6 @@ def participation(handler) -> Participation:
     return host.feature
 
 
-@dataclass(eq=False)
-class SeatChangeWitness(RecordingFeature):
-    """A call feature that sets `announced` when the call core announces a seat's change."""
-
-    announced: threading.Event | None = None
-
-    def seat_changed(self, view, peer_id, change):
-        self.announced.set()
-
-
-@pytest.fixture
-def seat_changes():
-    """Set whenever the call core announces a change of a seat; the test clears it before it causes one."""
-    return threading.Event()
-
-
-@pytest.fixture
-def sources():
-    """The figure sources the adding call allows, none unless a module about figures names its own."""
-    return []
-
-
-@pytest.fixture
-def figure_sources(sources):
-    """The figure sources as the settings read them from `sources`."""
-    return ParticipationSettings(figure_sources=sources).figure_sources
-
-
-@pytest.fixture
-def figure_transport(figure_origin):
-    """The figures' source behind the transport port: the `figure_origin`."""
-    return figure_origin
-
-
-@pytest.fixture
-def figure_origin():
-    """The figure origin a module about figures serves from and hands its `figure_transport`."""
-    return FigureOrigin()
-
-
 @pytest.fixture
 def gesturing(scene, figure_origin):
     """The scene with the agent joined with a shown figure; the module brings the `figure_sources` and
@@ -359,83 +284,6 @@ def gesturing(scene, figure_origin):
     joined_with(scene, figure_origin.serve(figure_url(), ok(FILE)))
     scene.agent_id = scene.member.frame_of_type(JOINED)["agent_id"]
     return scene
-
-
-class MonotonicClock:
-    """The clock the relying party measures a token's lifetime on, which a test moves on by hand."""
-
-    def __init__(self) -> None:
-        self._seconds = time.monotonic()
-
-    def __call__(self) -> float:
-        return self._seconds
-
-    def advance(self, seconds: float) -> None:
-        self._seconds += seconds
-
-
-@pytest.fixture
-def issuer_clock():
-    """The relying party's monotonic clock; it stands still until a test advances it."""
-    return MonotonicClock()
-
-
-@pytest.fixture
-def shared_stores():
-    """The shared stores the call runs on."""
-    return in_thread_stores()
-
-
-@pytest.fixture
-def realm():
-    """The realm the call is created with; a module that calls the people routes names one with the people client."""
-    return TEST_REALM
-
-
-@pytest.fixture
-def person_token(adding_call):
-    """The access token the agent's exchange is answered with while the scene is built."""
-    return next_token(adding_call.issuer.exchange_answer_members)
-
-
-@pytest.fixture
-def call_feature(seat_changes):
-    """The call feature the adding call wires beside participation; a module that needs another names its own."""
-    return SeatChangeWitness(announced=seat_changes)
-
-
-@pytest.fixture
-def adding_call(
-    shared_stores,
-    issuer_clock,
-    sign_in_settings,
-    call_feature,
-    figure_sources,
-    figure_transport,
-    hearing_service,
-    speaking_service,
-    video_service,
-    turn_provider,
-    realm,
-    tmp_path,
-):
-    """HopIn with participation wired into its calls."""
-    sign_in = sign_in_settings(**({} if turn_provider is None else turn_on(tmp_path)))
-    with serving_dialed_call(
-        sign_in,
-        build_issuer(sign_in),
-        more_call_features=(WitnessFeatureBuilder(call_feature),),
-        figure_sources=figure_sources,
-        figure_transport=figure_transport,
-        hearing=hearing_service,
-        speaking=speaking_service,
-        video=video_service,
-        turn_transport=turn_provider,
-        monotonic_clock=issuer_clock,
-        shared_stores=shared_stores,
-        realm=realm,
-    ) as call:
-        yield call
 
 
 @pytest.fixture
@@ -457,36 +305,6 @@ def front_dies(monkeypatch):
 
     monkeypatch.setattr(RedisPlaceStore, "serve_stream_lapses", failing_once_told)
     return lambda: loop_of_front[0].call_soon_threadsafe(dies.set)
-
-
-@pytest.fixture
-def scene_of(adding_call):
-    """The scene, with the options its arrangement takes."""
-
-    def build(**options):
-        return Scene(adding_call, **options)
-
-    return build
-
-
-@pytest.fixture
-def scene(scene_of):
-    return scene_of()
-
-
-@pytest.fixture
-def accepted_voices():
-    """The voices, first choice first, the owner's agent names in its accept; none until a module about voices names
-    some."""
-    return ()
-
-
-@pytest.fixture
-def joined_agent(scene, accepted_voices):
-    """The scene with its owner's agent added from the owner's own seat and accepted, so the agent holds a joined place
-    in the owner's call; `agent_id` is the id the seats are told."""
-    scene.agent_id = scene.agent_joins(**({"voices": list(accepted_voices)} if accepted_voices else {}))
-    return scene
 
 
 @pytest_asyncio.fixture
@@ -523,17 +341,3 @@ def speaking_behind(joined_agent):
     yield behind
     joined_agent.call.pass_time(LEASE_SECONDS)
     pool.shutdown(wait=True)
-
-
-@pytest.fixture
-def fake_speech(fake_speech):
-    """The fake speech service, which speaks the scenes' sentence."""
-    fake_speech.answer_speech(AudioAnswer(Sentence((SOUND,))))
-    return fake_speech
-
-
-@pytest.fixture
-def sponsored(joined_agent):
-    """The scene with its owner's agent joined, so the agent hears the owner; the sponsor's switch is told on."""
-    joined_agent.owner.frame_of_type(ParticipationSignal.AGENT_HEARING.value)
-    return joined_agent
