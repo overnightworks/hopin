@@ -15,6 +15,7 @@ from hopin.config.constants import STORED_FRAME_MAX_BYTES, WEBSOCKET_DISCONNECT_
 from hopin.errors import InvalidMessageError
 from hopin.participation.held_hearing import HeldKind
 from hopin.rooms.models import Account
+from hopin.signaling.call_store import seat_key
 from hopin.signaling.features import PersonPart, TransitionFeature
 from hopin.signaling.scheduler import InMemoryDeadlines
 from hopin.signaling.transition import RoomView, Section, Work, failure_fields
@@ -146,6 +147,29 @@ class SeatReadGate(_Held):
             return record
 
         monkeypatch.setattr(call_store, "record_of", gated)
+
+
+class SeatRecordGate(_Held):
+    """Holds one read of a seat's record in the shared Redis, the one after `passes` earlier reads: before it is made,
+    so the reader finds what has changed meanwhile, or `answered`, so the reader holds what stood before."""
+
+    def __init__(self, redis, monkeypatch, peer_id, *, passes, answered):
+        super().__init__(seat_key(peer_id), parks=1)
+        self._passes = passes
+        original = redis.hgetall
+
+        async def gated(name):
+            if name == self._key and self._passes:
+                self._passes -= 1
+                return await original(name)
+            if not answered:
+                await self._holds(name)
+            record = await original(name)
+            if answered:
+                await self._holds(name)
+            return record
+
+        monkeypatch.setattr(redis, "hgetall", gated)
 
 
 def make_ws_mock():

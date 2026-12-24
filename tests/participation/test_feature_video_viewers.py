@@ -2,12 +2,9 @@
 fake issuer and a fake TURN provider."""
 
 import asyncio
-import threading
-from dataclasses import replace
 
 import anyio
 import pytest
-from fakeredis import FakeAsyncRedis, FakeServer
 from logline.testing import captured
 from video_client.wire import AUTHORIZATION_HEADER, MAX_OFFER_BYTES, WORKLOAD_TOKEN_HEADER, RefusalCode
 
@@ -15,7 +12,6 @@ from hopin.agent import video_viewers
 from hopin.agent.video_settings import VideoService
 from hopin.participation.vocabulary import VOICE_PATH, VideoFailure, ViewerRelayFailure
 from hopin.rooms.reference import room_reference
-from hopin.signaling.call_store import seat_key
 from tests.participation.support.scene_ends import leaves
 from tests.participation.support.video_scene import (
     ENDED_EVENT,
@@ -34,51 +30,13 @@ from tests.participation.support.video_scene import (
 )
 from tests.support.fake_turn import FakeTransport
 from tests.support.fake_video import ANSWER_SDP, Reply, refused_reply
-from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import TOKEN_LIFETIME_SECONDS
 from tests.support.log_fields import is_logged
 from tests.support.people_export import erase, people_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
+from tests.support.signaling_fakes import SeatRecordGate
 
 pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_fake_speech]
-
-
-class ReadGate:
-    """One read of one record held back: `asked` says it is waiting, and it goes on once `release` is set."""
-
-    def __init__(self, key, nth, *, after_the_read):
-        self.key = key
-        self.nth = nth
-        self.after_the_read = after_the_read
-        self.reads = 0
-        self.asked = threading.Event()
-        self.release = asyncio.Event()
-
-    async def hold(self):
-        self.asked.set()
-        await self.release.wait()
-
-
-class GatedRedis(FakeAsyncRedis):
-    """A Redis of the test's own that holds back the read a test names: before it is made, so the reader finds what has
-    changed meanwhile, or after, so the reader holds what stood before."""
-
-    gate = None
-
-    async def hgetall(self, name):
-        gate = self.gate
-        if gate is None or name != gate.key:
-            return await super().hgetall(name)
-        gate.reads += 1
-        if gate.reads != gate.nth:
-            return await super().hgetall(name)
-        self.gate = None
-        if gate.after_the_read:
-            record = await super().hgetall(name)
-            await gate.hold()
-            return record
-        await gate.hold()
-        return await super().hgetall(name)
 
 
 @pytest.fixture
@@ -97,19 +55,9 @@ def realm():
 
 
 @pytest.fixture
-def shared_stores():
-    return replace(in_thread_stores(), async_redis=GatedRedis(server=FakeServer()))
-
-
-@pytest.fixture
 def lines():
     with captured("hopin", level="debug") as stream:
         yield stream
-
-
-@pytest.fixture
-def scene(person_token, scene):
-    return scene
 
 
 @pytest.fixture
@@ -157,6 +105,9 @@ def is_erased(scene, viewer, seat_changes):
     settle(scene)
 
 
+# An id no agent joined under.
+NO_AGENT = "0" * 32
+
 SEAT_GOES = [
     pytest.param(leaves_the_call, id="it-leaves"),
     pytest.param(is_erased, id="it-is-removed"),
@@ -193,7 +144,7 @@ def another_accounts_seat(scene, viewer):
 
 
 def an_unknown_agent(scene, viewer):
-    return {"agent_id": "0" * 32}
+    return {"agent_id": NO_AGENT}
 
 
 NOT_ADMITTED = [
@@ -298,22 +249,23 @@ class TestWhoGoesWhileItsPostIsUnderWay:
 
         assert (post.status, len(fake_video.offers)) == (404, 0)
 
-    @pytest.mark.parametrize("after_the_read", [True, False], ids=["with-an-old-view", "with-a-read-that-raises"])
+    @pytest.mark.parametrize("answered", [True, False], ids=["with-an-old-view", "with-a-read-that-raises"])
     def test_call_493_a_seat_that_leaves_while_its_admission_is_read_again_gets_404_and_the_viewer_is_ended(
-        self, scene, viewer, fake_video, shared_stores, seat_changes, after_the_read
+        self, scene, viewer, fake_video, shared_stores, seat_changes, monkeypatch, answered
     ):
         """CALL-493."""
         fake_video.adding.clear()
         post = PostedInTheBackground(scene, viewer)
         offer = fake_video.offers.wait_for(1)
         # The read after the grant names the seat's record twice: to find its room and as a member of that room.
-        gate = ReadGate(seat_key(viewer.seat.participant_id), 2, after_the_read=after_the_read)
-        shared_stores.async_redis.gate = gate
+        gate = SeatRecordGate(
+            shared_stores.async_redis, monkeypatch, viewer.seat.participant_id, passes=1, answered=answered
+        )
         fake_video.adding.set()
-        assert gate.asked.wait(10)
+        scene.call.client.portal.call(gate.until_held, 1)
 
         leaves_the_call(scene, viewer, seat_changes)
-        scene.call.client.portal.call(gate.release.set)
+        scene.call.client.portal.call(gate.open)
 
         assert (post.answer().status_code, fake_video.ended_viewers()) == (404, [offer.viewer_id])
 
@@ -846,13 +798,7 @@ class TestNothingSecretLeaves:
         assert [secret for secret in secrets_of_hopin if any(secret in seen for seen in browser_saw)] == []
 
 
-class TestNoRoute:
-    def post_of_an_offer_of(self, scene, viewer, length):
-        path = viewers_of("0" * 32, viewer.seat.participant_id)
-        return scene.call.client.post(path, content=b"x" * length, headers=sign_headers(viewer.login))
-
-
-class TestTheOriginUnset(TestNoRoute):
+class TestTheOriginUnset:
     @pytest.fixture
     def video_service(self):
         return None
@@ -861,30 +807,26 @@ class TestTheOriginUnset(TestNoRoute):
         """CALL-491."""
         viewer = watcher(scene)
 
-        answers = [self.post_of_an_offer_of(scene, viewer, length) for length in (10, 5000)]
+        answers = [posts_offer(scene, viewer, agent_id=NO_AGENT, offer=b"x" * length) for length in (10, 5000)]
 
         assert ([answer.status_code for answer in answers], len(fake_video.offers)) == ([404, 413], 0)
 
 
-class TestTurnOff(TestNoRoute):
+class TestNoVideoTokenKept:
+    @pytest.fixture(params=["turn", "speaking"])
+    def turned_off(self, request):
+        return request.param
+
     @pytest.fixture
-    def turn_provider(self):
-        return None
+    def turn_provider(self, turned_off, turn_provider):
+        return None if turned_off == "turn" else turn_provider
+
+    @pytest.fixture
+    def speaking_service(self, turned_off, speaking_service):
+        return None if turned_off == "speaking" else speaking_service
 
     def test_call_491_a_post_within_the_viewers_limit_gets_404(self, scene):
         """CALL-491."""
-        answer = self.post_of_an_offer_of(scene, watcher(scene), 5000)
-
-        assert answer.status_code == 404
-
-
-class TestSpeakingOff(TestNoRoute):
-    @pytest.fixture
-    def speaking_service(self):
-        return None
-
-    def test_call_491_a_post_within_the_viewers_limit_gets_404(self, scene):
-        """CALL-491."""
-        answer = self.post_of_an_offer_of(scene, watcher(scene), 5000)
+        answer = posts_offer(scene, watcher(scene), agent_id=NO_AGENT, offer=b"x" * 5000)
 
         assert answer.status_code == 404
