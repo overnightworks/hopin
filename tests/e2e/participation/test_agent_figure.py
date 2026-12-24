@@ -248,7 +248,8 @@ PERSONA_ARM_SHARE = 0.15
 WAIT_FOR_THE_FIGURE_MILLISECONDS = 30_000
 WAIT_FOR_THE_GESTURE_SECONDS = 30
 # While a test waits for the arm to stand still or for a persona's clip, the held page clock advances by a step to each
-# picture; a step is far shorter than the wave, so no picture skips it.
+# picture: stillness is judged between pictures one step apart (STILL_STEPS), and the gesture for a persona's clip is
+# made again with each picture.
 STEP_MILLISECONDS = 100
 # The wave's pictures stand further apart to take fewer of them: figure's neutral wave has the arm up for over a second
 # and a half, and the persona's clip for eight seconds, so neither falls between two.
@@ -256,7 +257,7 @@ WAVE_STEP_MILLISECONDS = 500
 WAVE_MILLISECONDS = 20_000
 CLOCK_LEAD_MILLISECONDS = 5_000
 # The arm's top at rest moves by the pixel grid and the idle sway, a few thousandths of the picture between two figures;
-# an arm still easing back one step before it settles stands about 0.05 off.
+# an arm still easing back 100 ms before it settles stands about 0.05 off.
 REST_TOLERANCE = 0.02
 # The arm stands at rest when its top has moved no more than the sway through this many steps in a row; a tile that has
 # just been laid out draws at its new size with its first pictures.
