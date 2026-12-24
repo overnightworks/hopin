@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from hopin.agent.video_settings import VideoService
-from hopin.config.constants import WEBSOCKET_PATH, SignalType
+from hopin.config.constants import WEBSOCKET_PATH
 from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT
@@ -181,17 +181,8 @@ class PostedInTheBackground:
 
 def resumes(scene, viewer):
     """The watcher's page reconnects and resumes its parked seat."""
-    socket = scene.call.sockets.enter_context(
-        scene.call.client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(viewer.login))
+    viewer.seat.resume(
+        scene.call.sockets.enter_context(
+            scene.call.client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(viewer.login))
+        )
     )
-    socket.send_json(
-        {
-            "type": SignalType.RESUME.value,
-            "participant_id": viewer.seat.participant_id,
-            "token": viewer.seat.resume_token,
-            "last_seq": 0,
-            "sent_floor": 0,
-        }
-    )
-    while socket.receive_json()["type"] != SignalType.RESUMED.value:
-        pass

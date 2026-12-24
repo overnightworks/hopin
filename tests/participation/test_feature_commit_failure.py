@@ -2,6 +2,7 @@
 features after it are still told of a seat's change."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
@@ -21,6 +22,7 @@ from hopin.participation.vocabulary import (
     LookRefusal,
     ParticipationSignal,
     ServiceBusy,
+    VideoEnd,
 )
 from hopin.signaling.call_store import RoomPlaces
 from hopin.signaling.scheduler import DeadlineKind
@@ -438,3 +440,29 @@ class TestAFrameWhoseCommitFails:
         events = [entry["event"] for logs in (failed, retried) for entry in logs]
         assert events.count("agent_figure.failed") == 1
         assert not [entry for entry in failed if entry["event"] == "agent_figure.failed"]
+
+    async def test_call_499_a_video_end_whose_commit_fails_is_not_logged(
+        self, link, participation, call_store, monkeypatch
+    ):
+        """CALL-499."""
+        host, guest = await host_and_guest(link)
+        await dial(participation, guest)
+        looks = participation.video_looks
+        agent = looks.joined(GUEST, room_of(host))
+        looks.opened(agent, SimpleNamespace(close=lambda: None), looks.attempt(agent))
+        ended = {
+            "type": ParticipationSignal.AGENT_VIDEO_ENDED.value,
+            "agent_id": agent.agent_id,
+            "code": VideoEnd.CLOSED.value,
+        }
+        fail_next_commit(call_store, monkeypatch, when=acting_for(host))
+
+        with structlog.testing.capture_logs() as failed:
+            await host.say(ended)
+        await resumed(host)
+        with structlog.testing.capture_logs() as retried:
+            await host.say(ended)
+
+        events = [entry["event"] for logs in (failed, retried) for entry in logs]
+        assert events.count("video_viewer.ended") == 1
+        assert not [entry for entry in failed if entry["event"] == "video_viewer.ended"]
