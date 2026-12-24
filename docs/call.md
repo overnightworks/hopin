@@ -265,7 +265,7 @@ Ruled by the operator:
   - CALL-118: The sentence ends once that length has played on the server's clock, dry time not counted (CALL-442), so a call waiting behind its agent's earlier sentences answers when the previous one ends and a refusal answers at once.
   - CALL-119: The agents library's floor (`agents.floor`) orders each agent's sentences, in memory only: HopIn enters a sentence at its first chunk and the floor starts the sentences in the order they were entered (HEARING-14 of the agents' contract).
   - CALL-167: In one call one agent speaks at a time: while another has the floor there, a `speak` is refused `taken` and nothing of it sounds (HEARING-160 to HEARING-187). A late or slow browser can still overlap the next agent.
-  - CALL-458: Each window read states `place_floor`: `taken` while another agent of the call has the floor (CALL-167), else `free`, also to the speaker itself (HEARING-185, HEARING-186).
+  - CALL-458: Each window read states `place_floor`: `taken` while another agent of the call has the floor (CALL-167), else `free`, also to the speaker itself (HEARING-185, HEARING-186, HEARING-191).
   - CALL-459: When it turns `free` for an agent, however the other one gave up the floor, HopIn signals that agent's window; a turn to `taken` signals nobody (HEARING-187).
   - CALL-460: The line of the sentence whose end frees the floor is in the windows no later than `free`.
   - CALL-461: After an agent's sentence ends by itself with nothing waiting or rendering and no hold, its next `speak` asking for the floor writes one `agent_silence.ended` line: ids, duration, `refused` `taken` if another has it, no text. It ends with overnightworks/agents#1523.
