@@ -11,6 +11,7 @@ from agents.member import STANDING_URI
 from hopin.agent.video_settings import VideoService
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
+from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT
 from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED
 from tests.support.fake_turn import FakeTransport, provider_answer
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
@@ -66,6 +67,27 @@ def accepts_in_a_second_call(scene, looks):
     second.until_offer_pending(scene.agent_name)
     assert not accept_invitation(scene, looks=looks).is_error
     return second
+
+
+def held_back(gate, call, fake_video, turn_gate=None):
+    """Hold one step of the open back; what lets it go on and what is set once the open has asked it. The exchange and
+    the grant are held for the video's scope alone, so the sentence's own grants pass."""
+    match gate:
+        case "health":
+            fake_video.health_open.clear()
+            return fake_video.health_open.set, fake_video.health_asked
+        case "exchange":
+            hold = hold_grants(call.issuer, TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
+            return hold.release.set, hold.parked
+        case "grant":
+            hold = hold_grants(call.issuer, CLIENT_CREDENTIALS_GRANT, scope=VIDEO_SCOPE)
+            return hold.release.set, hold.parked
+        case "turn":
+            turn_gate.issuing.clear()
+            return turn_gate.issuing.set, turn_gate.asked
+        case _:
+            fake_video.opening.clear()
+            return fake_video.opening.set, fake_video.upgrade_asked
 
 
 def two_openings_on_one_exchange(scene, looks, openings_started):

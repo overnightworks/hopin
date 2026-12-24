@@ -34,7 +34,7 @@ from hopin.signaling.scheduler import DeadlineKind, InMemoryDeadlines
 from tests.participation.support.figure_scene import FILE, accept_with, figure_look, read_figure
 from tests.participation.support.figures import SOURCE_PREFIX, digest_of, figure_url, ok
 from tests.participation.support.scene_ends import lease_ends, leaves, shuts_down
-from tests.participation.support.speaking_scene import grants
+from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
 from tests.participation.support.video_scene import (
     ENDED_EVENT,
     ESTABLISHED,
@@ -44,6 +44,7 @@ from tests.participation.support.video_scene import (
     accepted,
     accepts_in_a_second_call,
     exchanges_for,
+    held_back,
     two_openings_on_one_exchange,
 )
 from tests.support.agent_speak import SENTENCE_SECONDS, speak
@@ -62,7 +63,6 @@ from tests.support.sign_in_settings import TEST_REALM
 
 pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_fake_speech]
 
-CLIENT_CREDENTIALS_GRANT = "client_credentials"
 SECOND = {"kind": "video", "name": OTHER}
 
 
@@ -653,27 +653,6 @@ class TestTheVoiceAndTheAcceptNeverWaitOnVideo:
 
         assert not spoken.is_error
         assert fake_video.sessions.wait_for(1).look == ESTABLISHED
-
-
-def held_back(gate, call, fake_video, turn_gate):
-    """Hold one step of the open back; what lets it go on and what is set once the open has asked it. The exchange and
-    the grant are held for the video's scope alone, so the sentence's own grants pass."""
-    match gate:
-        case "health":
-            fake_video.health_open.clear()
-            return fake_video.health_open.set, fake_video.health_asked
-        case "exchange":
-            hold = hold_grants(call.issuer, TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
-            return hold.release.set, hold.parked
-        case "grant":
-            hold = hold_grants(call.issuer, CLIENT_CREDENTIALS_GRANT, scope=VIDEO_SCOPE)
-            return hold.release.set, hold.parked
-        case "turn":
-            turn_gate.issuing.clear()
-            return turn_gate.issuing.set, turn_gate.asked
-        case _:
-            fake_video.opening.clear()
-            return fake_video.opening.set, fake_video.upgrade_asked
 
 
 # The lifetime the issuer grants the video token: one no other token or timer of a scene has, and longer or shorter than

@@ -37,11 +37,11 @@ from tests.participation.support.video_scene import (
     AtThePeopleRoutesWithVideo,
     accepted,
     exchanges_for,
+    held_back,
     two_openings_on_one_exchange,
 )
 from tests.participation.support.windows import chat, dial, said, window_of
 from tests.signaling.support.browsers import host_and_guest
-from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants
 from tests.support.people_export import ask, counted, erase, exported, people_token, read_archive, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.signaling_fakes import RoomGate, StagingFeature
@@ -705,26 +705,29 @@ class TestTheKeptVideoTokenAndAnErasure(AtThePeopleRoutesWithVideo):
             False,
         )
 
-    def test_call_490_an_erasure_during_the_exchange_keeps_nothing_and_the_opening_ends_ok(
-        self, scene, fake_video, lines
+    @pytest.mark.parametrize(("held_step", "upgrades"), [("exchange", 0), ("upgrade", 1)])
+    def test_call_490_an_erasure_while_the_session_opens_keeps_nothing_and_the_opening_ends_ok(
+        self, scene, fake_video, lines, held_step, upgrades
     ):
         """CALL-490."""
-        hold = hold_grants(scene.call.issuer, TOKEN_EXCHANGE_GRANT, scope=VIDEO_SCOPE)
+        release, asked = held_back(held_step, scene.call, fake_video)
         assert not accept_with(scene, looks=[FIRST]).is_error
         opening = threading.Thread(target=scene.call.pass_time, args=(0,))
         opening.start()
-        assert hold.parked.wait(10)
+        assert asked.wait(10)
 
         erase(scene.call.client, scene.agent_subject, people_token(scene.call.issuer))
-        hold.release.set()
+        release()
         opening.join(10)
 
+        for session in fake_video.sessions:
+            session.wait_until_closed()
         export = exported(scene.call.client, scene.agent_subject, people_token(scene.call.issuer))
         assert (
             [line["outcome"] for line in lines.events(ENDED_EVENT)],
             fake_video.upgrades,
             "video_token" in withheld_counts(export),
-        ) == (["ok"], 0, False)
+        ) == (["ok"], upgrades, False)
 
     def test_call_490_an_opening_that_waits_on_the_exchange_when_the_agent_is_erased_exchanges_nothing(
         self, scene, fake_video, lines, openings_started
