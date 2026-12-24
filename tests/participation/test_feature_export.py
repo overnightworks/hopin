@@ -1,4 +1,4 @@
-"""What the export of an account lists and withholds of the agent places, registrations and hearing token participation
+"""What the export of an account lists and withholds of the agent places, registrations and held tokens participation
 holds, asked at the real people routes of HopIn's real `/mcp` and `/ws`."""
 
 from datetime import datetime
@@ -7,12 +7,24 @@ import pytest
 from agents.member import DECLINE_INVITATION_TOOL, INVITATION_SECONDS, LEASE_SECONDS
 from speech_client.wire import VoiceId
 
+from hopin.agent.speech_settings import SpeechService
 from hopin.agent.tools import JOIN_CALL, LEAVE_CALL
+from hopin.agent.video_settings import VideoService
 from tests.participation.support.figure_scene import FILE, JOINED, ROOM, figure_look, room_of
 from tests.participation.support.figures import SOURCE_PREFIX, figure_url, glb, ok
+from tests.participation.support.video_scene import (
+    FIRST,
+    VIDEO_SCOPE,
+    AtThePeopleRoutesWithVideo,
+    accepted,
+    accepts_in_a_second_call,
+    exchanges_for,
+)
 from tests.support.dialed_call import decline_arguments, join_arguments
+from tests.support.fake_turn import FakeTransport
 from tests.support.people_export import ask, erase, exported, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
+from tests.support.speech_origin import AUDIENCE_SCOPE
 
 pytestmark = pytest.mark.integration
 
@@ -215,3 +227,72 @@ class TestTheSecretsAndTheOthersAccounts:
 
         assert erased.status_code == 200
         assert (set(export["data"]) & set(AGENT_KEYS), export["withheld"]) == (set(), [])
+
+
+def video_counts(scene, subject):
+    """What the export of the account withholds of video tokens and what a dry run of its erasure counts."""
+    export = export_of(scene.call, subject)
+    dry = erase(scene.call.client, subject, people_token(scene.call.issuer), dry_run=True).json()
+    return (
+        withheld_of(export).get(("video_token", "secret")),
+        {kind["kind"]: kind["count"] for kind in dry["kinds"]}.get("video_token"),
+    )
+
+
+class TestTheKeptVideoToken(AtThePeopleRoutesWithVideo):
+    def test_call_490_the_agents_export_withholds_its_video_token_and_holds_neither_value_nor_expiry(self, scene):
+        """CALL-490."""
+        video_token = accepted(scene, [FIRST])
+
+        answer = asked(scene.call, scene.agent_subject)
+
+        export = read_archive(answer.content)[1]
+        [entry] = [entry for entry in export["withheld"] if entry["kind"] == "video_token"]
+        archive_holds_it = video_token.encode() in answer.content or video_token in str(export)
+        assert (entry, archive_holds_it) == ({"kind": "video_token", "reason": "secret", "count": 1}, False)
+
+    def test_call_490_with_no_session_the_token_is_counted_as_none(self, scene):
+        """CALL-490."""
+        scene.invite()
+
+        assert video_counts(scene, scene.agent_subject) == (None, 0)
+
+    def test_call_490_the_export_counts_one_while_one_of_two_sessions_stays(self, scene, fake_video):
+        """CALL-490."""
+        accepted(scene, [FIRST])
+        second_seat = accepts_in_a_second_call(scene, [FIRST])
+        scene.call.pass_time(0)
+
+        scene.call.call(scene.token, LEAVE_CALL, {"room": second_seat.room_id})
+        fake_video.sessions.wait_for(2).wait_until_closed()
+
+        assert video_counts(scene, scene.agent_subject) == (1, 1)
+
+
+class TestNoVideoTokenIsKept(AtThePeopleRoutesWithVideo):
+    @pytest.fixture
+    def video_service(self, switched_off, fake_video):
+        return None if switched_off == "video" else VideoService(fake_video.origin, VIDEO_SCOPE)
+
+    @pytest.fixture
+    def turn_provider(self, switched_off):
+        return None if switched_off == "turn" else FakeTransport()
+
+    @pytest.fixture
+    def speaking_service(self, switched_off, fake_speech):
+        if switched_off == "speaking":
+            return None
+        return SpeechService(fake_speech.origin, VoiceId.THORSTEN, AUDIENCE_SCOPE)
+
+    @pytest.mark.parametrize("switched_off", ["video", "turn", "speaking"])
+    def test_call_490_with_a_part_of_video_off_no_people_answer_names_the_token(self, scene):
+        """CALL-490."""
+        accepted(scene, [FIRST])
+        token = people_token(scene.call.issuer)
+
+        export = export_of(scene.call, scene.agent_subject)
+        agents = erase(scene.call.client, scene.agent_subject, token, dry_run=True).json()
+        owners = erase(scene.call.client, scene.owner_subject, token, dry_run=True).json()
+
+        assert exchanges_for(scene.call, VIDEO_SCOPE) == []
+        assert not any("video_token" in str(answer) for answer in (export, agents, owners))

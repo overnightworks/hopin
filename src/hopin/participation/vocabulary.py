@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from enum import IntEnum, StrEnum
+from enum import IntEnum, StrEnum, auto
 from typing import ClassVar, Final, Literal
 
 from agents.calling import ControlOutcome, ControlRefusal, ControlRowState, InviteRefusal, control_refusal
@@ -260,6 +260,7 @@ class VideoFailure(StrEnum):
     ERROR = "error"
     CLOSED = "closed"
     MALFORMED = "malformed"
+    TOKEN_LAPSED = auto()
 
 
 class VoiceRefusedError(Exception):

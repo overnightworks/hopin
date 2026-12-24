@@ -582,7 +582,7 @@ class Participation(TransitionFeature):
     async def forget(self, account: str) -> None:
         """What the room take-outs left of the account on this process: the registrations of its own and of the agents
         it owns with their leases, every place still held under the account or by those agents, the epochs, the
-        hearing tokens held for the account and for those registrations; then the offers of every room, which no
+        tokens held for the account and for those registrations; then the offers of every room, which no
         longer name the agents. It runs after the account's seats have gone, because an owner's seat that leaves reads
         the registration of its agent."""
         gone = self._leases.release(account)
