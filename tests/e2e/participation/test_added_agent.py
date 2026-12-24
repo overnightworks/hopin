@@ -58,6 +58,13 @@ CAPTION_STAYS_IN_THE_TILE = """(tile) => {
     });
 }"""
 
+# Whether the caption shows all it holds; on a tile lower than the height named below, its end is cut.
+CAPTION_IS_WHOLE = """(tile) => {
+    const caption = tile.querySelector(".name");
+    return caption.scrollHeight <= caption.clientHeight;
+}"""
+WHOLE_CAPTION_FROM_PIXELS = 120
+
 # Whether the period leaves the name free, and the caption leaves the avatar and state dots free.
 KEEPS_CLEAR_OF_THE_NAME_AND_STATE = """(tile) => {
     const box = (part) => tile.querySelector(part).getBoundingClientRect();
@@ -164,6 +171,7 @@ def test_call_486_the_tile_says_the_keep_period_the_accept_named_beside_the_mark
         pytest.param(PHONE, id="phone"),
         pytest.param(PHONE_LANDSCAPE, id="phone_landscape"),
         pytest.param(SHORT_PHONE_LANDSCAPE, id="short_phone_landscape"),
+        pytest.param(SHORT_PHONE, id="low_tiles"),
     ],
 )
 @pytest.mark.parametrize("stopped", ["budget_spent", None], ids=["stated", "unstated"])
@@ -197,6 +205,8 @@ def test_call_487_no_switch_lies_over_the_caption_or_the_symbol_of_a_small_tile(
                 person.wait_for_function(NO_SWITCH_OVER_THE_TILE, arg=handle, timeout=SETTLE_TIMEOUT_MILLISECONDS)
             except PlaywrightTimeoutError:
                 pytest.fail(f"a switch lies over {tile.evaluate(SWITCHED_OVER)}")
+            if handle.evaluate("(tile) => tile.clientHeight") >= WHOLE_CAPTION_FROM_PIXELS:
+                assert tile.evaluate(CAPTION_IS_WHOLE)
 
 
 def test_call_487_a_narrow_very_low_tile_holds_the_name_the_mark_and_the_keep_period_clear_of_its_switches(

@@ -209,9 +209,25 @@
         top: 22px;
     }
 }
-/* A tile this low has the caption in place of the avatar: smaller lines from the bottom edge, under the dots and, beside
-   them, a smaller mark of a look. The row moves up, the name leaves the AI mark
-   its line and the caption is cut at its end, so no chip reaches the name or the mark. */
+/* The caption of a tile with its chips in one row ends below that row and is cut at its end, so no chip lies over it. */
+.stage:not([data-surface]) .tile.agent.chips-in-a-row .name {
+    max-height: calc(100% - 46px);
+    overflow: hidden;
+}
+/* Where the whole caption does not fit below the row at its full size, it takes smaller lines. */
+@container (max-height: 185px) {
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .name {
+        padding: 2px 6px;
+        row-gap: 0;
+        font-size: 11px;
+        line-height: 14px;
+    }
+    .stage:not([data-surface]) .tile.agent.chips-in-a-row .keeps {
+        line-height: 14px;
+    }
+}
+/* A tile this low has the caption in place of the avatar, from the bottom edge, under the dots and, beside them, a
+   smaller mark of a look. The row moves up and the name leaves the AI mark its line. */
 @container (max-height: 119px) {
     .stage:not([data-surface]) .tile.agent.chips-in-a-row .hear-set {
         top: 2px;
@@ -224,18 +240,10 @@
         bottom: 4px;
         max-width: calc(100% - 8px);
         max-height: calc(100% - 34px);
-        overflow: hidden;
         min-height: 0;
-        padding: 2px 6px;
-        row-gap: 0;
-        font-size: 11px;
-        line-height: 14px;
     }
     .stage:not([data-surface]) .tile.agent.chips-in-a-row .name-text {
         max-width: calc(100% - 32px);
-    }
-    .stage:not([data-surface]) .tile.agent.chips-in-a-row .keeps {
-        line-height: 14px;
     }
     .stage:not([data-surface]) .tile.agent.chips-in-a-row .vid.off .av {
         display: none;
