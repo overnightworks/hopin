@@ -7,7 +7,6 @@ import pytest
 from agents.member import LISTEN_ALLOWANCE_SECONDS, StandingState
 from design.words import text as kit_text
 from playwright.sync_api import Page, expect
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from hopin.words import text
 from tests.e2e.support.calls import join_by_link, open_more, press_through_the_prejoin, record_page_errors
@@ -87,7 +86,6 @@ SWITCHED_OVER = """(tile) => {
         return box !== undefined && box.width > 0 && under(box);
     });
 }"""
-NO_SWITCH_OVER_THE_TILE = f"(tile) => ({SWITCHED_OVER})(tile).length === 0"
 NO_SWITCH_OVER_THE_NAME_AND_MARK = (
     f'(tile) => ({SWITCHED_OVER})(tile).every((part) => ![".name-text", ".ai-badge", ".keeps"].includes(part))'
 )
@@ -99,7 +97,8 @@ AVATAR_IS_CENTRED = """(tile) => {
     return Math.abs(middle(avatar) - middle(tile.getBoundingClientRect())) < 1;
 }"""
 
-# A tile measures itself after its first paint and places its switches then.
+# A tile measures itself after its first paint and places its switches then, a small one with this class.
+ONE_ROW_OF_CHIPS = re.compile(r"\bchips-in-a-row\b")
 SETTLE_TIMEOUT_MILLISECONDS = 5_000
 
 # The kit shows an outcome for a few seconds before the row changes; the wait is a generous bound, not its duration.
@@ -205,13 +204,9 @@ def test_call_487_no_switch_lies_over_the_caption_or_the_symbol_of_a_small_tile(
             expect(tile.locator(".keeps")).to_be_visible(visible=keep_days is not None)
             expect(tile.locator(".turn-state")).to_be_visible(visible=stopped is not None)
             expect(tile.locator(".hear-set [role=switch]")).to_have_count(3 if person is scene.owner else 2)
-            handle = tile.element_handle()
-            assert handle is not None
-            try:
-                person.wait_for_function(NO_SWITCH_OVER_THE_TILE, arg=handle, timeout=SETTLE_TIMEOUT_MILLISECONDS)
-            except PlaywrightTimeoutError:
-                pytest.fail(f"a switch lies over {tile.evaluate(SWITCHED_OVER)}")
-            if handle.evaluate("(tile) => tile.clientHeight") >= WHOLE_CAPTION_FROM_PIXELS:
+            expect(tile).to_have_class(ONE_ROW_OF_CHIPS)
+            assert tile.evaluate(SWITCHED_OVER) == []
+            if tile.evaluate("(tile) => tile.clientHeight") >= WHOLE_CAPTION_FROM_PIXELS:
                 assert tile.evaluate(CAPTION_IS_WHOLE)
 
 
