@@ -1,4 +1,5 @@
-"""Waiting until the event loop has nothing left to run, for a test that proves a step does not happen."""
+"""Waiting until the event loop has nothing left to run, for a test about a step that nothing announces: that it
+happened, or that it did not."""
 
 import asyncio
 
