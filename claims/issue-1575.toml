@@ -1,0 +1,8 @@
+claim_id = "d4b2ca5f0ad74d8888a5f41953633cc7"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "dda9f57afaae999abd6251141e6e39bd652f5941"
+branch = "claude/issue-1575-tests-wait-for-the-step-they-expect-not"
+scope = ["tests/game/support/table_world.py", "tests/game/test_table_answers.py", "tests/game/test_table_end.py", "tests/game/test_table_erasure.py", "tests/game/test_table_topics.py", "tests/game/test_table_voice.py", "tests/participation/support/speaking.py", "tests/participation/test_feature_hold.py", "tests/participation/test_feature_hold_choice.py", "tests/participation/test_feature_hold_continuing.py", "tests/participation/test_feature_hold_stopping.py", "tests/participation/test_feature_hold_went_on.py", "tests/participation/test_feature_place_floor.py", "tests/participation/test_feature_speak_clock.py", "tests/participation/test_place_floor.py", "tests/support/settling.py"]
+opened_commit = "dfc0f053dab9a5bc87a3c8f0bc802ddfa7339573"
+whole_reason = "Two fixed-yield helpers become one event wait, and every caller changes with them."
