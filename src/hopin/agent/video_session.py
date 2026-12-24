@@ -187,8 +187,6 @@ class OpenSession:
         self._start(self._watch())
 
     def close(self) -> None:
-        if self._closed:
-            return
         self._closed = True
         self._start(self._connection.close())
         self._on_closed()
