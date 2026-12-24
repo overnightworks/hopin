@@ -1,0 +1,8 @@
+claim_id = "6c224b5e6de9445b9a4e16450006dc70"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "dda9f57afaae999abd6251141e6e39bd652f5941"
+branch = "claude/issue-1696-take-speech-0-38-0-whose-player-can-play"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/features/participation/player.fixture.ts", "pyproject.toml", "uv.lock"]
+opened_commit = "d8de1d62e4791a239eb305ca7ca73fd86d21e1c2"
+whole_reason = "One release's pins, locks and the fake that must match its type cannot land apart."
