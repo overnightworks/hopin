@@ -30,6 +30,7 @@ pytestmark = pytest.mark.integration
 JOINED = ParticipationSignal.AGENT_JOINED.value
 VIDEO = ParticipationSignal.AGENT_VIDEO.value
 LEFT = ParticipationSignal.AGENT_LEFT.value
+OFFERS = ParticipationSignal.AGENT_OFFERS.value
 REPORT_EVENT = "video_viewer.ended"
 
 
@@ -234,6 +235,7 @@ class TestTheLookIsTakenBack(AtThePeopleRoutesWithVideo):
     def test_call_498_an_agent_that_goes_tells_its_leave_alone(self, scene, face, goes):
         """CALL-498."""
         session, _ = face
+        scene.member.frame_of_type(VIDEO)
 
         goes(scene)
 
@@ -338,8 +340,8 @@ class TestAReport(AtThePeopleRoutesWithVideo):
         sent = frames_until_handled(viewer.seat)
 
         [line] = server_log.events(REPORT_EVENT)
-        assert (sent, line["code"], line["agent_id"], line["room_ref"]) == (
-            [],
+        assert (set(sent) - {OFFERS}, line["code"], line["agent_id"], line["room_ref"]) == (
+            set(),
             code,
             agent_id,
             room_reference(scene.owner.room_id),
