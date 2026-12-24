@@ -16,11 +16,16 @@ def entry_of(feature: str) -> dict[str, Any]:
     return _manifest()[f"src/lib/features/{feature}/index.ts"]
 
 
+# The manifest key of the build's stand-in for an optional package that is not installed: it holds no code.
+ABSENT_OPTIONAL_PACKAGE = "__vite-optional-peer-dep:"
+
+
 def urls_of_the_chunks_of(feature: str) -> set[str]:
-    """Where the page build serves a feature's own chunk and every chunk that chunk imports on demand."""
+    """Where the page build serves a feature's own chunk and every chunk with code that chunk imports on demand."""
     manifest = _manifest()
     entry = entry_of(feature)
-    return {f"/{entry['file']}", *(f"/{manifest[key]['file']}" for key in entry.get("dynamicImports", []))}
+    on_demand = (key for key in entry.get("dynamicImports", []) if not key.startswith(ABSENT_OPTIONAL_PACKAGE))
+    return {f"/{entry['file']}", *(f"/{manifest[key]['file']}" for key in on_demand)}
 
 
 def urls_of_the_chunks_shared_within(feature: str) -> set[str]:
