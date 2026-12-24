@@ -345,6 +345,12 @@ def two_watchers_of_the_face(scene):
     return watchers
 
 
+def another_seats_viewer(scene):
+    """A further seat holds a viewer of the face; that seat and the viewer's path."""
+    other = watcher(scene)
+    return other, posts_offer(scene, other).headers["location"]
+
+
 def refused_codes(server_log):
     return [line["code"] for line in server_log.events(video_viewers.VIEWER_REFUSED_EVENT)]
 
@@ -637,6 +643,7 @@ class TestARefusedOffer(AtThePeopleRoutesWithVideo):
     ):
         """CALL-496."""
         session, _ = face
+        other, location = another_seats_viewer(scene)
         fake_video.add_reply = refused_reply(code)
 
         answer = posts_offer(scene, viewer)
@@ -647,6 +654,8 @@ class TestARefusedOffer(AtThePeopleRoutesWithVideo):
             scene.joined["agent_id"],
             room_reference(scene.owner.room_id),
         )
+        assert fake_video.ended_viewers() == []
+        assert deletes_viewer(scene, other, location).status_code == 204
 
     def test_call_494_a_session_the_service_no_longer_knows_gets_404_and_ends_with_gone(
         self, scene, viewer, face, fake_video, server_log
@@ -693,6 +702,7 @@ class TestAnOfferHopInCannotRelay(AtThePeopleRoutesWithVideo):
     ):
         """CALL-496."""
         session, _ = face
+        other, location = another_seats_viewer(scene)
         break_it(scene, fake_video, issuer_clock)
 
         answer = posts_offer(scene, viewer)
@@ -701,8 +711,11 @@ class TestAnOfferHopInCannotRelay(AtThePeopleRoutesWithVideo):
             503,
             [code.value],
             False,
-            0,
+            1,
         )
+        assert fake_video.ended_viewers() == []
+        # HopIn still holds the other seat's viewer, whether or not it can deliver its end now.
+        assert deletes_viewer(scene, other, location).status_code == 204
 
     @pytest.mark.parametrize(
         ("reply", "code"),
