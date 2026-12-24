@@ -136,7 +136,6 @@ def after(owner, monkeypatch, name):
 
     async def noting(*arguments):
         await original(*arguments)
-        await asyncio.sleep(0)
         ran.set()
 
     monkeypatch.setattr(owner, name, noting)
@@ -370,7 +369,6 @@ class TestAStalledProcess:
         pod.process.lease.held_as(Hold(generation="a-newer-generation"))
 
         await pod.owner.close_sockets_of_old_generations()
-        await asyncio.sleep(0)
 
         assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
 

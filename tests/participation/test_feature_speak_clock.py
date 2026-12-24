@@ -32,7 +32,6 @@ from tests.participation.support.speaking import (
     renders_failing,
     seats_overtake,
     seats_stop,
-    settled,
     sounds,
     speak,
     standing,
@@ -46,6 +45,7 @@ from tests.participation.support.speaking import (
     word_marks,
 )
 from tests.signaling.support.browsers import HeldWrite
+from tests.support.settling import until_every_other_task_is_blocked
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -96,7 +96,7 @@ async def answers(question):
     """The clock answers, and what follows the answer has run."""
     _, answer = question
     answer.set_result(None)
-    await settled()
+    await until_every_other_task_is_blocked()
 
 
 def asked(questions):
@@ -115,14 +115,14 @@ async def waiting_for_its_start(participation, clock, room_id, text="Eins", rend
     """A `speak` whose sentence's turn has come and whose start the clock was asked for."""
     clock.waits.add("start")
     waiting = await waiting_to_speak(participation, text, render, room_id=room_id)
-    await settled()
+    await until_every_other_task_is_blocked()
     return waiting
 
 
 async def continuing(participation, room_id, *, hold="1"):
     """The agent's `continue_speaking` of the hold, as a task."""
     answer = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold(hold)))
-    await settled()
+    await until_every_other_task_is_blocked()
     return answer
 
 
@@ -173,7 +173,7 @@ class TestAStartThatWaits:
         host, *_ = call
         waiting = await waiting_for_its_start(participation, sentence_clock, room_of(host))
         waiting.cancel()
-        await settled()
+        await until_every_other_task_is_blocked()
 
         await answers(sentence_clock.starts[0])
 
@@ -188,7 +188,7 @@ class TestAStartThatWaits:
         await waiting_for_its_start(participation, sentence_clock, room_id)
 
         second = await waiting_to_speak(participation, "Zwei", room_id=room_id)
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert (second.done(), asked(sentence_clock.starts), told(host)) == (False, ["Eins"], ([], []))
 
@@ -235,7 +235,7 @@ class TestAStartThatWaits:
         await participation.stop_speaking(GUEST, room_id)
 
         await waiting_to_speak(participation, "Zwei", room_id=room_id)
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert asked(sentence_clock.starts) == ["Eins", "Zwei"]
 
@@ -248,7 +248,7 @@ class TestAStartThatWaits:
         waiting = await waiting_for_its_start(participation, sentence_clock, room_id)
 
         await talks_over(participation, hops, room_id, guest.peer_id)
-        await settled()
+        await until_every_other_task_is_blocked()
         await answers(sentence_clock.starts[0])
 
         place = participation.read_window(GUEST, room_id).interrupted.place
@@ -305,7 +305,7 @@ class TestAStartThatWaits:
         waiting = await waiting_for_its_start(participation, sentence_clock, room_of(host))
 
         await end(participation, host, guest, mozart)
-        await settled()
+        await until_every_other_task_is_blocked()
         await answers(sentence_clock.starts[0])
 
         assert (await waiting, sentence_clock.drops, lines_told(host)) == (AgentRefusal.GONE, ["Eins"], [])
@@ -318,7 +318,7 @@ class TestAStartThatWaits:
         streamed = StreamedSentence()
         waiting = await waiting_for_its_start(participation, sentence_clock, room_id, render=streamed.render)
         await streamed.breaks_off()
-        await settled()
+        await until_every_other_task_is_blocked()
         before = (waiting.done(), window_texts(participation, GUEST, room_id))
 
         await answers(sentence_clock.starts[0])
@@ -352,7 +352,7 @@ class TestAStartThatWaits:
 
         held.release.set()
         await written
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert asked(sentence_clock.starts) == ["Zwei"]
         await answers(sentence_clock.starts[0])
@@ -371,7 +371,7 @@ class TestANextStartThatWaits:
         second = await waiting_to_speak(participation, "Zwei", room_id=room_id)
 
         await scheduler.advance(10)
-        await settled()
+        await until_every_other_task_is_blocked()
         ended = [(line.text, line.continues) for line in participation.read_window(GUEST, room_id).lines]
         before = (second.done(), len(voice_ids(host)))
         await answers(sentence_clock.starts[0])
@@ -394,7 +394,7 @@ class TestANextStartThatWaits:
         sentence_clock.waits.add("start")
         await waiting_to_speak(participation, "Zwei", room_id=room_id)
         await scheduler.advance(10)
-        await settled()
+        await until_every_other_task_is_blocked()
         between = standing(participation, room_id)
         window_changes.clear()
 
@@ -433,7 +433,7 @@ class TestAResumeThatWaits:
         sentence_clock.waits.add("resume")
         continued = await continuing(participation, room_id)
         await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
-        await settled()
+        await until_every_other_task_is_blocked()
         before = (continued.done(), asked(sentence_clock.resumes), sounds(host))
 
         await answers(sentence_clock.resumes[0])
@@ -465,7 +465,7 @@ class TestAResumeThatWaits:
         host, *_ = call
         _, continued = await resume_asked(participation, hops, call, sentence_clock, scheduler)
         continued.cancel()
-        await settled()
+        await until_every_other_task_is_blocked()
 
         await answers(sentence_clock.resumes[0])
 
@@ -515,7 +515,7 @@ class TestAResumeThatWaits:
         continued = await continuing(participation, room_id)
 
         await talks_over(participation, hops, room_id, guest.peer_id)
-        await settled()
+        await until_every_other_task_is_blocked()
         await answers(sentence_clock.resumes[0])
 
         hold = participation.read_window(GUEST, room_id).interrupted
@@ -579,7 +579,7 @@ class TestAResumeThatWaits:
         )
 
         await end(participation, host, guest, mozart)
-        await settled()
+        await until_every_other_task_is_blocked()
         await answers(sentence_clock.resumes[0])
 
         heard = window_texts(participation, HOST, room_id)
@@ -653,7 +653,7 @@ class TestAResumeThatWaits:
         waiting = [await waiting_to_speak(participation, text, room_id=room_id) for text in waiting_texts]
 
         await streamed.breaks_off()
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert (await continued, [await each for each in waiting], sounds(host), sentence_clock.drops) == (
             None,
@@ -681,7 +681,7 @@ class TestAResumeThatWaits:
 
         with captured("hopin") as logs:
             await streamed.breaks_off()
-            await settled()
+            await until_every_other_task_is_blocked()
             await continued
             await speak(participation, room_id=room_id)
 
@@ -715,7 +715,7 @@ class TestWhatTheClockIsTold:
         await talks_over(participation, hops, room_of(host), guest.peer_id, seats=(host, guest))
 
         await streamed.breaks_off()
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert sentence_clock.drops == ["Eins"]
 
@@ -730,6 +730,6 @@ class TestWhatTheClockIsTold:
         await speak(participation, "Zwei", streamed.render, room_id=room_id)
 
         await streamed.breaks_off()
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert sentence_clock.drops == []

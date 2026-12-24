@@ -29,7 +29,6 @@ from tests.participation.support.speaking import (
     holds,
     rendering,
     seats_stop,
-    settled,
     sounds,
     speak,
     standing,
@@ -40,6 +39,7 @@ from tests.participation.support.speaking import (
     voicing,
     window_texts,
 )
+from tests.support.settling import until_every_other_task_is_blocked
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -61,7 +61,7 @@ class TestContinuingSpeaking:
         guest = call[1]
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
         continuing = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
-        await settled()
+        await until_every_other_task_is_blocked()
         participation.speech.words_heard(room_id, guest.peer_id, "Moment")
         window_changes.clear()
 
@@ -261,13 +261,13 @@ class TestContinuingSpeaking:
         host, guest, mozart, _ = call
         room_id = await hold_of_a_playing_sentence(participation, hops, call)
         continuing = asyncio.create_task(participation.continue_speaking(GUEST, room_id, NamedHold("1")))
-        await settled()
+        await until_every_other_task_is_blocked()
 
         participation.speech.words_heard(room_id, guest.peer_id, "weiter")
         waiting = (continuing.done(), standing(participation, room_id), holds(host), continues(host))
         participation.speech.turn_ended(await hops.of(guest.peer_id))
         answered = await continuing
-        await settled()
+        await until_every_other_task_is_blocked()
 
         assert (waiting, answered, standing(participation, room_id), holds(host), continues(host)) == (
             (False, ("1", False), [mozart.agent_id], []),

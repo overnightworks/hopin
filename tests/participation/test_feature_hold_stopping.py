@@ -38,7 +38,6 @@ from tests.participation.support.speaking import (
     hold_report,
     holds,
     seats_stop,
-    settled,
     sounds,
     speak,
     standing,
@@ -50,6 +49,7 @@ from tests.participation.support.speaking import (
     waiting_to_speak,
     window_texts,
 )
+from tests.support.settling import until_every_other_task_is_blocked
 from tests.support.signaling_fakes import RoomReadGate
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
@@ -251,7 +251,7 @@ class TestWhileTheAgentIsStopping:
             asyncio.get_running_loop().call_soon(gate.open)
             await participation.voice_lasted(room_id, guest.peer_id)
             await stop
-            await settled()
+            await until_every_other_task_is_blocked()
 
         assert (
             [seat.frames(HELD) for seat in (host, guest)],

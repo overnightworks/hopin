@@ -40,7 +40,6 @@ def fixed_topics():
 
 REVEAL_LINE = "Lissabon."
 QUESTION_TWO = "Zweite?"
-YIELD_CAP = 100
 
 
 def ended_by(name):
@@ -168,18 +167,15 @@ async def shut_down_within_cap(handler):
 
 async def yield_until(condition):
     """Let the other tasks run until the condition holds; for a step that no frame announces."""
-    for _ in range(YIELD_CAP):
-        holds = condition()
-        if (await holds) if inspect.isawaitable(holds) else holds:
-            return
-        await asyncio.sleep(0)
-    raise AssertionError("the condition never held")
-
-
-async def let_every_task_run():
-    """Let the other tasks run to their next wait; for the absence of a step that no frame announces."""
-    for _ in range(YIELD_CAP):
-        await asyncio.sleep(0)
+    try:
+        async with asyncio.timeout(ARRIVAL_CAP_SECONDS):
+            while True:
+                holds = condition()
+                if (await holds) if inspect.isawaitable(holds) else holds:
+                    return
+                await asyncio.sleep(0)
+    except TimeoutError:
+        raise AssertionError("the condition never held") from None
 
 
 async def game_of(handler, browser):
