@@ -155,14 +155,17 @@ class SeatReadGate(_Held):
 
 class SeatRecordGate(_Held):
     """Holds one read of a seat's record in the shared Redis, the one after `passes` earlier reads: before it is made,
-    so the reader finds what has changed meanwhile, or `answered`, so the reader holds what stood before."""
+    so the reader finds what has changed meanwhile, or `answered`, so the reader holds what stood before. A read inside
+    a room's action (`room_actions`) passes uncounted: held, it would keep the change the test makes next waiting."""
 
-    def __init__(self, redis, monkeypatch, peer_id, *, passes, answered):
+    def __init__(self, redis, monkeypatch, peer_id, *, passes, answered, room_actions):
         super().__init__(seat_key(peer_id), parks=1)
         self._passes = passes
         original = redis.hgetall
 
         async def gated(name):
+            if room_actions.get():
+                return await original(name)
             if name == self._key and self._passes:
                 self._passes -= 1
                 return await original(name)

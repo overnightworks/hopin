@@ -1,5 +1,7 @@
+import contextlib
 import socket
 from contextlib import ExitStack
+from contextvars import ContextVar
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -11,6 +13,7 @@ from speech_client.wire import HEALTH_PATH, VoiceId
 
 from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.main import build_application, main, run_uvicorn, uvicorn_options
+from hopin.signaling.call_store import CallStore
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import InMemoryDeadlines
 from tests.signaling.support.browsers import Link
@@ -138,6 +141,26 @@ def start_on_taken_port(sign_in_settings, monkeypatch: pytest.MonkeyPatch) -> Ca
 def call_store(redis_server):
     """The call store of the test's one process."""
     return call_store_over(redis_server)
+
+
+@pytest.fixture
+def room_actions(monkeypatch):
+    """Says whether the running task is inside a room's action or was started inside one, for every action taken from
+    here on; a test names it before the fixtures that build its call."""
+    inside = ContextVar("inside_a_room_action", default=False)
+    original = CallStore.action
+
+    @contextlib.asynccontextmanager
+    async def marked(store, room_id):
+        async with original(store, room_id):
+            token = inside.set(True)
+            try:
+                yield
+            finally:
+                inside.reset(token)
+
+    monkeypatch.setattr(CallStore, "action", marked)
+    return inside
 
 
 @pytest.fixture

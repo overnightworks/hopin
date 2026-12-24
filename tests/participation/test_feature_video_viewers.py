@@ -221,7 +221,7 @@ class TestWhoGoesWhileItsPostIsUnderWay(AtThePeopleRoutesWithVideo):
 
     @pytest.mark.parametrize("answered", [True, False], ids=["with-an-old-view", "with-a-read-that-finds-it-gone"])
     def test_call_493_a_seat_that_leaves_while_its_admission_is_read_again_gets_404_and_the_viewer_is_ended(
-        self, scene, viewer, fake_video, shared_stores, seat_changes, monkeypatch, answered
+        self, room_actions, scene, viewer, fake_video, shared_stores, seat_changes, monkeypatch, answered
     ):
         """CALL-493."""
         fake_video.adding.clear()
@@ -229,7 +229,12 @@ class TestWhoGoesWhileItsPostIsUnderWay(AtThePeopleRoutesWithVideo):
         offer = fake_video.offers.wait_for(1)
         # The read after the grant names the seat's record twice: to find its room and as a member of that room.
         gate = SeatRecordGate(
-            shared_stores.async_redis, monkeypatch, viewer.seat.participant_id, passes=1, answered=answered
+            shared_stores.async_redis,
+            monkeypatch,
+            viewer.seat.participant_id,
+            passes=1,
+            answered=answered,
+            room_actions=room_actions,
         )
         fake_video.adding.set()
         scene.call.client.portal.call(gate.until_held, 1)
@@ -240,14 +245,19 @@ class TestWhoGoesWhileItsPostIsUnderWay(AtThePeopleRoutesWithVideo):
         assert (post.answer().status_code, fake_video.ended_viewers()) == (404, [offer.viewer_id])
 
     def test_call_500_another_seat_that_leaves_while_the_admission_is_read_leaves_the_asking_seat_admitted(
-        self, scene, viewer, fake_video, shared_stores, seat_changes, monkeypatch
+        self, room_actions, scene, viewer, fake_video, shared_stores, seat_changes, monkeypatch
     ):
         """CALL-500."""
         fake_video.adding.clear()
         post = PostedInTheBackground(scene, viewer)
         fake_video.offers.wait_for(1)
         gate = SeatRecordGate(
-            shared_stores.async_redis, monkeypatch, scene.member.participant_id, passes=0, answered=False
+            shared_stores.async_redis,
+            monkeypatch,
+            scene.member.participant_id,
+            passes=0,
+            answered=False,
+            room_actions=room_actions,
         )
         fake_video.adding.set()
         scene.call.client.portal.call(gate.until_held, 1)

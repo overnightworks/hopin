@@ -240,7 +240,7 @@ class TestAFinishedSentence:
 
 class TestASeatThatLeavesWhileTheRoomIsRead:
     def test_call_500_the_finished_sentence_enters_the_window_and_the_hearing_session_stays_open(
-        self, sponsored, fake_speech, shared_stores, seat_changes, monkeypatch
+        self, room_actions, sponsored, fake_speech, shared_stores, seat_changes, monkeypatch
     ):
         """CALL-500."""
         with hop(sponsored) as socket:
@@ -248,7 +248,12 @@ class TestASeatThatLeavesWhileTheRoomIsRead:
             session = session_number(fake_speech, 1)
             wait_for_audio(session, 1)
             gate = SeatRecordGate(
-                shared_stores.async_redis, monkeypatch, sponsored.member.participant_id, passes=0, answered=False
+                shared_stores.async_redis,
+                monkeypatch,
+                sponsored.member.participant_id,
+                passes=0,
+                answered=False,
+                room_actions=room_actions,
             )
             session.play(Say(*a_sentence("first")))
             sponsored.call.client.portal.call(gate.until_held, 1)
