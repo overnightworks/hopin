@@ -8,7 +8,6 @@ import pytest
 from video_client.wire import AUTHORIZATION_HEADER, MAX_OFFER_BYTES, WORKLOAD_TOKEN_HEADER, RefusalCode
 
 from hopin.agent import video_viewers
-from hopin.agent.video_settings import VideoService
 from hopin.participation.vocabulary import VOICE_PATH, VideoFailure, ViewerRelayFailure
 from hopin.rooms.reference import room_reference
 from tests.participation.support.scene_ends import leaves
@@ -16,7 +15,7 @@ from tests.participation.support.video_scene import (
     ENDED_EVENT,
     FIRST,
     OFFER_SDP,
-    VIDEO_SCOPE,
+    AtThePeopleRoutesWithVideo,
     PostedInTheBackground,
     Watcher,
     accepted,
@@ -32,25 +31,9 @@ from tests.support.fake_video import ANSWER_SDP, Reply, refused_reply
 from tests.support.issuer import TOKEN_LIFETIME_SECONDS
 from tests.support.log_fields import is_logged
 from tests.support.people_export import erase, people_token
-from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.signaling_fakes import SeatRecordGate
 
-pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_fake_speech]
-
-
-@pytest.fixture
-def video_service(fake_video):
-    return VideoService(fake_video.origin, VIDEO_SCOPE)
-
-
-@pytest.fixture
-def turn_provider():
-    return FakeTransport()
-
-
-@pytest.fixture
-def realm():
-    return TEST_PEOPLE_REALM
+pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
@@ -148,7 +131,7 @@ NOT_ADMITTED = [
 ]
 
 
-class TestWhoMayHaveAViewer:
+class TestWhoMayHaveAViewer(AtThePeopleRoutesWithVideo):
     def test_call_491_a_signed_out_browser_gets_401_and_the_service_is_not_called(self, scene, viewer, fake_video):
         """CALL-491."""
         answer = signed_out(scene, viewer)
@@ -187,7 +170,7 @@ class TestWhoMayHaveAViewer:
         assert (answer.status_code, len(fake_video.offers)) == (404, 0)
 
 
-class TestWhoGoesWhileItsPostIsUnderWay:
+class TestWhoGoesWhileItsPostIsUnderWay(AtThePeopleRoutesWithVideo):
     @pytest.mark.parametrize("goes", SEAT_GOES)
     def test_call_493_a_seat_that_goes_while_the_service_answers_gets_404_and_the_viewer_is_ended(
         self, scene, viewer, fake_video, seat_changes, goes
@@ -263,7 +246,7 @@ class TestWhoGoesWhileItsPostIsUnderWay:
         assert (post.answer().status_code, fake_video.ended_viewers()) == (404, [offer.viewer_id])
 
 
-class TestOneViewerASeat:
+class TestOneViewerASeat(AtThePeopleRoutesWithVideo):
     def test_call_493_of_two_posts_at_once_the_second_is_served_and_the_first_ends_its_viewer_and_gets_404(
         self, scene, viewer, fake_video
     ):
@@ -311,7 +294,7 @@ UNDELIVERABLE = [
 ]
 
 
-class TestAnEndHopInCannotDeliver:
+class TestAnEndHopInCannotDeliver(AtThePeopleRoutesWithVideo):
     @pytest.mark.parametrize("answer_of_the_service", UNDELIVERABLE)
     def test_call_494_a_delete_whose_end_cannot_be_delivered_gets_204_and_closes_the_session(
         self, scene, viewer, face, fake_video, server_log, answer_of_the_service
@@ -370,7 +353,7 @@ def fails_the_workload_grant(scene, issuer_clock):
     issuer_clock.advance(TOKEN_LIFETIME_SECONDS)
 
 
-class TestAViewerIsRelayed:
+class TestAViewerIsRelayed(AtThePeopleRoutesWithVideo):
     def test_call_492_a_post_answers_201_with_the_services_answer_under_a_viewer_path_of_hopins_own(
         self, scene, viewer, fake_video
     ):
@@ -431,7 +414,7 @@ class TestAViewerIsRelayed:
         assert (answer.status_code, len(fake_video.offers)) == (status, offers)
 
 
-class TestTheBodyLimit:
+class TestTheBodyLimit(AtThePeopleRoutesWithVideo):
     def test_call_492_an_offer_above_the_default_limit_and_within_the_viewers_is_relayed(
         self, scene, viewer, fake_video
     ):
@@ -463,7 +446,7 @@ class TestTheBodyLimit:
         assert answer.status_code == 413
 
 
-class TestADelete:
+class TestADelete(AtThePeopleRoutesWithVideo):
     def test_call_491_a_delete_gets_204_and_the_viewer_is_ended_at_the_service(self, scene, viewer, fake_video):
         """CALL-491."""
         location = posts_offer(scene, viewer).headers["location"]
@@ -517,7 +500,7 @@ class TestADelete:
         assert (answer.status_code, session.is_closed(), session_ended_reasons(server_log)) == (204, False, [])
 
 
-class TestAnEndThatFindsNoToken:
+class TestAnEndThatFindsNoToken(AtThePeopleRoutesWithVideo):
     def test_call_494_an_end_that_gets_no_workload_token_closes_the_session(
         self, scene, viewer, face, fake_video, server_log, issuer_clock
     ):
@@ -550,7 +533,7 @@ class TestAnEndThatFindsNoToken:
         assert (answer.status_code, session_ended_reasons(server_log)) == (204, [VideoFailure.VIEWER_UNDELIVERED.value])
 
 
-class TestTheSeatsGoingEndsItsViewers:
+class TestTheSeatsGoingEndsItsViewers(AtThePeopleRoutesWithVideo):
     @pytest.mark.parametrize("goes", SEAT_GOES[:3])
     def test_call_493_a_seat_that_goes_has_its_viewer_ended_and_the_session_stays(
         self, scene, viewer, face, fake_video, seat_changes, goes
@@ -615,7 +598,7 @@ SESSION_ENDS = [
 
 @pytest.mark.usefixtures("lapsing_video_token")
 @pytest.mark.parametrize("ends", SESSION_ENDS)
-class TestTheSessionEndsWithViewers:
+class TestTheSessionEndsWithViewers(AtThePeopleRoutesWithVideo):
     def test_call_493_a_post_under_way_gets_404_and_nothing_is_left_to_end(
         self, scene, viewer, face, fake_video, server_log, ends
     ):
@@ -645,7 +628,7 @@ class TestTheSessionEndsWithViewers:
         assert (answer.status_code, fake_video.ended_viewers()) == (404, [])
 
 
-class TestARefusedOffer:
+class TestARefusedOffer(AtThePeopleRoutesWithVideo):
     @pytest.mark.parametrize("code", [code for code in RefusalCode if code is not RefusalCode.NOT_FOUND])
     def test_call_496_a_refusal_gets_503_with_one_line_and_leaves_the_session(
         self, scene, viewer, face, fake_video, server_log, code
@@ -693,7 +676,7 @@ def has_no_workload_token(scene, fake_video, issuer_clock):
     fails_the_workload_grant(scene, issuer_clock)
 
 
-class TestAnOfferHopInCannotRelay:
+class TestAnOfferHopInCannotRelay(AtThePeopleRoutesWithVideo):
     @pytest.mark.usefixtures("lapsing_video_token")
     @pytest.mark.parametrize(
         ("break_it", "code"),
@@ -774,7 +757,7 @@ class TestAnOfferHopInCannotRelay:
         )
 
 
-class TestNothingSecretLeaves:
+class TestNothingSecretLeaves(AtThePeopleRoutesWithVideo):
     def test_call_495_no_token_service_id_offer_or_answer_reaches_a_line_or_the_browser(
         self, scene, face, viewer, fake_video, server_log
     ):
@@ -794,7 +777,7 @@ class TestNothingSecretLeaves:
         assert [secret for secret in secrets_of_hopin if any(secret in seen for seen in browser_saw)] == []
 
 
-class TestTheOriginUnset:
+class TestTheOriginUnset(AtThePeopleRoutesWithVideo):
     @pytest.fixture
     def video_service(self):
         return None
@@ -809,10 +792,10 @@ class TestTheOriginUnset:
 
 
 @pytest.mark.parametrize("without", ["turn", "speaking"])
-class TestNoVideoTokenKept:
+class TestNoVideoTokenKept(AtThePeopleRoutesWithVideo):
     @pytest.fixture
-    def turn_provider(self, without, turn_provider):
-        return None if without == "turn" else turn_provider
+    def turn_provider(self, without):
+        return None if without == "turn" else FakeTransport()
 
     @pytest.fixture
     def speaking_service(self, without, speaking_service):
