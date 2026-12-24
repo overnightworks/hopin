@@ -1,0 +1,8 @@
+claim_id = "89bdc56a4c544ee69091d47f727b6ca7"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "cd720e4b53cd44d0866b94d96c296bc2a2e43c0e"
+branch = "claude/issue-1479-members-by-name-leaves-the-feature-port"
+scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "quality", "scripts/generate_wire.py", "src/hopin/game/vocabulary.py", "src/hopin/participation/vocabulary.py", "src/hopin/signaling", "src/hopin/stage/vocabulary.py", "tests/agent", "tests/config", "tests/game", "tests/participation", "tests/scripts", "tests/signaling", "tests/stage"]
+opened_commit = "f9ee99c0e22f38a8adf9fe471435ce457ec20810"
+whole_reason = "A mark whose reach is gone is an unused finding and a core module listed before its reach is gone breaks the contract, so the helper's move, the core list and the marks it frees land as one change."
