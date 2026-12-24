@@ -38,7 +38,7 @@ class AtOnceClock:
         pass
 
     def hold(self, agent: DialedAgent, seconds_until_stop: float | None) -> None:
-        pass
+        del agent, seconds_until_stop
 
     def drop(self, agent: DialedAgent, sentence: QueuedSentence) -> None:
         pass
