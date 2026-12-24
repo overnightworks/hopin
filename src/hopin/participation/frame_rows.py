@@ -37,14 +37,14 @@ def frame_row[Asked](
 
 
 @dataclass(frozen=True)
-class EndReported[Code: StrEnum]:
+class EndReported[EndCode: StrEnum]:
     """A seat's report that something an agent shows ended, and why."""
 
     agent_id: str
-    code: Code
+    code: EndCode
 
 
-def end_report_in[Code: StrEnum](codes: type[Code], frame: ForeignFrame) -> EndReported[Code]:
+def end_report_in[EndCode: StrEnum](codes: type[EndCode], frame: ForeignFrame) -> EndReported[EndCode]:
     """The report the frame carries; an invalid message without the agent's id or one of the closed `codes`."""
     agent_id = frame.data.get("agent_id")
     code = frame.data.get("code")
