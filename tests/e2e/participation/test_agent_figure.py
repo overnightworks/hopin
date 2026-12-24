@@ -247,8 +247,12 @@ RAISED_SHARE = 0.1
 PERSONA_ARM_SHARE = 0.15
 WAIT_FOR_THE_FIGURE_MILLISECONDS = 30_000
 WAIT_FOR_THE_GESTURE_SECONDS = 30
-# The held page clock advances by a step to each picture; a step is far shorter than the wave, so no picture skips it.
+# While a test waits for the arm to stand still or for a persona's clip, the held page clock advances by a step to each
+# picture; a step is far shorter than the wave, so no picture skips it.
 STEP_MILLISECONDS = 100
+# The wave's pictures stand further apart to take fewer of them: figure's neutral wave has the arm up for over a second
+# and a half, and the persona's clip for eight seconds, so neither falls between two.
+WAVE_STEP_MILLISECONDS = 500
 WAVE_MILLISECONDS = 20_000
 CLOCK_LEAD_MILLISECONDS = 5_000
 # The arm's top at rest moves by the pixel grid and the idle sway, a few thousandths of the picture between two figures;
@@ -322,17 +326,17 @@ def arm_top_at_rest(person: Page) -> float:
 
 def tops_of_one_wave(person: Page, at_rest: float, gesture: Callable[[], object]) -> list[float]:
     """The tops of the arm in the pictures from the first with the arm raised to the first with the arm drawn at rest
-    again, one picture to each step of the held page clock. Fails when the arm is not seen raised before the gesture's
-    wait is over, or not back at rest within the clock time of the wave."""
+    again, one picture to each wave step of the held page clock. Fails when the arm is not seen raised before the
+    gesture's wait is over, or not back at rest within the clock time of the wave."""
     deadline = time.monotonic() + WAIT_FOR_THE_GESTURE_SECONDS
     top = at_rest
     while top >= at_rest - RAISED_SHARE:
         assert time.monotonic() < deadline, f"the arm was not seen raised within {WAIT_FOR_THE_GESTURE_SECONDS} s"
         gesture()
-        top = arm_top_seen_after(person, STEP_MILLISECONDS)
+        top = arm_top_seen_after(person, WAVE_STEP_MILLISECONDS)
     tops = [top]
-    for _ in range(WAVE_MILLISECONDS // STEP_MILLISECONDS):
-        top = arm_top_seen_after(person, STEP_MILLISECONDS)
+    for _ in range(WAVE_MILLISECONDS // WAVE_STEP_MILLISECONDS):
+        top = arm_top_seen_after(person, WAVE_STEP_MILLISECONDS)
         if abs(top - at_rest) <= REST_TOLERANCE:
             return tops
         tops.append(top)
