@@ -5,7 +5,6 @@ import asyncio
 
 import anyio
 import pytest
-from logline.testing import captured
 from video_client.wire import AUTHORIZATION_HEADER, MAX_OFFER_BYTES, WORKLOAD_TOKEN_HEADER, RefusalCode
 
 from hopin.agent import video_viewers
@@ -52,12 +51,6 @@ def turn_provider():
 @pytest.fixture
 def realm():
     return TEST_PEOPLE_REALM
-
-
-@pytest.fixture
-def lines():
-    with captured("hopin", level="debug") as stream:
-        yield stream
 
 
 @pytest.fixture
@@ -116,12 +109,12 @@ SEAT_GOES = [
 ]
 
 
-def session_ended_reasons(lines):
-    return [line["reason"] for line in lines.events(ENDED_EVENT)]
+def session_ended_reasons(server_log):
+    return [line["reason"] for line in server_log.events(ENDED_EVENT)]
 
 
-def errors_of(lines):
-    return [line for line in lines.all() if line["level"] in {"error", "critical"}]
+def errors_of(server_log):
+    return [line for line in server_log.all() if line["level"] in {"error", "critical"}]
 
 
 def signed_out(scene, viewer):
@@ -182,12 +175,12 @@ class TestWhoMayHaveAViewer:
         assert (answer.status_code, len(fake_video.offers)) == (404, 0)
 
     def test_call_491_an_agent_without_an_open_session_gets_404_and_the_service_is_not_called(
-        self, scene, viewer, face, fake_video, lines
+        self, scene, viewer, face, fake_video, server_log
     ):
         """CALL-491."""
         session, _ = face
         session.fail(RefusalCode.UNAVAILABLE)
-        assert lines.wait_for(ENDED_EVENT, timeout=10)
+        assert server_log.wait_for(ENDED_EVENT, timeout=10)
 
         answer = posts_offer(scene, viewer)
 
@@ -210,7 +203,7 @@ class TestWhoGoesWhileItsPostIsUnderWay:
         assert (post.answer().status_code, fake_video.ended_viewers()) == (404, [offer.viewer_id])
 
     def test_call_494_a_granted_viewer_the_seat_may_no_longer_have_and_hopin_cannot_end_closes_the_session(
-        self, scene, viewer, face, fake_video, seat_changes, lines
+        self, scene, viewer, face, fake_video, seat_changes, server_log
     ):
         """CALL-494."""
         session, _ = face
@@ -224,7 +217,7 @@ class TestWhoGoesWhileItsPostIsUnderWay:
 
         assert post.answer().status_code == 404
         session.wait_until_closed()
-        assert session_ended_reasons(lines) == [VideoFailure.VIEWER_UNDELIVERED.value]
+        assert session_ended_reasons(server_log) == [VideoFailure.VIEWER_UNDELIVERED.value]
 
     @pytest.mark.parametrize("goes", SEAT_GOES[:3])
     def test_call_491_a_seat_that_goes_while_its_offer_arrives_gets_404_and_the_service_is_not_called(
@@ -238,14 +231,14 @@ class TestWhoGoesWhileItsPostIsUnderWay:
         assert (post.status, len(fake_video.offers)) == (404, 0)
 
     def test_call_491_a_session_that_ends_while_the_offer_arrives_gets_404_and_the_service_is_not_called(
-        self, scene, viewer, face, fake_video, lines
+        self, scene, viewer, face, fake_video, server_log
     ):
         """CALL-491."""
         session, _ = face
         path = viewers_of(scene.joined["agent_id"], viewer.seat.participant_id)
         with scene.call.held_post(path, sign_headers(viewer.login), first=OFFER_SDP[:9], rest=OFFER_SDP[9:]) as post:
             session.fail(RefusalCode.UNAVAILABLE)
-            assert lines.wait_for(ENDED_EVENT, timeout=10)
+            assert server_log.wait_for(ENDED_EVENT, timeout=10)
 
         assert (post.status, len(fake_video.offers)) == (404, 0)
 
@@ -321,7 +314,7 @@ UNDELIVERABLE = [
 class TestAnEndHopInCannotDeliver:
     @pytest.mark.parametrize("answer_of_the_service", UNDELIVERABLE)
     def test_call_494_a_delete_whose_end_cannot_be_delivered_gets_204_and_closes_the_session(
-        self, scene, viewer, face, fake_video, lines, answer_of_the_service
+        self, scene, viewer, face, fake_video, server_log, answer_of_the_service
     ):
         """CALL-494."""
         session, _ = face
@@ -331,10 +324,10 @@ class TestAnEndHopInCannotDeliver:
         answer = deletes_viewer(scene, viewer, location)
 
         session.wait_until_closed()
-        assert (answer.status_code, session_ended_reasons(lines)) == (204, [VideoFailure.VIEWER_UNDELIVERED.value])
+        assert (answer.status_code, session_ended_reasons(server_log)) == (204, [VideoFailure.VIEWER_UNDELIVERED.value])
 
     def test_call_494_a_new_post_whose_older_viewer_cannot_be_ended_gets_404_and_closes_the_session(
-        self, scene, viewer, face, fake_video, lines
+        self, scene, viewer, face, fake_video, server_log
     ):
         """CALL-494."""
         session, _ = face
@@ -344,7 +337,7 @@ class TestAnEndHopInCannotDeliver:
         answer = posts_offer(scene, viewer)
 
         session.wait_until_closed()
-        assert (answer.status_code, len(fake_video.offers), session_ended_reasons(lines)) == (
+        assert (answer.status_code, len(fake_video.offers), session_ended_reasons(server_log)) == (
             404,
             1,
             [VideoFailure.VIEWER_UNDELIVERED.value],
@@ -367,8 +360,8 @@ def two_watchers_of_the_face(scene):
     return watchers
 
 
-def refused_codes(lines):
-    return [line["code"] for line in lines.events(video_viewers.VIEWER_REFUSED_EVENT)]
+def refused_codes(server_log):
+    return [line["code"] for line in server_log.events(video_viewers.VIEWER_REFUSED_EVENT)]
 
 
 def fails_the_workload_grant(scene, issuer_clock):
@@ -512,7 +505,7 @@ class TestADelete:
         assert ([answer.status_code for answer in answers], fake_video.ended_viewers()) == ([404, 404], [])
 
     def test_call_494_an_end_the_service_answers_not_found_gets_204_and_the_session_stays(
-        self, scene, viewer, face, fake_video, lines
+        self, scene, viewer, face, fake_video, server_log
     ):
         """CALL-494."""
         session, _ = face
@@ -521,12 +514,12 @@ class TestADelete:
 
         answer = deletes_viewer(scene, viewer, location)
 
-        assert (answer.status_code, session.is_closed(), session_ended_reasons(lines)) == (204, False, [])
+        assert (answer.status_code, session.is_closed(), session_ended_reasons(server_log)) == (204, False, [])
 
 
 class TestAnEndThatFindsNoToken:
     def test_call_494_an_end_that_gets_no_workload_token_closes_the_session(
-        self, scene, viewer, face, fake_video, lines, issuer_clock
+        self, scene, viewer, face, fake_video, server_log, issuer_clock
     ):
         """CALL-494."""
         session, _ = face
@@ -536,14 +529,14 @@ class TestAnEndThatFindsNoToken:
         answer = deletes_viewer(scene, viewer, location)
 
         session.wait_until_closed()
-        assert (answer.status_code, fake_video.ended_viewers(), session_ended_reasons(lines)) == (
+        assert (answer.status_code, fake_video.ended_viewers(), session_ended_reasons(server_log)) == (
             204,
             [],
             [VideoFailure.VIEWER_UNDELIVERED.value],
         )
 
     def test_call_494_an_end_past_its_bound_closes_the_session(
-        self, scene, viewer, face, fake_video, lines, monkeypatch
+        self, scene, viewer, face, fake_video, server_log, monkeypatch
     ):
         """CALL-494."""
         session, _ = face
@@ -554,7 +547,7 @@ class TestAnEndThatFindsNoToken:
         answer = deletes_viewer(scene, viewer, location)
 
         session.wait_until_closed()
-        assert (answer.status_code, session_ended_reasons(lines)) == (204, [VideoFailure.VIEWER_UNDELIVERED.value])
+        assert (answer.status_code, session_ended_reasons(server_log)) == (204, [VideoFailure.VIEWER_UNDELIVERED.value])
 
 
 class TestTheSeatsGoingEndsItsViewers:
@@ -572,7 +565,7 @@ class TestTheSeatsGoingEndsItsViewers:
         assert (end.viewer_id, session.is_closed()) == (fake_video.offers[0].viewer_id, False)
 
     def test_call_494_two_seats_that_leave_with_no_end_delivered_close_the_session_once(
-        self, scene, face, fake_video, seat_changes, lines
+        self, scene, face, fake_video, seat_changes, server_log
     ):
         """CALL-494."""
         session, _ = face
@@ -586,12 +579,15 @@ class TestTheSeatsGoingEndsItsViewers:
         fake_video.ending.set()
 
         session.wait_until_closed()
-        assert lines.wait_for(ENDED_EVENT, timeout=10)
+        assert server_log.wait_for(ENDED_EVENT, timeout=10)
         settle(scene)
-        assert (session_ended_reasons(lines), errors_of(lines)) == ([VideoFailure.VIEWER_UNDELIVERED.value], [])
+        assert (session_ended_reasons(server_log), errors_of(server_log)) == (
+            [VideoFailure.VIEWER_UNDELIVERED.value],
+            [],
+        )
 
     def test_call_494_an_agent_that_leaves_while_an_end_is_under_way_closes_the_session_once(
-        self, scene, viewer, face, fake_video, seat_changes, lines
+        self, scene, viewer, face, fake_video, seat_changes, server_log
     ):
         """CALL-494."""
         session, _ = face
@@ -605,9 +601,9 @@ class TestTheSeatsGoingEndsItsViewers:
         session.wait_until_closed()
         fake_video.ending.set()
 
-        assert lines.wait_for(ENDED_EVENT, timeout=10)
+        assert server_log.wait_for(ENDED_EVENT, timeout=10)
         scene.call.client.portal.call(anyio.wait_all_tasks_blocked)
-        assert ([line["outcome"] for line in lines.events(ENDED_EVENT)], errors_of(lines)) == (["ok"], [])
+        assert ([line["outcome"] for line in server_log.events(ENDED_EVENT)], errors_of(server_log)) == (["ok"], [])
 
 
 SESSION_ENDS = [
@@ -621,7 +617,7 @@ SESSION_ENDS = [
 @pytest.mark.parametrize("ends", SESSION_ENDS)
 class TestTheSessionEndsWithViewers:
     def test_call_493_a_post_under_way_gets_404_and_nothing_is_left_to_end(
-        self, scene, viewer, face, fake_video, lines, ends
+        self, scene, viewer, face, fake_video, server_log, ends
     ):
         """CALL-493."""
         session, _ = face
@@ -630,20 +626,20 @@ class TestTheSessionEndsWithViewers:
         fake_video.offers.wait_for(1)
 
         ends(scene, session)
-        assert lines.wait_for(ENDED_EVENT, timeout=10)
+        assert server_log.wait_for(ENDED_EVENT, timeout=10)
         fake_video.adding.set()
 
         assert (post.answer().status_code, fake_video.ended_viewers()) == (404, [])
 
     def test_call_493_a_held_viewer_is_forgotten_and_a_delete_of_it_gets_404(
-        self, scene, viewer, face, fake_video, lines, ends
+        self, scene, viewer, face, fake_video, server_log, ends
     ):
         """CALL-493."""
         session, _ = face
         location = posts_offer(scene, viewer).headers["location"]
 
         ends(scene, session)
-        assert lines.wait_for(ENDED_EVENT, timeout=10)
+        assert server_log.wait_for(ENDED_EVENT, timeout=10)
         answer = deletes_viewer(scene, viewer, location)
 
         assert (answer.status_code, fake_video.ended_viewers()) == (404, [])
@@ -652,7 +648,7 @@ class TestTheSessionEndsWithViewers:
 class TestARefusedOffer:
     @pytest.mark.parametrize("code", [code for code in RefusalCode if code is not RefusalCode.NOT_FOUND])
     def test_call_496_a_refusal_gets_503_with_one_line_and_leaves_the_session(
-        self, scene, viewer, face, fake_video, lines, code
+        self, scene, viewer, face, fake_video, server_log, code
     ):
         """CALL-496."""
         session, _ = face
@@ -660,7 +656,7 @@ class TestARefusedOffer:
 
         answer = posts_offer(scene, viewer)
 
-        [line] = lines.events(video_viewers.VIEWER_REFUSED_EVENT)
+        [line] = server_log.events(video_viewers.VIEWER_REFUSED_EVENT)
         assert (answer.status_code, answer.content, line["code"], session.is_closed()) == (503, b"", code.value, False)
         assert (line["agent_id"], line["room_ref"]) == (
             scene.joined["agent_id"],
@@ -668,7 +664,7 @@ class TestARefusedOffer:
         )
 
     def test_call_494_a_session_the_service_no_longer_knows_gets_404_and_ends_with_gone(
-        self, scene, viewer, face, fake_video, lines
+        self, scene, viewer, face, fake_video, server_log
     ):
         """CALL-494."""
         session, _ = face
@@ -677,7 +673,7 @@ class TestARefusedOffer:
         answer = posts_offer(scene, viewer)
 
         session.wait_until_closed()
-        assert (answer.status_code, refused_codes(lines), session_ended_reasons(lines)) == (
+        assert (answer.status_code, refused_codes(server_log), session_ended_reasons(server_log)) == (
             404,
             [RefusalCode.NOT_FOUND.value],
             [VideoFailure.GONE.value],
@@ -708,7 +704,7 @@ class TestAnOfferHopInCannotRelay:
         ],
     )
     def test_call_496_an_offer_that_cannot_be_relayed_gets_503_with_one_line_and_leaves_the_session(
-        self, scene, viewer, face, fake_video, lines, issuer_clock, break_it, code
+        self, scene, viewer, face, fake_video, server_log, issuer_clock, break_it, code
     ):
         """CALL-496."""
         session, _ = face
@@ -716,7 +712,7 @@ class TestAnOfferHopInCannotRelay:
 
         answer = posts_offer(scene, viewer)
 
-        assert (answer.status_code, refused_codes(lines), session.is_closed(), len(fake_video.offers)) == (
+        assert (answer.status_code, refused_codes(server_log), session.is_closed(), len(fake_video.offers)) == (
             503,
             [code.value],
             False,
@@ -745,7 +741,7 @@ class TestAnOfferHopInCannotRelay:
         ],
     )
     def test_call_494_an_outcome_after_which_a_viewer_may_exist_gets_503_and_closes_the_session(
-        self, scene, viewer, face, fake_video, lines, reply, code
+        self, scene, viewer, face, fake_video, server_log, reply, code
     ):
         """CALL-494."""
         session, _ = face
@@ -754,14 +750,14 @@ class TestAnOfferHopInCannotRelay:
         answer = posts_offer(scene, viewer)
 
         session.wait_until_closed()
-        assert (answer.status_code, refused_codes(lines), session_ended_reasons(lines)) == (
+        assert (answer.status_code, refused_codes(server_log), session_ended_reasons(server_log)) == (
             503,
             [code.value],
             [VideoFailure.VIEWER_UNDELIVERED.value],
         )
 
     def test_call_494_an_answer_past_its_bound_gets_503_and_closes_the_session(
-        self, scene, viewer, face, fake_video, lines, monkeypatch
+        self, scene, viewer, face, fake_video, server_log, monkeypatch
     ):
         """CALL-494."""
         session, _ = face
@@ -771,7 +767,7 @@ class TestAnOfferHopInCannotRelay:
         answer = posts_offer(scene, viewer)
 
         session.wait_until_closed()
-        assert (answer.status_code, refused_codes(lines), session_ended_reasons(lines)) == (
+        assert (answer.status_code, refused_codes(server_log), session_ended_reasons(server_log)) == (
             503,
             [ViewerRelayFailure.PAST_DEADLINE.value],
             [VideoFailure.VIEWER_UNDELIVERED.value],
@@ -780,7 +776,7 @@ class TestAnOfferHopInCannotRelay:
 
 class TestNothingSecretLeaves:
     def test_call_495_no_token_service_id_offer_or_answer_reaches_a_line_or_the_browser(
-        self, scene, face, viewer, fake_video, lines
+        self, scene, face, viewer, fake_video, server_log
     ):
         """CALL-495."""
         _, video_token = face
@@ -792,7 +788,7 @@ class TestNothingSecretLeaves:
         secrets_of_hopin = (video_token, workload, scene.token, "service-session", "service-viewer")
 
         assert [
-            secret for secret in (*secrets_of_hopin, "offer-marker", "answer-marker") if is_logged(lines, secret)
+            secret for secret in (*secrets_of_hopin, "offer-marker", "answer-marker") if is_logged(server_log, secret)
         ] == []
         browser_saw = [f"{dict(answer.headers)} {answer.text}" for answer in (granted, refused)]
         assert [secret for secret in secrets_of_hopin if any(secret in seen for seen in browser_saw)] == []
@@ -812,18 +808,15 @@ class TestTheOriginUnset:
         assert ([answer.status_code for answer in answers], len(fake_video.offers)) == ([404, 413], 0)
 
 
+@pytest.mark.parametrize("without", ["turn", "speaking"])
 class TestNoVideoTokenKept:
-    @pytest.fixture(params=["turn", "speaking"])
-    def turned_off(self, request):
-        return request.param
+    @pytest.fixture
+    def turn_provider(self, without, turn_provider):
+        return None if without == "turn" else turn_provider
 
     @pytest.fixture
-    def turn_provider(self, turned_off, turn_provider):
-        return None if turned_off == "turn" else turn_provider
-
-    @pytest.fixture
-    def speaking_service(self, turned_off, speaking_service):
-        return None if turned_off == "speaking" else speaking_service
+    def speaking_service(self, without, speaking_service):
+        return None if without == "speaking" else speaking_service
 
     def test_call_491_a_post_within_the_viewers_limit_gets_404(self, scene):
         """CALL-491."""
