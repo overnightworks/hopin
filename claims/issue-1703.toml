@@ -1,8 +1,0 @@
-claim_id = "a579621b61d14454b3f79ac92e399648"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "cd720e4b53cd44d0866b94d96c296bc2a2e43c0e"
-branch = "claude/issue-1703-a-seat-that-leaves-while-a-room-is-read"
-scope = ["docs/call.md", "src/hopin/participation/feature.py", "src/hopin/participation/speech_in_windows.py", "src/hopin/participation/video_looks.py", "src/hopin/signaling/transition.py", "tests/agent", "tests/participation", "tests/signaling", "tests/support/signaling_fakes.py"]
-opened_commit = "232640190028a42f4e61993e6d8db87e72e85db2"
-whole_reason = "One read's answer and the callers that relied on its error change together."
