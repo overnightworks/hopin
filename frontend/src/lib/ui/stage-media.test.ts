@@ -419,8 +419,6 @@ describe("an agent tile's chips in a component", () => {
         { switch: "seeing" as const, expected: [true, false] },
     ];
 
-    let renderedInOneRow = false;
-
     async function chipOf(chip: Pick<(typeof chips)[number], "switch">, figure: string | undefined) {
         showAgentTile(
             { name: "Ada", activity: "present", figure, [chip.switch]: { on: true, onChange: () => {} } } as never,
@@ -432,9 +430,9 @@ describe("an agent tile's chips in a component", () => {
         });
         flushSync();
         const compact = document.querySelector(".hear-set .compact") !== null;
-        renderedInOneRow = document.querySelector(".tile.chips-in-a-row") !== null;
+        const inOneRow = document.querySelector(".tile.chips-in-a-row") !== null;
         void unmount(component);
-        return compact;
+        return { compact, inOneRow };
     }
 
     it.each(chips)(
@@ -444,7 +442,7 @@ describe("an agent tile's chips in a component", () => {
             document.body.innerHTML = "";
             const withoutFigure = await chipOf(chip, undefined);
 
-            expect([withFigure, withoutFigure]).toEqual(chip.expected);
+            expect([withFigure.compact, withoutFigure.compact]).toEqual(chip.expected);
         },
     );
 
@@ -458,7 +456,7 @@ describe("an agent tile's chips in a component", () => {
         async ({ width, expected, switch: chip }) => {
             vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
 
-            expect(await chipOf({ switch: chip }, undefined)).toBe(expected);
+            expect((await chipOf({ switch: chip }, undefined)).compact).toBe(expected);
         },
     );
 
@@ -474,9 +472,9 @@ describe("an agent tile's chips in a component", () => {
             vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
             vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
 
-            const compact = await chipOf({ switch: "hearing" }, undefined);
+            const chip = await chipOf({ switch: "hearing" }, undefined);
 
-            expect([compact, renderedInOneRow]).toEqual([expected, expected]);
+            expect(chip).toEqual({ compact: expected, inOneRow: expected });
         },
     );
 

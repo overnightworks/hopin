@@ -117,7 +117,6 @@
     {@const narrow = isNarrowTile(agentTileWidths[key])}
     {@const keeps = agent.keepDays === undefined ? undefined : kitWords?.["aiMark.keeps"](agent.keepDays)}
     {@const inOneRow =
-        !chairStyles.has(tileId) &&
         !isStripStage() &&
         (Number(agentTileWidths[key]) < SPACIOUS_TILE_WIDTH || Number(agentTileHeights[key]) < STACKED_CHIPS_HEIGHT)}
     {@const chips = compactChips({
