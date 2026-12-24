@@ -266,7 +266,8 @@
 }
 /* A narrow or low tile's chips stand in one row at the top (Tiles.svelte decides). Without the touch margin's sides
    the three take 86px, and each target keeps at least 24px of its own. The avatar a keep period shrinks to the top of a
-   low tile, its dots and the mark of a look stand at the right, clear of that row. */
+   low and narrow tile, its dots and the mark of a look stand at the right, clear of that row; a wider tile has room for
+   them in its middle, and at the right its edge would cut the full avatar. */
 .tile.agent.chips-in-a-row .hear-set {
     flex-direction: row;
 }
@@ -281,7 +282,7 @@
         left: 0;
     }
 }
-@container (max-height: 199px) {
+@container (max-height: 199px) and (max-width: 299px) {
     .tile.agent.chips-in-a-row:has(.keeps) .vid.off .av,
     .tile.agent.chips-in-a-row:has(.keeps) .agent-activity,
     .tile.agent.chips-in-a-row:has(.keeps) .look-mark {
