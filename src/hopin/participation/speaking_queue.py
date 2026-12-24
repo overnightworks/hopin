@@ -114,6 +114,16 @@ class PlayOut:
     seconds_left: float
 
 
+@dataclass(frozen=True)
+class AskedResume:
+    """The rest of the held sentence, whose resume the clock was asked for and has not answered: whether no seat heard a
+    word of it, so it plays again from its start, and the answer of the continue, given when it goes on."""
+
+    sentence: QueuedSentence
+    replays: bool
+    answer: asyncio.Future[ContinueResult] = field(repr=False, compare=False)
+
+
 @dataclass
 class SpeakingQueue:
     """One agent's sentences, kept from its first one until its speaking ends; the queue itself names that span. Its
@@ -124,7 +134,9 @@ class SpeakingQueue:
     over a playing sentence and is not placed yet: the floor states no id until it is. `finishing` is the play to its
     end that such a hold lets its sentence have, `played_out` says its end came, and `reported` that the seats reported
     before it did.
-    `waiting_call` is the call of the one choice that waits for the talk-over, the floor's `choice_waits`."""
+    `waiting_call` is the call of the one choice that waits for the talk-over, the floor's `choice_waits`.
+    `asked_start` and `asked_resume` are the one start and the one resume the clock was asked for and has not answered,
+    none once what was asked about is void."""
 
     agent: DialedAgent
     floor: Floor[WaitingSentence]
@@ -137,6 +149,8 @@ class SpeakingQueue:
     played_out: bool = False
     reported: bool = False
     waiting_call: WaitingCall | None = None
+    asked_start: asyncio.Future[None] | None = None
+    asked_resume: AskedResume | None = None
 
     @property
     def hold_id(self) -> str | None:
@@ -198,7 +212,8 @@ class SpeakingQueue:
         return self.floor.playing is sentence and not self.floor.holding
 
     def line_of(self, sentence: QueuedSentence) -> str | None:
-        """The line the sentence yields when it ends cut: the part every seat heard while a placed hold keeps it, none
-        when no seat heard a word, the whole text otherwise."""
-        placed = self.floor.holding and self.stopping is None and self.floor.playing is sentence
-        return cut_line(self.floor.place) if placed else sentence.text
+        """The line the sentence yields when it ends cut: the part every seat heard while a placed hold keeps it or its
+        resume is unanswered, none when no seat heard a word, the whole text otherwise."""
+        placed = self.floor.holding and self.stopping is None
+        kept = (placed or self.asked_resume is not None) and self.floor.playing is sentence
+        return cut_line(self.floor.place) if kept else sentence.text

@@ -4,6 +4,16 @@ item = "#1280"
 reason = "KeysFrame.agents reaches the page, which reads no agent's key until #1280's lane 2 places the agent's tile."
 
 [[code]]
+path = "src/hopin/participation/sentence_clock.py"
+item = "#1602"
+reason = "What the port is told of a hold and a drop has no production reader until #1602's V5 feeds an agent's live face."
+
+[[code]]
+path = "src/hopin/participation/speaking.py"
+item = "#1602"
+reason = "The waits for a later start or resume have no production clock that answers later until #1602's V5 waits for the face's first frame."
+
+[[code]]
 path = "src/hopin/agent/video_session.py"
 item = "#1602"
 reason = "The renewed video token has no request that carries it until #1602's viewer route (V2) relays an offer."

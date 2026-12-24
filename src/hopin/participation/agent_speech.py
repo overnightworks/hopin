@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from hopin.participation.hearing import HearingHandle
     from hopin.participation.participants import DialedAgent
     from hopin.participation.places import Places
+    from hopin.participation.sentence_clock import SentenceClock
     from hopin.participation.sentence_sound import RenderedSentence
     from hopin.participation.shown_figures import ShownFigures
     from hopin.participation.speaking import AgentHold, EndedHold, VoicesOffered, Voicing
@@ -64,6 +65,7 @@ class AgentSpeech:
         self,
         voices: VoiceStore,
         deadlines: Deadlines,
+        clock: SentenceClock,
         places: Places,
         speech: SpeechInWindows,
         figures: ShownFigures,
@@ -78,6 +80,7 @@ class AgentSpeech:
         self._speaking = Speaking(
             voices,
             deadlines,
+            clock,
             self._sentence_started,
             speech.sentence_ended,
             write_line,
@@ -244,7 +247,7 @@ class AgentSpeech:
         if window is None or not self._speaking.may_go_on(agent, hold_id) or not self._speech.may_go_on(agent):
             return
         window.hold_went_on(hold_id)
-        await self._tell_the_sound_goes_on(agent, self._speaking.go_on(agent, hold_id))
+        await self._speaking.go_on(agent, hold_id)
 
     async def _tell_the_sound_goes_on(self, agent: DialedAgent, replay: QueuedSentence | None) -> None:
         """Tell every seat that the held sentence plays on, or, with a `replay`, that it plays again from its start."""

@@ -21,6 +21,7 @@ from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
 from hopin.participation.ear_marks import EarMarks, capture_report_in
 from hopin.participation.figures import Figure, FigureSource, judge_figure
+from hopin.participation.frame_rows import FrameRow, frame_row
 from hopin.participation.frames import AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
 from hopin.participation.hold_reports import report_in
@@ -38,6 +39,7 @@ from hopin.participation.places import (
     state_of,
 )
 from hopin.participation.seeing import Seeing
+from hopin.participation.sentence_clock import AT_ONCE
 from hopin.participation.shown_figures import ShownFigures, figure_end_in
 from hopin.participation.speech_in_windows import SpeechInWindows, line_in
 from hopin.participation.switches import Switches, switch_in
@@ -76,6 +78,7 @@ if TYPE_CHECKING:
     from hopin.participation.looking import LookAnswer, Picture
     from hopin.participation.person import Person
     from hopin.participation.places import Place
+    from hopin.participation.sentence_clock import SentenceClock
     from hopin.participation.speaking import StopResult, VoicesOffered, Voicing
     from hopin.participation.speaking_queue import ContinueResult, SpeakResult
     from hopin.participation.vocabulary import HopFailure
@@ -111,29 +114,6 @@ class RowKeys:
         return row_key(self.signing_key, subject)
 
 
-@dataclass(frozen=True)
-class _FrameRow:
-    """How participation takes the frames of one type: `parse` checks the frame's form once, an invalid message when it
-    is none; `in_room` parses a frame of a seat in a call and hands it to its handler; `refused_outside` says a seat in
-    no call is refused the agent as gone, where every other row drops what that seat sends."""
-
-    parse: Callable[[ForeignFrame], object]
-    in_room: Callable[[PeerId, ForeignFrame, RoomView, Transition], None]
-    refused_outside: bool
-
-
-def _frame_row[Asked](
-    parse: Callable[[ForeignFrame], Asked],
-    handle: Callable[[PeerId, Asked, RoomView, Transition], None],
-    *,
-    refused_outside: bool = False,
-) -> _FrameRow:
-    def in_room(peer_id: PeerId, frame: ForeignFrame, view: RoomView, transition: Transition) -> None:
-        handle(peer_id, parse(frame), view, transition)
-
-    return _FrameRow(parse, in_room, refused_outside)
-
-
 class Participation(TransitionFeature):
     """The agents in calls: dialed in by a person's own agent, whichever seat sponsors them, or added by their owner or
     a holder of that owner's callers group; each takes a place of the call like a person."""
@@ -152,6 +132,7 @@ class Participation(TransitionFeature):
         voices: VoiceStore,
         held_hearing: HeldHearing,
         row_key_of: Callable[[str], str],
+        speech_clock: SentenceClock = AT_ONCE,
     ) -> None:
         self._transitions: FeatureTransitions
         self._row_key_of = row_key_of
@@ -170,7 +151,7 @@ class Participation(TransitionFeature):
         )
         self.figures = ShownFigures(self._places, deadlines, self._active_agent, self._tell, self._recipients)
         self._agent_speech = AgentSpeech(
-            voices, deadlines, self._places, self.speech, self.figures, self._write_line, self._tell_room
+            voices, deadlines, speech_clock, self._places, self.speech, self.figures, self._write_line, self._tell_room
         )
         self._seeing = Seeing(hearing, self._places, deadlines, self._tell, self._recipients)
         self.video_looks = VideoLooks(self._places)
@@ -192,23 +173,23 @@ class Participation(TransitionFeature):
         self._departed: dict[PeerId, list[DialedAgent]] = {}
         self._frame_rows = self._frame_rows_of(hearing_enabled=hearing.enabled)
 
-    def _frame_rows_of(self, *, hearing_enabled: bool) -> Mapping[str, _FrameRow]:
+    def _frame_rows_of(self, *, hearing_enabled: bool) -> Mapping[str, FrameRow]:
         """The rows of the frame types participation takes; the hearing switch has one only while the call lets agents
         hear, so a hearing frame is none of its types otherwise."""
-        switch = _frame_row(switch_in, self._switches.on_frame, refused_outside=True)
-        rows: dict[str, _FrameRow] = {
-            ParticipationSignal.AGENT_REMOVE: _frame_row(send_away_in, self._on_send_away),
-            ParticipationSignal.AGENT_ADD: _frame_row(add_in, self._on_add, refused_outside=True),
-            ParticipationSignal.LINE_FOR_AGENTS: _frame_row(line_in, self.speech.person_line),
+        switch = frame_row(switch_in, self._switches.on_frame, refused_outside=True)
+        rows: dict[str, FrameRow] = {
+            ParticipationSignal.AGENT_REMOVE: frame_row(send_away_in, self._on_send_away),
+            ParticipationSignal.AGENT_ADD: frame_row(add_in, self._on_add, refused_outside=True),
+            ParticipationSignal.LINE_FOR_AGENTS: frame_row(line_in, self.speech.person_line),
             ParticipationSignal.AGENT_SEEING: switch,
-            ParticipationSignal.AGENT_FIGURE_ENDED: _frame_row(figure_end_in, self.figures.ended),
-            ParticipationSignal.AGENT_HOLD_PLAYED: _frame_row(report_in, self._agent_speech.hold_reported),
-            ParticipationSignal.AGENT_LOOK_PART: _frame_row(partial(answer_in, part=True), self._on_look_answer),
-            ParticipationSignal.AGENT_LOOK_NONE: _frame_row(partial(answer_in, part=False), self._on_look_answer),
+            ParticipationSignal.AGENT_FIGURE_ENDED: frame_row(figure_end_in, self.figures.ended),
+            ParticipationSignal.AGENT_HOLD_PLAYED: frame_row(report_in, self._agent_speech.hold_reported),
+            ParticipationSignal.AGENT_LOOK_PART: frame_row(partial(answer_in, part=True), self._on_look_answer),
+            ParticipationSignal.AGENT_LOOK_NONE: frame_row(partial(answer_in, part=False), self._on_look_answer),
         }
         if not hearing_enabled:
             return rows
-        capture = _frame_row(capture_report_in, self._ear_marks.capture_reported)
+        capture = frame_row(capture_report_in, self._ear_marks.capture_reported)
         return {**rows, ParticipationSignal.AGENT_HEARING: switch, ParticipationSignal.HEARING_CAPTURE: capture}
 
     @property
