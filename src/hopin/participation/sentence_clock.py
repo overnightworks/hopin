@@ -32,16 +32,16 @@ class AtOnceClock:
     """The clock under which every sentence starts and resumes now."""
 
     def start(self, agent: DialedAgent, sentence: QueuedSentence) -> None:
-        pass
+        del agent, sentence
 
     def resume(self, agent: DialedAgent, sentence: QueuedSentence) -> None:
-        pass
+        del agent, sentence
 
     def hold(self, agent: DialedAgent, seconds_until_stop: float | None) -> None:
         del agent, seconds_until_stop
 
     def drop(self, agent: DialedAgent, sentence: QueuedSentence) -> None:
-        pass
+        del agent, sentence
 
 
 AT_ONCE: Final = AtOnceClock()

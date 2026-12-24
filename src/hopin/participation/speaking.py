@@ -425,12 +425,9 @@ class Speaking:
             return StopSpeakingRefusal.NOTHING_PLAYING if interrupted is None else StopSpeakingRefusal.NOT_INTERRUPTED
         started = queue.started
         hold_id = queue.hold_id
+        heard_text = None if started is None else started.text
         # The floor's hold is over while a resume is asked, and its place still says how far the sentence was heard.
-        place = (
-            queue.floor.place
-            if queue.asked_resume is not None
-            else hold_place(None if started is None else started.text, None)
-        )
+        place = queue.floor.place if queue.asked_resume is not None else hold_place(heard_text, None)
         stopped = queue.floor.stop(interrupted, place, told_changes)
         if isinstance(stopped, StopSpeakingRefusal):
             return stopped
