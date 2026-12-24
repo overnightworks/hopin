@@ -1,0 +1,8 @@
+claim_id = "799751e859214e1a877700906ae169bc"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "c30b3a2eb8d12b6132a8faa8e468d02f99d9fa62"
+branch = "claude/issue-1700-the-last-test-leftovers-one-export-reade"
+scope = ["tests/game/test_table.py", "tests/game/test_table_export.py", "tests/participation/test_feature_erasure.py", "tests/test_people.py"]
+opened_commit = "c9132be39d3311a98e560ec1b07035613335b337"
+whole_reason = "Two small leftovers of one audit, tests only."
