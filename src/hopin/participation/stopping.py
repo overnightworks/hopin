@@ -52,12 +52,13 @@ class Stopping:
         self._deadlines = deadlines
         self._callbacks = callbacks
 
-    def hold(self, queue: SpeakingQueue, hold_id: str) -> None:
+    def hold(self, queue: SpeakingQueue, hold_id: str) -> float | None:
         """A hold arises over the queue under `hold_id`: the playing sentence stops, keeping the time it has played, and
         its end is no longer timed. The hold is placed at once when no sentence plays; else the agent is stopping until
         `place` or the report bound places it, and the floor states no hold until then. A sentence with less than the
         stop bound left, or whose next marked word end is its last's, plays to its end first, its end timed from its
         finished stream, which is read once, here, and keeps running meanwhile; any other stops at its next marked word
+        end. Answers in how many seconds the sound stops: 0 when nothing plays, none when the sentence plays to its
         end."""
         agent = queue.agent
         now = self._deadlines.now()
@@ -66,13 +67,13 @@ class Stopping:
         if (started := queue.started) is None:
             queue.freeze(now)
             queue.floor.sound_stopped_at(hold_place(None, None), hold_id)
-            return
+            return 0
         queue.stopping = hold_id
         if (play_out := queue.play_out(started, now)) is not None:
             queue.finishing = play_out
             self._deadlines.set(DeadlineKind.SENTENCE_END, agent.agent_id, max(play_out.seconds_left, 0))
-            return
-        self._stop_at_word_end(queue, started, now)
+            return None
+        return self._stop_at_word_end(queue, started, now)
 
     def held_again(self, queue: SpeakingQueue, hold_id: str) -> None:
         """A person's voice voided the choice that waited: the floor stands a new hold at the same place, and the id is
@@ -80,9 +81,10 @@ class Stopping:
         queue.hold_timer = _hold_timer(queue.agent, hold_id)
         queue.floor.sound_stopped_at(queue.floor.place, hold_id)
 
-    def _stop_at_word_end(self, queue: SpeakingQueue, sentence: QueuedSentence, now: float) -> None:
+    def _stop_at_word_end(self, queue: SpeakingQueue, sentence: QueuedSentence, now: float) -> float:
         """The sentence's sound is due to stop at its next marked word end after the time played, which the queue keeps
-        as the time played, or at once without one. The seats' report bound counts from there."""
+        as the time played, or at once without one. The seats' report bound counts from there. Answers the seconds until
+        then."""
         played = queue.played_at(now)
         end_ms = sentence.marks.next_end_ms(sentence.text, milliseconds(played))
         if end_ms is None:
@@ -92,6 +94,7 @@ class Stopping:
             queue.freeze(now, at=end_ms / MILLISECONDS_PER_SECOND)
             until_stop = queue.played - played
         self._deadlines.set(DeadlineKind.HOLD_REPORTS, queue.agent.agent_id, until_stop + HOLD_REPORT_BOUND_SECONDS)
+        return until_stop
 
     def report_bound_passed(self, queue: SpeakingQueue) -> None:
         """The report bound of the hold the queue is stopping its sentence under passed: it is placed with no report."""

@@ -20,6 +20,7 @@ from hopin.agent.hearing import MemberHearingRecord
 from hopin.agent.speech_settings import SpeechService
 from hopin.participation.feature import Participation
 from hopin.participation.hearing import Hearing
+from hopin.participation.sentence_clock import AT_ONCE
 from hopin.participation.settings import ParticipationSettings
 from hopin.participation.vocabulary import ParticipationSignal
 from hopin.signaling.handler import SignalingHandler
@@ -218,6 +219,12 @@ def features_before_participation():
 
 
 @pytest.fixture
+def sentence_clock():
+    """The clock of the agents' sentences, the one that answers now unless a module names its own."""
+    return AT_ONCE
+
+
+@pytest.fixture
 def handler(
     call_store,
     scheduler,
@@ -233,6 +240,7 @@ def handler(
     held_hearing,
     row_key_of,
     features_before_participation,
+    sentence_clock,
 ):
     async def groups_of(connection):
         group_reads.append(connection.account.name)
@@ -262,6 +270,7 @@ def handler(
                 voices=voices,
                 held_hearing=held_hearing,
                 row_key_of=row_key_of,
+                speech_clock=sentence_clock,
             ),
         ],
     )
