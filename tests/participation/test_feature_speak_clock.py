@@ -152,7 +152,7 @@ async def resume_asked(
 
 
 class TestAStartThatWaits:
-    async def test_call_263_speak_answers_and_the_seats_are_told_the_sentence_only_at_the_clocks_answer(
+    async def test_speak_answers_and_the_seats_are_told_the_sentence_only_at_the_clocks_answer(
         self, participation, call, sentence_clock
     ):
         host, *_ = call
@@ -311,10 +311,9 @@ class TestAStartThatWaits:
 
         assert (await waiting, sentence_clock.drops, lines_told(host)) == (AgentRefusal.GONE, ["Eins"], [])
 
-    async def test_call_199_a_sentence_whose_sound_broke_off_meanwhile_enters_cut_at_the_answer(
+    async def test_a_sentence_whose_sound_broke_off_meanwhile_enters_cut_at_the_answer(
         self, participation, call, sentence_clock
     ):
-        """CALL-199."""
         host, *_ = call
         room_id = room_of(host)
         streamed = StreamedSentence()
