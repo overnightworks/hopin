@@ -388,7 +388,7 @@ class Participation(TransitionFeature):
         speech service knows as `item_id`, to the window of each joined agent that hears the seat, under the name the
         call shows for the seat. `ends_turn` says it is the sentence of the seat's newest item, which ends its turn."""
         if isinstance(view := await self._transitions.seat_view(seat), RoomView):
-            await self.speech.person_said(view.room_id, seat, text, began_at, item_id, ends_turn=ends_turn)
+            self.speech.person_said(view, seat, text, began_at, item_id, ends_turn=ends_turn)
 
     def is_live_agent(self, person: Person) -> bool:
         """Whether the person is an agent with an account of its own whose lease is registered."""

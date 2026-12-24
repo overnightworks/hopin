@@ -155,7 +155,6 @@ class VideoLooks:
         try:
             view = await self._seat_view(seat)
         except COMMIT_FAILURES:
-            # A seat of the room that leaves while the view is read makes the read raise.
             return None
         if isinstance(view, NoRoom) or seat not in view.seats_in(account) or view.is_parked(seat):
             return None

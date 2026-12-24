@@ -161,6 +161,7 @@ Ruled by the operator:
   - CALL-291: It also ends with the agent that serves it, the one whose token it uses, chosen among the agents that hear the seat when it opens, for every seat it serves, even while another agent still hears the seat.
   - CALL-292: The agent's removal or leave and its lease's end, the seat's leaving for good, and the call's end and shutdown each end hearing at once, so nothing that finishes afterwards is appended.
   - CALL-293: Pausing an agent does not end hearing and a parked seat is not an end; a rejoined agent hears only what began after its new join.
+  - CALL-500: Another seat's leaving, with its agents, neither ends a person's hearing session nor keeps their finished sentence from the agents that stay, unless an agent that left served that session, which CALL-291 ends.
   - CALL-294: While the setting that lets agents hear is off, the frame is refused as unknown, no seat is told a record, no switch is ever on and nobody is heard.
   - CALL-295: Every seat's browser gets its `agent_hearing` record for each joined agent and shows it as design's switch „Agent darf mich hören“ on that agent's tile (CALL-390); a browser with no record, setting off included, shows no switch.
   - CALL-296: Outside a chair (ST-24) the switch is never hidden while the agent's tile shows, a strip tile included, and from 97 px of tile width it stands at the top left, 8 px from the tile's edges (CALL-429 excepts).
