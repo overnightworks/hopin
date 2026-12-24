@@ -585,7 +585,7 @@ def _sentence(language: Language, key: Key, values: Mapping[str, str | int], /) 
     if language not in WORDS:
         raise KeyError(f'unknown language {language!r}; the languages are {list(LANGUAGES)}')
     if key not in WORDS[language]:
-        family = key.rpartition('.')[0]
+        family: str = key.rpartition('.')[0]
         is_family = any(name == family and not isinstance(entry, str) for name, entry in WORDS[language].items())
         hint = f'; a plural family is named by its family key {family!r}' if is_family else ''
         raise KeyError(f'unknown key {key!r}{hint}')
