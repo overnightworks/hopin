@@ -1,7 +1,0 @@
-claim_id = "49a63c60ed2b42429ac1e25c13792a48"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "e12b7bb9e9253a34cab2a3b8db1b774cf764753f"
-branch = "dependabot/uv/mypy-2.5.0"
-scope = ["uv.lock"]
-opened_commit = "5ad816f6b6dcc4bbdecb6b23ff17733cc72d05c8"
