@@ -11,6 +11,7 @@ from webauth import dependencies
 from webauth.config import WebAuthSettingError
 from webauth.page_shell import PageShell, SignInPageAddresses
 from webauth.policies import (
+    BodySizePolicy,
     CacheControlRule,
     CspDirective,
     SecurityHeadersPolicy,
@@ -60,6 +61,7 @@ if TYPE_CHECKING:
     from webauth.middleware import BearerGate, ProtectedResource
     from webauth.oidc import OidcRelyingParty
     from webauth.page_shell import BuiltSignInPages
+    from webauth.policies import BodySizeRule
     from webauth.ports import AccountTheme, SessionTransaction
 
     from hopin.config.settings import RealmSettings, ServerSettings
@@ -103,6 +105,10 @@ class CallFeatureBuilder(Protocol):
     @property
     def frame_sources(self) -> tuple[str, ...]:
         """The origins the page may frame for the feature; none keeps `frame-src 'none'`."""
+
+    @property
+    def body_size_rules(self) -> tuple[BodySizeRule, ...]:
+        """The routes of the feature whose request body may be larger than the default; none keeps the default."""
 
     def __call__(
         self,
@@ -388,6 +394,7 @@ def _assemble_app(
         _security_headers(shell, call_features),
         issuer_calls,
         gate=session_gate(sign_in_pages.public_rule),
+        body_size=BodySizePolicy(rules=tuple(rule for builder in call_features for rule in builder.body_size_rules)),
     )
     built_features = _build_features(
         call_features,

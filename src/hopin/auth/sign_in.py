@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from webauth.languages import AppLanguages
     from webauth.middleware import SessionGate
     from webauth.page_shell import BuiltSignInPages
-    from webauth.policies import SecurityHeadersPolicy
+    from webauth.policies import BodySizePolicy, SecurityHeadersPolicy
     from webauth.ports import AccountEvent, RateLimitBackend
 
     from hopin.config.settings import RealmSettings, ServerSettings
@@ -157,6 +157,7 @@ def build_web_auth(
     issuer_calls: IssuerCalls,
     gate: SessionGate | None = None,
     logout_button_label: Callable[[str], str] = words_logout_button_label,
+    body_size: BodySizePolicy | None = None,
 ) -> WebAuth:
     """HopIn's whole auth, built before its routes: the library serves the sign-in routes, the page shell the pages and
     the answer to a refused sign-in."""
@@ -167,6 +168,7 @@ def build_web_auth(
             security_headers=security_headers,
             csrf_origin=CsrfPolicy(),
             rate_limit=RATE_LIMIT_POLICY,
+            body_size=body_size,
             languages=languages,
         ),
         oidc=OidcSignIn(

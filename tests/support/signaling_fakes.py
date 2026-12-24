@@ -421,6 +421,7 @@ class WitnessFeatureBuilder:
     witness: RecordingFeature
     sign_in_scopes: tuple[str, ...] = ()
     frame_sources: tuple[str, ...] = ()
+    body_size_rules: tuple[object, ...] = ()
 
     def __call__(self, **_options):
         return SimpleNamespace(feature=self.witness, router=APIRouter(), bearer_resource=None, alive=lambda: True)

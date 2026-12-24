@@ -5,7 +5,8 @@ the accept's token for that audience alone where it holds none, asks HopIn's own
 upgrades `WS /v1/sessions` (WIRE-2, WIRE-3) and sends `session.update` with the relay's servers alone under the `relay`
 policy (WIRE-4). The session is open once the service answers `session.updated`, within `VIDEO_SESSION_OPEN_SECONDS`
 of the upgrade, and participation's look owner keeps it; from then on a task of its own reads the service's events
-until an `error` or a close ends the session (WIRE-7) or the owner closes it.
+until an `error` or a close ends the session (WIRE-7) or the owner closes it. A session ends its viewers through the
+relay (`video_viewers`), and one it cannot end closes it.
 
 The keeper holds an agent's token while an opening or an open session of the agent uses it, and HopIn ends every open
 session of an agent whose token lapses.
@@ -35,18 +36,27 @@ from video_client.session_wire import (
 from video_client.session_wire import (
     IceServer as WireIceServer,
 )
-from video_client.wire import LOOK_PARAM, SESSIONS_PATH, Health, Refusal, RefusalCode, caller_headers
+from video_client.wire import (
+    LOOK_PARAM,
+    SESSIONS_PATH,
+    Health,
+    Refusal,
+    RefusalCode,
+    caller_headers,
+    is_path_id,
+)
 from webauth.oidc import OidcRefusal
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
 
+from hopin.agent.video_viewers import ViewerRelay
 from hopin.agent.workload_token import workload_token
 from hopin.narrowing import held
 from hopin.participation.vocabulary import VideoFailure
 from hopin.web.ice_servers import TurnRelayFailure, issued_relay_servers
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine
+    from collections.abc import Awaitable, Callable, Coroutine
 
     from logline import StepTimer
     from starlette.requests import HTTPConnection
@@ -109,9 +119,11 @@ async def _next_event(connection: ClientConnection) -> ServerEvent:
     return event
 
 
-async def _expect[Event: ServerEvent](connection: ClientConnection, kind: type[Event]) -> None:
-    if not isinstance(await _next_event(connection), kind):
+async def _expect[Event: ServerEvent](connection: ClientConnection, kind: type[Event]) -> Event:
+    event = await _next_event(connection)
+    if not isinstance(event, kind):
         raise _EndedError(VideoFailure.MALFORMED)
+    return event
 
 
 def _upgrade_failure(refused: InvalidStatus) -> VideoFailure:
@@ -133,16 +145,26 @@ def _session_update(servers: list[IceServer]) -> str:
     return SessionUpdate(type="session.update", session=relay).model_dump_json(exclude_none=True)
 
 
+@dataclass(frozen=True)
+class OpenedConnection:
+    """An upgraded connection whose session the service answered `session.updated` for, under the service's id."""
+
+    connection: ClientConnection
+    session_id: str
+
+
 async def open_connection(
     origin: str, look: str, headers: dict[str, str], servers: list[IceServer]
-) -> ClientConnection | VideoFailure:
+) -> OpenedConnection | VideoFailure:
     """The upgraded connection once the service answered `session.updated`, or why the session did not open."""
     url = f"ws{origin.removeprefix('http')}{SESSIONS_PATH}?{urlencode({LOOK_PARAM: look})}"
     connection: ClientConnection | None = None
     try:
         async with asyncio.timeout(VIDEO_SESSION_OPEN_SECONDS):
             connection = await connect(url, additional_headers=headers, logger=_SOCKET, open_timeout=None)
-            await _expect(connection, SessionCreated)
+            created = await _expect(connection, SessionCreated)
+            if not is_path_id(created.session.id):
+                raise _EndedError(VideoFailure.MALFORMED)
             await connection.send(_session_update(servers))
             await _expect(connection, SessionUpdated)
     except TimeoutError:
@@ -161,7 +183,7 @@ async def open_connection(
     else:
         # The connection keeps the upgrade's request, whose headers carry both tokens, for its whole life.
         held(connection.request, "the upgrade's request").headers.clear()
-        return connection
+        return OpenedConnection(connection, created.session.id)
     if connection is not None:
         await connection.close()
     return failure
@@ -173,40 +195,56 @@ class OpenSession:
 
     def __init__(
         self,
-        connection: ClientConnection,
+        opened: OpenedConnection,
         ended: Callable[[VideoFailure], None],
         closed: Callable[[], None],
         tasks: set[asyncio.Task[None]],
+        end_service_viewer: Callable[[str, str], Awaitable[bool]],
     ) -> None:
-        """`ended` hears why the session ended unless its owner closed it, and `closed` that it is over, once."""
-        self._connection = connection
+        """`ended` hears why the session ended unless its owner closed it, and `closed` that it is over, once.
+        `end_service_viewer` ends the service's viewer of a session and says whether it did."""
+        self._connection = opened.connection
+        self.session_id = opened.session_id
         self._ended = ended
         self._on_closed = closed
         self._tasks = tasks
+        self._end_service_viewer = end_service_viewer
         self._closed = False
         self._start(self._watch())
 
     def close(self) -> None:
+        if self._closed:
+            return
         self._closed = True
         self._start(self._connection.close())
         self._on_closed()
 
     def end(self, failure: VideoFailure) -> None:
-        """Close the session and report why it ended."""
+        """Close the session and report why it ended, unless it is closed."""
+        if self._closed:
+            return
         self.close()
         self._ended(failure)
 
-    def _start(self, work: Coroutine[None, None, None]) -> None:
+    def end_viewer(self, viewer_id: str) -> asyncio.Task[None]:
+        return self._start(self._end_viewer(viewer_id))
+
+    def _start(self, work: Coroutine[None, None, None]) -> asyncio.Task[None]:
         task = asyncio.get_running_loop().create_task(work)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
+
+    async def _end_viewer(self, viewer_id: str) -> None:
+        # A closed session's viewers end with it at the service.
+        if not self._closed and not await self._end_service_viewer(self.session_id, viewer_id):
+            self.end(VideoFailure.VIEWER_UNDELIVERED)
 
     async def _watch(self) -> None:
         try:
             failure = await self._until_ended()
             # Before the awaited close, which a service that answers no close holds up for the close timeout.
-            if not self._closed:
-                self.end(failure)
+            self.end(failure)
         finally:
             await self._connection.close()
 
@@ -243,6 +281,7 @@ class VideoOpening:
         tokens.on_lapse(self._token_lapsed)
         self._token_uses: dict[Person, set[_TokenUse]] = {}
         self._relying_party = relying_party
+        self.viewers = ViewerRelay(service, tokens, relying_party)
         self._turn_relay = turn_relay
         self._participation = participation
         self._scheduler = scheduler
@@ -345,6 +384,7 @@ class VideoOpening:
             partial(video_looks.refused, agent, attempt),
             partial(self._token_used_no_more, agent.person, use),
             self._sessions,
+            partial(self.viewers.end, agent.person),
         )
         if self._tokens.held(agent.person) is None and video_looks.holds_place(agent):
             use.session.end(VideoFailure.TOKEN_LAPSED)

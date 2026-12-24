@@ -518,6 +518,10 @@ class _ParticipationBuilt:
     def frame_sources(self):
         return self._feature.frame_sources
 
+    @property
+    def body_size_rules(self):
+        return self._feature.body_size_rules
+
     def __call__(self, **parts):
         self.built = self._feature(**parts)
         return self.built
