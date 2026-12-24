@@ -1,7 +1,6 @@
 """What the export of an account lists and withholds of the agent places, registrations and held tokens participation
 holds, asked at the real people routes of HopIn's real `/mcp` and `/ws`."""
 
-import json
 from datetime import datetime
 
 import pytest
@@ -23,7 +22,7 @@ from tests.participation.support.video_scene import (
     exchanges_for,
 )
 from tests.support.dialed_call import decline_arguments, join_arguments
-from tests.support.fake_turn import FakeTransport, provider_answer
+from tests.support.fake_turn import FakeTransport
 from tests.support.people_export import ask, erase, exported, people_token, read_archive
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 
@@ -277,7 +276,7 @@ class TestNoVideoTokenIsKept(AtThePeopleRoutesWithVideo):
 
     @pytest.fixture
     def turn_provider(self, switched_off):
-        return None if switched_off == "turn" else FakeTransport(body=json.dumps(provider_answer()).encode())
+        return None if switched_off == "turn" else FakeTransport()
 
     @pytest.fixture
     def speaking_service(self, switched_off, fake_speech):

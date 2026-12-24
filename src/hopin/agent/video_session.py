@@ -204,10 +204,11 @@ class OpenSession:
     async def _watch(self) -> None:
         try:
             failure = await self._until_ended()
+            # Before the awaited close, which a service that answers no close holds up for the close timeout.
+            if not self._closed:
+                self.end(failure)
         finally:
             await self._connection.close()
-        if not self._closed:
-            self.end(failure)
 
     async def _until_ended(self) -> VideoFailure:
         try:

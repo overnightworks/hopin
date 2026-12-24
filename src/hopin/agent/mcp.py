@@ -71,7 +71,6 @@ from hopin.agent.tools import (
 )
 from hopin.agent.video_session import VideoOpening
 from hopin.config.constants import IMMUTABLE_ASSET_CACHE_CONTROL, READ_METHODS, REDIS_FAMILY_PREFIX
-from hopin.narrowing import held
 from hopin.participation.feature import Participation, RowKeys
 from hopin.participation.figure_transport import get_figure_over_https
 from hopin.participation.figures import (
@@ -326,6 +325,15 @@ class _HeldHearingOf:
         return {HeldKind.HEARING: self.hearing_tokens, **video}
 
 
+@dataclass(frozen=True)
+class _VideoKeeping:
+    """What HopIn opens video sessions with, and the keeper of their tokens."""
+
+    service: VideoService
+    turn_relay: TurnRelay
+    tokens: HearingTokens
+
+
 async def _agent_admitted(
     participation: Callable[[], Participation],
     hearing_tokens: HearingTokens,
@@ -521,7 +529,8 @@ class ParticipationFeature:
         turn_relay: TurnRelay | None,
     ) -> BuiltParticipationFeature:
         del request_language, page_shell
-        hearing_tokens, video_tokens = self._token_keepers(deadlines, scheduler, auth_config, turn_relay)
+        hearing_tokens, video = self._token_keepers(deadlines, scheduler, auth_config, turn_relay)
+        video_tokens = None if video is None else video.tokens
         built = _BuiltParticipation(
             deadlines,
             auth_config.wall_clock,
@@ -535,7 +544,7 @@ class ParticipationFeature:
         )
         voice = self._voice(relying_party, hearing_tokens)
         stores = {kind: self._store_of(kind) for kind in SERVED_FILE_KINDS}
-        opening = self._opening(relying_party, turn_relay, built, scheduler, video_tokens)
+        opening = self._opening(relying_party, built, scheduler, video)
         admitted = partial(_agent_admitted, built.current, hearing_tokens, video_tokens)
         front = self._front(built, relying_party, voice, opening, admitted)
 
@@ -603,19 +612,18 @@ class ParticipationFeature:
     def _opening(
         self,
         relying_party: OidcRelyingParty,
-        turn_relay: TurnRelay | None,
         built: _BuiltParticipation,
         scheduler: Scheduler,
-        video_tokens: HearingTokens | None,
+        video: _VideoKeeping | None,
     ) -> VideoOpening | None:
         """The open of an agent's video session: only where HopIn keeps video tokens."""
-        if video_tokens is None:
+        if video is None:
             return None
         return VideoOpening(
-            held(self.video, "the video service of a kept video token"),
-            tokens=video_tokens,
+            video.service,
+            tokens=video.tokens,
             relying_party=relying_party,
-            turn_relay=held(turn_relay, "the TURN relay of a kept video token"),
+            turn_relay=video.turn_relay,
             participation=built.current,
             scheduler=scheduler,
         )
@@ -675,7 +683,7 @@ class ParticipationFeature:
 
     def _token_keepers(
         self, deadlines: Deadlines, scheduler: Scheduler, auth_config: WebAuthConfig, turn_relay: TurnRelay | None
-    ) -> tuple[HearingTokens, HearingTokens | None]:
+    ) -> tuple[HearingTokens, _VideoKeeping | None]:
         """The keeper of the tokens agents hear and speak under and, where HopIn opens video sessions, of the video
         ones."""
         keeper = partial(
@@ -685,7 +693,7 @@ class ParticipationFeature:
             scheduler=scheduler,
             wall_clock=auth_config.wall_clock,
         )
-        return self._hearing_tokens(keeper), self._video_tokens(keeper, turn_relay)
+        return self._hearing_tokens(keeper), self._video_keeping(keeper, turn_relay)
 
     def _hearing_tokens(self, keeper: partial[HearingTokens]) -> HearingTokens:
         """HopIn holds an agent's token for the scopes of each service the agent hears or speaks through."""
@@ -693,9 +701,10 @@ class ParticipationFeature:
         scopes = tuple(dict.fromkeys(service.audience_scope for service in services))
         return keeper(scopes, kind=DeadlineKind.HEARING_LEASE)
 
-    def _video_tokens(self, keeper: partial[HearingTokens], turn_relay: TurnRelay | None) -> HearingTokens | None:
+    def _video_keeping(self, keeper: partial[HearingTokens], turn_relay: TurnRelay | None) -> _VideoKeeping | None:
         """HopIn holds an agent's token for the video audience only where it opens video sessions: with the video
         service, TURN and agents' speaking all on."""
         if self.video is None or turn_relay is None or self.speaking is None:
             return None
-        return keeper((self.video.audience_scope,), kind=DeadlineKind.VIDEO_LEASE)
+        tokens = keeper((self.video.audience_scope,), kind=DeadlineKind.VIDEO_LEASE)
+        return _VideoKeeping(self.video, turn_relay, tokens)

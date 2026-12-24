@@ -2,7 +2,6 @@
 that opens the session, and the same agent's accept in a second call."""
 
 import asyncio
-import json
 import threading
 
 import pytest
@@ -11,7 +10,7 @@ from hopin.agent.video_settings import VideoService
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT
-from tests.support.fake_turn import FakeTransport, provider_answer
+from tests.support.fake_turn import FakeTransport
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 
@@ -36,7 +35,7 @@ class AtThePeopleRoutesWithVideo:
 
     @pytest.fixture
     def turn_provider(self):
-        return FakeTransport(body=json.dumps(provider_answer()).encode())
+        return FakeTransport()
 
 
 def accepted(scene, looks):
