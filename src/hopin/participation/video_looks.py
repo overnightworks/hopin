@@ -57,7 +57,7 @@ class SeatViewer:
     """A viewer a seat holds: the id HopIn gave it, which the seat's page knows, and the service's own."""
 
     id: str
-    service_id: str
+    service_id: str = field(repr=False)
 
 
 @dataclass(frozen=True)

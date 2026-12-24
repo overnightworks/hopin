@@ -8,6 +8,8 @@ import pytest
 from video_client.wire import AUTHORIZATION_HEADER, MAX_OFFER_BYTES, WORKLOAD_TOKEN_HEADER, RefusalCode
 
 from hopin.agent import video_viewers
+from hopin.agent.video_session import OpenedConnection
+from hopin.participation.video_looks import SeatViewer
 from hopin.participation.vocabulary import VOICE_PATH, VideoFailure, ViewerRelayFailure
 from hopin.rooms.reference import room_reference
 from tests.participation.support.scene_ends import leaves
@@ -755,6 +757,17 @@ class TestAnOfferHopInCannotRelay(AtThePeopleRoutesWithVideo):
             [ViewerRelayFailure.PAST_DEADLINE.value],
             [VideoFailure.VIEWER_UNDELIVERED.value],
         )
+
+
+@pytest.mark.parametrize(
+    "holding",
+    [
+        pytest.param(lambda service_id: SeatViewer("hopins-own-id", service_id), id="a-seats-viewer"),
+        pytest.param(lambda service_id: OpenedConnection(None, service_id), id="an-opened-connection"),
+    ],
+)
+def test_what_holds_an_id_of_the_service_keeps_it_out_of_its_repr(holding):
+    assert "id-of-the-service" not in repr(holding("id-of-the-service"))
 
 
 class TestNothingSecretLeaves(AtThePeopleRoutesWithVideo):

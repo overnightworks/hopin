@@ -16,7 +16,7 @@ steps' lines carry closed codes."""
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import TYPE_CHECKING, Final
 from urllib.parse import urlencode
@@ -150,7 +150,7 @@ class OpenedConnection:
     """An upgraded connection whose session the service answered `session.updated` for, under the service's id."""
 
     connection: ClientConnection
-    session_id: str
+    session_id: str = field(repr=False)
 
 
 async def open_connection(
