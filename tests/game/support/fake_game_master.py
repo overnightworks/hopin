@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 from collections import deque
 from dataclasses import dataclass, field, replace
@@ -15,7 +16,8 @@ DEFAULT_QUESTION = "Wie heißt die Hauptstadt von Portugal?"
 
 @dataclass(eq=False)
 class HeldAsk:
-    """One held call of the fake game master: it answers once released; its cancellation cleanup can be held too."""
+    """One held call of the fake game master: it answers once released; its cancellation cleanup can be held too, and
+    stays held however often the call is cancelled again."""
 
     hold_cleanup: bool = False
     started: asyncio.Event = field(default_factory=asyncio.Event)
@@ -75,10 +77,16 @@ class FakeGameMaster:
             call.cancelled = True
             if held is not None and held.hold_cleanup:
                 held.cleanup_started.set()
-                await held.cleanup_release.wait()
+                await _wait_through_cancellation(held.cleanup_release)
             raise
         finally:
             call.finished = True
+
+
+async def _wait_through_cancellation(release):
+    while not release.is_set():
+        with contextlib.suppress(asyncio.CancelledError):
+            await release.wait()
 
 
 def _judged_when_revealing(outcome, transcript):

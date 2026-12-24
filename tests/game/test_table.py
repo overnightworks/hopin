@@ -54,6 +54,7 @@ from tests.signaling.support.browsers import Browser, Link
 from tests.signaling.support.flow import without_seq
 from tests.support.call_state import call_store_over
 from tests.support.log_fields import fields_of, is_logged
+from tests.support.settling import until_every_other_task_is_blocked
 from tests.support.signaling_fakes import SocketAccountResolver, account_named, broken_write, text_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -535,8 +536,11 @@ class TestShutdown:
         await host.say(END_ROOM)
         await wait_within_cap(held.cleanup_started)
 
-        asyncio.get_running_loop().call_soon(held.cleanup_release.set)
-        await shut_down_within_cap(link.handler)
+        shutting_down = asyncio.create_task(shut_down_within_cap(link.handler))
+        await until_every_other_task_is_blocked()
+        assert not shutting_down.done()
+        held.cleanup_release.set()
+        await shutting_down
 
         assert game_master.calls[0].finished
 
