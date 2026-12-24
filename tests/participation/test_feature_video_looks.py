@@ -415,6 +415,21 @@ class TestASessionThatDoesNotOpen:
         assert (line["outcome"], line["reason"], figure_is_still_shown(scene)) == ("refused", reason.value, True)
         fake_video.sessions.wait_for(1).wait_until_closed()
 
+    def test_call_82_a_session_whose_id_is_no_path_id_ends_the_attempt_as_malformed(
+        self, scene, fake_video, with_a_figure_after, lines
+    ):
+        """CALL-82."""
+        fake_video.session_id = "an id/of no path"
+        accepted(scene, with_a_figure_after)
+
+        [line] = lines.events(ENDED_EVENT)
+        assert (line["outcome"], line["reason"], figure_is_still_shown(scene)) == (
+            "refused",
+            VideoFailure.MALFORMED.value,
+            True,
+        )
+        fake_video.sessions.wait_for(1).wait_until_closed()
+
     def test_call_82_a_service_that_nothing_listens_on_ends_the_open_as_unreachable(self):
         """CALL-82."""
         with socket.socket() as unused:
@@ -593,7 +608,7 @@ class TestAnAcceptWhoseAgentHoldsNoPlace:
     def test_call_81_no_open_starts_for_an_accept_after_which_the_agent_is_no_longer_joined(self):
         """CALL-81."""
         scheduler = ManualScheduler()
-        participation = SimpleNamespace(video_looks=VideoLooks(Places()))
+        participation = SimpleNamespace(video_looks=VideoLooks(Places(), None))
         tokens = HearingTokens(
             (VIDEO_SCOPE,),
             kind=DeadlineKind.VIDEO_LEASE,
@@ -622,11 +637,11 @@ class TestTheOpenConnectionHoldsNoToken:
         sent = caller_headers(workload_token="scenario-workload-token", person_token="scenario-person-token")
 
         async def held_after_the_open():
-            connection = await video_session.open_connection(fake_video.origin, ESTABLISHED, sent, [])
+            opened = await video_session.open_connection(fake_video.origin, ESTABLISHED, sent, [])
             try:
-                return [value for _, value in connection.request.headers.raw_items()]
+                return [value for _, value in opened.connection.request.headers.raw_items()]
             finally:
-                await connection.close()
+                await opened.connection.close()
 
         held = asyncio.run(held_after_the_open())
 
@@ -997,7 +1012,7 @@ class TestNoCredentialLeaksToALog:
     def test_the_captured_lines_hold_no_token_credential_or_frame_with_the_sockets_logger_at_debug(
         self, scene, fake_video, with_a_figure_after, lines
     ):
-        """CALL-81."""
+        """CALL-81, CALL-497."""
         workload = next_token(scene.call.issuer.workload_answer_members)
         video_token = accepted(scene, with_a_figure_after)
         session = fake_video.sessions.wait_for(1)

@@ -6,7 +6,7 @@ of them here: webauth derives from it the sign-in budget's paths (logout include
 
 - Sign-in requests have their own budget and every other path another (webauth's default: 600 requests per 60
   seconds per address); `/health`, `/health/live` and the back-channel logout are exempt.
-- Request bodies are capped at webauth's default of 4 KiB.
+- Request bodies are capped at webauth's default of 4 KiB, except on a route a call feature names a larger body for.
 - A state-changing request is checked by its origin alone. webauth passes one marked `Sec-Fetch-Site: same-origin`, or
   one whose fetch site is absent or `same-site` and whose `Origin` names HopIn's host over https, on any port when
   `HOPIN_PUBLIC_ORIGIN` names none and on exactly that port when it names one. It refuses `cross-site`, any other

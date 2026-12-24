@@ -70,6 +70,7 @@ from hopin.agent.tools import (
     video_looks_of_accept,
 )
 from hopin.agent.video_session import VideoOpening
+from hopin.agent.video_viewers import OFFER_SIZE_RULE, ViewerRoutes
 from hopin.config.constants import IMMUTABLE_ASSET_CACHE_CONTROL, READ_METHODS, REDIS_FAMILY_PREFIX
 from hopin.participation.feature import Participation, RowKeys
 from hopin.participation.figure_transport import get_figure_over_https
@@ -88,6 +89,7 @@ from hopin.participation.participants import Caller, OwnAccount
 from hopin.participation.person import Person
 from hopin.participation.vocabulary import (
     HEARING_PATH,
+    VIDEO_VIEWER_PATH,
     VOICE_PATH,
     VOICE_SOUNDS_SEGMENT,
 )
@@ -105,6 +107,7 @@ if TYPE_CHECKING:
     from webauth.config import WebAuthConfig
     from webauth.oidc import OidcRelyingParty
     from webauth.page_shell import PageShell
+    from webauth.policies import BodySizeRule
     from webauth.ports import SessionTransaction
 
     from hopin.agent.speech_settings import SpeechService
@@ -516,6 +519,11 @@ class ParticipationFeature:
         """None: participation frames nothing."""
         return ()
 
+    @property
+    def body_size_rules(self) -> tuple[BodySizeRule, ...]:
+        """A seat's offer for an agent's face, where a video service is set."""
+        return () if self.video is None else (OFFER_SIZE_RULE,)
+
     def __call__(
         self,
         *,
@@ -567,6 +575,7 @@ class ParticipationFeature:
         _add_file_routes(router, stores, built.current)
         self._add_voice_route(router, built.current)
         self._add_hearing_route(router, built.current, relying_party, scheduler, hearing_tokens)
+        self._add_viewer_routes(router, built.current, opening)
         return BuiltParticipationFeature(built.participation, router, self._resource(), lambda: not built.changes.dead)
 
     def _store_of(self, kind: ServedFileKind) -> FigureStore:
@@ -598,6 +607,17 @@ class ParticipationFeature:
             scheduler=scheduler,
         )
         router.add_api_websocket_route(f"{HEARING_PATH}/{{seat}}", hearing_route.serve)
+
+    def _add_viewer_routes(
+        self, router: APIRouter, participation: Callable[[], Participation], opening: VideoOpening | None
+    ) -> None:
+        """Serve the start and end of a seat's viewer where HopIn keeps video tokens."""
+        if opening is None:
+            return
+        routes = ViewerRoutes(opening.viewers, participation)
+        path = f"{VIDEO_VIEWER_PATH}/{{agent_id}}/{{seat}}"
+        router.add_api_route(path, routes.start, methods=["POST"])
+        router.add_api_route(f"{path}/{{viewer}}", routes.end, methods=["DELETE"])
 
     async def _enter_bounded(self, stack: AsyncExitStack, front: McpPersonFront) -> None:
         """Enter the front, failing the start loudly when its first subscription is not confirmed in time."""

@@ -1,18 +1,26 @@
 """The scene of an agent that accepts with a video look: the audience its session's token is exchanged for, the accept
-that opens the session, and the same agent's accept in a second call."""
+that opens the session, the same agent's accept in a second call, and a further seat that watches the agent's face."""
 
 import asyncio
+import secrets
 import threading
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import pytest
 
 from hopin.agent.video_settings import VideoService
-from hopin.participation.vocabulary import ParticipationSignal
+from hopin.config.constants import WEBSOCKET_PATH, SignalType
+from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT
 from tests.support.fake_turn import FakeTransport
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
+from tests.support.signed_in import SignedInMember, handshake_headers
+
+if TYPE_CHECKING:
+    from tests.support.dialed_call import Seat
 
 VIDEO_SCOPE = "video-service-audience"
 ENDED_EVENT = "video_session.ended"
@@ -114,3 +122,76 @@ def exchanges_for(call, scope):
         for request in call.issuer.requests
         if request.form["grant_type"] == TOKEN_EXCHANGE_GRANT and request.form["scope"] == scope
     ]
+
+
+# The offer a browser posts; its last line marks it, so a test finds it wherever it travels.
+OFFER_SDP = b"v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\na=offer-marker\r\n"
+SDP = "application/sdp"
+
+
+@dataclass
+class Watcher:
+    """A person in the owner's call who is neither its owner nor the agent's sponsor: their login and their seat."""
+
+    subject: str
+    login: SignedInMember
+    seat: Seat
+
+
+def watcher(scene):
+    """A further person takes a seat in the owner's call."""
+    subject = f"watcher-{secrets.token_hex(4)}"
+    _, login = scene.call.member(subject=subject, groups=())
+    return Watcher(subject, login, scene.call.seat(login, scene.owner.room_id))
+
+
+def viewers_of(agent_id, seat_id):
+    """The path a seat posts its offer for the agent's face to."""
+    return f"{VIDEO_VIEWER_PATH}/{agent_id}/{seat_id}"
+
+
+def sign_headers(login, content_type=SDP):
+    """The headers a signed-in browser posts an offer with."""
+    return handshake_headers(login) | ({} if content_type is None else {"content-type": content_type})
+
+
+def posts_offer(scene, viewer, *, offer=OFFER_SDP, content_type=SDP, agent_id=None, login=None, seat_id=None):
+    """The watcher's seat posts an offer for the agent's face; the answer."""
+    path = viewers_of(agent_id or scene.joined["agent_id"], seat_id or viewer.seat.participant_id)
+    return scene.call.client.post(path, content=offer, headers=sign_headers(login or viewer.login, content_type))
+
+
+def deletes_viewer(scene, viewer, location, *, login=None):
+    return scene.call.client.delete(location, headers=handshake_headers(login or viewer.login))
+
+
+class PostedInTheBackground:
+    """An offer posted while the test goes on; `answer` waits for the response."""
+
+    def __init__(self, scene, viewer, **options):
+        self._answers = []
+        self._thread = threading.Thread(target=lambda: self._answers.append(posts_offer(scene, viewer, **options)))
+        self._thread.start()
+
+    def answer(self):
+        self._thread.join(10)
+        [answer] = self._answers
+        return answer
+
+
+def resumes(scene, viewer):
+    """The watcher's page reconnects and resumes its parked seat."""
+    socket = scene.call.sockets.enter_context(
+        scene.call.client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(viewer.login))
+    )
+    socket.send_json(
+        {
+            "type": SignalType.RESUME.value,
+            "participant_id": viewer.seat.participant_id,
+            "token": viewer.seat.resume_token,
+            "last_seq": 0,
+            "sent_floor": 0,
+        }
+    )
+    while socket.receive_json()["type"] != SignalType.RESUMED.value:
+        pass

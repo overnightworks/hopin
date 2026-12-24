@@ -38,6 +38,9 @@ THINKING_MAX_SECONDS = 120
 HEARING_PATH = "/ws/hearing"
 # The query parameter by which a hearing socket's address names the capture of the page that opens it.
 HEARING_CAPTURE_PARAMETER = "capture"
+# A seat posts its offer for an agent's face at this path, the agent's id and its own, and ends the viewer at that path
+# and the viewer's id.
+VIDEO_VIEWER_PATH = "/api/participation/video"
 # A voice is fetched at this path and the voice's id; the game's lines and an agent's sentences are served alike.
 VOICE_PATH = "/api/game/voice"
 VOICE_SOUNDS_SEGMENT = "sounds"
@@ -261,6 +264,22 @@ class VideoFailure(StrEnum):
     CLOSED = "closed"
     MALFORMED = "malformed"
     TOKEN_LAPSED = auto()
+    GONE = "gone"
+    VIEWER_UNDELIVERED = "viewer_undelivered"
+
+
+class ViewerRelayFailure(StrEnum):
+    """Why HopIn could not relay a seat's offer for a reason the video service did not name; the code its
+    `video_viewer.refused` line carries where the service's own refusal code would stand."""
+
+    PAST_DEADLINE = "past_deadline"
+    CUT = "cut"
+    MALFORMED = "malformed"
+    OVER_CAP = "over_cap"
+    UNEXPECTED_STATUS = "unexpected_status"
+    UNREACHABLE = "unreachable"
+    TOKEN_MISSING = "token_missing"  # noqa: S105 - name of a failure kind and no credential
+    WORKLOAD_TOKEN_REFUSED = "workload_token_refused"  # noqa: S105 - name of a failure kind and no credential
 
 
 class VoiceRefusedError(Exception):

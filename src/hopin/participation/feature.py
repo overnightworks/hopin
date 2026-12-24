@@ -154,7 +154,7 @@ class Participation(TransitionFeature):
             voices, deadlines, speech_clock, self._places, self.speech, self.figures, self._write_line, self._tell_room
         )
         self._seeing = Seeing(hearing, self._places, deadlines, self._tell, self._recipients)
-        self.video_looks = VideoLooks(self._places)
+        self.video_looks = VideoLooks(self._places, self._seat_view)
         self._ear_marks = EarMarks(self._places, hearing, deadlines)
         self._switches = Switches(self._places, hearing, self.speech, self._seeing, self._ear_marks)
         self._leases = Leases(
@@ -522,6 +522,8 @@ class Participation(TransitionFeature):
         change of that room, which holds its agents for `seat_left`; a seat that parked or resumed ends or lets its
         agents go on at once and tells the agents it sponsors."""
         bound = self._places.bound_to(peer_id)
+        if isinstance(view, NoRoom) or view.is_parked(peer_id):
+            self.video_looks.seat_gone(peer_id)
         seat_room = self._seat_views.room_of(peer_id) if isinstance(view, NoRoom) else None
         if seat_room is not None:
             self._seat_views.left(peer_id)

@@ -159,6 +159,7 @@ class TestCreateApp:
         class BearerFeature:
             sign_in_scopes: tuple[str, ...] = ()
             frame_sources: tuple[str, ...] = ()
+            body_size_rules: tuple[object, ...] = ()
 
             def __call__(self, **_: object) -> BearerFeature:
                 return self

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from webauth.middleware import ProtectedResource
     from webauth.oidc import OidcRelyingParty
     from webauth.page_shell import PageShell
+    from webauth.policies import BodySizeRule
     from webauth.ports import SessionTransaction
 
     from hopin.game.voice import VoiceShelf
@@ -62,6 +63,11 @@ class GameFeature:
     @property
     def frame_sources(self) -> tuple[str, ...]:
         """None: the game frames nothing."""
+        return ()
+
+    @property
+    def body_size_rules(self) -> tuple[BodySizeRule, ...]:
+        """None: the game takes no body above the default."""
         return ()
 
     def __call__(

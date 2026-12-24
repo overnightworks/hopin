@@ -1,23 +1,29 @@
 """The video service on a loopback port, and the TURN provider its sessions are handed a credential from, on
-`video_client`'s types: `GET /health` and the session upgrade of WIRE-2 to WIRE-4 and WIRE-7. It records each session's
-headers and client events, says what a test scripts, and refuses an upgrade or holds one back when a test asks it to.
+`video_client`'s types: `GET /health`, the session upgrade of WIRE-2 to WIRE-4 and WIRE-7 and the viewer calls of WIRE-9
+and WIRE-20, all on one port. It records each session's headers and client events and each viewer call, says what a test
+scripts, and refuses an upgrade or a viewer call or holds one back when a test asks it to.
 """
 
 import json
 import logging
 import queue
+import socket
+import socketserver
 import threading
 from dataclasses import dataclass, field
 from functools import partial
 from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
 from video_client.session_wire import SessionCreated, SessionInfo, SessionUpdated, error_event
 from video_client.wire import (
     HEALTH_PATH,
+    LOCATION_HEADER,
     LOOK_PARAM,
     REFUSAL_STATUS,
+    SDP_CONTENT_TYPE,
     SESSIONS_PATH,
     Health,
     LookHealth,
@@ -27,6 +33,7 @@ from video_client.wire import (
     Verb,
     VideoFormat,
     refusal,
+    viewer_path,
 )
 from websockets.exceptions import ConnectionClosed
 from websockets.protocol import State
@@ -45,6 +52,8 @@ LOCALHOST = "127.0.0.1"
 WAIT_SECONDS = 10
 POLL_SECONDS = 0.02
 PICTURE = VideoFormat(width=256, height=256, frame_rate=25)
+# The SDP answer the service gives a viewer it made; its last line marks it, so a test finds it wherever it travels.
+ANSWER_SDP = b"v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\na=answer-marker\r\n"
 _QUIET = logging.getLogger("fake_video")
 _QUIET.setLevel(logging.CRITICAL)
 
@@ -60,6 +69,91 @@ class Refusal:
 def refused_with(code: RefusalCode) -> Refusal:
     """The service's refusal of `code`, with the status and body the wire gives it."""
     return Refusal(HTTPStatus(REFUSAL_STATUS[code]), refusal(code).model_dump_json())
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What the service answers a viewer call with instead of its own answer; `unsent_bytes` claims more body than it
+    sends, which cuts the answer off."""
+
+    status: HTTPStatus
+    body: bytes = b""
+    content_type: str = "application/json"
+    location: str | None = None
+    unsent_bytes: int = 0
+
+
+def refused_reply(code: RefusalCode) -> Reply:
+    """The service's refusal of `code` as the answer to a viewer call."""
+    return Reply(HTTPStatus(REFUSAL_STATUS[code]), refusal(code).model_dump_json().encode())
+
+
+@dataclass
+class ViewerOfferReceived:
+    """One offer as the service saw it, and the viewer it names when it grants one."""
+
+    session_id: str
+    viewer_id: str
+    offer: bytes
+    headers: dict[str, str] = field(repr=False)
+
+
+@dataclass
+class ViewerEndReceived:
+    """One end of a viewer as the service saw it."""
+
+    session_id: str
+    viewer_id: str
+    headers: dict[str, str] = field(repr=False)
+
+
+class _ViewerCalls(BaseHTTPRequestHandler):
+    """The viewer calls of one connection, which the client closes after its one request."""
+
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+    def do_POST(self) -> None:
+        self.close_connection = True
+        offer = self.rfile.read(int(self.headers["Content-Length"]))
+        session_id = self.path.split("/")[3]
+        self.server.fake.answer_offer(self, session_id, offer)
+
+    def do_DELETE(self) -> None:
+        self.close_connection = True
+        _, _, _, session_id, _, viewer_id = self.path.split("/")
+        self.server.fake.answer_end(self, session_id, viewer_id)
+
+    def reply(self, reply: Reply) -> None:
+        self.send_response_only(reply.status)
+        self.send_header("Content-Type", reply.content_type)
+        self.send_header("Content-Length", str(len(reply.body) + reply.unsent_bytes))
+        if reply.location is not None:
+            self.send_header(LOCATION_HEADER, reply.location)
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(reply.body)
+
+
+class _Accept(socketserver.BaseRequestHandler):
+    """One connection to the service's port: a viewer call, or the WebSocket server's health read and upgrade."""
+
+    def handle(self) -> None:
+        if self.request.recv(4, socket.MSG_PEEK | socket.MSG_WAITALL) in (b"POST", b"DELE"):
+            _ViewerCalls(self.request, self.client_address, self.server)
+        else:
+            self.server.websockets.handler(self.request, self.client_address)
+
+
+class _Port(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+
+    def __init__(self, fake: FakeVideo, websockets: Server) -> None:
+        super().__init__((LOCALHOST, 0), _Accept)
+        self.fake = fake
+        self.websockets = websockets
 
 
 @dataclass
@@ -129,7 +223,10 @@ class FakeVideo:
     """The service: `sessions` fills as the app upgrades; `health_status` answers `GET /health`; `refusal` answers the
     next upgrades over HTTP; a clear `health_open`, `opening` or `closing` holds that answer back, the last one the
     answer to a close, and with `updates` off the service never answers `session.update`, and otherwise it answers with
-    `update_reply`."""
+    `update_reply`. A session is named `session_id` when that is set.
+
+    `offers` and `ends` fill with the viewer calls. A clear `adding` or `ending` holds the answer to a POST or a DELETE
+    back; `add_reply` and `end_reply` replace the service's own answer, which grants the viewer or ends it."""
 
     def __init__(self, looks: Mapping[str, bool]) -> None:
         self.looks = dict(looks)
@@ -148,12 +245,22 @@ class FakeVideo:
         self.opening.set()
         self.closing = threading.Event()
         self.closing.set()
+        self.session_id: str | None = None
+        self.offers = Arrivals[ViewerOfferReceived](WAIT_SECONDS)
+        self.ends = Arrivals[ViewerEndReceived](WAIT_SECONDS)
+        self.adding = threading.Event()
+        self.adding.set()
+        self.ending = threading.Event()
+        self.ending.set()
+        self.add_reply: Reply | None = None
+        self.end_reply: Reply | None = None
         self._server: Server | None = None
+        self._port: _Port | None = None
 
     @property
     def origin(self) -> str:
-        assert self._server is not None
-        return f"http://{LOCALHOST}:{self._server.socket.getsockname()[1]}"
+        assert self._port is not None
+        return f"http://{LOCALHOST}:{self._port.server_address[1]}"
 
     def start(self) -> None:
         self._server = serve(
@@ -164,11 +271,38 @@ class FakeVideo:
             logger=_QUIET,
             create_connection=partial(_Connection, self.closing),
         )
+        self._port = _Port(self, self._server)
+        # Connections come in on `_port`; serving its own socket, which nothing dials, is what lets `shutdown` return.
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        threading.Thread(target=self._port.serve_forever, args=(POLL_SECONDS,), daemon=True).start()
 
     def stop(self) -> None:
         assert self._server is not None
+        self.adding.set()
+        self.ending.set()
+        self.stop_accepting()
         self._server.shutdown()
+
+    def stop_accepting(self) -> None:
+        """Take no further connection, so a call to the service finds nothing to connect to; the open ones stay."""
+        assert self._port is not None
+        self._port.shutdown()
+        self._port.server_close()
+
+    def answer_offer(self, call: _ViewerCalls, session_id: str, offer: bytes) -> None:
+        viewer_id = f"service-viewer-{len(self.offers) + 1}"
+        self.offers.arrive(ViewerOfferReceived(session_id, viewer_id, offer, dict(call.headers.items())))
+        assert self.adding.wait(WAIT_SECONDS), "a viewer was held for good"
+        granted = Reply(HTTPStatus.CREATED, ANSWER_SDP, SDP_CONTENT_TYPE, viewer_path(session_id, viewer_id))
+        call.reply(self.add_reply or granted)
+
+    def answer_end(self, call: _ViewerCalls, session_id: str, viewer_id: str) -> None:
+        self.ends.arrive(ViewerEndReceived(session_id, viewer_id, dict(call.headers.items())))
+        assert self.ending.wait(WAIT_SECONDS), "the end of a viewer was held for good"
+        call.reply(self.end_reply or Reply(HTTPStatus.OK))
+
+    def ended_viewers(self) -> list[str]:
+        return [end.viewer_id for end in self.ends]
 
     def health(self) -> Health:
         return Health(
@@ -204,10 +338,11 @@ class FakeVideo:
         look = parse_qs(urlsplit(connection.request.path).query)[LOOK_PARAM][0]
         session = Session(dict(connection.request.headers.items()), look)
         self.sessions.arrive(session)
+        session_id = self.session_id or f"service-session-{len(self.sessions)}"
         try:
             connection.send(
                 SessionCreated(
-                    session=SessionInfo(id="session-one", look=look, video=PICTURE, max_queued_audio_seconds=2.0)
+                    session=SessionInfo(id=session_id, look=look, video=PICTURE, max_queued_audio_seconds=2.0)
                 ).model_dump_json()
             )
             self._serve(connection, session)
