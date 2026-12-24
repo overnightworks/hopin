@@ -476,7 +476,7 @@ class TestADroppedReport(AtThePeopleRoutesWithVideo):
     @pytest.mark.parametrize(
         "of",
         [
-            pytest.param(an_unknown_agent, id="an-agent-that-never-had-a-session"),
+            pytest.param(an_unknown_agent, id="an-agent-id-nobody-holds"),
             pytest.param(a_seat_of_another_room, id="an-agent-of-another-room"),
             pytest.param(an_agent_that_left, id="an-agent-that-left"),
         ],
