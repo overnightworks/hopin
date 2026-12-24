@@ -208,8 +208,9 @@
     max-height: calc(100% - 46px);
     overflow: hidden;
 }
-/* Where the whole caption does not fit below the row at its full size, it takes smaller lines. */
-@container (max-height: 185px) {
+/* Up to this height the caption below the row takes smaller lines, at every width: on a narrow tile it does not fit
+   there at its full size. */
+@container (max-height: 199px) {
     .stage:not([data-surface]) .tile.agent.chips-in-a-row .name {
         padding: 2px 6px;
         row-gap: 0;
@@ -220,9 +221,10 @@
         line-height: 14px;
     }
 }
-/* A tile this low has the caption in place of the avatar, from the bottom edge, under the dots and, beside them, a
-   smaller mark of a look. The row moves up and the name leaves the AI mark its line. */
-@container (max-height: 119px) {
+/* A tile this low has no room below the row for a caption whose AI mark stands on a line of its own, and lower still
+   none for the caption inside its usual margins: the row moves up, the caption ends closer to the tile's edges and the
+   name leaves the AI mark its line. */
+@container (max-height: 141px) {
     .stage:not([data-surface]) .tile.agent.chips-in-a-row .hear-set {
         top: 2px;
     }
@@ -239,6 +241,9 @@
     .stage:not([data-surface]) .tile.agent.chips-in-a-row .name-text {
         max-width: calc(100% - 32px);
     }
+}
+/* A tile this low has the caption in place of the avatar, under the dots and, beside them, a smaller mark of a look. */
+@container (max-height: 119px) {
     .stage:not([data-surface]) .tile.agent.chips-in-a-row .vid.off .av {
         display: none;
     }

@@ -26,6 +26,9 @@ from tests.e2e.support.people import (
     FORM_FACTORS,
     NARROW_PHONE,
     NARROW_SHORT_LANDSCAPE,
+    NARROWER_SHORT_WINDOW,
+    NARROWEST_PHONE,
+    NARROWEST_SHORT_PHONE,
     PHONE,
     PHONE_LANDSCAPE,
     SHORT_PHONE,
@@ -172,6 +175,9 @@ def test_call_486_the_tile_says_the_keep_period_the_accept_named_beside_the_mark
         pytest.param(PHONE_LANDSCAPE, id="phone_landscape"),
         pytest.param(SHORT_PHONE_LANDSCAPE, id="short_phone_landscape"),
         pytest.param(SHORT_PHONE, id="low_tiles"),
+        pytest.param(NARROWEST_PHONE, id="narrowest_phone"),
+        pytest.param(NARROWEST_SHORT_PHONE, id="narrowest_low_tiles"),
+        pytest.param(NARROWER_SHORT_WINDOW, id="name_without_room_for_the_mark"),
     ],
 )
 @pytest.mark.parametrize("stopped", ["budget_spent", None], ids=["stated", "unstated"])

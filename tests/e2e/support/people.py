@@ -33,6 +33,12 @@ NARROW_PHONE = {"viewport": {"width": 360, "height": 740}, "is_mobile": True, "h
 PHONE_LANDSCAPE = {"viewport": {"width": 844, "height": 390}, "is_mobile": True, "has_touch": True}
 SHORT_PHONE_LANDSCAPE = {"viewport": {"width": 667, "height": 375}, "is_mobile": True, "has_touch": True}
 
+# The narrowest phones, whose five tiles are about 150px wide: about 190px high, and about 125px high.
+NARROWEST_PHONE = {"viewport": {"width": 320, "height": 736}, "is_mobile": True, "has_touch": True}
+NARROWEST_SHORT_PHONE = {"viewport": {"width": 320, "height": 540}, "is_mobile": True, "has_touch": True}
+# A narrower window, whose five tiles are about 140px by 130px: an agent's name leaves the AI mark no room there.
+NARROWER_SHORT_WINDOW = {"viewport": {"width": 300, "height": 556}, "is_mobile": True, "has_touch": True}
+
 # A short window whose four tiles are each about 120px by 70px, about as those of nine on a phone on its side.
 NARROW_SHORT_LANDSCAPE = {"viewport": {"width": 640, "height": 306}, "is_mobile": True, "has_touch": True}
 
