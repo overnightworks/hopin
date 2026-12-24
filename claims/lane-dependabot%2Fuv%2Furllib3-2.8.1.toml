@@ -1,7 +1,0 @@
-claim_id = "f4cd6b7de02d4b4b866a2939e92de2a9"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "49373d584426e642e9f10c4bc5773dfdfed790fc"
-branch = "dependabot/uv/urllib3-2.8.1"
-scope = ["uv.lock"]
-opened_commit = "1fe6d636f5d4d77d2035cea1ba891f405268e545"
