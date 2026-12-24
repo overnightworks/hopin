@@ -1,0 +1,8 @@
+claim_id = "62a39caa178d402d8629a31e04e2d0f4"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "1ec3ffecb6da50f711dcf9104d3816af0a0660c6"
+branch = "claude/issue-1680-take-design-v0-56-0"
+scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "src/hopin/words.py", "uv.lock"]
+opened_commit = "069798b897641782c9a208717c851ead75be3934"
+whole_reason = "One kit pin move: the pins, their lockfiles and the module the release regenerates go together."
