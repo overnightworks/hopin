@@ -1,8 +1,0 @@
-claim_id = "bc6ac00387c6453bac45e570b459c5c2"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "3afd29a5ade09cb2931f496358737a30b32ea38d"
-branch = "claude/issue-1677-agents-0-119-0"
-scope = ["docs/call.md", "pyproject.toml", "tests/participation/test_feature_own_account.py", "tests/participation/test_feature_place_floor.py", "tests/participation/test_hearing_one_agent_speaks.py", "uv.lock"]
-opened_commit = "336fcb70db92ebdd1c011b1f991cdfdf87ecc2b8"
-whole_reason = "One library release and the one rule it makes untrue."
