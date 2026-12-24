@@ -32,6 +32,8 @@ GUEST = person_named("guest")
 HOST = person_named("host")
 SENTENCE_MS = 1500
 SENTENCE_SECONDS = SENTENCE_MS / 1000
+# A sentence the hold finds with this much of it left is let finish: half the stop bound, which leaves as much on each
+# side for the lasting voice's latency and a runner's jitter.
 LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
 PLAYED_BEFORE_THE_HOLD_SECONDS = SENTENCE_SECONDS - LEFT_AT_THE_HOLD_SECONDS
 LONG_SENTENCE_MS = 4000

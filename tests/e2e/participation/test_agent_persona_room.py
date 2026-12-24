@@ -1,7 +1,5 @@
 import base64
 import time
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -11,8 +9,16 @@ from playwright.sync_api import expect
 
 from hopin.participation.figures import PERSONA_ROOM_FILES
 from tests.e2e.support.dialed_agent import AGENT_TILE
+from tests.e2e.support.drawn_figure import (
+    DRAWABLE,
+    DRAWABLE_URL,
+    FIGURE_FILES,
+    STEP_MILLISECONDS,
+    held_once_drawn,
+)
 from tests.e2e.support.people import FORM_FACTORS
-from tests.participation.support.figures import FigureOrigin, digest_of, figure_url, glb, ok
+from tests.participation.support.figure_scene import figure_look, room_of
+from tests.participation.support.figures import FigureOrigin, figure_url, glb, ok
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,23 +30,16 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.e2e
 
-FIGURE_FILES = Path(__file__).parent / "figure_files"
-# The figure is figure's conformant synthetic one; the room is one unlit backdrop quad of magenta, a colour no figure
-# or page part has, and it passes figure's room check.
-DRAWABLE = (FIGURE_FILES / "drawable.vrm").read_bytes()
+# The room is one unlit backdrop quad of magenta, a colour no figure or page part has, and it passes figure's room
+# check.
 MAGENTA_ROOM = (FIGURE_FILES / "magenta_room.glb").read_bytes()
 DECLARED_ROOM = glb(b"declared room")
 # The server passes it as a room, it has a glTF binary header; figure's own check refuses it, it is no scene.
 REFUSED_ROOM = glb(b"salieri" * 8)
-DRAWABLE_URL = figure_url("drawable.vrm")
 ROOM_URL = figure_url("magenta_room.glb")
 SWAPPED_ROOM_URL = figure_url("swapped_room.glb")
 REFUSED_ROOM_URL = figure_url("refused_room.glb")
-WAIT_FOR_THE_FIGURE_MILLISECONDS = 30_000
 WAIT_FOR_THE_ROOM_SECONDS = 30
-# The held page clock advances by a step to each picture.
-STEP_MILLISECONDS = 100
-CLOCK_LEAD_MILLISECONDS = 5_000
 SCREENSHOT_ATTEMPTS = 3
 SCREENSHOT_TIMEOUT_MILLISECONDS = 5_000
 
@@ -117,9 +116,8 @@ def room_answers() -> dict[Page, list[Response]]:
 
 @pytest.fixture
 def open_person(open_person: Callable[..., Page], room_answers: dict[Page, list[Response]]) -> Callable[..., Page]:
-    """Opens each page recording its room answers and with its clock faked from its first load, so a test holds the
-    clock once the figure is drawn: a figure that draws on in real time ends as too slow when a loaded machine draws
-    every browser's figure at once. The faked clock runs with real time until then."""
+    """Opens each page recording its room answers and with its clock faked from its first load, so a test can hold the
+    clock. The faked clock runs with real time until then."""
 
     def open_recording(**options: Any) -> Page:
         page = open_person(**options)
@@ -136,15 +134,6 @@ def open_person(open_person: Callable[..., Page], room_answers: dict[Page, list[
         return page
 
     return open_recording
-
-
-def figure_look_with(room_url: str, room: bytes) -> dict[str, Any]:
-    return {
-        "kind": "figure",
-        "url": DRAWABLE_URL,
-        "sha256": digest_of(DRAWABLE),
-        "room": {"url": room_url, "sha256": digest_of(room)},
-    }
 
 
 def magenta_pixels(person: Page) -> int:
@@ -207,13 +196,13 @@ def close_the_more_menu(person: Page) -> None:
 def with_the_figure_drawn(scene: Scene, look: dict[str, Any]) -> list[Page]:
     """The agent is accepted with the look and a late joiner is in: each browser of the call with the figure drawn."""
     scene.member_adds_and_the_agent_accepts(looks=[look])
-    everyone = [*scene.everyone, scene.person_joins_late()]
+    for person in scene.everyone:
+        held_once_drawn(person)
+    late = scene.person_joins_late()
+    held_once_drawn(late)
+    everyone = [*scene.everyone, late]
     for person in everyone:
-        expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute(
-            "data-figure", "drawn", timeout=WAIT_FOR_THE_FIGURE_MILLISECONDS
-        )
         close_the_more_menu(person)
-        person.clock.pause_at(timedelta(milliseconds=CLOCK_LEAD_MILLISECONDS) + datetime.now(tz=UTC))
     return everyone
 
 
@@ -225,7 +214,7 @@ def test_a_personas_room_shows_beside_its_figure_in_every_browser_the_late_joine
     late joiners included."""
     scene = scene_of(form_factor)
 
-    everyone = with_the_figure_drawn(scene, figure_look_with(ROOM_URL, MAGENTA_ROOM))
+    everyone = with_the_figure_drawn(scene, figure_look(DRAWABLE_URL, DRAWABLE, room=room_of(ROOM_URL, MAGENTA_ROOM)))
 
     seen = [room_is_seen(person) for person in everyone]
     assert seen == [True] * len(everyone), (
@@ -256,7 +245,7 @@ def test_a_room_that_cannot_be_shown_leaves_no_room_and_the_figure_drawn(
     is the magenta one, so a server that ignored the digest would show it."""
     scene = scene_of(form_factor)
 
-    everyone = with_the_figure_drawn(scene, figure_look_with(room_url, declared))
+    everyone = with_the_figure_drawn(scene, figure_look(DRAWABLE_URL, DRAWABLE, room=room_of(room_url, declared)))
     for person in everyone:
         wait_for_the_room_answer(person)
     pixels = [magenta_pixels(person) for person in everyone]

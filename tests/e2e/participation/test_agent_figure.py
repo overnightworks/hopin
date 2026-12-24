@@ -1,8 +1,6 @@
 import base64
 import re
 import time
-from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -17,6 +15,13 @@ from hopin.participation.figures import CLIP_FILES
 from hopin.participation.vocabulary import FIGURE_MODULE, VOICE_PATH, FigureMood
 from tests.e2e.support.client_manifest import entry_of, urls_of_the_chunks_of, urls_of_the_chunks_shared_within
 from tests.e2e.support.dialed_agent import AGENT_TILE, OWN_TILE, room_of_link
+from tests.e2e.support.drawn_figure import (
+    DRAWABLE,
+    DRAWABLE_URL,
+    FIGURE_FILES,
+    STEP_MILLISECONDS,
+    held_once_drawn,
+)
 from tests.e2e.support.media import LOUD, SILENCE, SPEAK_ON_DEMAND
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker
@@ -36,12 +41,9 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.e2e
 
 LOADED_FILES = "() => performance.getEntriesByType('resource').map((entry) => entry.name)"
-FIGURE_FILES = Path(__file__).parent / "figure_files"
-# Both files pass figure v0.8.0's own checks: the figure is its conformant synthetic one, with green arms, and the
-# clip holds the right upper arm straight up for eight seconds, far past the length of figure's own wave.
-DRAWABLE = (FIGURE_FILES / "drawable.vrm").read_bytes()
+# The clip passes figure v0.8.0's own checks and holds the right upper arm straight up for eight seconds, far past the
+# length of figure's own wave.
 HOLDING_WAVE = (FIGURE_FILES / "holding_wave.vrma").read_bytes()
-DRAWABLE_URL = figure_url("drawable.vrm")
 HOLDING_WAVE_URL = figure_url("holding_wave.vrma")
 MISSING_WAVE_URL = figure_url("missing_wave.vrma")
 REFUSED_WAVE_URL = figure_url("refused_wave.vrma")
@@ -245,17 +247,14 @@ RAISED_SHARE = 0.1
 # Figure's neutral wave lifts the arm's top no higher than a third of the picture, the persona's clip holds it straight
 # up and out of the picture's top.
 PERSONA_ARM_SHARE = 0.15
-WAIT_FOR_THE_FIGURE_MILLISECONDS = 30_000
 WAIT_FOR_THE_GESTURE_SECONDS = 30
-# While a test waits for the arm to stand still or for a persona's clip, the held page clock advances by a step to each
-# picture: stillness is judged between pictures one step apart (STILL_STEPS), and the gesture for a persona's clip is
-# made again with each picture.
-STEP_MILLISECONDS = 100
+# While a test waits for the arm to stand still or for a persona's clip, the held page clock advances by
+# STEP_MILLISECONDS to each picture: stillness is judged between pictures one step apart (STILL_STEPS), and the gesture
+# for a persona's clip is made again with each picture.
 # The wave's pictures stand further apart to take fewer of them: figure's neutral wave has the arm up for over a second
 # and a half, and the persona's clip for eight seconds, so neither falls between two.
 WAVE_STEP_MILLISECONDS = 500
 WAVE_MILLISECONDS = 20_000
-CLOCK_LEAD_MILLISECONDS = 5_000
 # The arm's top at rest moves by the pixel grid and the idle sway, a few thousandths of the picture between two figures;
 # an arm still easing back 100 ms before it settles stands about 0.05 off.
 REST_TOLERANCE = 0.02
@@ -286,11 +285,6 @@ def persona_clip_plays(person: Page, gesture: Callable[[], object]) -> bool:
     return False
 
 
-def hold_the_page_clock(person: Page) -> None:
-    """The page's clock, and with it the figure's animation, stands until the test advances it."""
-    person.clock.pause_at(timedelta(milliseconds=CLOCK_LEAD_MILLISECONDS) + datetime.now(tz=UTC))
-
-
 def arm_top_after(person: Page, milliseconds: int) -> float | None:
     person.clock.run_for(milliseconds)
     return arm_top(person)
@@ -300,16 +294,6 @@ def arm_top_seen_after(person: Page, milliseconds: int) -> float:
     top = arm_top_after(person, milliseconds)
     assert top is not None, "the figure is not drawn"
     return top
-
-
-def held_once_drawn(person: Page) -> None:
-    """Holds the page clock, then waits for the person's tile to show the figure drawn: a figure whose frames run in
-    real time ends as too slow when a loaded machine draws every browser's figure at once, and a wait that sees the
-    drawn state late finds the figure ended."""
-    hold_the_page_clock(person)
-    expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute(
-        "data-figure", "drawn", timeout=WAIT_FOR_THE_FIGURE_MILLISECONDS
-    )
 
 
 def arm_top_at_rest(person: Page) -> float:
