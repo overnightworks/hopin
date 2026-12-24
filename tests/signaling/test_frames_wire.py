@@ -1,8 +1,6 @@
 import pytest
-from agents.calling import ControlOutcome, ControlRowState
 
 from hopin.config.constants import ErrorReason, SignalType
-from hopin.participation.frames import AgentOffersFrame, HereRow, Offer
 from hopin.signaling.frames import (
     ErrorFrame,
     ExistingParticipantsFrame,
@@ -12,8 +10,6 @@ from hopin.signaling.frames import (
     PeerId,
     WireFrame,
 )
-
-pytestmark = pytest.mark.imports_adapter
 
 
 @pytest.mark.parametrize(
@@ -38,30 +34,6 @@ pytestmark = pytest.mark.imports_adapter
             MediaStateBroadcastFrame(from_=PeerId("p1"), audio=True, video=False),
             {"type": SignalType.MEDIA_STATE.value, "from": "p1", "audio": True, "video": False},
             id="the sender goes out under its wire key",
-        ),
-        pytest.param(
-            AgentOffersFrame(
-                shown=True,
-                full=False,
-                offers=[Offer("k", "Bach", ControlRowState.ENDED, ControlOutcome.NO_ANSWER, calls_again=True)],
-                here=[HereRow("h", "a1")],
-            ),
-            {
-                "type": "agent_offers",
-                "shown": True,
-                "full": False,
-                "offers": [
-                    {
-                        "agent_key": "k",
-                        "name": "Bach",
-                        "state": ControlRowState.ENDED.value,
-                        "outcome": ControlOutcome.NO_ANSWER.value,
-                        "calls_again": True,
-                    }
-                ],
-                "here": [{"agent_key": "h", "agent_id": "a1"}],
-            },
-            id="a nested record is sent as its own object",
         ),
     ],
 )

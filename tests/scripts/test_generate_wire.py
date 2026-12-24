@@ -33,8 +33,6 @@ from hopin.signaling.frames import (
 )
 from scripts import generate_wire
 
-pytestmark = pytest.mark.integration
-
 if TYPE_CHECKING:
     from pathlib import Path
 
