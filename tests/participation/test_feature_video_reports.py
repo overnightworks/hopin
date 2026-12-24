@@ -2,13 +2,15 @@
 face ended, at HopIn's real routes against a fake video service."""
 
 import threading
+from types import SimpleNamespace
 
 import pytest
 from video_client.wire import RefusalCode
 
 from hopin.config.constants import ErrorReason, SignalType
-from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal, VideoEnd
+from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal, VideoEnd, VideoFailure
 from hopin.rooms.reference import room_reference
+from tests.participation.support.people import person_named, room_of
 from tests.participation.support.scene_ends import leaves
 from tests.participation.support.video_scene import (
     ENDED_EVENT,
@@ -23,7 +25,11 @@ from tests.participation.support.video_scene import (
     resumes,
     watcher,
 )
+from tests.participation.support.windows import dial
+from tests.signaling.support.browsers import host_and_guest
 from tests.support.fake_video import Reply, refused_reply
+from tests.support.settling import until_every_other_task_is_blocked
+from tests.support.signaling_fakes import RoomGate
 
 pytestmark = pytest.mark.integration
 
@@ -32,6 +38,7 @@ VIDEO = ParticipationSignal.AGENT_VIDEO.value
 LEFT = ParticipationSignal.AGENT_LEFT.value
 OFFERS = ParticipationSignal.AGENT_OFFERS.value
 REPORT_EVENT = "video_viewer.ended"
+GUEST = person_named("guest")
 
 
 def path_of(agent_id):
@@ -243,6 +250,31 @@ class TestTheLookIsTakenBack(AtThePeopleRoutesWithVideo):
         session.wait_until_closed()
         assert VIDEO not in frames_until_handled(scene.member)
         assert videos(scene.member) == [path_of(scene.joined["agent_id"])]
+
+
+@pytest.mark.asyncio
+@pytest.mark.hears
+@pytest.mark.usefixtures("guest_may_call_the_owners_agents")
+class TestATellingTheAgentsLeaveOvertakes:
+    async def test_call_498_it_tells_nothing_after_the_leave(self, link, participation, call_store, monkeypatch):
+        """CALL-498."""
+        host, guest = await host_and_guest(link)
+        await dial(participation, guest)
+        looks = participation.video_looks
+        agent = looks.joined(GUEST, room_of(host))
+        attempt = looks.attempt(agent)
+        looks.opened(agent, SimpleNamespace(close=lambda: None), attempt)
+        await until_every_other_task_is_blocked()
+        # The next action of the room is the telling of the end, which the leave then overtakes.
+        gate = RoomGate(call_store, monkeypatch, room_of(host), parks=1)
+        looks.refused(agent, attempt, VideoFailure.UNAVAILABLE)
+        await gate.until_held(1)
+
+        await participation.leave(GUEST, room_of(host))
+        gate.open()
+        await until_every_other_task_is_blocked()
+
+        assert [frame["video"] for frame in host.frames(ParticipationSignal.AGENT_VIDEO)] == [path_of(agent.agent_id)]
 
 
 class TestAParkedSeat(AtThePeopleRoutesWithVideo):
