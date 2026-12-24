@@ -1,0 +1,8 @@
+claim_id = "5e27a61f037842a191f03fd20bd76d16"
+agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+role = "builder"
+base = "5c4685522c0453c5e92d33f580d567f5fb5a0901"
+branch = "claude/issue-1692-v2-a-seat-starts-and-ends-a-viewer-throu"
+scope = [".aco/ahead-of-caller.toml", "docs/ARCHITECTURE.md", "docs/call.md", "docs/person-data.md", "pyproject.toml", "src/hopin/agent/feature.py", "src/hopin/agent/mcp.py", "src/hopin/agent/video_session.py", "src/hopin/agent/video_viewers.py", "src/hopin/app.py", "src/hopin/auth/sign_in.py", "src/hopin/config/web_policy.py", "src/hopin/participation/feature.py", "src/hopin/participation/video_looks.py", "src/hopin/participation/vocabulary.py", "src/hopin/signaling/features.py", "src/hopin/stage/feature.py", "tests/participation/conftest.py", "tests/participation/support/video_scene.py", "tests/participation/test_feature_video_looks.py", "tests/participation/test_feature_video_viewers.py", "tests/stage/test_start_link.py", "tests/support/dialed_call.py", "tests/support/fake_video.py", "tests/support/signaling_fakes.py", "tests/test_app.py", "uv.lock"]
+opened_commit = "50ec2fd2d6052fdda2438acfcf1a00a3be612a44"
+whole_reason = "One right, to watch an agent's face, from its admission to the end HopIn guarantees: a start without its end would let somebody who left the call go on watching. Twelve production files, because the larger body limit has to pass from the feature through the composition root to the sign-in, one line or two in six of them."
