@@ -516,13 +516,12 @@ class TestAResumeThatWaits:
 
         hold = participation.read_window(GUEST, room_id).interrupted
         frames = host.frames(HELD)
-        assert (await continued, hold.id, hold.place, "voice_id" in frames[-1], sounds(host), sentence_clock.holds) == (
+        assert (await continued, hold.id, hold.place, "voice_id" in frames[-1], sounds(host)) == (
             ContinueSpeakingRefusal.NOT_INTERRUPTED,
             "2",
             place,
             False,
             [VOICE.value, HELD.value, HELD.value],
-            sentence_clock.holds,
         )
         assert sentence_clock.holds[1:] == [0]
 
