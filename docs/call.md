@@ -335,7 +335,7 @@ Ruled by the operator:
   - CALL-302: A see frame from a seat that does not sponsor the agent, or a frame for an agent not joined there (`gone`), is refused and records nothing; a frame with no agent id or no boolean is an invalid message.
   - CALL-303: The see switch leaves the hearing switch as it is, and works whatever the setting that lets agents hear says.
   - CALL-304: Only the sponsor's browser gets the record and shows it as design's see chip (`HearingSwitch` of kind `see`) „Agent darf mich sehen“ on the agent's tile; a browser that gets no record shows no switch.
-  - CALL-305: Outside a chair it stands where CALL-313, CALL-317 and CALL-306 place it, its visible label shortened to „Sehen“ so that it reads whole on a phone, while the switch keeps the full words as its name (CALL-487 excepts).
+  - CALL-305: Outside a chair it stands where CALL-313 and CALL-306 place it, its visible label shortened to „Sehen“ so that it reads whole on a phone, while the switch keeps the full words as its name (CALL-487 excepts).
   - CALL-306: Outside a chair, a tile narrower than 97 px (a strip tile beside a Skat table, as the tile component measures it) keeps the see switch, in the upper left corner clear of the hearing switch.
   - CALL-307: There it takes the chip's compact form, shrunk to its track with its eye icon on the knob, so the sponsor takes the consent back as easily as they gave it.
   - CALL-308: There, under a coarse pointer, the two switches' 44 px targets overlap and the tile clips them; each keeps a press area of at least 24 by 24 px that is not the other's.
@@ -349,7 +349,6 @@ Ruled by the operator:
   - CALL-311: Muting leaves the other browsers untouched, sends no frame, stores nothing on the device and keeps the chat line of each sentence; on again, the agent plays from its next sentence on.
   - CALL-312: The state lives in the page only, as the quiz master's mute does (GM-37): a reload, a rejoin, a new seat's announcement and a new call start with the voice on, and the agent's leave ends it with its player.
   - CALL-313: Outside a chair it stands under the hearing switch where the call lets agents hear, and on the sponsor's tile it is a compact chip in one row with the see switch (CALL-487 excepts).
-  - CALL-317: The see switch wraps below the listen chip where the row is too narrow to keep both labels whole (CALL-62).
   - CALL-314: The exception is a strip tile beside a shown surface, which has no height for a third row: a sponsor's narrow strip tile (CALL-55) shows each of its switches compact, none overlapping another.
   - CALL-315: There the listen chip stands lower left, the see chip upper left and, where the call lets agents hear, the hearing chip lower right.
   - CALL-318: Any other narrow tile outside a chair, one without a see switch, shows the listen chip compact in the upper left corner and the hearing switch where CALL-297 places it.

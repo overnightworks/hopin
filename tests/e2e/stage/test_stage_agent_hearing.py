@@ -207,7 +207,6 @@ CHIP_SET_LAYOUT_SCRIPT = """(chipSet) => {
         contentWidth: chipSet.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
         setRowGap: parseFloat(style.rowGap),
         rowColumnGap: parseFloat(row.columnGap),
-        rowRowGap: parseFloat(row.rowGap),
     };
 }"""
 
