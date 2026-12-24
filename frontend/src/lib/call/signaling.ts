@@ -37,6 +37,7 @@ let seat: Seat | null = null;
 let sentLog = new SentLog();
 let lastDispatchedSeq = 0;
 let sessionLost = () => {};
+let sessionDown = () => {};
 let sessionLive: (replayed: readonly SentFrame[]) => void = () => {};
 let sessionEnded = () => {};
 
@@ -63,6 +64,11 @@ export function onSessionLost(callback: () => void) {
 /** The callback runs each time the socket turns live and its unacknowledged frames are written, after the join or the resume's fallback join it sends: it is told the frames written again. */
 export function onSessionLive(callback: (replayed: readonly SentFrame[]) => void) {
     sessionLive = callback;
+}
+
+/** The callback runs each time the socket stops being live while the call goes on or is given up. */
+export function onSessionDown(callback: () => void) {
+    sessionDown = callback;
 }
 
 export function onSessionEnded(callback: () => void) {
@@ -206,6 +212,7 @@ function scheduleReconnect(delay: number) {
 function handleClose(event: CloseEvent) {
     socketIsLive = false;
     if (state.intentionalLeave) return;
+    sessionDown();
     if (event.code === SESSION_ENDED_CLOSE_CODE) {
         endSession();
         sessionEnded();

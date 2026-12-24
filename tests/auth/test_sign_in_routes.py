@@ -1,5 +1,3 @@
-import json
-import logging
 import re
 import secrets
 import time
@@ -9,7 +7,7 @@ from html.parser import HTMLParser
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
 import pytest
-import structlog.testing
+from logline.testing import captured
 from pydantic import SecretStr
 from webauth.admission import AppRole
 from webauth.dependencies import ConnectionRefusal, admit_session
@@ -267,10 +265,11 @@ class TestLogout:
         harness.sign_in_through(browser)
         id_token = harness.sessions.load(harness.who(browser)["session_id"]).id_token.get_secret_value()
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             response = harness.log_out(browser)
 
-        assert id_token not in "".join(response.headers.get_list("set-cookie")) + json.dumps(logs)
+        assert id_token not in "".join(response.headers.get_list("set-cookie"))
+        logs.assert_no_secret(id_token)
 
 
 class FailingAuditSink(LoggingAuditSink):
@@ -301,7 +300,7 @@ class TestBackchannelLogout:
         ben = harness.accounts.get("ben")
         anna_account = harness.accounts.get("anna")
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             response = harness.post_logout_token(harness.issuer.logout_token("anna"))
 
         assert response.status_code == 200
@@ -309,9 +308,9 @@ class TestBackchannelLogout:
         assert harness.accounts.get("anna") == anna_account
         assert harness.sessions.load(other) is not None
         assert harness.accounts.get("ben") == ben
-        ended = [log for log in logs if log.get("kind") == AccountEventKind.BACKCHANNEL_LOGOUT.value]
+        ended = [log for log in logs.all() if log.get("kind") == AccountEventKind.BACKCHANNEL_LOGOUT.value]
         assert [log["sub"] for log in ended] == ["anna"]
-        assert USERNAME not in json.dumps(logs)
+        logs.assert_no_secret(USERNAME)
 
     def test_a_token_for_an_unseen_subject_is_accepted_and_creates_no_account(self, harness):
         response = harness.post_logout_token(harness.issuer.logout_token("stranger"))
@@ -322,35 +321,35 @@ class TestBackchannelLogout:
     def test_a_token_for_a_subject_without_a_session_keeps_the_account_and_logs_no_logout(self, harness):
         account = harness.accounts.create_for_subject("anna", USERNAME, role="user", kind=AccountKind.PERSON)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             response = harness.post_logout_token(harness.issuer.logout_token("anna"))
 
         assert response.status_code == 200
         assert harness.accounts.get("anna") == account
-        assert [log for log in logs if log.get("kind") == AccountEventKind.BACKCHANNEL_LOGOUT.value] == []
+        assert [log for log in logs.all() if log.get("kind") == AccountEventKind.BACKCHANNEL_LOGOUT.value] == []
 
     def test_the_same_token_sent_again_is_accepted_and_changes_nothing(self, harness):
         self.sign_in_on_devices(harness, "anna", devices=1)
         token = harness.issuer.logout_token("anna")
         harness.post_logout_token(token)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             response = harness.post_logout_token(token)
 
         assert response.status_code == 200
         assert harness.accounts.get("anna") is not None
-        assert [log for log in logs if log.get("kind") == AccountEventKind.BACKCHANNEL_LOGOUT.value] == []
+        assert [log for log in logs.all() if log.get("kind") == AccountEventKind.BACKCHANNEL_LOGOUT.value] == []
 
     def test_a_person_signs_in_again_after_the_logout_and_gets_a_new_session_on_the_same_account(self, harness):
         old_browser = harness.browser()
         harness.sign_in_through(old_browser, subject="anna")
         harness.post_logout_token(harness.issuer.logout_token("anna"))
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             new_browser = harness.browser()
             harness.sign_in_through(new_browser, subject="anna")
 
-        created = [log for log in logs if log.get("kind") == AccountEventKind.USER_CREATED.value]
+        created = [log for log in logs.all() if log.get("kind") == AccountEventKind.USER_CREATED.value]
         assert created == []
         assert harness.who(old_browser) == {"user": None}
         assert harness.who(new_browser)["user"] == {"id": "anna", "username": USERNAME}
@@ -576,40 +575,38 @@ class TestSessionLifecycle:
 
 class TestLogs:
     def test_the_first_sign_in_logs_the_subject_but_never_the_username_and_a_second_logs_no_creation(self, harness):
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             harness.sign_in_through(harness.browser())
             harness.sign_in_through(harness.browser())
-        created = [log for log in logs if log.get("kind") == "user_created"]
+        created = [log for log in logs.all() if log.get("kind") == "user_created"]
         assert [(log["sub"], log["role"]) for log in created] == [(SUBJECT, "user")]
-        assert USERNAME not in json.dumps(logs)
+        logs.assert_no_secret(USERNAME)
 
     @pytest.mark.parametrize(
         ("groups", "endpoint_is_down", "reason"),
         [([], False, "not-a-member"), ([str(TEST_REALM.login_group)], True, "token-endpoint-failed")],
     )
-    def test_a_refusal_logs_one_line_with_its_reason_and_no_identity(
-        self, harness, caplog, groups, endpoint_is_down, reason
-    ):
+    def test_a_refusal_logs_one_line_with_its_reason_and_no_identity(self, harness, groups, endpoint_is_down, reason):
         harness.issuer.token_endpoint_down = endpoint_is_down
-        with caplog.at_level(logging.INFO):
+        with captured("hopin") as logs:
             harness.sign_in_through(harness.browser(), groups=groups)
-        refusals = [record for record in caplog.records if record.getMessage() == "sign_in.refused"]
-        assert [record.reason for record in refusals] == [reason]
-        assert SUBJECT not in json.dumps([vars(record) for record in refusals], default=str)
-        assert USERNAME not in json.dumps([vars(record) for record in refusals], default=str)
+        refusals = logs.events("sign_in.refused")
+        assert [refusal["reason"] for refusal in refusals] == [reason]
+        logs.assert_no_secret(SUBJECT)
+        logs.assert_no_secret(USERNAME)
 
-    def test_a_client_secret_with_a_carriage_return_shows_as_a_refused_token_request(self, make_harness, caplog):
+    def test_a_client_secret_with_a_carriage_return_shows_as_a_refused_token_request(self, make_harness):
         harness = make_harness(windows_line_ending=True)
-        with caplog.at_level(logging.INFO):
+        with captured("hopin") as logs:
             response = harness.sign_in_through(harness.browser())
         assert_refused(harness, response)
-        assert [
-            (record.reason, record.idp_error) for record in caplog.records if record.getMessage() == "sign_in.refused"
-        ] == [("token-request-refused", "unauthorized_client")]
+        assert [(line["reason"], line["idp_error"]) for line in logs.events("sign_in.refused")] == [
+            ("token-request-refused", "unauthorized_client")
+        ]
 
     def test_no_secret_reaches_a_log_or_a_response_body(self, harness):
         browser, refused_browser = harness.browser(), harness.browser()
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             start = harness.start(browser)
             query = harness.issuer.authorize(
                 start.headers["location"],
@@ -641,8 +638,10 @@ class TestLogs:
                 parse_qs(urlsplit(started.headers["location"]).query)["nonce"][0],
                 request.form["code_verifier"],
             ]
-        everything_visible = json.dumps(logs) + admitted.text + refused.text + start.text + refused_start.text
-        assert [secret for secret in secrets_of_the_run if secret in everything_visible] == []
+        responses_visible = admitted.text + refused.text + start.text + refused_start.text
+        assert [secret for secret in secrets_of_the_run if secret in responses_visible] == []
+        for secret in secrets_of_the_run:
+            logs.assert_no_secret(secret)
 
     def test_a_client_secret_with_plus_slash_and_percent_is_accepted_as_an_issuer_decodes_it(self, make_harness):
         harness = make_harness(client_secret="a+b/c%2Fd%e" + secrets.token_urlsafe(8))

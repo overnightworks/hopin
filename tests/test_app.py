@@ -7,13 +7,11 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
-import structlog
-import structlog.testing
 import tandem
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from logline import REQUEST_EVENT, WEBSOCKET_EVENT
-from logline.testing import configured
+from logline.testing import captured
 from starlette.requests import Request
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import GroupPath
@@ -38,10 +36,10 @@ from tests.support.forwarded_clients import (
     FORWARDED_CLIENT_CASES,
     TRUSTED_PROXY,
     forwarding_headers,
-    lines_of_event,
 )
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, issuer_calls_at, person_claims
+from tests.support.log_fields import fields_of
 from tests.support.page_build import FIXTURE_SCRIPT_HASH, SIGN_IN_ICON, SIGN_IN_STYLESHEET, fixture_page_build
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signaling_fakes import RecordingFeature, WitnessFeatureBuilder
@@ -320,12 +318,12 @@ class TestCreateApp:
             issuer_calls=issuer_calls_at(settings),
         )
 
-        with structlog.testing.capture_logs() as logs, TestClient(app) as client:
+        with captured("hopin") as logs, TestClient(app) as client:
             wait_for(lambda: client.get(HEALTH_LIVE_PATH).status_code == 503)
 
             assert client.get("/health").status_code == 200
-        [stopped] = [entry for entry in logs if entry["event"] == "call_lapse_service.stopped"]
-        assert stopped["log_level"] == "error"
+        [stopped] = logs.events("call_lapse_service.stopped")
+        assert stopped["level"] == "error"
 
     def test_serves_the_configured_stun_server_as_ice_servers(self, sign_in_settings):
         settings = sign_in_settings(stun_server="stun:stun.example.test:3478").settings
@@ -536,29 +534,27 @@ class TestExpiredSessionSweep:
             return delete_expired(now)
 
         monkeypatch.setattr(stores.sessions, "delete_expired", refused_once)
-        with structlog.testing.capture_logs() as logs, TestClient(app):
+        with captured("hopin") as logs, TestClient(app):
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
             kept_while_refused = stores.sessions.load(expired.session.session_id) is not None
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
 
         assert (kept_while_refused, stores.sessions.load(expired.session.session_id)) == (True, None)
-        assert [entry["event"] for entry in logs if entry["event"] == "sessions.sweep_refused"] == [
-            "sessions.sweep_refused"
-        ]
+        assert len(logs.events("sessions.sweep_refused")) == 1
 
     def test_a_sweep_that_removed_nothing_logs_nothing(self, swept, scheduler):
         app, stores, expired, _ = swept
         stores.sessions.delete(expired.session.session_id)
-        with structlog.testing.capture_logs() as logs, TestClient(app):
+        with captured("hopin") as logs, TestClient(app):
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
-        assert [entry["event"] for entry in logs if entry["event"] == "sessions.swept"] == []
+        assert logs.events("sessions.swept") == []
 
     def test_a_sweep_that_removed_sessions_logs_only_the_count(self, swept, scheduler):
         app, *_ = swept
-        with structlog.testing.capture_logs() as logs, TestClient(app):
+        with captured("hopin") as logs, TestClient(app):
             asyncio.run(scheduler.advance(SESSION_SWEEP_SECONDS))
-        assert [entry for entry in logs if entry["event"] == "sessions.swept"] == [
-            {"event": "sessions.swept", "log_level": "info", "removed_count": 1}
+        assert fields_of(logs.events("sessions.swept")) == [
+            {"event": "sessions.swept", "level": "info", "removed_count": 1}
         ]
 
 
@@ -597,7 +593,7 @@ def proxied_client(proxied_stack) -> Callable[..., TestClient]:
 
 
 class TestRequestLine:
-    def test_a_request_writes_one_json_line_with_its_route_and_without_its_path(self, sign_in_settings, capsys):
+    def test_a_request_writes_one_json_line_with_its_route_and_without_its_path(self, sign_in_settings):
         settings = sign_in_settings().settings
         app = create_app(
             settings,
@@ -609,19 +605,18 @@ class TestRequestLine:
         )
         probe = secrets.token_urlsafe(8)
 
-        with configured("hopin"), TestClient(app, base_url=TEST_PUBLIC_ORIGIN) as client:
+        with captured("hopin") as logs, TestClient(app, base_url=TEST_PUBLIC_ORIGIN) as client:
             client.get(f"{HEALTH_PATH}?probe={probe}")
 
-        lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-        (request,) = [line for line in lines if line["event"] == REQUEST_EVENT]
+        (request,) = logs.events(REQUEST_EVENT)
         assert request["service"] == "hopin"
         assert request["route"] == HEALTH_PATH
         assert request["status"] == HTTPStatus.OK
         assert isinstance(request["duration_ms"], int | float)
-        assert probe not in json.dumps(request)
+        logs.assert_no_secret(probe)
 
     def test_a_trusted_proxy_makes_the_forwarded_client_the_address_and_the_admitted_person_the_sub(
-        self, proxied_stack, proxied_client, capsys
+        self, proxied_stack, proxied_client
     ):
         member = signed_in_member(proxied_stack.stores, installed_web_auth_config(proxied_stack.app))
         client = proxied_client(
@@ -629,70 +624,69 @@ class TestRequestLine:
             headers={"cookie": member.session.cookie_header, "x-forwarded-for": "198.51.100.7"},
         )
 
-        with configured("hopin"):
+        with captured("hopin") as logs:
             client.get(ACCOUNT_PATH)
 
-        lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-        (request,) = [line for line in lines if line["event"] == REQUEST_EVENT]
+        (request,) = logs.events(REQUEST_EVENT)
         assert request["ip"] == "198.51.100.7"
         assert request["sub"] == member.account.id
 
     @pytest.mark.parametrize(("peer", "forwarded_for", "client_address"), FORWARDED_CLIENT_CASES)
     def test_a_request_the_stack_answers_itself_names_the_client_the_proxies_resolve(
-        self, proxied_client, capsys, peer, forwarded_for, client_address
+        self, proxied_client, peer, forwarded_for, client_address
     ):
         client = proxied_client(peer, headers=forwarding_headers(forwarded_for))
 
-        with configured("hopin"):
+        with captured("hopin") as logs:
             malformed = client.get("/%0a")
 
-        (request,) = lines_of_event(capsys.readouterr().out, REQUEST_EVENT)
+        (request,) = logs.events(REQUEST_EVENT)
         assert malformed.status_code == HTTPStatus.BAD_REQUEST
         assert request["ip"] == client_address
 
     @pytest.mark.parametrize(("peer", "forwarded_for", "client_address"), FORWARDED_CLIENT_CASES)
     def test_a_refused_page_request_names_the_client_the_proxies_resolve(
-        self, proxied_client, capsys, peer, forwarded_for, client_address
+        self, proxied_client, peer, forwarded_for, client_address
     ):
         client = proxied_client(peer, headers=forwarding_headers(forwarded_for))
 
-        with configured("hopin"):
+        with captured("hopin") as logs:
             client.get(ACCOUNT_PATH)
 
-        (request,) = lines_of_event(capsys.readouterr().out, REQUEST_EVENT)
+        (request,) = logs.events(REQUEST_EVENT)
         assert request["ip"] == client_address
         assert request["sub"] is None
 
     @pytest.mark.parametrize(("peer", "forwarded_for", "client_address"), FORWARDED_CLIENT_CASES)
     def test_a_socket_session_names_its_person_and_the_client_the_proxies_resolve(
-        self, proxied_stack, proxied_client, capsys, peer, forwarded_for, client_address
+        self, proxied_stack, proxied_client, peer, forwarded_for, client_address
     ):
         member = signed_in_member(proxied_stack.stores, installed_web_auth_config(proxied_stack.app))
         headers = {**handshake_headers(member), **forwarding_headers(forwarded_for)}
         client = proxied_client(peer)
 
-        with configured("hopin"), client, client.websocket_connect(WEBSOCKET_PATH, headers=headers) as socket:
+        with captured("hopin") as logs, client, client.websocket_connect(WEBSOCKET_PATH, headers=headers) as socket:
             socket.send_text(json.dumps({"type": SignalType.JOIN.value}))
             socket.receive_json()
 
-        (session,) = lines_of_event(capsys.readouterr().out, WEBSOCKET_EVENT)
+        (session,) = logs.events(WEBSOCKET_EVENT)
         assert session["sub"] == member.account.id
         assert session["ip"] == client_address
 
     @pytest.mark.parametrize(("peer", "forwarded_for", "client_address"), FORWARDED_CLIENT_CASES)
     def test_a_refused_socket_upgrade_names_no_person_and_the_client_the_proxies_resolve(
-        self, proxied_client, capsys, peer, forwarded_for, client_address
+        self, proxied_client, peer, forwarded_for, client_address
     ):
         client = proxied_client(peer)
         headers = {**handshake_headers(None), **forwarding_headers(forwarded_for)}
 
         with (
-            configured("hopin"),
+            captured("hopin") as logs,
             pytest.raises(WebSocketDisconnect),
             client.websocket_connect(WEBSOCKET_PATH, headers=headers),
         ):
             pass
 
-        (session,) = lines_of_event(capsys.readouterr().out, WEBSOCKET_EVENT)
+        (session,) = logs.events(WEBSOCKET_EVENT)
         assert session["sub"] is None
         assert session["ip"] == client_address

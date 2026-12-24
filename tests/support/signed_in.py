@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from webauth.config import WebAuthConfig
+    from webauth.ports import AccountTheme
     from webauth.testing.single_process_stores import StoredAccount
 
     from tests.support.stores import InThreadIdentity
@@ -58,14 +59,16 @@ def signed_in_member(
     account: StoredAccount | None = None,
     refresh_token: str | None = None,
     account_language: str | None = None,
+    account_theme: AccountTheme | None = None,
     opened_at: datetime | None = None,
 ) -> SignedInMember:
     """A member signed in as sign-in opens a session: webauth's `signed_in_session` for `account`, or for a fresh one.
 
     The account row is HopIn's, which webauth's helper takes as an existing id. With `account` the session is a
     further device of that account. Without `refresh_token` the session holds none, as one opened before HopIn kept
-    them. `account_language` is the tag the issuer gave at sign-in. With `opened_at` the session is opened as if the
-    config's clock read that instant, which makes it older, or already expired; the app keeps its own clock.
+    them. `account_language` is the tag and `account_theme` the choice of light or dark the issuer gave at sign-in.
+    With `opened_at` the session is opened as if the config's clock read that instant, which makes it older, or already
+    expired; the app keeps its own clock.
     """
     if account is None:
         account = new_account(stores)
@@ -76,6 +79,7 @@ def signed_in_member(
         refresh_token=None if refresh_token is None else SecretStr(refresh_token),
         id_token=SecretStr(secrets.token_urlsafe()),
         account_language=account_language,
+        account_theme=account_theme,
     )
     return SignedInMember(account=account, session=session)
 
@@ -87,6 +91,7 @@ def an_older_session(
     *,
     refresh_token: str,
     account_language: str | None = None,
+    account_theme: AccountTheme | None = None,
 ):
     """The stored row of a further session of the member's account, opened an hour before the current one."""
     current = stores.sessions.load(member.session.session_id)
@@ -96,6 +101,7 @@ def an_older_session(
         account=member.account,
         refresh_token=refresh_token,
         account_language=account_language,
+        account_theme=account_theme,
         opened_at=current.created_at - timedelta(hours=1),
     )
     return stores.sessions.load(older.session.session_id)

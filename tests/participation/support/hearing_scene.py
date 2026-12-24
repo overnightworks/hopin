@@ -8,11 +8,25 @@ from http import HTTPStatus
 
 import pytest
 from agents.member import LEASE_SECONDS
-from speech_client.wire import RefusalCode
+from speech_client.hearing import HearingSession
+from speech_client.realtime_wire import TranscriptDelta, error_event
+from speech_client.testing import BareAnswer, Close, Drop, NoAnswer, RefusalAnswer, Say
+from speech_client.wire import RefusalCode, refusal
 
-from hopin.participation.vocabulary import HearingClose, HearingFailure, ParticipationSignal
-from tests.support.fake_speech import Refusal, a_sentence, failing, refused_with
-from tests.support.hearing_socket import SOUND, closed_with, hop, hop_held_until
+from hopin.participation.vocabulary import HearingClose, HearingFailure, HoldOutcome, ParticipationSignal
+from tests.participation.support.speaking import hold_report
+from tests.support.hearing_socket import (
+    ITEM,
+    SOUND,
+    a_sentence,
+    a_voice_that_lasts,
+    closed_with,
+    hop,
+    hop_held_until,
+    session_number,
+    wait_for_audio,
+)
+from tests.support.waiting import wait_for
 
 AUDIENCE_SCOPE = "speech-audience"
 
@@ -24,15 +38,24 @@ async def heard(participation, seat, text, began_at=0.0, *, ends_turn=True):
     await participation.heard(seat, text, began_at=began_at, item_id=item_id, ends_turn=ends_turn)
 
 
+def frames_taken_by_the_client(monkeypatch):
+    """The sound frames the route hands the speech client from here on, each listed once the client took it."""
+    taken = []
+    send = HearingSession.send
+
+    def take(session, pcm):
+        send(session, pcm)
+        taken.append(pcm)
+
+    monkeypatch.setattr(HearingSession, "send", take)
+    return taken
+
+
 def entries_of(scene, token=None, room_id=None):
     answer = scene.call.window(
         scene.token if token is None else token, scene.owner.room_id if room_id is None else room_id
     )
     return json.loads(answer["result"]["contents"][0]["text"])["entries"]
-
-
-def header_of(session, name):
-    return next(value for header, value in session.headers.items() if header.lower() == name.lower())
 
 
 def lose_the_held_token(scene):
@@ -66,15 +89,14 @@ def switch_on_and_hear_the_seats_told(scene):
     return scene.owner.frame_of_type(ParticipationSignal.HEARD_SEATS.value)["seats"]
 
 
-def hear_one_sentence(scene, fake_speech, text="Guten Tag", *, session_number=1, **sentence):
+def hear_one_sentence(scene, fake_speech, text="Guten Tag", *, number=1, **sentence):
     """A hop in which the service hears one sentence and ends in order; the code the browser's socket closed with.
-    The hop is the service's `session_number`-th session."""
+    The hop is the service's `number`-th session."""
     with hop(scene) as socket:
         socket.send_bytes(SOUND)
-        session = fake_speech.sessions.wait_for(session_number)
-        for event in a_sentence(text, **sentence):
-            session.say(event)
-        session.hang_up()
+        session = session_number(fake_speech, number)
+        session.play(Say(*a_sentence(text, **sentence)))
+        session.play(Close())
         return closed_with(socket)
 
 
@@ -107,7 +129,7 @@ def a_hop_the_service_answers_with(answer):
     """The drive of a hop whose opening the service answers with `answer`; the code its socket closed with."""
 
     def drive(scene, fake_speech):
-        fake_speech.refusal = answer
+        fake_speech.answer_upgrades(answer)
         with hop(scene) as socket:
             socket.send_bytes(SOUND)
             return closed_with(socket)
@@ -118,13 +140,22 @@ def a_hop_the_service_answers_with(answer):
 def a_hop_the_service_breaks(scene, fake_speech):
     with hop(scene) as socket:
         socket.send_bytes(SOUND)
-        fake_speech.sessions.wait_for(1).say(failing(RefusalCode.UNAVAILABLE))
+        session_number(fake_speech, 1).play(Say(error_event(RefusalCode.UNAVAILABLE)))
         return closed_with(socket)
 
 
+@contextmanager
+def stopped(fake_speech):
+    """The service is down while the block runs: nothing listens on its port."""
+    fake_speech.__exit__(None, None, None)
+    try:
+        yield
+    finally:
+        fake_speech.__enter__()
+
+
 def a_hop_to_a_service_that_is_down(scene, fake_speech):
-    fake_speech.stop()
-    with hop(scene) as socket:
+    with stopped(fake_speech), hop(scene) as socket:
         socket.send_bytes(SOUND)
         return closed_with(socket)
 
@@ -142,7 +173,7 @@ def a_hop_whose_token_is_lost(scene, fake_speech):
 
 
 def a_hop_whose_connection_the_service_closes_on_the_upgrade(scene, fake_speech):
-    fake_speech.hangs_up = True
+    fake_speech.answer_upgrades(NoAnswer())
     with hop(scene) as socket:
         socket.send_bytes(SOUND)
         return closed_with(socket)
@@ -151,20 +182,20 @@ def a_hop_whose_connection_the_service_closes_on_the_upgrade(scene, fake_speech)
 def a_hop_whose_service_stays_unavailable(scene, fake_speech):
     with hop(scene) as socket:
         socket.send_bytes(SOUND)
-        first = fake_speech.sessions.wait_for(1)
-        first.wait_for_audio(1)
-        fake_speech.refusal = refused_with(RefusalCode.UNAVAILABLE)
-        first.drop()
+        first = session_number(fake_speech, 1)
+        wait_for_audio(first, 1)
+        fake_speech.answer_upgrades(RefusalAnswer(refusal(RefusalCode.UNAVAILABLE)))
+        first.play(Drop())
         return closed_with(socket)
 
 
-REFUSED = refused_with(RefusalCode.FORBIDDEN)
+REFUSED = RefusalAnswer(refusal(RefusalCode.FORBIDDEN))
 
 # Each end that leaves a seat not heard: its drive, the code the browser's socket closes with and the state every seat
 # is told.
 ENDS_NOT_HEARD = [
     pytest.param(
-        a_hop_the_service_answers_with(refused_with(RefusalCode.BUSY, headers=(("Retry-After", "2"),))),
+        a_hop_the_service_answers_with(RefusalAnswer(refusal(RefusalCode.BUSY), retry_after_seconds=2)),
         HearingClose.BUSY,
         HearingFailure.BUSY,
         id="busy",
@@ -173,7 +204,7 @@ ENDS_NOT_HEARD = [
         a_hop_the_service_answers_with(REFUSED), HearingClose.SERVICE_FAILED, HearingFailure.FAILED, id="refused"
     ),
     pytest.param(
-        a_hop_the_service_answers_with(Refusal(HTTPStatus.OK)),
+        a_hop_the_service_answers_with(BareAnswer(HTTPStatus.OK)),
         HearingClose.SERVICE_FAILED,
         HearingFailure.FAILED,
         id="off_the_wire",
@@ -199,3 +230,46 @@ ENDS_NOT_HEARD = [
         id="the_service_stays_unavailable_after_a_drop",
     ),
 ]
+
+
+def window_when(scene, condition):
+    """The agent's window once `condition` holds of it; the server handles the service's events on its own thread."""
+    return wait_for(scene.window, condition)
+
+
+def lasts(session):
+    """The service's events of a person's voice that has lasted its bound."""
+    session.play(Say(*a_voice_that_lasts()))
+
+
+def seat_stops(scene, played_seconds=0.0):
+    """Each seat of the call reports that its player holds the sound of the hold it was told, `played_seconds` in."""
+    for seat in (scene.owner, scene.member):
+        held = seat.frame_of_type(ParticipationSignal.AGENT_HELD.value)
+        outcome = HoldOutcome.HELD_AFTER_END if held["plays_out"] else HoldOutcome.HELD
+        seat.send(hold_report(held, outcome, voice_id=held["voice_id"], played_seconds=played_seconds))
+
+
+def partial_of(scene, text):
+    return lambda window: "talked_over" in window and window["talked_over"]["speech"][0]["text"] == text
+
+
+def says_a_word(scene, session, word="Moment"):
+    """The person says a word in the turn that talks over the agent, which the window shows as their partial, so no
+    hold of that talk-over goes on by itself."""
+    session.play(Say(TranscriptDelta(item_id=ITEM, delta=word)))
+    window_when(scene, partial_of(scene, word))
+
+
+def talks_over_until_held(scene, fake_speech, played_seconds=0.0, *, number=1):
+    """A person talks over the agent's playing sentence with a word, each seat stops its sound `played_seconds` in and
+    the person's hop ends: the agent is held, nobody speaks and no hold goes on by itself."""
+    with hop(scene) as socket:
+        socket.send_bytes(SOUND)
+        session = session_number(fake_speech, number)
+        lasts(session)
+        says_a_word(scene, session)
+        seat_stops(scene, played_seconds)
+        window_when(scene, lambda window: "interrupted" in window)
+        session.play(Close())
+        closed_with(socket)

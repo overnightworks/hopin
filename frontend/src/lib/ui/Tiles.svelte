@@ -12,7 +12,6 @@
         chairStyles,
         compactChips,
         hearingMarksOf,
-        isCompactEarMark,
         isNarrowTile,
         remoteTiles,
         tileIdOf,
@@ -32,13 +31,15 @@
     let kitWords = $state<KitWords>();
     let agentTileWidths = $state<Record<string, number>>({});
     let remoteTileWidths = $state<Record<string, number>>({});
+    let remoteTileHeights = $state<Record<string, number>>({});
 
-    // A record of widths keeps only the tiles still shown; the effect follows the tiles, not the widths it prunes.
+    // A record of sizes keeps only the tiles still shown; the effect follows the tiles, not the sizes it prunes.
     $effect(() => {
         const shown = new Set(remoteTiles.map((tile) => tile.id));
         const shownAgents = new Set(agentTiles.keys());
         untrack(() => {
             remoteTileWidths = Object.fromEntries(Object.entries(remoteTileWidths).filter(([id]) => shown.has(id)));
+            remoteTileHeights = Object.fromEntries(Object.entries(remoteTileHeights).filter(([id]) => shown.has(id)));
             agentTileWidths = Object.fromEntries(
                 Object.entries(agentTileWidths).filter(([key]) => shownAgents.has(key)),
             );
@@ -52,6 +53,7 @@
 {#each remoteTiles as tile (tile.id)}
     <div
         bind:clientWidth={remoteTileWidths[tile.id]}
+        bind:clientHeight={remoteTileHeights[tile.id]}
         class="tile"
         class:speaking={tile.isSpeaking}
         class:placed={chairStyles.has(tileIdOf(tile.id))}
@@ -91,7 +93,11 @@
             <HearingMarks
                 marks={hearingMarksOf(tile.id)}
                 person={tile.name}
-                compact={isCompactEarMark(remoteTileWidths[tile.id], chairStyles.has(tileIdOf(tile.id)))}
+                tile={{
+                    width: remoteTileWidths[tile.id],
+                    height: remoteTileHeights[tile.id],
+                    placed: chairStyles.has(tileIdOf(tile.id)),
+                }}
                 words={kitWords}
             />
         {/if}

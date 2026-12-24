@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 from agents.floor import Floor, HoldChoice, cut_line
 from agents.member import ContinueSpeakingRefusal, SpeakRefusal
 
-from hopin.participation.sentence_sound import MILLISECONDS_PER_SECOND, SoundMarks, milliseconds
+from hopin.participation.sentence_sound import MILLISECONDS_PER_SECOND, ArrivedSound, SoundMarks, milliseconds
 from hopin.participation.vocabulary import (
     HOLD_STOP_BOUND_SECONDS,
     AgentRefusal,
@@ -33,13 +33,14 @@ type SpeakResult = SpeakStarted | AgentRefusal | SpeakRefusal | SpeakFallback
 @dataclass(frozen=True)
 class QueuedSentence:
     """A sentence that waits or plays: its text, the mood its agent's figure shows while it plays, its sound's place in
-    the store, which grows while `filling` reads the renderer's stream, how long it plays or why its stream broke off
-    once that is known (`ended`), the word marks that stream gathered, and its speaker's answer, which is that it
-    started, or why it never does."""
+    the store, which grows while `filling` reads the renderer's stream, how long the sound that has arrived plays, how
+    long it plays or why its stream broke off once that is known (`ended`), the word marks that stream gathered, and its
+    speaker's answer, which is that it started, or why it never does."""
 
     text: str
     mood: FigureMood | None
     voice: StoredVoice
+    sound: ArrivedSound = field(repr=False, compare=False)
     marks: SoundMarks = field(repr=False, compare=False)
     ended: asyncio.Future[int | VoiceFailure] = field(repr=False, compare=False)
     filling: asyncio.Task[None] = field(repr=False, compare=False)
@@ -118,15 +119,17 @@ class SpeakingQueue:
     """One agent's sentences, kept from its first one until its speaking ends; the queue itself names that span. Its
     `floor` orders them and holds them. The playing or held sentence has played `played` seconds in the runs before the
     one that began at `resumed_at`, which none does while it is held. `hold_timer` is the step of the `agent_hold.ended`
-    line of the hold that stands, which the end of the hold hands on. `stopping` is the id of a hold that arose over a
-    playing sentence and is not placed yet: the floor states no id until it is. `finishing` is the play to its end
-    that such a hold lets its sentence have, `played_out` says its end came, and `reported` that the seats reported
+    line of the hold that stands, which the end of the hold hands on. `silence` is the step of the `agent_silence.ended`
+    line while the agent says nothing after a sentence that ended by itself. `stopping` is the id of a hold that arose
+    over a playing sentence and is not placed yet: the floor states no id until it is. `finishing` is the play to its
+    end that such a hold lets its sentence have, `played_out` says its end came, and `reported` that the seats reported
     before it did.
     `waiting_call` is the call of the one choice that waits for the talk-over, the floor's `choice_waits`."""
 
     agent: DialedAgent
-    floor: Floor[WaitingSentence] = field(default_factory=Floor)
+    floor: Floor[WaitingSentence]
     hold_timer: StepTimer | None = None
+    silence: StepTimer | None = None
     played: float = 0.0
     resumed_at: float | None = None
     stopping: str | None = None
@@ -141,8 +144,18 @@ class SpeakingQueue:
         return self.floor.hold_id if self.stopping is None else self.stopping
 
     def played_at(self, now: float) -> float:
-        """The seconds the playing sentence has played at `now`, on the clock of the deadlines."""
-        return self.played if self.resumed_at is None else self.played + now - self.resumed_at
+        """The seconds the playing sentence has played at `now`, on the clock of the deadlines, never more than the
+        sound that has arrived of it plays: past that it has run dry and the seats wait for the rest."""
+        played = self.played if self.resumed_at is None else self.played + now - self.resumed_at
+        return played if (started := self.started) is None else min(played, started.sound.seconds)
+
+    def sound_arrived(self, sentence: QueuedSentence, seconds: float, now: float) -> None:
+        """A chunk that plays `seconds` arrived at `now` of the sentence's sound. While the sentence plays, the time
+        its sound had run dry before it is none the sentence has played, for the seats play the chunk from its
+        arrival."""
+        if self.started is sentence and self.resumed_at is not None:
+            self.played, self.resumed_at = self.played_at(now), now
+        sentence.sound.seconds += seconds
 
     def freeze(self, now: float, *, at: float | None = None) -> None:
         """The playing sentence stops running: it keeps the seconds it has played at `now`, or `at` when its sound is

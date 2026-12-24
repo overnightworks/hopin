@@ -31,6 +31,7 @@ def seed_session(stores: PostgresStores, session_id: str, expires_at: datetime, 
         refresh_token=None,
         id_token=None,
         account_language=None,
+        account_theme=None,
     )
 
 
@@ -146,6 +147,7 @@ def test_a_delete_waits_for_an_open_sign_in_entry_and_takes_the_session_that_ent
             refresh_token=None,
             id_token=None,
             account_language=None,
+            account_theme=None,
         )
     deleting.join(WAIT_SECONDS)
 

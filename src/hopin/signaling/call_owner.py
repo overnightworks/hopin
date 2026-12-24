@@ -24,7 +24,7 @@ from hopin.config.constants import (
     SESSION_RECHECK_SECONDS,
 )
 from hopin.signaling.every_step import run_every_step
-from hopin.signaling.transition import Change
+from hopin.signaling.transition import Change, failure_fields
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -141,15 +141,20 @@ class CallOwner:
             nonlocal known
             if hold.generation != known:
                 known = hold.generation
+                self._lease.held_as(hold)
                 await self.close_sockets_of_old_generations()
 
         return step
 
     async def _serve_lapses(self) -> None:
-        async def handle(lapse: Lapse) -> None:
-            await self.free(lapse.generation)
+        await self._lease.leases.serve_lapses(self.serve_lapse, every=timedelta(seconds=CALL_LAPSE_SWEEP_SECONDS))
 
-        await self._lease.leases.serve_lapses(handle, every=timedelta(seconds=CALL_LAPSE_SWEEP_SECONDS))
+    async def serve_lapse(self, lapse: Lapse) -> None:
+        """Free a lapsed generation. This process's own waits until its lease holds a new one: only then do its leaves
+        commit, so the sockets this lapse closes do not close before a page can be served again."""
+        if lapse.holder == self._lease.holder:
+            await self._lease.moved_past(lapse.generation)
+        await self.free(lapse.generation)
 
     def _note_lapse_service_end(self, lapse_service: asyncio.Task[None]) -> None:
         """The lapse service runs until its stop; it ending otherwise is loud, and the process stops being live."""
@@ -191,7 +196,7 @@ class CallOwner:
         seats = await self._handler.calls.store.seats_of_generation(generation)
         await run_every_step(
             (partial(self._leave_by_lapse, peer_id) for peer_id, _ in seats),
-            lambda failure: logger.warning("call_owner.lapse_leave_failed", error_type=type(failure).__name__),
+            lambda failure: logger.warning("call_owner.lapse_leave_failed", **failure_fields(failure)),
         )
 
     async def _leave_by_lapse(self, peer_id: PeerId) -> None:

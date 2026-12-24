@@ -1,7 +1,8 @@
 import secrets
 
 import pytest
-from speech_client.wire import SPEECH_PATH, RefusalCode, VoiceId
+from speech_client.testing import AudioAnswer, RefusalAnswer, Sentence
+from speech_client.wire import RefusalCode, VoiceId, refusal
 
 from hopin.agent.speech_settings import SpeechSettings
 from hopin.config.constants import SignalType
@@ -11,8 +12,9 @@ from hopin.participation.vocabulary import VOICE_PATH
 from tests.game.support.call_world import asked, serving_call
 from tests.game.support.fake_agent_backend import FakeAgentBackend, Succeeds
 from tests.support.issuer import build_issuer, grant_types
-from tests.support.loopback_origin import ARRIVAL_CAP_SECONDS, Origin
-from tests.support.speech_origin import AUDIENCE_SCOPE, SPOKEN_WAV, chunked_wav, refusal_answer, speaking
+from tests.support.loopback_origin import ARRIVAL_CAP_SECONDS
+from tests.support.speech_origin import AUDIENCE_SCOPE, SPOKEN_WAV
+from tests.support.waiting import wait_for
 
 pytestmark = pytest.mark.integration
 
@@ -23,16 +25,14 @@ VOICE_TYPE = GameSignal.GAME_VOICE.value
 
 
 @pytest.fixture
-def origin():
-    origin = Origin()
-    speaking(origin, chunked_wav(SPOKEN_WAV))
-    yield origin
-    origin.close()
+def fake_speech(fake_speech):
+    fake_speech.answer_speech(AudioAnswer(Sentence((SPOKEN_WAV,))))
+    return fake_speech
 
 
 @pytest.fixture
-def speech(origin):
-    return SpeechSettings(origin=origin.base_url, voice=VoiceId.THORSTEN, audience_scope=AUDIENCE_SCOPE)
+def speech(fake_speech):
+    return SpeechSettings(origin=fake_speech.origin, voice=VoiceId.THORSTEN, audience_scope=AUDIENCE_SCOPE)
 
 
 @pytest.fixture
@@ -132,7 +132,7 @@ class TestTheVoiceInARealCall:
 
 class TestWithoutTheVoice:
     def test_without_speech_configured_a_line_is_text_only_and_no_workload_token_is_asked_for(
-        self, sign_in_settings, backend, origin
+        self, sign_in_settings, backend, fake_speech
     ):
         """GM-34: Without speech configured a line is text only and no workload token is asked for."""
         sign_in = sign_in_settings()
@@ -144,16 +144,23 @@ class TestWithoutTheVoice:
             assert guest.frames(3) == asked(guest, FIRST)
             guest.answer("Lissabon")
 
-        assert (grant_types(call.issuer), origin.requests) == (["refresh_token"], [])
+        assert (grant_types(call.issuer), fake_speech.speech_requests, fake_speech.health_requests) == (
+            ["refresh_token"],
+            (),
+            (),
+        )
 
     @pytest.mark.parametrize(
         "answer",
-        [refusal_answer(RefusalCode.BUSY, retry_after_seconds=2), refusal_answer(RefusalCode.FORBIDDEN)],
+        [
+            RefusalAnswer(refusal(RefusalCode.BUSY), retry_after_seconds=2),
+            RefusalAnswer(refusal(RefusalCode.FORBIDDEN)),
+        ],
         ids=["busy", "refused"],
     )
-    def test_a_service_that_refuses_leaves_the_line_as_text_and_the_quiz_goes_on(self, call, origin, answer):
+    def test_a_service_that_refuses_leaves_the_line_as_text_and_the_quiz_goes_on(self, call, fake_speech, answer):
         """GM-34: A service that refuses leaves the line as text and the quiz goes on."""
-        speaking(origin, answer)
+        fake_speech.answer_speech(answer)
         _host, guest, _ = call.host_and_guest()
 
         guest.start()
@@ -161,7 +168,7 @@ class TestWithoutTheVoice:
         guest.answer("Lissabon")
 
         assert guest.frames(1)[0]["type"] == GameSignal.GAME_ANSWER_COUNT.value
-        assert origin.received[SPEECH_PATH].wait(ARRIVAL_CAP_SECONDS)
+        wait_for(lambda: fake_speech.speech_requests, seconds=ARRIVAL_CAP_SECONDS)
 
 
 class TestSigningInForTheVoice:

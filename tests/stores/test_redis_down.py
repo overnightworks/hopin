@@ -1,9 +1,8 @@
-import json
 import socket
 from http import HTTPStatus
 
 import pytest
-from logline.testing import configured
+from logline.testing import captured
 
 from hopin.agent.mcp import PLACE_SUBSCRIPTION_TIMED_OUT_EVENT, ParticipationFeature
 from hopin.config.constants import HEALTH_PATH, LOGIN_PATH
@@ -68,11 +67,10 @@ class TestRedisDown:
         assert served_without_redis.get(HEALTH_PATH).status_code == HTTPStatus.SERVICE_UNAVAILABLE
 
     def test_a_start_whose_place_subscription_never_comes_up_fails_and_logs_its_wait_once_through_the_real_logger(
-        self, started_without_subscription, capsys
+        self, started_without_subscription
     ):
-        with configured("hopin"), pytest.raises(TimeoutError), started_without_subscription:
+        with captured("hopin") as logs, pytest.raises(TimeoutError), started_without_subscription:
             pass
 
-        lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
-        (timed_out,) = [line for line in lines if line["event"] == PLACE_SUBSCRIPTION_TIMED_OUT_EVENT]
+        (timed_out,) = logs.events(PLACE_SUBSCRIPTION_TIMED_OUT_EVENT)
         assert timed_out["wait_ms"] == SHORT_SUBSCRIPTION_WAIT_MS

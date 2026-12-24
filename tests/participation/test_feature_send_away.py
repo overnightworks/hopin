@@ -8,7 +8,6 @@ import pytest_asyncio
 from agents.calling import ControlRefusal
 from agents.member import LEASE_SECONDS
 
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import AgentRefusal, ParticipationSignal
 from tests.participation.support.own_accounts import (
     AGENT,
@@ -24,24 +23,23 @@ from tests.participation.support.own_accounts import (
     let_reads_start,
     offers_sent_to,
 )
+from tests.support.callers import callers_of
 from tests.support.signaling_fakes import ROOM_LIMIT
 
-pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.asyncio,
+    pytest.mark.usefixtures("guest_may_call_the_owners_agents"),
+]
 
 LEFT = ParticipationSignal.AGENT_LEFT
 OFFERS = ParticipationSignal.AGENT_OFFERS
 REFUSED = ParticipationSignal.AGENT_REFUSED
 
 
-@pytest.fixture(autouse=True)
-def members(groups_of_seat):
-    """The seat of `guest` belongs to the adders group; the host, the owner and a bystander do not."""
-    groups_of_seat["guest"] = frozenset({AGENT_ADDERS_GROUP})
-
-
 @dataclass
 class Call:
-    """The host's call, the owner in it and a member of the adders group who called the owner's agent, which joined."""
+    """The host's call, the owner in it, and their agent, joined: a member of the owner's callers group called it."""
 
     participation: object
     host: object
@@ -151,18 +149,41 @@ class TestAMemberSendsTheAgentAway:
             len(await call.participation.standings_of(AGENT)),
         ) == ([OFFERS.value, REFUSED.value], [ControlRefusal.NOT_ALLOWED.value], [], 1)
 
-    async def test_a_failed_read_refuses_send_away_unavailable_and_the_agent_stays(self, call, groups_of_seat):
-        """CALL-349: a failed read refuses send away unavailable and the agent stays."""
+    async def test_a_failed_read_refuses_send_away_unavailable_and_the_row_stays_for_the_next_press(
+        self, call, groups_of_seat
+    ):
+        """CALL-349, CALL-348, CALL-450, CALL-485: a failed read refuses each press, the agent and its here row stay,
+        and a press once the read succeeds sends it away."""
         groups_of_seat["guest"] = None
         seen = len(call.member.frames(OFFERS, REFUSED))
 
+        await call.press(call.member)
         await call.press(call.member)
 
         assert (
             kinds_sent_after(call.member, seen),
             refusals_sent_to(call.member),
+            here_told_to(call.member),
             len(await call.participation.standings_of(AGENT)),
-        ) == ([OFFERS.value, REFUSED.value], [ControlRefusal.TRY_AGAIN.value], 1)
+        ) == ([REFUSED.value] * 2, [ControlRefusal.TRY_AGAIN.value] * 2, [call.agent.agent_id], 1)
+
+        groups_of_seat["guest"] = callers_of(OWNER)
+        await call.press(call.member)
+
+        assert await call.participation.standings_of(AGENT) == ()
+
+    async def test_the_next_read_after_a_failed_one_takes_the_here_row_of_a_revoked_member(
+        self, link, call, groups_of_seat
+    ):
+        """CALL-485: the groups a failed read leaves are due, and a read that finds the group gone takes the row."""
+        groups_of_seat["guest"] = None
+        await call.press(call.member)
+        groups_of_seat["guest"] = frozenset()
+
+        await link.join("stranger", call.room_id)
+        await let_reads_finish()
+
+        assert here_told_to(call.member) == []
 
     async def test_a_member_sends_away_an_agent_whose_owners_seat_waits_to_resume(self, call):
         """CALL-344: a member sends away an agent whose owners seat waits to resume."""
@@ -189,7 +210,7 @@ class TestTheOwnersAndTheHostsSeats:
     async def test_the_owner_and_the_host_send_it_away_while_reads_fail_and_start_none(
         self, call, groups_of_seat, group_reads, sender
     ):
-        """CALL-348: the owner and the host send it away while reads fail and start none."""
+        """CALL-450: the owner and the host send it away while reads fail and start none."""
         browser = getattr(call, sender)
         groups_of_seat[browser.name] = None
         reads_before = len(group_reads)
@@ -237,7 +258,7 @@ class TestASeatThatMayNot:
 class TestAPressWhoseReadIsStillRunning:
     @pytest_asyncio.fixture
     async def pressing(self, call, link, groups_of_seat, group_reads):
-        """A second seat presses while its read, which finds it in the adders group, is held back."""
+        """A second seat presses while its read, which finds it in the owner's callers group, is held back."""
         second = await link.join("second", call.room_id)
         await let_reads_finish()
         groups_of_seat["second"] = held = HeldRead()
@@ -354,7 +375,7 @@ class TestWhoIsToldItMayBeSentAway:
             [],
         ]
 
-    async def test_the_control_shows_to_an_owner_who_may_only_send_its_agent_away(self, call, link):
+    async def test_the_control_shows_to_an_owner_in_no_callers_group_whose_agent_is_here(self, call, link):
         """CALL-367: The control shows to a seat that has a here row, and says the place is full when none is free."""
         assert (control_shown_to(call.owner), full_told_to(call.owner)) == (True, False)
 

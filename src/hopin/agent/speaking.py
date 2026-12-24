@@ -28,6 +28,7 @@ from speech_client.speak import (
     Refused,
     SpeakingBounds,
     Spoken,
+    SpokenChunk,
     StreamFailure,
     Unreachable,
     speak,
@@ -47,6 +48,7 @@ from speech_client.wire import (
     Speech,
     StreamFormat,
     VoiceId,
+    Word,
 )
 from webauth.oidc import OidcRefusal
 
@@ -55,10 +57,12 @@ from hopin.agent.workload_token import workload_token
 from hopin.participation.sentence_sound import (
     MILLISECONDS_PER_SECOND,
     RenderedSentence,
+    SoundChunk,
     SoundLength,
     SoundPiece,
+    SpokenSound,
+    VoiceSentenceMarks,
     WordEnd,
-    WordMarks,
     milliseconds,
 )
 from hopin.participation.vocabulary import VoiceFailure, VoiceRefusedError
@@ -70,7 +74,7 @@ if TYPE_CHECKING:
     from webauth.oidc import OidcRelyingParty
 
     from hopin.agent.hearing_token import HearingTokens
-    from hopin.participation.participants import Person
+    from hopin.participation.person import Person
 
 _STEPS: Final = logging.getLogger(__name__)
 
@@ -161,7 +165,7 @@ class SpeechRenderer:
         pieces = self._pieces(items)
         first = await anext(pieces)
         # The client ends a stream with a length only after a chunk.
-        return first if isinstance(first, VoiceFailure) else RenderedSentence(cast("bytes", first), pieces)
+        return first if isinstance(first, VoiceFailure) else RenderedSentence(cast("SoundChunk", first), pieces)
 
     @property
     def _bounds(self) -> SpeakingBounds:
@@ -174,7 +178,7 @@ class SpeechRenderer:
         return workload.get_secret_value()
 
     async def _pieces(self, items: Generator[MarkedPreferenceStreamItem]) -> AsyncGenerator[SoundPiece]:
-        """The stream's chunks and the word marks that follow them, read in one worker thread as they arrive, and its
+        """The stream's chunks and the marks that follow them, read in one worker thread as they arrive, and its
         end: the sound's length, or the failure that broke it off."""
         arrived: asyncio.Queue[MarkedPreferenceStreamItem | Exception] = asyncio.Queue()
         stopped = threading.Event()
@@ -191,10 +195,10 @@ class SpeechRenderer:
                 item = await arrived.get()
                 if isinstance(item, Exception):
                     raise item
-                if isinstance(item, bytes):
-                    yield item
+                if isinstance(item, SpokenChunk):
+                    yield SoundChunk(item.wav, item.seconds)
                 elif isinstance(item, SentenceMarks):
-                    yield _word_marks(item)
+                    yield _voice_sentence_marks(item)
                 elif not isinstance(item, VoiceChosen):
                     yield self._end_of(item)
                     return
@@ -215,11 +219,17 @@ class SpeechRenderer:
         return _failure_of(ending)
 
 
-def _word_marks(marks: SentenceMarks) -> WordMarks:
-    """The ends of the words speech proved for a voice sentence, none where it proved none."""
-    if marks.words is None:
-        return WordMarks(None)
-    return WordMarks(tuple(WordEnd(word.end_char, milliseconds(word.end)) for word in marks.words))
+def _voice_sentence_marks(marks: SentenceMarks) -> VoiceSentenceMarks:
+    sounds = tuple(SpokenSound(sound.ipa, sound.start, sound.end) for sound in marks.sounds or ())
+    return VoiceSentenceMarks(_word_ends(marks.words), sounds)
+
+
+def _word_ends(words: tuple[Word, ...] | None) -> tuple[WordEnd, ...] | None:
+    """The ends of the words speech proved, none where it proved none or an end has no finite number of
+    milliseconds."""
+    if words is None or not all(math.isfinite(word.end * MILLISECONDS_PER_SECOND) for word in words):
+        return None
+    return tuple(WordEnd(word.end_char, milliseconds(word.end)) for word in words)
 
 
 def _failure_of(outcome: StreamFailure) -> VoiceFailure:
@@ -316,13 +326,26 @@ class AgentVoice:
         of the voices speaks and for a style none of them takes; speech's own refusal of the style raises the latter
         too."""
         preference = self._preference(voices)
-        spoken_language = spoken_language_of(language, preference)
-        if style is not None and not any(VOICES[voice].takes_instructions for voice in preference):
-            raise StyleUnavailableError
+        spoken_language = self._spoken_language(preference, language, style)
         token = self._tokens.held(agent)
         if token is None:
             return None
         return await self._renderer.stream(text, token.get_secret_value(), spoken_language, preference, style)
+
+    def can_be_asked(
+        self, agent: Person, voices: tuple[str, ...], *, language: str | None = None, style: str | None = None
+    ) -> bool:
+        """What `render` checks before it asks speech, without asking it: the same refusals of the language and the
+        style are raised, and no when no token is held for the agent."""
+        self._spoken_language(self._preference(voices), language, style)
+        return self._tokens.held(agent) is not None
+
+    def _spoken_language(self, preference: tuple[VoiceId, ...], language: str | None, style: str | None) -> Language:
+        """The language the voices of `preference` speak a sentence in, unless one of them cannot: see `render`."""
+        spoken_language = spoken_language_of(language, preference)
+        if style is not None and not any(VOICES[voice].takes_instructions for voice in preference):
+            raise StyleUnavailableError
+        return spoken_language
 
     async def offers(self, voices: tuple[str, ...]) -> bool:
         """Whether speech's health offers one of the agent's `voices`, the configured voice for none, ready now; no

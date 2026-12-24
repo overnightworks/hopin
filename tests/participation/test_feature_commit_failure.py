@@ -55,7 +55,7 @@ pytestmark = [
     pytest.mark.integration,
     pytest.mark.asyncio,
     pytest.mark.hears,
-    pytest.mark.usefixtures("owner_and_guest_add_agents"),
+    pytest.mark.usefixtures("guest_may_call_the_owners_agents"),
 ]
 
 HOST = person_named("host")
@@ -101,7 +101,7 @@ def not_hearing_told_to(browser):
 @pytest_asyncio.fixture
 async def invited(link, participation, listeners):
     """The owner hosts a call and has added the owner's agent, which holds the invitation: the owner, a member of the
-    adders group and the arguments of the agent's accept."""
+    owner's callers group and the arguments of the agent's accept."""
     owner, member = await owner_and_member_offered_the_agent(link, participation, listeners)
     standing = await add_the_offered_agent(participation, owner)
     return owner, member, acceptance_of_standing(owner.room_id, standing)
@@ -259,6 +259,22 @@ class TestAnAgentsPlace:
 
 
 class TestTheEarMarksOfAFailedCommit:
+    async def test_a_busy_end_whose_commit_fails_leaves_no_busy_and_no_wait(
+        self, link, participation, joined, call_store, monkeypatch, deadlines
+    ):
+        """CALL-372: A busy and its wait commit together, so a commit that fails leaves neither."""
+        owner, _member, _agent = joined
+        handle = await participation.open_hearing(person_named(owner.name), owner.peer_id, lambda agent: True)
+        fail_next_commit(call_store, monkeypatch, when=carrying(HEARD_SEATS.value))
+        known = asyncio.all_tasks()
+
+        with structlog.testing.capture_logs():
+            participation.hop_failed(handle, ServiceBusy(BUSY_WAIT_SECONDS))
+            await announced_since(known)
+        third = await link.join("third", owner.room_id)
+
+        assert (not_hearing_told_to(third), busy_wait_pending(deadlines, owner)) == ([None], False)
+
     async def test_a_leave_whose_commit_fails_keeps_the_seats_busy_reason_and_its_wait(
         self, link, participation, joined, call_store, monkeypatch, deadlines
     ):
@@ -334,13 +350,13 @@ class TestAnOffersTelling:
 
 class TestASentencesAnnouncement:
     async def test_a_sentence_announcement_whose_commit_fails_tells_no_window_change_for_the_sentences_start(
-        self, participation, call, member_hearing, window_changes, call_store, monkeypatch
+        self, participation, hops, call, member_hearing, window_changes, call_store, monkeypatch
     ):
-        room_id = await a_record_that_outlives_the_talk_over(participation, call, member_hearing)
+        room_id = await a_record_that_outlives_the_talk_over(participation, hops, call, member_hearing)
         window_changes.clear()
         fail_next_commit(call_store, monkeypatch, when=carrying(ParticipationSignal.AGENT_LINE.value))
 
-        await plays_zwei_when_the_guests_turn_ends(participation, call, room_id)
+        await plays_zwei_when_the_guests_turn_ends(participation, hops, call, room_id)
 
         assert window_changes == [
             (GUEST, room_id),  # the guest's words reach the record
@@ -368,20 +384,20 @@ class TestAFrameWhoseCommitFails:
         assert [saying.text for saying in window_of(participation, guest).lines] == lines
 
     async def test_a_hold_report_whose_commit_fails_counts_for_nothing(
-        self, call, participation, scheduler, call_store, monkeypatch, capsys
+        self, call, participation, hops, scheduler, call_store, monkeypatch, capsys
     ):
         host, guest, _mozart, _salieri = call
         room_id = room_of(host)
         with configured("hopin"):
             await speak(participation, room_id=room_id, render=LONG)
             await scheduler.advance(PLAYED_BEFORE_THE_HOLD_SECONDS)
-            await talks_over(participation, room_id, guest.peer_id)
+            await talks_over(participation, hops, room_id, guest.peer_id)
             fail_next_commit(call_store, monkeypatch, when=acting_for(host))
 
             await seat_reports(host, HoldOutcome.HELD, PLAYED_BEFORE_THE_HOLD_SECONDS)
             await resumed(host)
             await scheduler.advance(HOLD_REPORT_BOUND_SECONDS)
-            await continues_after_the_talk_over(participation, room_id, guest.peer_id)
+            await continues_after_the_talk_over(participation, hops, room_id, guest.peer_id)
 
         [line] = hold_lines(capsys)
         assert line["seat_report_count"] == 0

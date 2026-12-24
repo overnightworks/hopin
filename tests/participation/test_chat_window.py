@@ -1,15 +1,13 @@
 import pytest
-from agents.member import HoldPlace, HoldPoint, Interrupted
+from agents.member import HoldPlace, HoldPoint, Interrupted, PlaceFloor
 
 from hopin.participation.chat_window import TEXT_BYTES_PER_WINDOW, ChatWindow, LineKind, Saying
-
-pytestmark = pytest.mark.imports_adapter
 
 SURROGATE = "\ud800"
 
 
 def read(window, *, interrupted=None, playing=False):
-    return window.read(interrupted=interrupted, playing=playing)
+    return window.read(interrupted=interrupted, playing=playing, place_floor=PlaceFloor.FREE)
 
 
 def saying(text, *, account="ada", kind=LineKind.PERSON, spoken=False, number=1):

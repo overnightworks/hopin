@@ -35,6 +35,8 @@ from agents.member import (
     Invitation,
     MemberStanding,
     PartialSpeech,
+    Party,
+    PartyKind,
     PlaceEntry,
     PlaceRef,
     PlaceWindow,
@@ -81,12 +83,14 @@ from hopin.participation.figures import (
     fetch_figure,
 )
 from hopin.participation.hearing import Hearing
-from hopin.participation.participants import Caller, OwnAccount, Person
+from hopin.participation.participants import Caller, OwnAccount
+from hopin.participation.person import Person
 from hopin.participation.vocabulary import (
     HEARING_PATH,
     VOICE_PATH,
+    VOICE_SOUNDS_SEGMENT,
 )
-from hopin.participation.voice import VoiceStore, voice_endpoint
+from hopin.participation.voice import VoiceStore, voice_endpoint, voice_sounds_endpoint
 from hopin.signaling.identity import SessionIdentityResolver
 from hopin.signaling.own_turns import OwnTurns
 
@@ -367,6 +371,7 @@ def _window_of(window: WindowRead) -> PlaceWindow:
                 cut=line.cut,
                 continues=line.continues,
                 traceparent=line.traceparent,
+                by=None if line.by is None else Party(principal=_principal_of_person(line.by), kind=PartyKind.AGENT),
             )
             for line in window.lines
         ),
@@ -374,6 +379,7 @@ def _window_of(window: WindowRead) -> PlaceWindow:
         interrupted=window.interrupted,
         went_on=window.went_on,
         voice_state=None if window.voice is None else VoiceState(window.voice.value),
+        place_floor=window.place_floor,
     )
 
 
@@ -611,11 +617,16 @@ class ParticipationFeature:
         )
 
     def _add_voice_route(self, router: APIRouter, participation: Callable[[], Participation]) -> None:
-        """Serve the stored sounds to the signed-in accounts that hold a seat in the sound's room."""
+        """Serve the stored sounds, and their timed sounds, to the signed-in accounts that hold a seat in the sound's
+        room."""
+
+        def holds_seat(account: str, room: str) -> Awaitable[bool]:
+            return participation().holds_seat(account, room)
+
+        path = f"{VOICE_PATH}/{{voice_id}}"
+        router.add_api_route(path, voice_endpoint(self.voices, holds_seat), methods=READ_METHODS)
         router.add_api_route(
-            f"{VOICE_PATH}/{{voice_id}}",
-            voice_endpoint(self.voices, lambda account, room: participation().holds_seat(account, room)),
-            methods=READ_METHODS,
+            f"{path}/{VOICE_SOUNDS_SEGMENT}", voice_sounds_endpoint(self.voices, holds_seat), methods=READ_METHODS
         )
 
     def _resource(self) -> ProtectedResource:

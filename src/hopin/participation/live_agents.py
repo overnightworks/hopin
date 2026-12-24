@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from hopin.participation.participants import Person
+    from hopin.participation.person import Person
 
 
 @dataclass(frozen=True)

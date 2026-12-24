@@ -117,6 +117,45 @@ class TestAGrowingVoice:
         assert await everything(voice.read()) == [b"one"]
 
 
+class TestTheSoundsOfAVoice:
+    async def test_call_464_a_late_reader_gets_each_line_from_the_first_and_then_each_as_it_arrives(self, voice):
+        """CALL-464."""
+        voice.append_sounds(b"one")
+        reader = voice.read_sounds()
+        assert await anext(reader) == b"one"
+
+        waiting = await reading_next(reader)
+        before = waiting.done()
+        voice.append_sounds(b"two")
+
+        assert (before, await waiting) == (False, b"two")
+
+    @pytest.mark.parametrize("ending", ["finish", "break_off"])
+    async def test_call_464_a_waiting_reader_ends_cleanly_when_the_rendering_ends(self, voice, ending):
+        """CALL-464."""
+        voice.append_sounds(b"one")
+        reader = voice.read_sounds()
+        assert await anext(reader) == b"one"
+        waiting = await reading_next(reader)
+
+        getattr(voice, ending)()
+
+        with pytest.raises(StopAsyncIteration):
+            await waiting
+        assert await everything(voice.read_sounds()) == [b"one"]
+
+    async def test_call_463_a_release_ends_a_reader_that_waits_for_the_sounds(self):
+        """CALL-463."""
+        store = VoiceStore()
+        voice = store.open(ROOM, SPEAKER)
+        waiting = await reading_next(voice.read_sounds())
+
+        store.release(voice.id)
+
+        with pytest.raises(StopAsyncIteration):
+            await waiting
+
+
 class TestTheStore:
     async def test_call_60_a_whole_sound_is_kept_under_its_id_and_its_room(self):
         """CALL-60, CALL-131."""

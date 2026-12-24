@@ -1,4 +1,3 @@
-import json
 import re
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
@@ -7,9 +6,9 @@ from typing import TYPE_CHECKING
 from urllib.parse import quote, urlencode
 
 import pytest
-import structlog.testing
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from logline.testing import captured
 from webauth.config import WebAuthConfig, installed_web_auth_config
 from webauth.middleware.security_headers import STRICT_TRANSPORT_SECURITY
 from webauth.policies import SecurityHeadersPolicy, default_content_security_policy
@@ -67,6 +66,8 @@ pytestmark = pytest.mark.integration
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+
+    from httpx2 import Response
 
 
 BROWSER_ACCEPT = {"accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"}
@@ -143,6 +144,14 @@ class Application:
 
     def seed(self, **options) -> SignedInMember:
         return signed_in_member(self.stores, self.config, **options)
+
+    def sign_in(self, **extra_claims: str) -> tuple[Response, Response]:
+        """A person's sign-in through the start and callback routes, the ID token carrying `extra_claims` besides;
+        the client keeps the session cookie the callback sets."""
+        start = self.client.get(AUTH_START_PATH, headers=BROWSER_ACCEPT)
+        claims = person_claims(groups=[str(TEST_REALM.login_group)], username="anna")
+        query = self.issuer.authorize(start.headers["location"], subject="anna", claims={**claims, **extra_claims})
+        return start, self.client.get(f"{AUTH_CALLBACK_PATH}?{query}", headers=BROWSER_ACCEPT)
 
     def request(
         self, method: str, path: str, member: SignedInMember | None = None, *, body: bytes = b"", **headers: str
@@ -433,16 +442,16 @@ class TestBackchannelLogout:
         other_device = signed_in_member(application.stores, application.config, account=member.account)
         other_member = application.seed()
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             response = application.post_logout_token(member.account.id, host="hopin:8080")
 
         assert response.status_code == 200
         assert application.stores.sessions.load(member.session.session_id) is None
         assert application.stores.sessions.load(other_device.session.session_id) is None
         assert application.stores.sessions.load(other_member.session.session_id) is not None
-        ended = [log for log in logs if log.get("kind") == AccountEventKind.BACKCHANNEL_LOGOUT.value]
+        ended = [log for log in logs.all() if log.get("kind") == AccountEventKind.BACKCHANNEL_LOGOUT.value]
         assert [log["sub"] for log in ended] == [member.account.id]
-        assert member.account.username not in json.dumps(logs)
+        logs.assert_no_secret(member.account.username)
 
     @pytest.mark.parametrize(
         "path",
@@ -528,6 +537,22 @@ class TestPageLanguage:
         assert page_language(response) == SOURCE_LANGUAGE
 
 
+class TestPageTheme:
+    def test_a_sign_in_with_a_dark_theme_gets_the_page_marked_dark(self, application):
+        application.sign_in(theme="dark")
+
+        page = application.get("/", **BROWSER_ACCEPT)
+
+        assert re.search(r'<html [^>]*data-theme="dark"', page.text)
+
+    def test_a_sign_in_without_a_theme_gets_the_builds_page_as_it_is(self, application):
+        application.sign_in()
+
+        page = application.get("/", **BROWSER_ACCEPT)
+
+        assert page.content == (FIXTURE_DIRECTORY / "index.html").read_bytes()
+
+
 class TestRevalidation:
     @pytest.mark.parametrize("path", ["/", "/c/abc", "/login", "/no-access", VERSION_FILE])
     def test_every_page_and_the_version_file_answers_no_cache_with_its_etag(self, application, path):
@@ -537,14 +562,7 @@ class TestRevalidation:
         assert (response.headers["cache-control"], "etag" in response.headers) == ("no-cache", True)
 
     def test_the_admitted_callback_that_sets_the_session_cookie_is_never_stored(self, application):
-        start = application.get(AUTH_START_PATH, **BROWSER_ACCEPT)
-        query = application.issuer.authorize(
-            start.headers["location"],
-            subject="anna",
-            claims=person_claims(groups=[str(TEST_REALM.login_group)], username="anna"),
-        )
-
-        callback = application.get(f"{AUTH_CALLBACK_PATH}?{query}", **BROWSER_ACCEPT)
+        start, callback = application.sign_in()
 
         assert (callback.status_code, callback.headers["location"]) == (303, "/")
         assert callback.headers["cache-control"] == "no-store"
@@ -626,7 +644,7 @@ class TestPageBuildAssets:
 
 
 def install_gate(app: FastAPI, sign_in: SignInSettings, configs: SignInConfigs, stores: InThreadIdentity) -> None:
-    _, sign_in_pages = load_pages(fixture_page_build(), APP_LANGUAGES, lambda _request: "de")
+    _, sign_in_pages = load_pages(fixture_page_build(), APP_LANGUAGES, lambda _request: "de", lambda _request: None)
     web_auth = build_web_auth(
         configs,
         WebAuthStores(sign_in=stores.transaction, sessions=session_transaction_of(stores.sessions)),

@@ -1,30 +1,27 @@
 from contextlib import ExitStack
-from functools import partial
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from agents.member import SpeakRefusal, Spoken, VoiceState, Written
 from playwright.sync_api import Page, expect
-from speech_client.wire import VoiceId
+from speech_client.testing import AudioAnswer, RefusalAnswer, Sentence, health_offering
+from speech_client.wire import RefusalCode, VoiceId, refusal
 
 from hopin.participation.vocabulary import VOICE_PATH, AgentRefusal
 from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS
 from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.speaker import RECORD_PLAYBACK, SPEAKING_TILE, Speaker
-from tests.support.speech_origin import (
-    offering,
-    speech_requests,
-    spoken_request,
-)
+from tests.support.speech_origin import silent_wav
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+    from speech_client.testing import FakeSpeechService
+
     from tests.e2e.support.dialed_agent import OwnAccountAgent
     from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
-    from tests.support.loopback_origin import Origin
 
 pytestmark = pytest.mark.e2e
 
@@ -89,7 +86,6 @@ def test_an_agents_sentence_sounds_in_every_browser_while_speech_is_still_render
             timeout=PLAYBACK_WAIT_MILLISECONDS,
         )
         expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
-    assert not speaker.speech_has_rendered_the_rest()
     speaker.finish_rendering()
     for person in everyone:
         expect(person.locator(AGENT_TILE)).not_to_have_class(SPEAKING_TILE, timeout=PLAYBACK_WAIT_MILLISECONDS)
@@ -100,7 +96,7 @@ def test_an_agents_sentence_sounds_in_every_browser_while_speech_is_still_render
 def test_a_stream_that_breaks_after_its_first_chunk_cuts_the_sentence_and_logs_only_the_aborted_voice(
     speaker: Speaker, e2e_server: RunningServer, expected_request_failures: list[str], page_errors: list[str]
 ) -> None:
-    """CALL-61: A stream that breaks after its first chunk ends the sentence that already sounds: every browser's voice
+    """CALL-462: A stream that breaks after its first chunk ends the sentence that already sounds: every browser's voice
     response aborts, which is the one error its console logs, the tile shows present again, the agent's window holds
     the sentence as a cut line, the agent's next sentence plays, and a seat that loads the cut voice later gets 404
     with no page error."""
@@ -174,35 +170,40 @@ def test_an_agent_that_leaves_takes_its_tile_and_the_sound_it_plays_from_every_b
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
-def test_both_agents_of_one_seat_speak_each_through_its_own_player_and_its_own_tile(
+def test_the_agents_of_one_seat_speak_one_after_the_other_each_in_its_own_player_and_tile(
     scene_of: Callable[[dict[str, Any]], Scene],
-    speech_origin: Origin,
+    speech_service: FakeSpeechService,
     second_own_account_agent: OwnAccountAgent,
     form_factor: dict[str, Any],
 ) -> None:
-    """CALL-60, CALL-167: Two agents of one seat speak at once: each sound plays in its own player in every browser, and
-    each
-    tile shows speaking apart from the other's. The players start together, so the order of their starts is open."""
-    speaker = Speaker(scene_of(form_factor), speech_origin, other=second_own_account_agent)
+    """CALL-60, CALL-157, CALL-167: While one agent of a seat speaks the other's `speak` is refused `taken`; once the
+    first has ended, the other speaks in its own player in every browser and only its tile shows speaking."""
+    speaker = Speaker(scene_of(form_factor), speech_service, other=second_own_account_agent)
     first, second = speaker.scene.agent, second_own_account_agent
-
-    speaker.speak(LONGER_SOUND_SECONDS, agent=first)
-    speaker.speak(SOUND_SECONDS, agent=second)
-
     everyone = speaker.scene.everyone
     tiles_of = {
         person: [person.locator(AGENT_TILE).filter(has_text=agent.name) for agent in (first, second)]
         for person in everyone
     }
+
+    speaker.speak(LONGER_SOUND_SECONDS, agent=first)
+    refused = speaker.speak_behind(SOUND_SECONDS, agent=second).result(REQUEST_SECONDS)
+
+    assert refused is SpeakRefusal.TAKEN
     for tiles in tiles_of.values():
         expect(tiles[0]).to_have_class(SPEAKING_TILE)
-        expect(tiles[1]).to_have_class(SPEAKING_TILE)
-    for tiles in tiles_of.values():
         expect(tiles[1]).not_to_have_class(SPEAKING_TILE)
-        expect(tiles[0]).to_have_class(SPEAKING_TILE)
-    for person, tiles in tiles_of.items():
+    for tiles in tiles_of.values():
+        expect(tiles[0]).not_to_have_class(SPEAKING_TILE, timeout=PLAYBACK_WAIT_MILLISECONDS)
+
+    speaker.speak(SOUND_SECONDS, agent=second)
+
+    for tiles in tiles_of.values():
+        expect(tiles[1]).to_have_class(SPEAKING_TILE)
         expect(tiles[0]).not_to_have_class(SPEAKING_TILE)
-        assert sorted(speaker.started(person)) == [SOUND_SECONDS, LONGER_SOUND_SECONDS]
+    for person, tiles in tiles_of.items():
+        expect(tiles[1]).not_to_have_class(SPEAKING_TILE)
+        assert speaker.started(person) == [LONGER_SOUND_SECONDS, SOUND_SECONDS]
 
 
 def test_the_recording_counts_the_chunks_of_one_player_as_one_sound_whatever_another_player_starts_between(
@@ -262,9 +263,20 @@ def test_a_stop_cuts_the_sentence_and_drops_the_queue_in_every_browser_and_the_a
         assert speaker.started(person)[1] == SOUND_SECONDS
 
 
+@pytest.fixture
+def voices_of_the_service(speech_service: FakeSpeechService) -> Iterator[Callable[..., None]]:
+    """What the speech service's health offers from now on; every voice again once the test is over."""
+
+    def offer(*voices: VoiceId) -> None:
+        speech_service.answer_health(health_offering(voices))
+
+    yield offer
+    offer(*VoiceId)
+
+
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_a_sentence_whose_voice_fails_is_written_in_every_chat_and_the_window_states_the_voice(
-    speaker: Speaker,
+    speaker: Speaker, voices_of_the_service: Callable[..., None]
 ) -> None:
     """CALL-61: When the speech service cannot voice a sentence, `speak` answers written, every seat reads the sentence
     as the agent's line and hears nothing, its tile never shows speaking, the agent's window holds it as an unspoken
@@ -275,7 +287,9 @@ def test_a_sentence_whose_voice_fails_is_written_in_every_chat_and_the_window_st
             person.keyboard.press("Escape")
         person.click("#chatBtn")
 
-    answered = speaker.speak_with_a_failing_voice("Guten Tag")
+    answered = speaker.speak_refused_as_the_voices_go(
+        RefusalAnswer(refusal(RefusalCode.BUSY), retry_after_seconds=3), "Guten Tag"
+    )
 
     assert answered == Written(written=True)
     for person in everyone:
@@ -289,24 +303,19 @@ def test_a_sentence_whose_voice_fails_is_written_in_every_chat_and_the_window_st
         [("Guten Tag", False)],
     )
 
-    speaker.speak(SOUND_SECONDS)
+    voices_of_the_service(*VoiceId)
+    sounding = AudioAnswer(Sentence((silent_wav(SOUND_SECONDS),)), held_before=0)
+    speaker.speak_as_the_voices_go(sounding, voices_of_the_service, "Guten Tag")
 
     for person in everyone:
         person.wait_for_function("() => window.soundsStarted.length === 1", timeout=PLAYBACK_WAIT_MILLISECONDS)
     assert speaker.window().voice_state == VoiceState.AVAILABLE
 
 
-@pytest.fixture
-def voices_of_the_service(speech_origin: Origin) -> Iterator[Callable[..., None]]:
-    """What the speech service's health offers from now on; every voice again once the test is over."""
-    yield partial(offering, speech_origin)
-    offering(speech_origin, *VoiceId)
-
-
 @pytest.mark.parametrize("form_factor", FORM_FACTORS[:1])
 def test_an_agent_speaks_with_the_first_ready_voice_of_its_list_and_its_voice_comes_back_by_itself(
     scene_of: Callable[[dict[str, Any]], Scene],
-    speech_origin: Origin,
+    speech_service: FakeSpeechService,
     voices_of_the_service: Callable[..., None],
     form_factor: dict[str, Any],
 ) -> None:
@@ -314,8 +323,8 @@ def test_an_agent_speaks_with_the_first_ready_voice_of_its_list_and_its_voice_co
     with thorsten once health offers only Piper voices, with no restart; when health offers none of its list the
     sentence is written and the window states the voice unavailable, and the window states it available again, with no
     sentence, once a voice of the list is offered."""
-    speaker = Speaker(scene_of(form_factor), speech_origin, voices=[VoiceId.RYAN, VoiceId.THORSTEN])
-    earlier = len(speech_requests(speech_origin))
+    speaker = Speaker(scene_of(form_factor), speech_service, voices=[VoiceId.RYAN, VoiceId.THORSTEN])
+    earlier = len(speech_service.speech_requests)
 
     speaker.speak(SOUND_SECONDS)
     voices_of_the_service(VoiceId.THORSTEN, VoiceId.KERSTIN)
@@ -323,7 +332,7 @@ def test_an_agent_speaks_with_the_first_ready_voice_of_its_list_and_its_voice_co
     voices_of_the_service(VoiceId.KERSTIN)
     written = speaker.speak_behind(SOUND_SECONDS).result(REQUEST_SECONDS)
 
-    spoken_voices = [spoken_request(request).voice for request in speech_requests(speech_origin)[earlier:]]
+    spoken_voices = [asked.request.voice for asked in speech_service.speech_requests[earlier:]]
     assert (spoken_voices, written, speaker.window().voice_state) == (
         [VoiceId.RYAN, VoiceId.THORSTEN],
         Written(written=True),

@@ -1,4 +1,4 @@
-from hopin.participation.participants import Person
+from hopin.participation.person import Person
 
 ISSUER = "https://issuer.test.invalid/realms/test"
 

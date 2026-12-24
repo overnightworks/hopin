@@ -95,7 +95,7 @@ class TestASentenceThatPlaysWhileItRenders:
     async def test_call_61_a_stream_that_breaks_off_after_the_first_chunk_cuts_the_sentence_and_the_queue_goes_on(
         self, participation, call, streaming, behind
     ):
-        """CALL-61."""
+        """CALL-61, CALL-462."""
         host, *_ = call
         known = asyncio.all_tasks()
 
@@ -194,7 +194,7 @@ class TestASentenceThatPlaysWhileItRenders:
     async def test_call_61_a_sentence_whose_stream_broke_off_while_it_waited_is_cut_at_its_turn(
         self, participation, room_id, scheduler
     ):
-        """CALL-61."""
+        """CALL-61, CALL-462."""
         streamed = StreamedSentence()
         await speak(participation, "Eins", room_id=room_id)
         waiting = await waiting_to_speak(participation, "Zwei", room_id=room_id, render=streamed.render)

@@ -1,7 +1,8 @@
 import pytest
+from agents.calling import callers_group
 from fastapi.testclient import TestClient
 from logline import REQUEST_EVENT
-from logline.testing import configured
+from logline.testing import captured
 from starlette.websockets import WebSocketDisconnect
 from webauth.admission import AppRole
 
@@ -13,7 +14,6 @@ from tests.support.forwarded_clients import (
     FORWARDED_CLIENT_CASES,
     TRUSTED_PROXY,
     forwarding_headers,
-    lines_of_event,
 )
 from tests.support.issuer import agent_access_token, build_issuer
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN, TEST_REALM
@@ -34,14 +34,14 @@ def proxied_call(sign_in_settings):
 class TestWhoseAddressARefusedCallNames:
     @pytest.mark.parametrize(("peer", "forwarded_for", "client_address"), FORWARDED_CLIENT_CASES)
     def test_a_refused_bearer_call_names_the_client_the_proxies_resolve(
-        self, proxied_call, capsys, peer, forwarded_for, client_address
+        self, proxied_call, peer, forwarded_for, client_address
     ):
         client = TestClient(proxied_call.client.app, base_url=TEST_PUBLIC_ORIGIN, client=(peer, 50000))
 
-        with configured("hopin"):
+        with captured("hopin") as logs:
             refused = client.post("/mcp", headers=forwarding_headers(forwarded_for))
 
-        (request,) = lines_of_event(capsys.readouterr().out, REQUEST_EVENT)
+        (request,) = logs.events(REQUEST_EVENT)
         assert refused.status_code == 401
         assert request["ip"] == client_address
 
@@ -124,9 +124,21 @@ class TestWhoIsLetIn:
 
         assert (document.status_code, document.json()["scopes_supported"]) == (200, [TEST_REALM.mcp_scope])
 
-    def test_the_agents_token_opens_neither_the_pages_api_nor_the_socket(self, dialed_call):
+    @pytest.mark.parametrize(
+        "token_of",
+        [
+            pytest.param(lambda call, account: call.token(account), id="a_persons_own_agent"),
+            pytest.param(
+                lambda call, account: call.agent_token(owner=account.id, groups=(callers_group(account.id),)),
+                id="an_agent_account_in_its_owners_callers_group",
+            ),
+        ],
+    )
+    def test_the_agents_token_opens_neither_the_pages_api_nor_the_socket(self, dialed_call, token_of):
+        """CALL-448: The token of an agent opens no person route."""
         account, _, _ = dialed_call.seated()
-        token = dialed_call.token(account)
+        token = token_of(dialed_call, account)
+        dialed_call.listed(token)  # the endpoint admits the token, which creates an agent account's account
 
         refused_api = dialed_call.client.get(CALL_FEATURES_PATH, headers={"authorization": f"Bearer {token}"})
         with (

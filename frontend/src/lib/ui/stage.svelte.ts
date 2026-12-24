@@ -106,9 +106,61 @@ export function isNarrowTile(tileWidth: number | undefined) {
     return Number(tileWidth) < NARROW_TILE_WIDTH;
 }
 
-/** Whether a person's ear mark is only its ear: on a narrow tile and at a chair. */
-export function isCompactEarMark(tileWidth: number | undefined, placed: boolean) {
-    return placed || isNarrowTile(tileWidth);
+// Under this width the longest not-hearing reason has no room beside the connection-quality icon: the column's 8px inset, the mark's 30px ear, 6px gap and 20px pill padding, "Sprachdienst" in one piece (about 78px), a 4px gap and the icon's 29px at 10px from the edge come to 185px, rounded up.
+const NARROW_BESIDE_ICON_WIDTH = 200;
+// An ear mark column's top: at the tile's 8px inset, or below the icon (its 10px top, 24px height and a 4px gap).
+const EAR_MARKS_TOP = 8;
+const EAR_MARKS_TOP_BELOW_ICON = 38;
+// The width the column lacks: its two 8px insets, or beside the icon its 8px inset, the icon's 29px at 10px from the edge and a 4px gap.
+const EAR_MARKS_INSETS = 16;
+const EAR_MARKS_INSETS_BESIDE_ICON = 51;
+// What the name pill takes at the tile's foot: 10px from the edge and 28px high.
+const NAME_PILL_REACH = 38;
+// A mark is its 30px ear, and with a reason a 4px margin and 22px lines: the agent's name and the longest reason of either language, "no access to the speech service". Each row is the least column width that holds them in that many lines. Under the last one no line count holds them: the longest word of a reason, "Sprachdienst" (about 78px), would break beside the ear's 30px, the 6px gap and the pill's 20px padding.
+const BARE_MARK_HEIGHT = 30;
+const REASON_LINES_BY_COLUMN_WIDTH = [
+    [241, 2],
+    [157, 3],
+    [134, 4],
+] as const;
+const EAR_MARKS_GAP = 4;
+
+/** A person's tile as its ear marks see it: the measured size, unknown before the first measure, and whether it sits at a chair. */
+export interface EarMarkTile {
+    readonly width: number | undefined;
+    readonly height: number | undefined;
+    readonly placed: boolean;
+}
+
+/** Whether a stage view or a shared screen has the stage, so that the camera tiles form a strip and show neither name pill nor connection-quality icon. */
+export function isStripStage() {
+    return stageSurface.view !== null || screenShares.length > 0;
+}
+
+/** How a person's ear marks stand on their tile: a column of pills at the top left, that column below the connection-quality icon, a column of bare ears, or a row of bare ears. */
+export type EarMarkForm = "column" | "below-icon" | "ears" | "ear-row";
+
+/** The height of the column of every mark at the column's width, each reason counted as the longest one. */
+function earMarkColumnHeight(columnWidth: number, marks: readonly HearingMark[]) {
+    const lines = REASON_LINES_BY_COLUMN_WIDTH.find(([width]) => columnWidth >= width)?.[1] ?? Number.POSITIVE_INFINITY;
+    return marks.reduce(
+        (height, mark) => height + (mark.notHearingReason === undefined ? BARE_MARK_HEIGHT : 4 + 22 * lines),
+        EAR_MARKS_GAP * (marks.length - 1),
+    );
+}
+
+/** The form of a person's ear marks: the column of pills only where it fits whole, above the name pill or, on a strip tile, which has none, inside the tile; else only ears, as at a chair and on a narrow tile. A tile not yet measured has the column. `underIcon` says the person's tile shows a connection-quality icon off the strip, below which a column on a tile too narrow beside it begins. */
+export function earMarkForm(tile: EarMarkTile, marks: readonly HearingMark[], underIcon: boolean): EarMarkForm {
+    if (tile.placed || isNarrowTile(tile.width)) return "ears";
+    if (tile.width === undefined) return "column";
+    const strip = isStripStage();
+    const icon = underIcon && !strip;
+    const belowIcon = icon && tile.width < NARROW_BESIDE_ICON_WIDTH;
+    const insets = icon && !belowIcon ? EAR_MARKS_INSETS_BESIDE_ICON : EAR_MARKS_INSETS;
+    const top = belowIcon ? EAR_MARKS_TOP_BELOW_ICON : EAR_MARKS_TOP;
+    const foot = strip ? 0 : NAME_PILL_REACH;
+    if (top + earMarkColumnHeight(tile.width - insets, marks) + foot > Number(tile.height)) return "ear-row";
+    return belowIcon ? "below-icon" : "column";
 }
 
 /** The id of the person's own tile in the layout. */

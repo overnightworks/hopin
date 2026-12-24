@@ -103,10 +103,11 @@ textarea {
 }
 .connection-quality {
     position: absolute;
-    top: 10px;
-    right: 10px;
+    top: var(--quality-top);
+    right: var(--quality-right);
     z-index: 5;
-    height: 24px;
+    width: var(--quality-width);
+    height: var(--quality-height);
     padding: 0 8px 7px;
     border-radius: 999px;
     display: flex;
@@ -429,6 +430,11 @@ textarea {
     border-radius: 18px;
     background: var(--stage-2);
     container-type: size;
+    /* The connection-quality icon's box, which the ear marks keep clear of. */
+    --quality-top: 10px;
+    --quality-right: 10px;
+    --quality-width: 29px;
+    --quality-height: 24px;
 }
 .tile video {
     position: absolute;
@@ -626,9 +632,9 @@ textarea {
     .stage[data-count="2"]:not([data-surface]) .tile.self :is(.name, .connection-quality, .ear-marks) {
         display: none;
     }
-    .stage[data-count="2"]:not([data-surface]) .tile:not(.self) .connection-quality {
-        top: 50px;
-        right: 16px;
+    .stage[data-count="2"]:not([data-surface]) .tile:not(.self) {
+        --quality-top: 50px;
+        --quality-right: 16px;
     }
     .stage[data-count="2"]:not([data-surface]) .tile:not(.self).speaking::before {
         display: none;

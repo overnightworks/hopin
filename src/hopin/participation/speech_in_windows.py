@@ -58,10 +58,10 @@ if TYPE_CHECKING:
     from hopin.participation.hearing import Hearing, HearingHandle
     from hopin.participation.line_budget import LineBudget
     from hopin.participation.memberships import SeatViews
-    from hopin.participation.participants import Person
+    from hopin.participation.person import Person
     from hopin.participation.places import Places
     from hopin.participation.sentence_sound import RenderedSentence
-    from hopin.participation.speaking import Renderer, VoicesOffered
+    from hopin.participation.speaking import CanBeAsked, Renderer, VoicesOffered
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.scheduler import Deadlines
     from hopin.signaling.transition import NoRoom, RoomView, Transition
@@ -164,18 +164,23 @@ class SpeechInWindows:
     def _keep_budget(self, peer_id: PeerId, room_id: str, budget: LineBudget) -> None:
         self._seat_views.of(peer_id, room_id).line_budget = budget
 
-    def line_said(self, room_id: str, kind: LineKind, name: str, text: str, *, account: str) -> None:
+    def line_said(
+        self, room_id: str, kind: LineKind, name: str, text: str, *, account: str, by: Person | None = None
+    ) -> None:
         """Add a written line said under the account to each joined agent's window in the room and tell the agent; an
-        agent's line is its own in the window of the agent that holds that account."""
-        saying = self._saying(room_id, account, kind, text, spoken=False)
+        agent's line is its own in the window of the agent that holds that account, and `by` names an agent with an
+        account of its own that wrote it."""
+        saying = self._saying(room_id, account, kind, text, spoken=False, by=by)
         for person, window in self._places.windows_in(room_id).items():
             if window.append(saying, name, own=saying.is_own_to(person.subject), traceparent=current_traceparent()):
                 self._line_entered(person, room_id, window, EntryKind.WRITTEN)
                 self._on_window_changed(person, room_id)
                 self._pulse_sent(person, room_id, window)
 
-    def _saying(self, room_id: str, account: str, kind: LineKind, text: str, *, spoken: bool) -> Saying:
-        return Saying(next(self._sayings), account, room_id, text, kind, spoken)
+    def _saying(
+        self, room_id: str, account: str, kind: LineKind, text: str, *, spoken: bool, by: Person | None = None
+    ) -> Saying:
+        return Saying(next(self._sayings), account, room_id, text, kind, spoken, by)
 
     @contextmanager
     def speak_step(self, agent: DialedAgent, text: str) -> Iterator[StepTimer]:
@@ -212,9 +217,24 @@ class SpeechInWindows:
 
     def speak_refused(self, agent: DialedAgent, text: str, failure: SpeakFailure) -> AgentRefusal:
         """Answer `unavailable` for a sentence never rendered, its closed cause on its speak line and nothing else."""
-        with self.speak_step(agent, text) as step:
-            step.refuse(failure.value)
+        self._log_refused_speak(agent, text, failure.value)
         return AgentRefusal.UNAVAILABLE
+
+    def voice_can_be_asked(self, agent: DialedAgent, text: str, can_be_asked: CanBeAsked) -> bool:
+        """Whether speech can be asked for the agent's sentence; a refusal known now writes the speak line the
+        rendering would write."""
+        try:
+            asked = can_be_asked(agent.voices)
+        except VoiceRefusedError as refusal:
+            self._log_refused_speak(agent, text, refusal.reason)
+            raise
+        if not asked:
+            self._log_refused_speak(agent, text, NO_VOICE_REASON)
+        return asked
+
+    def _log_refused_speak(self, agent: DialedAgent, text: str, reason: str) -> None:
+        with self.speak_step(agent, text) as step:
+            step.refuse(reason)
 
     def stop_recovery(self) -> None:
         """Stop asking whether a voice is back."""
@@ -279,7 +299,9 @@ class SpeechInWindows:
         """A sentence of the agent was said to its end or cut: its `line`, the whole sentence or the part every seat
         heard, enters every window in the room as a spoken line, the agent's own as its own, in one change of each
         window."""
-        saying = self._saying(agent.room_id, agent.person.subject, LineKind.AGENT, line, spoken=True)
+        saying = self._saying(
+            agent.room_id, agent.person.subject, LineKind.AGENT, line, spoken=True, by=agent.own_account_person
+        )
         for person, window in self._places.windows_in(agent.room_id).items():
             changed = window.append(
                 saying,
@@ -366,9 +388,10 @@ class SpeechInWindows:
                 self._on_window_changed(person, room_id)
             self._turn(joined.agent, seat, Turn.LASTED, "")
 
-    def hold_changed(self, agent: DialedAgent) -> None:
-        """The hold over the agent was placed or ended: its window changed, which now says whether it is held and
-        whether its sentence plays."""
+    def state_changed(self, agent: DialedAgent) -> None:
+        """What the agent's speaking states changed with no line: its hold was placed or ended, or the place turned free
+        for it. Its window changed, which now says whether it is held, whether its sentence plays and whether another
+        agent has the floor."""
         if self._places.window_of(agent.person, agent.room_id) is not None:
             self._on_window_changed(agent.person, agent.room_id)
 

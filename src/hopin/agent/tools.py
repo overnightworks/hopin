@@ -33,11 +33,9 @@ from agents.member import (
     DeclineInvitationRefused,
     DroppedSpeaking,
     FigureLook,
-    FigureRef,
     GestureArguments,
     GestureRefusal,
     GestureRefused,
-    HttpsFileRef,
     PlaceRef,
     Relayed,
     SetFramingArguments,
@@ -66,6 +64,7 @@ from hopin.agent.speaking import LanguageUnavailableError, StyleUnavailableError
 from hopin.config.constants import LINE_LIMITS
 from hopin.participation.figures import Clip, Figure, PersonaRoom
 from hopin.participation.participants import Caller, DialedAgent
+from hopin.participation.speaking import Voicing
 from hopin.participation.text import one_line
 from hopin.participation.vocabulary import (
     AGENT_NAME_MAX_CHARACTERS,
@@ -250,9 +249,13 @@ _SPEAK_DECLARATION: Final = ToolDeclaration(
         "Name a style, such as louder and angrier, to have it spoken that way; the voice decides whether it can. "
         "It is refused as not_active when you are not joined there or your person's seat is away, as too_long above "
         "the bound, as language_unavailable when your voice does not speak the language, as style_unavailable when "
-        "your voice refuses the style, as stopped when a stop_speaking or a speak naming your hold dropped it while it "
-        "waited and as unavailable when speaking is off or not allowed to you or you have reached a limit. While you "
-        "are held, because a person started speaking over you, nothing of yours plays or starts; a speak that does "
+        "your voice refuses the style, as stopped when a stop_speaking, a speak naming your hold or another agent "
+        "starting to speak while you were held dropped it while it waited, as taken while another agent in the call "
+        "has the floor, which changes nothing: once your window's place_floor is free, think again for one further "
+        "turn, and after a second taken wait for the next line; and as unavailable when "
+        "speaking is off or not allowed to you or you have reached a limit. While you "
+        "are held, because a person started speaking over you, nothing of yours plays or starts, and the hold may end "
+        "when another agent starts to speak, which answers your waiting sentences stopped; a speak that does "
         "not name the hold's id as interrupted is refused as held, one that names an id that is not the hold is "
         "refused as not_interrupted, and one that names it drops what was held and plays once the people who held "
         "you have finished: it may wait while a person still speaks, and is refused as not_interrupted when a later "
@@ -396,17 +399,13 @@ def _text_of(arguments: JsonObject, name: str) -> str:
 
 
 def _figure_of(accepted: AcceptInvitationArguments) -> Figure | None:
-    """The figure hopin shows: the first figure look of `looks`, which skips a video look as hopin draws none; the old
-    `figure` only while `looks` is absent, and it carries no room."""
-    if accepted.looks is None:
-        return None if accepted.figure is None else _figure_with(accepted.figure, None)
-    look = next((look for look in accepted.looks if isinstance(look, FigureLook)), None)
-    return None if look is None else _figure_with(look, look.room)
-
-
-def _figure_with(ref: FigureRef, room: HttpsFileRef | None) -> Figure:
-    clips = tuple(Clip(gesture.value, clip.url, clip.sha256) for gesture, clip in ref.gestures.items())
-    return Figure(ref.url, ref.sha256, clips, None if room is None else PersonaRoom(room.url, room.sha256))
+    """The figure hopin shows: the first figure look of `looks`, which skips a video look as hopin draws none."""
+    look = next((look for look in accepted.looks or () if isinstance(look, FigureLook)), None)
+    if look is None:
+        return None
+    clips = tuple(Clip(gesture.value, clip.url, clip.sha256) for gesture, clip in look.gestures.items())
+    room = None if look.room is None else PersonaRoom(look.room.url, look.room.sha256)
+    return Figure(look.url, look.sha256, clips, room)
 
 
 @dataclass(frozen=True)
@@ -462,15 +461,20 @@ async def _spoken(
         return _speak_refused(SpeakRefusal.NOT_ACTIVE)
     if len(one_line(request.text)) > SPEAK_MAX_CHARACTERS:
         return _speak_refused(SpeakRefusal.TOO_LONG)
-    render = (
-        None if voice is None else partial(voice.render, caller.person, language=request.language, style=request.style)
+    voicing = (
+        None
+        if voice is None
+        else Voicing(
+            partial(voice.render, caller.person, language=request.language, style=request.style),
+            partial(voice.can_be_asked, caller.person, language=request.language, style=request.style),
+        )
     )
     try:
         outcome = await participation.speak(
             caller.person,
             request.place.id,
             request.text,
-            render,
+            voicing,
             None if voice is None else voice.offers,
             None if request.mood is None else FigureMood(request.mood.value),
             None if request.interrupted is None else NamedHold(request.interrupted, request.told_changes),

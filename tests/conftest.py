@@ -1,4 +1,3 @@
-import logging
 import socket
 from contextlib import ExitStack
 from functools import partial
@@ -6,7 +5,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 import pytest_asyncio
-from logline.testing import configured
+from logline.testing import captured, configured
+from speech_client.testing import health_offering
+from speech_client.wire import HEALTH_PATH, VoiceId
 
 from hopin.config.settings import RealmSettings, ServerSettings
 from hopin.main import build_application, main, run_uvicorn, uvicorn_options
@@ -18,15 +19,19 @@ from tests.support.dialed_call import serving_dialed_call
 from tests.support.game_environment import set_game_environment  # game
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls_at
+from tests.support.loopback_origin import Origin
 from tests.support.manual_scheduler import ManualScheduler
 from tests.support.page_build import fixture_page_build
 from tests.support.sign_in_settings import SignInSettings, build_sign_in_settings
 from tests.support.signaling_fakes import SocketAccountResolver
+from tests.support.speech_origin import health_answer, running_speech_service
 from tests.support.stores import single_process_stores
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
+
+    from logline.testing import LogStream
 
 
 # The fixtures of the shared-stores harness, offered to every test.
@@ -35,6 +40,19 @@ pytest_plugins = [
     "tests.stores.support.real_redis",
     "tests.stores.support.served_pods",
 ]
+
+
+fake_speech = pytest.fixture(running_speech_service, name="fake_speech")
+
+
+@pytest.fixture
+def raw_speech_origin():
+    """A speech origin that offers every voice and answers with whatever bytes a test scripts, for what the fake speech
+    service cannot say: an answer off the wire, a held health read, a held refusal and a speak held before any byte."""
+    origin = Origin()
+    origin.serve(HEALTH_PATH, health_answer(health_offering(VoiceId)))
+    yield origin
+    origin.close()
 
 
 @pytest.fixture
@@ -152,23 +170,9 @@ def dialed_call(sign_in_settings: Callable[..., SignInSettings]):
         yield call
 
 
-class _RenderedRecords(logging.Handler):
-    def __init__(self) -> None:
-        super().__init__(logging.NOTSET)
-        self.rendered: list[str] = []
-
-    def emit(self, record: logging.LogRecord) -> None:
-        self.rendered.append(logging.Formatter().format(record))
-
-
 @pytest.fixture
-def urllib3_records() -> Iterator[list[str]]:
-    """Every record urllib3's loggers let through while the test runs, at any level, as rendered."""
-    handler = _RenderedRecords()
-    urllib3_logger = logging.getLogger("urllib3")
-    previous_level = urllib3_logger.level
-    logging.getLogger().addHandler(handler)
-    urllib3_logger.setLevel(logging.DEBUG)
-    yield handler.rendered
-    urllib3_logger.setLevel(previous_level)
-    logging.getLogger().removeHandler(handler)
+def server_log() -> Iterator[LogStream]:
+    """Every line written while the test runs, under the logging `hopin serve` configures, at `LOG_LEVEL=debug`, which
+    writes the most."""
+    with captured("hopin", level="debug") as lines:
+        yield lines

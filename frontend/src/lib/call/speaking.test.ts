@@ -204,6 +204,20 @@ describe("monitorOwnSpeaking", () => {
         expect(ownSpeakingReports).toEqual([true, false]);
     });
 
+    it("CALL-472: shows no ring and keeps the microphone's other listeners when the browser refuses the audio context", () => {
+        vi.stubGlobal("AudioContext", function refused() {
+            throw new Error("no sound device");
+        });
+        const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+        expect(() => {
+            handMicrophone({} as MediaStream);
+            handMicrophone(null);
+        }).not.toThrow();
+        expect(ownSpeakingReports).toEqual([]);
+        logged.mockRestore();
+    });
+
     it("reports a hum under the floor as silence", () => {
         handMicrophone({} as MediaStream);
         microphone.sample = 0.005;

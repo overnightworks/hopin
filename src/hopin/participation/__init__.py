@@ -11,10 +11,12 @@ An agent with an account of its own is live while it calls, on a lease of the co
 admitted call renews; the lease's expiry, or a change of owner, ends its places and signals its standing
 (`live_agents.py`).
 
-Who may add: a member of the realm group `/agent-adders` (`memberships.py`) is offered any owner's live agent in
-More while that owner's one seat is in the call, and the call's host and each such member are shown that control even
-with no agent listed. `offers.py` keeps the seats' memberships and decides the offers and an add's refusals; the add
-reads the adder's groups fresh and opens the invitation.
+Who may add and send away an agent with an account of its own is its owner, without any group, and a holder of that
+owner's callers group (the calling standard's CALLING-19, which `agents.calling` decides): each is offered the live
+agent in More while the owner's one seat is in the call, and the call's host and each holder of some owner's callers
+group are shown that control even with no agent listed. A person's own agent is the host's and its sponsor's seat's
+to send away. `offers.py` keeps the callers groups each seat's read found, for the display alone, and decides the offers
+and each act's refusals; an act reads the person's groups fresh.
 
 What a joined agent says aloud is ordered per agent by the agents library's floor (`speaking.py`) and kept as a sound
 (`voice.py`) until it has played; who may hear a seat is that seat's own switch for each agent (`hearing.py`), told to a

@@ -26,7 +26,7 @@ from hopin.agent.mcp import ParticipationFeature
 from hopin.agent.tools import CALL_KIND
 from hopin.app import create_app
 from hopin.config.constants import WEBSOCKET_PATH, SignalType
-from hopin.participation.participants import Person
+from hopin.participation.person import Person
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import agent_access_token, grant_groups, issuer_calls, refresh_token_for
@@ -276,9 +276,9 @@ class DialedCall:
             issued_at=int(time.time()) - age_seconds,
         )
 
-    def agent_token(self, *, owner, subject="agent-subject", agent_name="Claude", preferred_username=None):
+    def agent_token(self, *, owner, subject="agent-subject", agent_name="Claude", preferred_username=None, groups=()):
         """The token of an agent's own account: client credentials shape, any client; a `preferred_username` is the
-        account's username, which the realm sets equal to the subject."""
+        account's username, which the realm sets equal to the subject, and `groups` are held beside the agents' own."""
         username = {} if preferred_username is None else {"preferred_username": preferred_username}
         return agent_access_token(
             self.issuer,
@@ -286,7 +286,7 @@ class DialedCall:
             audience=self.audience,
             authorized_party="some-agent-client",
             scope=TEST_REALM.mcp_scope,
-            groups=(str(TEST_REALM.agent_group), str(TEST_REALM.mcp_group)),
+            groups=(str(TEST_REALM.agent_group), str(TEST_REALM.mcp_group), *groups),
             extra_claims={"agent_owner": owner, "agent_name": agent_name, **username},
         )
 

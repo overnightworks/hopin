@@ -5,8 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 import pytest_asyncio
-import structlog.testing
-from tandem import Hold, StoreError
+from logline.testing import captured
+from tandem import Hold, Lapse, StoreError
+from tandem.deadlines import Due
 
 from hopin.config.constants import HOST_GRACE_SECONDS, SERVER_ERROR_CLOSE_CODE, SignalType
 from hopin.signaling import call_owner, call_store
@@ -17,10 +18,11 @@ from hopin.signaling.call_store import (
     HostGraceCleared,
     HostGraceStarted,
     ParticipantRemoved,
+    ProcessLease,
 )
 from hopin.signaling.handler import SignalingHandler
 from hopin.signaling.scheduler import InMemoryDeadlines
-from tests.signaling.support.browsers import Link, clear_sent, places_told
+from tests.signaling.support.browsers import Link, clear_sent, connect, places_told
 from tests.stores.support.call_redis import CALL_KEY_PATTERN
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import (
@@ -139,6 +141,33 @@ def after(owner, monkeypatch, name):
 
     monkeypatch.setattr(owner, name, noting)
     return ran
+
+
+def lapse_of(holder, generation):
+    """The lapse of a holder's generation, as the lease's queue hands it to whoever serves it."""
+    return Lapse(holder, generation, Due(f"{generation}:{holder}", "claim"))
+
+
+def waiting_to_move_past(lease, monkeypatch):
+    """The event that is set once something waits for the lease to hold a generation other than the one it names."""
+    waiting = asyncio.Event()
+    moved_past = lease.moved_past
+
+    async def noting(generation):
+        waiting.set()
+        await moved_past(generation)
+
+    monkeypatch.setattr(lease, "moved_past", noting)
+    return waiting
+
+
+async def served_until_it_waits(owner, lapse, waiting):
+    """The task that serves the lapse, once it waits for the lease to move on or has ended without waiting."""
+    serving = asyncio.create_task(owner.serve_lapse(lapse))
+    entered = asyncio.create_task(waiting.wait())
+    await asyncio.wait({serving, entered}, timeout=WAIT_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+    entered.cancel()
+    return serving
 
 
 def types_heard(browser):
@@ -345,6 +374,66 @@ class TestAStalledProcess:
 
         assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
 
+    async def test_its_own_lapse_leaves_the_sockets_open_until_the_renewal_then_frees_the_seats_and_closes_them(
+        self, pods, monkeypatch
+    ):
+        pod, _ = pods
+        host = await pod.link.join("host")
+        lease = pod.process.lease
+        lapse = lapse_of(lease.holder, pod.generation)
+        waiting = waiting_to_move_past(lease, monkeypatch)
+        await pod.die()
+
+        serving = await served_until_it_waits(pod.owner, lapse, waiting)
+        open_before_the_renewal = host.sockets[0].closed_with
+        renewal = await lease.leases.renew(lease.holder)
+        lease.held_as(Hold(generation=renewal.generation))
+        async with asyncio.timeout(WAIT_SECONDS):
+            await serving
+        newcomer = await pod.link.join("newcomer")
+
+        assert (open_before_the_renewal, host.sockets[0].closed_with) == (None, SERVER_ERROR_CLOSE_CODE)
+        assert await pod.process.store.find_record(host.peer_id) is None
+        assert types_heard(newcomer) == [SignalType.ROOM_CREATED.value]
+
+    async def test_its_own_lapse_served_before_it_holds_its_first_generation_waits_for_that(self, pods, monkeypatch):
+        pod, _ = pods
+        holder = pod.process.lease.holder
+        lease = ProcessLease(pod.process.lease.leases, holder)
+        waiting = waiting_to_move_past(lease, monkeypatch)
+        owner = CallOwner(pod.handler, lease)
+
+        serving = await served_until_it_waits(owner, lapse_of(holder, "a-generation-never-answered"), waiting)
+        ended_before_the_first_generation = serving.done()
+        lease.held_as(Hold(generation=pod.generation))
+        async with asyncio.timeout(WAIT_SECONDS):
+            await serving
+
+        assert not ended_before_the_first_generation
+
+    async def test_its_own_lapse_of_a_generation_it_moved_on_from_is_freed_at_once(self, pods):
+        pod, _ = pods
+        host = await pod.link.join("host")
+        lapse = lapse_of(pod.process.lease.holder, pod.generation)
+        await pod.die()
+        renewal = await pod.process.lease.leases.renew(lapse.holder)
+        pod.process.lease.held_as(Hold(generation=renewal.generation))
+
+        async with asyncio.timeout(WAIT_SECONDS):
+            await pod.owner.serve_lapse(lapse)
+
+        assert await pod.process.store.find_record(host.peer_id) is None
+
+    async def test_a_newcomer_who_joins_while_its_lease_is_ended_is_closed_with_a_server_error_and_logged(self, pods):
+        pod, _ = pods
+        await pod.die()
+
+        with captured("hopin") as logs:
+            newcomer = await connect(pod.link, "newcomer")
+
+        assert newcomer.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
+        assert [line["event"] for line in logs.all() if line["level"] == "error"] == ["call_commit.failed"]
+
 
 class TestALapseItsCommitRefused:
     async def test_it_closes_every_socket_of_the_lapsed_generation_though_each_leave_is_refused(self, pods):
@@ -463,6 +552,22 @@ class TestAServingProcess:
 
         assert browser.sockets[0].closed_with == SERVER_ERROR_CLOSE_CODE
 
+    async def test_its_waiting_own_lapse_is_served_once_its_watch_sees_the_renewal(self, pods, monkeypatch):
+        pod, _ = pods
+        host = await pod.link.join("host")
+        lease = pod.process.lease
+        waiting = waiting_to_move_past(lease, monkeypatch)
+
+        async with pod.owner.serving():
+            serving = await served_until_it_waits(pod.owner, lapse_of(lease.holder, pod.generation), waiting)
+            ended_before_the_renewal = serving.done()
+            await pod.die()
+            async with asyncio.timeout(WAIT_SECONDS):
+                await serving
+
+        assert not ended_before_the_renewal
+        assert await pod.process.store.find_record(host.peer_id) is None
+
     async def test_it_goes_on_after_a_step_that_failed_and_logs_the_failure(self, pods, monkeypatch):
         pod, _ = pods
         monkeypatch.setattr(call_owner, "SESSION_RECHECK_SECONDS", FAST_SECONDS)
@@ -477,11 +582,11 @@ class TestAServingProcess:
 
         monkeypatch.setattr(pod.owner, "sweep", sweep_failing_once)
 
-        with structlog.testing.capture_logs() as logs:
+        with captured("hopin") as logs:
             async with pod.owner.serving():
                 await happened(second_sweep)
 
-        assert [log["event"] for log in logs if log["log_level"] == "error"] == ["call_owner.step_failed"]
+        assert [line["event"] for line in logs.all() if line["level"] == "error"] == ["call_owner.step_failed"]
 
     async def test_it_starts_while_redis_does_not_answer_and_serves_the_lapses_once_it_holds_its_lease(
         self, pods, monkeypatch

@@ -73,7 +73,7 @@ def create_database_engine(settings: DatabaseSettings) -> Engine:
     )
 
 
-def _alembic_config() -> Config:
+def alembic_config() -> Config:
     config = Config()
     config.set_main_option("script_location", str(MIGRATIONS_DIRECTORY))
     return config
@@ -82,7 +82,7 @@ def _alembic_config() -> Config:
 @cache
 def _head_revision() -> str | None:
     """The newest revision, which the migration files fix for the life of the process."""
-    return ScriptDirectory.from_config(_alembic_config()).get_current_head()
+    return ScriptDirectory.from_config(alembic_config()).get_current_head()
 
 
 _UNANSWERING_DATABASE = "HOPIN_DATABASE_URL names a database that does not answer"
@@ -102,7 +102,7 @@ def _connection_to_an_answering_database(engine: Engine) -> Iterator[Connection]
 
 def migrate(engine: Engine) -> None:
     """Bring the database to head; concurrent runs wait for one another on a Postgres advisory lock."""
-    config = _alembic_config()
+    config = alembic_config()
     with _connection_to_an_answering_database(engine) as connection:
         connection.execute(text("SELECT pg_advisory_lock(:key)"), {"key": MIGRATION_LOCK_KEY})
         connection.commit()

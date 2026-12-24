@@ -4,17 +4,19 @@ import json
 
 from agents.member import ACCEPT_INVITATION_TOOL, STANDING_URI
 
-from hopin.participation.memberships import AGENT_ADDERS_GROUP
 from hopin.participation.vocabulary import ParticipationSignal
+from tests.support.callers import callers_of
 from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED, accept_arguments
 
 OWNER_SUBJECT = "subject-owner"
+SECOND_OWNER_SUBJECT = "subject-second-owner"
 STANDING_NOT_CHANGED = "the agent's standing did not change after the add"
 
 
 class Scene:
-    """The owner in a call, a member of the adders group in it, and the owner's agent that has called and listened on
-    its standing once."""
+    """The owner in a call, a holder of the owner's callers group in it, and the owner's agent that has called and
+    listened on its standing once. The owner holds no group. With `hosted_by_another` a third person hosts the call, so
+    the owner is no host."""
 
     agent_name = "Mozart"
     second_agent_name = "Leonardo"
@@ -22,11 +24,15 @@ class Scene:
     agent_subject = "agent-subject"
     owner_subject = OWNER_SUBJECT
 
-    def __init__(self, call, *, member_groups=(AGENT_ADDERS_GROUP,)):
+    def __init__(self, call, *, member_groups=None, hosted_by_another=False):
+        """The other person holds `member_groups`, the owner's callers group unless others are named."""
         self.call = call
-        self.owner_account, self.owner_login = call.member(subject=OWNER_SUBJECT, groups=(AGENT_ADDERS_GROUP,))
-        self.owner = call.seat(self.owner_login)
-        self.member_account, self.member_login = call.member(groups=member_groups)
+        self.host = self._hosting_seat() if hosted_by_another else None
+        self.owner_account, self.owner_login = call.member(subject=OWNER_SUBJECT, groups=())
+        self.owner = call.seat(self.owner_login, None if self.host is None else self.host.room_id)
+        self.member_account, self.member_login = call.member(
+            groups=callers_of(OWNER_SUBJECT) if member_groups is None else member_groups
+        )
         self.member = call.seat(self.member_login, self.owner.room_id)
         self.token = call.agent_token(
             owner=OWNER_SUBJECT,
@@ -36,6 +42,22 @@ class Scene:
         )
         call.standing(self.token)  # the first call registers the agent
         call.listen(self.token, [STANDING_URI])  # its listen on the standing is what offers it
+
+    def _hosting_seat(self):
+        _, login = self.call.member(groups=())
+        return self.call.seat(login)
+
+    def join_member(self, groups):
+        """Another person who holds `groups` takes a seat in the call."""
+        _, login = self.call.member(groups=groups)
+        return self.call.seat(login, self.owner.room_id)
+
+    def join_second_owner(self):
+        """A second owner, who holds no group, takes a seat in the call, and the agent of their own account stands and
+        listens, so it is offered to that seat; `second_token` is its token."""
+        _, login = self.call.member(subject=SECOND_OWNER_SUBJECT, groups=())
+        self.second_owner = self.call.seat(login, self.owner.room_id)
+        self.offer_second_agent(owner=SECOND_OWNER_SUBJECT)
 
     def offered(self):
         """The offers of the next `agent_offers` frame that lists any; the frames that show the control with none pass
@@ -50,8 +72,13 @@ class Scene:
 
     def key_of_offer_named(self, name):
         """The key of the offer of that name in the next frame that lists it."""
+        return self.key_offered_to(self.member, name)
+
+    @staticmethod
+    def key_offered_to(seat, name):
+        """The key of the offer of that name in the next frame that lists it to the seat."""
         while True:
-            for offer in self.offered():
+            for offer in seat.frame_of_type(ParticipationSignal.AGENT_OFFERS.value)["offers"]:
                 if offer["name"] == name:
                     return offer["agent_key"]
 
@@ -87,15 +114,26 @@ class Scene:
     def standings(self):
         return self.call.standing(self.token)
 
+    def brings_in(self, seat, token, key, name, **more):
+        """The seat adds the agent of the key and name, and it accepts with its token and with `more` named in its
+        accept; the id the seats are told."""
+        seat.send({"type": ParticipationSignal.AGENT_ADD.value, "agent_key": key})
+        seat.until_offer_pending(name)
+        [standing] = self.call.standing(token)
+        self.call.call(token, ACCEPT_INVITATION_TOOL, accept_arguments(standing) | more)
+        while (joined := seat.frame_of_type(ParticipationSignal.AGENT_JOINED.value))["name"] != name:
+            pass  # a seat that joined late is told of the agents already there first
+        return joined["agent_id"]
+
     def owner_parks(self, seat_changes):
         """The owner's seat drops and is parked once the call has told the change."""
         seat_changes.clear()
         self.owner.drop()
         assert seat_changes.wait(timeout=10)
 
-    def window(self):
-        """The agent's chat window in the owner's call, as the agent reads it."""
-        answer = self.call.window(self.token, self.owner.room_id)
+    def window(self, token=None):
+        """The agent's chat window in the owner's call, as the agent reads it; another agent's with its `token`."""
+        answer = self.call.window(self.token if token is None else token, self.owner.room_id)
         return json.loads(answer["result"]["contents"][0]["text"])
 
     def entries(self):
@@ -118,12 +156,10 @@ class Scene:
         self.accept(self.standings()[0], **more)
         return self.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)["agent_id"]
 
-    def offer_second_agent(self):
-        """A second agent of an account of its own, Leonardo, stands and listens, so it is offered to the owner;
-        `second_token` is its token."""
-        self.second_token = self.call.agent_token(
-            owner=self.owner_subject, subject="agent-two", agent_name=self.second_agent_name
-        )
+    def offer_second_agent(self, *, owner=OWNER_SUBJECT):
+        """A second agent of an account of its own, Leonardo, the owner's unless another owner is named, stands and
+        listens, so it is offered to who may call it; `second_token` is its token."""
+        self.second_token = self.call.agent_token(owner=owner, subject="agent-two", agent_name=self.second_agent_name)
         self.call.standing(self.second_token)
         self.call.listen(self.second_token, [STANDING_URI])
 
@@ -131,8 +167,6 @@ class Scene:
         """The owner also adds the second agent from its own seat and it accepts with `more`; `second_token` is the
         second agent's and `second_agent_id` the id the seats are told."""
         self.offer_second_agent()
-        self.owner.adds_the_offered_agent(self.second_agent_name)
-        [standing] = self.call.standing(self.second_token)
-        self.call.call(self.second_token, ACCEPT_INVITATION_TOOL, accept_arguments(standing) | more)
-        self.second_agent_id = self.owner.frame_of_type(ParticipationSignal.AGENT_JOINED.value)["agent_id"]
+        key = self.key_offered_to(self.owner, self.second_agent_name)
+        self.second_agent_id = self.brings_in(self.owner, self.second_token, key, self.second_agent_name, **more)
         return self

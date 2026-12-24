@@ -18,6 +18,7 @@ from tests.e2e.support.dialed_agent import (
     assert_the_pill_is_whole_and_clear_of_the_chips,
     box_of,
     ear_mark,
+    lies_inside,
     offset_in,
     person_name_on,
 )
@@ -49,6 +50,18 @@ COMPACT_CHIP_MAXIMUM_WIDTH_PIXELS = 40
 CHIP_WIDTH_SETTLED_SCRIPT = "([chip, maximum, compact]) => (chip.getBoundingClientRect().width <= maximum) === compact"
 MINIMUM_NON_TEXT_CONTRAST = 3
 CHANNELS = re.compile(r"[\d.]+")
+# Each word of the reason lies on one line, so no word is cut in two.
+WORDS_ON_ONE_LINE = """
+(reason) => {
+    const text = reason.firstChild;
+    return [...text.data.matchAll(/\\S+/g)].every((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        return range.getClientRects().length === 1;
+    });
+}
+"""
 STYLE_COLORS = """
 (chip) => {
     const track = chip.querySelector(':scope > [aria-hidden="true"]');
@@ -250,11 +263,108 @@ def test_everyone_sees_the_ear_mark_on_the_heard_persons_tile_and_the_sponsor_on
         mark = the_ear_mark_on_the_heard_persons_tile(other, name)
         expect(mark).to_be_visible()
         tile = other.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
-        assert offset_in(mark, tile) == pytest.approx((CHIP_INSET_PIXELS,) * 2, abs=TOLERANCE_PIXELS)
+        assert offset_in(mark, tile)[0] == pytest.approx(CHIP_INSET_PIXELS, abs=TOLERANCE_PIXELS)
         expect(other.locator(OWN_TILE).locator(EAR_MARKS)).to_have_count(0)
     for person in scene.everyone:
         expect(person.locator(f"{AGENT_TILE} {EAR_MARKS}")).to_have_count(0)
         expect(person.locator(f"#stage {EAR_MARKS}")).to_have_count(1)
+
+
+@pytest.mark.parametrize(
+    ("form_factor", "agent_names", "icon_is_beside", "only_the_ear", "ears_wrap"),
+    [
+        pytest.param(PHONE, (AGENT_NAME,), False, False, False, id="phone"),
+        # Two tiles side by side in this window are just wide enough for the reason's longest word, and one pixel
+        # narrower in the next, which shows only the ear.
+        pytest.param(
+            {"viewport": {"width": 322, "height": 800}}, (AGENT_NAME,), False, False, False, id="narrowest-words"
+        ),
+        pytest.param(
+            {"viewport": {"width": 320, "height": 800}}, (AGENT_NAME,), True, True, False, id="narrower-than-the-word"
+        ),
+        # Four tiles in this window are narrow enough that the longest reason would reach the icon beside it.
+        pytest.param({"viewport": {"width": 700, "height": 600}}, (AGENT_NAME,), True, False, False, id="desktop"),
+        # Four tiles in this window are too short for the reason between the icon and the name pill.
+        pytest.param({"viewport": {"width": 667, "height": 375}}, (AGENT_NAME,), True, True, False, id="short-window"),
+        # Stacked in a column, the ears of several marks would reach the name pill of a tile this short.
+        pytest.param(
+            {"viewport": {"width": 667, "height": 375}},
+            (AGENT_NAME, "Mozart"),
+            True,
+            True,
+            False,
+            id="short-window-two-agents",
+        ),
+        # Six tiles on a folded phone's cover screen are too narrow for three ears in one row beside the icon.
+        pytest.param(
+            {"viewport": {"width": 280, "height": 653}, "is_mobile": True, "has_touch": True},
+            (AGENT_NAME, "Mozart", "Haydn"),
+            True,
+            True,
+            True,
+            id="cover-screen-three-agents",
+        ),
+        # Six tiles in this window are wide, and too short for three reasons above the name pill.
+        pytest.param(
+            {"viewport": {"width": 1024, "height": 500}},
+            (AGENT_NAME, "Mozart", "Haydn"),
+            True,
+            True,
+            False,
+            id="wide-short-window-three-agents",
+        ),
+    ],
+)
+def test_the_ear_mark_shares_no_area_with_the_quality_icon_or_the_name_pill(
+    open_person: Callable[..., Page],
+    e2e_server: RunningServer,
+    page_errors: list[str],
+    agent_of: Callable[[Page], Agent],
+    form_factor: dict[str, Any],
+    agent_names: tuple[str, ...],
+    icon_is_beside: bool,
+    only_the_ear: bool,
+    ears_wrap: bool,
+) -> None:
+    """CALL-363, CALL-365, CALL-452, CALL-453, CALL-454, CALL-455, CALL-457: Each ear mark with its longest
+    not-hearing reason, the connection-quality icon and the name pill of the same tile share no area and show whole;
+    the mark stands beside the icon where the tile is wide, else below it, and is only its ear beside the icon where
+    the tile is too short or too narrow for that, the ears wrapping where the width ends."""
+    host, guest, sponsor = dial_in_by_the_third_person(
+        open_person, e2e_server, page_errors, agent_of, form_factor, muted=True
+    )
+    # Each further mark on the heard person's tile is another person's agent, which they let hear them and its adder
+    # does not.
+    for adder, agent_name in zip((guest, host), agent_names[1:], strict=False):
+        agent_of(adder).dial_in(agent_name)
+        switch_name = kit_text("de", "hearing.hearSwitchName", agent=agent_name)
+        for person in (adder, sponsor):
+            person.get_by_role("switch", name=switch_name, exact=True).click()
+    marks = [the_ear_mark_on_the_heard_persons_tile(host, name, reason=NO_ACCESS_REASON) for name in agent_names]
+    tile = host.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
+    column, icon, name = tile.locator(EAR_MARKS), tile.locator(".connection-quality"), tile.locator(".name")
+    mark = marks[0]
+    reason = mark.locator(".reason")
+    for each in marks:
+        expect(each).to_be_visible()
+    expect(reason).to_have_count(0 if only_the_ear else 1)
+    expect(icon).to_be_visible()
+
+    assert not boxes_overlap(column, icon)
+    assert not boxes_overlap(column, name)
+    # The column's box holds its width even where the ears run past it, so each ear is judged by its own.
+    assert not any(boxes_overlap(each, icon) for each in marks)
+    assert (box_of(marks[-1])["y"] > box_of(marks[0])["y"]) == ears_wrap
+    tile_box, column_box, icon_box = box_of(tile), box_of(column), box_of(icon)
+    assert lies_inside(column_box, tile_box)
+    assert all(lies_inside(box_of(each), tile_box) for each in marks)
+    assert lies_inside(icon_box, tile_box)
+    assert all(lies_inside(box_of(bar), icon_box) for bar in icon.locator(".quality-bar").all())
+    if not only_the_ear:
+        assert reason.evaluate(WORDS_ON_ONE_LINE)
+    assert (column_box["y"] < icon_box["y"] + icon_box["height"]) == icon_is_beside
+    if icon_is_beside:
+        assert offset_in(mark, tile) == pytest.approx((CHIP_INSET_PIXELS,) * 2, abs=TOLERANCE_PIXELS)
 
 
 def test_a_screen_share_of_the_heard_person_carries_no_ear_mark(
@@ -275,6 +385,34 @@ def test_a_screen_share_of_the_heard_person_carries_no_ear_mark(
         expect(other.locator(SCREEN_TILE)).to_have_count(1, timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
         expect(other.locator(f"{SCREEN_TILE} {EAR_MARKS}")).to_have_count(0)
         expect(other.locator(f"#stage {EAR_MARKS}")).to_have_count(1)
+
+
+def test_a_strip_tile_too_short_for_the_reason_shows_only_the_ear(
+    open_person: Callable[..., Page],
+    e2e_server: RunningServer,
+    page_errors: list[str],
+    agent_of: Callable[[Page], Agent],
+) -> None:
+    """CALL-365, CALL-455: Beside a shared screen a strip tile too short for the column with the reason shows only
+    the ear, whole inside the tile."""
+    host, _guest, sponsor = dial_in_by_the_third_person(
+        open_person,
+        e2e_server,
+        page_errors,
+        agent_of,
+        {"viewport": {"width": 844, "height": 390}},
+        SHARE_THE_SCREEN_FROM_A_CANVAS,
+        muted=True,
+    )
+
+    share_the_screen(sponsor)
+
+    expect(host.locator(SCREEN_TILE)).to_have_count(1, timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
+    mark = the_ear_mark_on_the_heard_persons_tile(host, AGENT_NAME, reason=NO_ACCESS_REASON)
+    expect(mark).to_be_visible()
+    tile = host.locator(f"{PERSON_TILE}:has({EAR_MARKS})")
+    expect(mark.locator(".reason")).to_have_count(0)
+    assert lies_inside(box_of(mark), box_of(tile))
 
 
 def test_the_ear_mark_stays_with_the_microphone_muted_and_leaves_and_returns_with_the_switch(

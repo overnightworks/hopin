@@ -1,32 +1,36 @@
-from dataclasses import dataclass, field
-from enum import StrEnum
-from typing import TYPE_CHECKING, Final
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from agents.calling import holds_a_callers_group
 
 if TYPE_CHECKING:
-    from collections.abc import Collection
-
     from hopin.participation.frames import HereRow, Offer
     from hopin.participation.line_budget import LineBudget
     from hopin.signaling.frames import PeerId
 
-AGENT_ADDERS_GROUP: Final = "/agent-adders"
-"""The realm group whose members may call any owner's agent into a call."""
+
+def callers_groups_in(groups: frozenset[str]) -> frozenset[str]:
+    """The groups among these that are some owner's callers group, which the display alone decides on."""
+    return frozenset(group for group in groups if holds_a_callers_group(frozenset({group})))
 
 
-class Membership(StrEnum):
-    MEMBER = "member"
-    NOT_MEMBER = "not_member"
-    FAILED = "failed"
+@dataclass(frozen=True)
+class CallersGroups:
+    """The owners' callers groups the last successful read of a seat found, none before one, and whether the seat is
+    due to be read: until a read succeeds, and again after one fails."""
+
+    found: frozenset[str] = frozenset()
+    due: bool = True
 
 
 @dataclass
 class SeatView:
-    """What participation keeps of a seat in a room: its group memberships as last read, the offers and here rows last
-    sent and, once it wrote a line for the agents, the budget of its lines."""
+    """What participation keeps of a seat in a room: its callers groups, the offers and here rows last sent and, once
+    it wrote a line for the agents, the budget of its lines."""
 
     room_id: str
     line_budget: LineBudget | None = None
-    memberships: dict[str, Membership] = field(default_factory=dict)
+    callers_groups: CallersGroups = CallersGroups()
     offered: tuple[Offer, ...] = ()
     shown: bool = False
     full: bool = False
@@ -61,20 +65,19 @@ class SeatViews:
         """The seat's view in the room, kept from now on when it had none, for a write."""
         return self._seats.setdefault(peer_id, SeatView(room_id))
 
-    def room_ended(self, room_id: str) -> None:
-        for peer_id in [peer_id for peer_id, seat in self._seats.items() if seat.room_id == room_id]:
+    def room_ended(self, room_id: str) -> list[PeerId]:
+        """Forget the room's seats and name them."""
+        ended = [peer_id for peer_id, seat in self._seats.items() if seat.room_id == room_id]
+        for peer_id in ended:
             del self._seats[peer_id]
+        return ended
 
-    def clear(self) -> None:
+    def clear(self) -> list[PeerId]:
+        """Forget every seat and name them."""
+        forgotten = list(self._seats)
         self._seats.clear()
+        return forgotten
 
     def rooms(self) -> list[str]:
         """The rooms with a seat, in a stable order."""
         return sorted({seat.room_id for seat in self._seats.values()})
-
-
-def membership_in(groups: Collection[str] | None, group: str) -> Membership:
-    """The membership a groups read shows: none when the read failed."""
-    if groups is None:
-        return Membership.FAILED
-    return Membership.MEMBER if group in groups else Membership.NOT_MEMBER

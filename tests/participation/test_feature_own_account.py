@@ -1,4 +1,4 @@
-"""An agent with an account of its own, added by a member of the adders group, at HopIn's real `/mcp` and `/ws`."""
+"""An agent with an account of its own, added by someone in the owner's callers group, at HopIn's `/mcp` and `/ws`."""
 
 import asyncio
 import json
@@ -228,8 +228,8 @@ class TestRefusingTheAcceptance:
 
 class TestDecliningTheInvitation:
     def test_a_busy_decline_ends_the_invitation_and_tells_only_the_adder_that_the_agent_is_busy(self, scene):
-        """CALL-274, CALL-277: A decline ends the invitation at once and tells the seat that made it, and no other,
-        busy as an ended row of its offers."""
+        """CALL-274, CALL-277: A decline ends the invitation at once and tells the person who called busy as an ended
+        row of its offers."""
         scene.invite()
         [standing] = scene.standings()
 
@@ -322,11 +322,18 @@ class TestTheStandingResource:
 RELAYED_CALL = {CALL_META_KEY: CallMeta(told_present=()).model_dump(mode="json")}
 """What a runner sends in a relayed call's `_meta`: a call that concerns no one."""
 
+REFERENCED_CALL = {CALL_META_KEY: CallMeta(told_present=(), reference="turn-1").model_dump(mode="json")}
+"""The same call with the runner's own name for what its words were built from."""
 
-@pytest.mark.speaks_through_speech_origin
+
+@pytest.mark.speaks_through_fake_speech
 class TestARelayedCall:
-    def test_a_speak_carrying_call_meta_from_an_agent_account_passes_the_guard(self, joined_agent):
-        dialed = speak(joined_agent, meta=RELAYED_CALL)
+    @pytest.mark.parametrize(
+        "meta",
+        [pytest.param(RELAYED_CALL, id="no reference"), pytest.param(REFERENCED_CALL, id="a reference")],
+    )
+    def test_a_speak_carrying_call_meta_from_an_agent_account_passes_the_guard(self, joined_agent, meta):
+        dialed = speak(joined_agent, meta=meta)
 
         assert (dialed.is_error, dialed.outcome) == (False, {"spoken": True})
 

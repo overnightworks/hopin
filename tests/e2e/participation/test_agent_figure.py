@@ -9,26 +9,29 @@ from urllib.parse import urlsplit
 import pytest
 from agents.member import SET_FRAMING_TOOL, SPEAK_TOOL, PlaceRef
 from playwright.sync_api import expect
+from speech_client.testing import AudioAnswer, Sentence
+from speech_client.wire import Sound
 
 from hopin.agent.tools import CALL_KIND
 from hopin.participation.figures import CLIP_FILES
 from hopin.participation.vocabulary import FIGURE_MODULE, VOICE_PATH, FigureMood
-from tests.e2e.support.client_manifest import entry_of, urls_of_the_chunks_of
+from tests.e2e.support.client_manifest import entry_of, urls_of_the_chunks_of, urls_of_the_chunks_shared_within
 from tests.e2e.support.dialed_agent import AGENT_TILE, OWN_TILE, room_of_link
 from tests.e2e.support.media import LOUD, SILENCE, SPEAK_ON_DEMAND
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker
-from tests.participation.support.figures import Answer, FigureOrigin, digest_of, figure_url, glb, ok
-from tests.support.speech_origin import event_stream, silent_wav, speaking
+from tests.participation.support.figure_scene import figure_look, figure_of
+from tests.participation.support.figures import Answer, FigureOrigin, figure_url, glb, ok
+from tests.support.speech_origin import silent_wav
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from playwright.sync_api import Page
+    from speech_client.testing import FakeSpeechService
 
     from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
-    from tests.support.loopback_origin import Origin
 
 pytestmark = pytest.mark.e2e
 
@@ -84,34 +87,52 @@ def figure_faked() -> bool:
 
 
 # Stands in for figure's drawing chunk: it draws nothing and records the framing it is mounted in and each the page
-# hands `frame`, the id of each element the page hands `listen`, null for nobody, and of each sentence the page hands
-# `speak` whether its voice is an audio node and its mood, null for none.
+# hands `frame`, the id of each element the page hands `listen`, null for nobody, of each sentence the page hands
+# `speak` whether its voice is an audio node, its mood, null for none, and where it has sounds their IPA, and each value
+# it hands `think`. It keeps each sentence's read of the played seconds, in the order first handed. Like a figure, it
+# takes the framing it already has and the end of a sentence it does not speak as nothing to show.
 FAKE_FIGURE = """
 export async function mount(canvas, bytes, options) {
     window.figureListens = [];
     window.figureSentences = [];
+    window.figureThoughts = [];
+    window.figurePlays = [];
     window.figureFramings = [options.framing ?? null];
     options.onSignal?.("drawn");
     const ignore = () => undefined;
     return {
         signal: "drawn",
         dispose: ignore,
-        think: ignore,
-        speak: (sentence) => void window.figureSentences.push(
-            sentence === null ? null : { voice: sentence.voice instanceof AudioNode, mood: sentence.mood ?? null },
-        ),
+        think: (working) => void window.figureThoughts.push(working),
+        speak: (sentence) => {
+            if (sentence === null) {
+                if (window.figureSentences.at(-1)) window.figureSentences.push(null);
+                return;
+            }
+            const told = { voice: sentence.voice instanceof AudioNode, mood: sentence.mood ?? null };
+            if (sentence.sounds) {
+                const { played } = sentence.sounds;
+                if (!window.figurePlays.includes(played)) window.figurePlays.push(played);
+                told.sounds = sentence.sounds.sounds.map((sound) => sound.ipa);
+            }
+            window.figureSentences.push(told);
+        },
         gesture: ignore,
-        frame: (name) => void window.figureFramings.push(name),
+        frame: (name) => {
+            if (window.figureFramings.at(-1) !== name) window.figureFramings.push(name);
+        },
         listen: (speaker) => void window.figureListens.push(speaker === null ? null : speaker.id),
     };
 }
 """
 LISTENS_LAST_TO = "(tileId) => window.figureListens?.at(-1) === tileId"
+THINKS_LAST = "(working) => window.figureThoughts?.at(-1) === working"
 
 
 def figure_drawing_chunk_urls(base_url: str) -> set[str]:
-    """The URLs of the page build's files that hold figure's package, without the feature's own chunk."""
-    return figure_chunk_urls(base_url) - {f"{base_url}/{entry_of(FIGURE_MODULE)['file']}"}
+    """The URLs of the page build's files the feature imports on demand, which hold figure's drawing code."""
+    on_demand = urls_of_the_chunks_of(FIGURE_MODULE) - {f"/{entry_of(FIGURE_MODULE)['file']}"}
+    return {f"{base_url}{url}" for url in on_demand}
 
 
 @pytest.fixture
@@ -156,18 +177,15 @@ def open_person(
 
 def figure_chunk_urls(base_url: str) -> set[str]:
     """The URLs of the page build's files that hold the figure code: the feature's chunk and the package's."""
-    return {f"{base_url}{url}" for url in urls_of_the_chunks_of(FIGURE_MODULE)}
-
-
-def figure_of(url: str, body: bytes) -> dict[str, str]:
-    return {"url": url, "sha256": digest_of(body)}
+    urls = urls_of_the_chunks_of(FIGURE_MODULE) | urls_of_the_chunks_shared_within(FIGURE_MODULE)
+    return {f"{base_url}{url}" for url in urls}
 
 
 @pytest.mark.parametrize(
     "figure",
     [
-        pytest.param(figure_of(UNDRAWABLE_URL, UNDRAWABLE), id="a file the figure cannot draw"),
-        pytest.param(figure_of(MISSING_URL, b""), id="a file the source does not hold"),
+        pytest.param(figure_look(UNDRAWABLE_URL, UNDRAWABLE), id="a file the figure cannot draw"),
+        pytest.param(figure_look(MISSING_URL, b""), id="a file the source does not hold"),
     ],
 )
 def test_a_failed_figure_leaves_the_symbol_and_no_canvas(
@@ -176,7 +194,7 @@ def test_a_failed_figure_leaves_the_symbol_and_no_canvas(
     """CALL-56: A figure that cannot be drawn or fetched ends, and the tile shows its symbol with no canvas."""
     scene = scene_of(DESKTOP)
 
-    scene.member_adds_and_the_agent_accepts(figure)
+    scene.member_adds_and_the_agent_accepts(looks=[figure])
 
     for person in scene.everyone:
         tile = person.locator(AGENT_TILE)
@@ -193,7 +211,7 @@ def test_with_figures_off_no_file_that_holds_the_figure_code_is_requested(
     """CALL-56: Without a figure source the page never requests the figure chunk, whoever has a figure to name."""
     scene = scene_of(DESKTOP)
 
-    scene.member_adds_and_the_agent_accepts(figure_of(UNDRAWABLE_URL, UNDRAWABLE))
+    scene.member_adds_and_the_agent_accepts(looks=[figure_look(UNDRAWABLE_URL, UNDRAWABLE)])
 
     figure_chunks = figure_chunk_urls(e2e_server.base_url)
     assert figure_chunks
@@ -324,8 +342,8 @@ def tops_of_one_wave(person: Page, at_rest: float, gesture: Callable[[], object]
 def everyone_with_the_figure_drawn(scene: Scene, clip: dict[str, str]) -> dict[Page, float]:
     """The persona's figure with `clip` as its wave is accepted and a late joiner is in: each browser of the call with
     its page clock held and the arm's top at rest."""
-    figure = figure_of(DRAWABLE_URL, DRAWABLE) | {"gestures": {WAVE: clip}}
-    scene.member_adds_and_the_agent_accepts(figure)
+    figure = figure_look(DRAWABLE_URL, DRAWABLE) | {"gestures": {WAVE: clip}}
+    scene.member_adds_and_the_agent_accepts(looks=[figure])
     for person in scene.everyone:
         held_once_drawn(person)
     late = scene.person_joins_late()
@@ -389,7 +407,7 @@ def test_the_figure_turns_toward_the_tile_of_whoever_speaks_on_every_page_and_to
     """CALL-66: While a person speaks, the figure on each seat's page listens to that person's tile, the own tile on
     the speaker's page, and to nobody once they are silent."""
     scene = scene_of(DESKTOP)
-    scene.member_adds_and_the_agent_accepts(figure_of(DRAWABLE_URL, DRAWABLE))
+    scene.member_adds_and_the_agent_accepts(looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
     listeners = [scene.host, scene.member]
@@ -409,19 +427,21 @@ def test_the_figure_turns_toward_the_tile_of_whoever_speaks_on_every_page_and_to
 
 SENTENCE_SECONDS = 1.0
 SPOKEN_WAIT_MILLISECONDS = 15_000
+SENTENCES_SEEN = "() => window.figureSentences"
+SOUNDING = {"voice": True, "mood": None}
 
 
 @pytest.mark.parametrize("figure_faked", [True])
 def test_the_figure_speaks_an_agents_sentence_with_its_voice_and_mood_on_every_page_and_stops_at_its_end(
-    scene_of: Callable[[dict[str, Any]], Scene], speech_origin: Origin
+    scene_of: Callable[[dict[str, Any]], Scene], speech_service: FakeSpeechService
 ) -> None:
     """CALL-67: While an agent's sentence plays, its figure on every seat's page is handed the sound's audio node and
     the mood the agent named, and once the sentence ended, no sentence."""
     scene = scene_of(DESKTOP)
-    scene.member_adds_and_the_agent_accepts(figure_of(DRAWABLE_URL, DRAWABLE))
+    scene.member_adds_and_the_agent_accepts(looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
-    speaking(speech_origin, event_stream(silent_wav(SENTENCE_SECONDS)))
+    speech_service.answer_speech(AudioAnswer(Sentence((silent_wav(SENTENCE_SECONDS),))))
     place = PlaceRef(kind=CALL_KIND, id=room_of_link(scene.link))
 
     spoken = scene.agent.call(
@@ -431,84 +451,131 @@ def test_the_figure_speaks_an_agents_sentence_with_its_voice_and_mood_on_every_p
     assert spoken == {"spoken": True}
     for person in scene.everyone:
         person.wait_for_function("() => window.figureSentences.length === 2", timeout=SPOKEN_WAIT_MILLISECONDS)
-        assert person.evaluate("() => window.figureSentences") == [
+        assert person.evaluate(SENTENCES_SEEN) == [
             {"voice": True, "mood": FigureMood.HAPPY.value},
             None,
         ]
+
+
+FIRST_SOUNDS_SECONDS = 3.0
+FIRST_SOUNDS = (Sound(ipa="h", start=0.0, end=1.5), Sound(ipa="a", start=1.5, end=FIRST_SOUNDS_SECONDS))
+# HopIn drops a sound once its length has played, so this one lasts long enough for a page that asks for it late.
+SECOND_SOUNDS_SECONDS = 5.0
+SECOND_SOUNDS = (Sound(ipa="m", start=0.0, end=0.5), Sound(ipa="o", start=0.5, end=SECOND_SOUNDS_SECONDS))
+PLAYED_SECONDS_OF_EACH = "() => window.figurePlays.map((played) => played())"
+# The second sentence's sounds were told and then its end.
+BOTH_SENTENCES_ENDED = (
+    "() => window.figureSentences.at(-1) === null && window.figureSentences.some((told) => told?.sounds?.[0] === 'm')"
+)
+
+
+def speaker_with_a_figure(scene: Scene, speech_service: FakeSpeechService) -> Speaker:
+    """The call where the agent shows a figure, drawn on every page."""
+    speaker = Speaker(scene, speech_service, looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
+    for person in scene.everyone:
+        expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
+    return speaker
+
+
+@pytest.mark.parametrize("figure_faked", [True])
+def test_the_figure_gets_each_sentences_sounds_and_the_seconds_of_it_that_have_played_on_every_page(
+    scene_of: Callable[[dict[str, Any]], Scene], speech_service: FakeSpeechService
+) -> None:
+    """CALL-466: Of two sentences, the second waiting behind the first, the figure on every seat's page is handed each
+    one's sounds with a read of its own played seconds, which rises while it sounds."""
+    scene = scene_of(DESKTOP)
+    speaker = speaker_with_a_figure(scene, speech_service)
+
+    speaker.speak(FIRST_SOUNDS_SECONDS, sounds=FIRST_SOUNDS)
+    second = speaker.speak_behind(SECOND_SOUNDS_SECONDS, "Zwei", sounds=SECOND_SOUNDS)
+
+    for person in scene.everyone:
+        person.wait_for_function("() => window.figurePlays[0]?.() > 1", timeout=SPOKEN_WAIT_MILLISECONDS)
+    second.result(SPOKEN_WAIT_MILLISECONDS / 1000)
+    for person in scene.everyone:
+        person.wait_for_function(BOTH_SENTENCES_ENDED, timeout=SPOKEN_WAIT_MILLISECONDS)
+        timed = [told for told in person.evaluate(SENTENCES_SEEN) if told is not None and "sounds" in told]
+        assert [told["sounds"] for told in timed] == [["h", "a"], ["m", "o"]]
+        assert person.evaluate(PLAYED_SECONDS_OF_EACH) == pytest.approx(
+            [FIRST_SOUNDS_SECONDS, SECOND_SOUNDS_SECONDS], abs=0.1
+        )
+
+
+@pytest.mark.parametrize("figure_faked", [True])
+def test_the_figure_of_a_playing_sentence_gets_its_sounds_as_speech_sends_them_on_every_page(
+    scene_of: Callable[[dict[str, Any]], Scene], speech_service: FakeSpeechService
+) -> None:
+    """CALL-464, CALL-466: While speech withholds the second half of a sentence with its marks, the figure on every
+    seat's page speaks it without sounds, then with them once speech sends them, with no end between."""
+    scene = scene_of(DESKTOP)
+    speaker = speaker_with_a_figure(scene, speech_service)
+    answered = speaker.speak_while_speech_pauses(FIRST_SOUNDS_SECONDS, sounds=FIRST_SOUNDS)
+    for person in scene.everyone:
+        person.wait_for_function("() => window.figureSentences.length === 1", timeout=SPOKEN_WAIT_MILLISECONDS)
+        assert person.evaluate(SENTENCES_SEEN) == [SOUNDING]
+
+    speaker.finish_rendering()
+
+    answered.result(SPOKEN_WAIT_MILLISECONDS / 1000)
+    for person in scene.everyone:
+        person.wait_for_function("() => window.figureSentences.at(-1) === null", timeout=SPOKEN_WAIT_MILLISECONDS)
+        without_sounds, with_sounds, end = person.evaluate(SENTENCES_SEEN)
+        assert (without_sounds, with_sounds["sounds"], end) == (SOUNDING, ["h", "a"], None)
 
 
 # Far longer than the test looks at the figure: the sound ends when the agent is told to stop. A sentence whose second
 # half speech withholds does not last: the tile stops speaking once the page played the first half.
 LONG_SENTENCE_SECONDS = 120.0
 THINKING_TILE = re.compile(r"\bactivity-thinking\b")
-# The thinking look moves the arm far more than the idle sway does.
-THINKING_SHIFT = 0.04
-THINKING_EASE_MILLISECONDS = 2_000
-# A page with its clock held is polled by the clock of the test, not the page's.
-POLL_MILLISECONDS = 100
-
-
-def arm_shifted_from(rest: float, person: Page) -> bool:
-    top = arm_top(person)
-    return top is not None and abs(top - rest) > THINKING_SHIFT
-
-
-def wait_until_arm_shifted_from(rest: float, person: Page) -> None:
-    """Steps the held page clock until the arm shows the thinking look, as far as the look takes to ease in."""
-    for _ in range(SETTLING_STEPS):
-        person.clock.run_for(STEP_MILLISECONDS)
-        if arm_shifted_from(rest, person):
-            return
-    pytest.fail("the figure never showed the thinking look")
-
-
-def arm_stays_while_the_look_eases(rest: float, person: Page) -> bool:
-    """Whether the arm stays where it rests through the time the thinking look takes to ease in, on the held clock."""
-    for _ in range(THINKING_EASE_MILLISECONDS // STEP_MILLISECONDS):
-        person.clock.run_for(STEP_MILLISECONDS)
-        if arm_shifted_from(rest, person):
-            return False
-    return True
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
-@pytest.mark.parametrize("clock_faked", [True])
+@pytest.mark.parametrize("figure_faked", [True])
 def test_an_agent_that_states_thinking_while_its_sentence_sounds_keeps_speaking_and_thinks_once_it_ended(
     scene_of: Callable[..., Scene],
-    speech_origin: Origin,
+    speech_service: FakeSpeechService,
     form_factor: dict[str, Any],
     e2e_server: RunningServer,
     expected_request_failures: list[str],
 ) -> None:
-    """CALL-68: An agent that states thinking while a sentence of it sounds keeps its speaking tile and its figure
-    still, on every seat where the sound plays, and shows thinking once the sound ended; a seat that joined meanwhile,
-    where nothing plays, shows a tile that does not speak and thinks at once. Every page's clock is held, so no figure
-    ends as too slow, and the sound outlasts the test's looking, which ends it by stopping the agent."""
+    """CALL-68: An agent that states thinking while a sentence of it sounds has every seat's figure told to think while
+    it still holds the sentence, and its tile keeps speaking; once the sound ended, the sentence is taken from the
+    figure, which stays told to think, and the tile shows thinking. A seat that joined meanwhile, where nothing plays,
+    has its figure told to think with no sentence and its tile thinking at once. The agent ending the thought is told
+    to every seat's figure."""
     expected_request_failures.append(f"{e2e_server.base_url}{VOICE_PATH}/")
     scene = scene_of(form_factor)
-    speaker = Speaker(scene, speech_origin, figure=figure_of(DRAWABLE_URL, DRAWABLE))
-    for person in scene.everyone:
-        held_once_drawn(person)
-    rest = {person: arm_top_at_rest(person) for person in scene.everyone}
+    speaker = speaker_with_a_figure(scene, speech_service)
     speaker.speak(LONG_SENTENCE_SECONDS)
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
 
     scene.agent.state_turn(thinking=True)
-    still_while_sounding = [arm_stays_while_the_look_eases(rest[person], person) for person in scene.everyone]
-    late = scene.person_joins_late()
-    held_once_drawn(late)
-    wait_until_arm_shifted_from(rest[scene.host], late)
-
-    assert still_while_sounding == [True] * len(scene.everyone)
     for person in scene.everyone:
-        expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
+        person.wait_for_function(THINKS_LAST, arg=True)
+    late = scene.person_joins_late()
+    late.wait_for_function(THINKS_LAST, arg=True)
+
     expect(late.locator(AGENT_TILE)).to_have_class(THINKING_TILE)
     expect(late.locator(AGENT_TILE)).not_to_have_class(SPEAKING_TILE)
-    speaker.stop()
+    assert late.evaluate(SENTENCES_SEEN) == []
     for person in scene.everyone:
+        expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
+        expect(person.locator(AGENT_TILE)).not_to_have_class(THINKING_TILE)
+        assert person.evaluate(SENTENCES_SEEN) == [SOUNDING]
+
+    speaker.stop()
+
+    for person in scene.everyone:
+        expect(person.locator(AGENT_TILE)).to_have_class(THINKING_TILE)
         expect(person.locator(AGENT_TILE)).not_to_have_class(SPEAKING_TILE)
-        wait_until_arm_shifted_from(rest[person], person)
+        person.wait_for_function("() => window.figureSentences.at(-1) === null")
+        assert person.evaluate(THINKS_LAST, True)
+
+    scene.agent.state_turn(thinking=False)
+
+    for person in [*scene.everyone, late]:
+        person.wait_for_function(THINKS_LAST, arg=False)
 
 
 FRAMINGS = ["face", "shoulders", "upperBody", "fullBody"]
@@ -523,7 +590,7 @@ def test_a_framing_the_agent_sets_reaches_every_figure_and_a_late_joiners_mounts
     joins later mounts its figure in the current one, and a framing at a place the agent does not hold is refused as
     not_active."""
     scene = scene_of(DESKTOP)
-    scene.member_adds_and_the_agent_accepts(figure_of(DRAWABLE_URL, DRAWABLE))
+    scene.member_adds_and_the_agent_accepts(looks=[figure_look(DRAWABLE_URL, DRAWABLE)])
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE).locator(".vid")).to_have_attribute("data-figure", "drawn")
 

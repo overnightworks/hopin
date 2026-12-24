@@ -12,7 +12,7 @@ import pytest
 import pytest_asyncio
 import uvicorn
 import websockets
-from logline import REQUEST_EVENT
+from logline.testing import LogStream
 from webauth.config import installed_web_auth_config
 
 from hopin.config.constants import HEALTH_PATH, WEBSOCKET_PATH, SignalType
@@ -42,7 +42,7 @@ ARRIVAL_CAP_SECONDS = 10
 @dataclass
 class Output:
     port: int
-    read: Callable[[], str]
+    read: Callable[[], LogStream]
     member: SignedInMember
     stop: Callable[[], Awaitable[None]]
 
@@ -106,9 +106,9 @@ async def started_server(
     server = uvicorn.Server(uvicorn_config(app, options))
     serving = asyncio.create_task(server.serve(sockets=[listening]))
 
-    def read() -> str:
+    def read() -> LogStream:
         captured = capfd.readouterr()
-        return written.getvalue() + captured.out + captured.err
+        return LogStream(written.getvalue() + captured.out + captured.err)
 
     async def stop() -> None:
         server.should_exit = True
@@ -167,25 +167,24 @@ class TestServerLogging:
         await make_request(started_server, target)
 
         output = started_server.read()
-        assert target not in output
-        assert sentinel not in output
-        assert started_server.member.account.username not in output
+        for secret in (target, sentinel, started_server.member.account.username):
+            output.assert_no_secret(secret)
 
     @pytest.mark.asyncio
     async def test_every_line_is_logline_json_and_a_request_carries_its_trace(self, started_server: Output) -> None:
         await _get(started_server, HEALTH_PATH)
         await _send_raw(started_server.port, b"\x00\x01 not http\r\n\r\n")
 
-        lines = [json.loads(line) for line in started_server.read().splitlines()]
-        assert {line["service"] for line in lines} == {"hopin"}
-        (request,) = [line for line in lines if line["event"] == REQUEST_EVENT]
+        output = started_server.read()
+        assert {line["service"] for line in output.all()} == {"hopin"}
+        (request,) = output.request_lines()
         assert request["trace_id"]
 
     @pytest.mark.asyncio
     async def test_process_lines_come_in_the_order_started_ready_stopped(self, started_server: Output) -> None:
         await started_server.stop()
 
-        events = [json.loads(line)["event"] for line in started_server.read().splitlines()]
+        events = [line["event"] for line in started_server.read().all()]
         process_events = [event for event in events if event.startswith("process.")]
         assert process_events == ["process.started", "process.ready", "process.stopped"]
 
@@ -193,8 +192,9 @@ class TestServerLogging:
     async def test_invalid_request_still_leaves_a_warning(self, started_server: Output) -> None:
         await _send_raw(started_server.port, b"\x00\x01 not http\r\n\r\n")
 
-        lines = [json.loads(line) for line in started_server.read().splitlines()]
-        refusals = [(line["level"], line.get("reason")) for line in lines if line["event"] == "http_request.refused"]
+        refusals = [
+            (line["level"], line.get("reason")) for line in started_server.read().events("http_request.refused")
+        ]
         assert refusals == [("warning", "invalid_request")]
 
     def test_the_start_path_leaves_uvicorn_no_logging_setup_of_its_own(

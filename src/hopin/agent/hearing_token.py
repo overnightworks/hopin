@@ -11,7 +11,7 @@ from webauth.middleware import exchanged_access_token
 from webauth.oidc import OidcRefusal
 
 from hopin.agent.issuer_error import refusal_reason
-from hopin.participation.participants import Person
+from hopin.participation.person import Person
 from hopin.signaling.scheduler import DeadlineKind
 
 if TYPE_CHECKING:

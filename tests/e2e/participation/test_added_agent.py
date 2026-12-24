@@ -1,4 +1,5 @@
 import secrets
+from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -21,7 +22,7 @@ from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.support.issuer import grant_groups
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
@@ -41,8 +42,8 @@ OUTCOME_LAPSE_TIMEOUT_MILLISECONDS = 15_000
 def test_a_member_adds_the_owners_agent_its_tile_shows_the_name_and_the_mark_and_the_host_sends_it_away(
     scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any]
 ) -> None:
-    """CALL-51: A member of the adders group adds the owner's agent; it shows with its name, the AI mark and its
-    sponsor, and the host sends it away from its here row in More."""
+    """CALL-51: A holder of the owner's callers group adds the owner's agent; it shows with its name, the AI mark and
+    its sponsor, and the host sends it away from its here row in More."""
     scene = scene_of(form_factor)
 
     scene.member_adds_and_the_agent_accepts()
@@ -124,11 +125,11 @@ def test_the_agent_leaves_when_its_owner_leaves_for_good(scene_of: Callable[[dic
     assert scene.agent.standings() == ()
 
 
-def test_an_agent_that_declines_as_busy_shows_the_adder_the_busy_row_and_the_owner_none(
+def test_an_agent_that_declines_as_busy_shows_the_busy_row_to_its_caller_and_not_to_the_owner(
     scene_of: Callable[[dict[str, Any]], Scene],
 ) -> None:
-    """CALL-274, CALL-279: A decline ends the invitation at once and only the seat that made it sees the kit's busy
-    row."""
+    """CALL-274, CALL-279: A decline ends the invitation at once and only the person who made it sees the kit's busy
+    row; the owner's row offers the call."""
     scene = scene_of(DESKTOP)
     scene.member_adds(scene.agent)
     open_more(scene.owner)
@@ -137,7 +138,9 @@ def test_an_agent_that_declines_as_busy_shows_the_adder_the_busy_row_and_the_own
 
     expect(scene.offer_of_agent(scene.member)).to_contain_text(kit_text("de", "agent.busy"))
     expect(scene.offer_of_agent(scene.member).get_by_role("button")).to_have_count(0)
-    expect(scene.offers_on(scene.owner)).to_have_count(0)
+    owners_row = scene.offer_of_agent(scene.owner)
+    expect(owners_row.get_by_role("button")).to_have_count(1)
+    expect(owners_row).not_to_contain_text(kit_text("de", "agent.busy"))
     assert scene.agent.standings() == ()
 
 
@@ -176,10 +179,10 @@ def test_an_owner_away_row_of_an_agent_that_is_not_listed_goes_when_its_outcome_
     expect(scene.offer_of_agent(scene.member)).to_have_count(0, timeout=OUTCOME_LAPSE_TIMEOUT_MILLISECONDS)
 
 
-def test_a_member_outside_the_adders_group_is_offered_no_add(
+def test_a_member_in_no_callers_group_is_offered_no_add(
     scene_of: Callable[[dict[str, Any]], Scene], open_person: Callable[..., Page], page_errors: list[str]
 ) -> None:
-    """CALL-51: A seat outside the adders group shows no add, where a member's seat shows it."""
+    """CALL-51: A seat in no callers group shows no add, where the seat of the owner's callers group shows it."""
     scene = scene_of(DESKTOP)
     outsider = record_page_errors(open_person(**DESKTOP), page_errors)
     join_by_link(outsider, scene.link)
@@ -193,7 +196,7 @@ def test_a_member_outside_the_adders_group_is_offered_no_add(
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
-def test_a_refusal_after_the_adders_right_was_revoked_shows_alone_and_leaves_when_more_is_closed(
+def test_a_refusal_after_the_callers_right_was_revoked_shows_alone_and_leaves_when_more_is_closed(
     scene_of: Callable[[dict[str, Any]], Scene],
     e2e_server: RunningServer,
     member_of: Callable[[Page], Any],
@@ -219,6 +222,37 @@ def test_a_refusal_after_the_adders_right_was_revoked_shows_alone_and_leaves_whe
     expect(scene.offers_on(scene.member)).to_have_count(0)
 
 
+def test_a_press_while_the_groups_cannot_be_read_keeps_the_row_for_the_next_press(
+    scene_of: Callable[[dict[str, Any]], Scene], e2e_server: RunningServer
+) -> None:
+    """CALL-485, CALL-450: A call and a send-away refused while the groups cannot be read leave their row, which works
+    once they can."""
+    scene = scene_of(DESKTOP)
+    scene.agent_listens()
+    open_more(scene.member)
+    call = scene.offer_of_agent(scene.member).get_by_role("button")
+    expect(call).to_have_count(1)
+    try_again = kit_text("de", "agent.tryAgain")
+
+    with groups_unreadable(e2e_server):
+        call.click()
+        expect(scene.member.get_by_role("alert")).to_contain_text(try_again)
+        expect(call).to_have_count(1)
+    call.click()
+    scene.agent.accept(scene.agent.invitation_within(INVITATION_WAKE_SECONDS))
+
+    send_away = send_away_button(scene.member, scene.agent.name)
+    expect(send_away).to_have_count(1)
+    with groups_unreadable(e2e_server):
+        send_away.click()
+        expect(scene.member.get_by_role("alert")).to_contain_text(try_again)
+        expect(send_away).to_have_count(1)
+    send_away.click()
+
+    for person in scene.everyone:
+        expect(person.locator(AGENT_TILE)).to_have_count(0)
+
+
 def test_a_refusal_leaves_when_the_offers_change_after_it(
     scene_of: Callable[[dict[str, Any]], Scene], e2e_server: RunningServer
 ) -> None:
@@ -227,13 +261,9 @@ def test_a_refusal_leaves_when_the_offers_change_after_it(
     scene.agent_listens()
     open_more(scene.member)
     expect(scene.offer_of_agent(scene.member)).to_have_count(1)
-    held_refresh_tokens = dict(e2e_server.issuer.refresh_tokens)
-    e2e_server.issuer.end_sso_session()
-    try:
+    with groups_unreadable(e2e_server):
         scene.offer_of_agent(scene.member).get_by_role("button").click()
         expect(scene.member.get_by_role("alert")).to_be_visible()
-    finally:
-        e2e_server.issuer.refresh_tokens.update(held_refresh_tokens)
     second = OwnAccountAgent(e2e_server, OWNER_SUBJECT, f"{AGENT_NAME}-{secrets.token_hex(3)}")
     try:
         second.listen()
@@ -244,12 +274,23 @@ def test_a_refusal_leaves_when_the_offers_change_after_it(
         second.close()
 
 
+@contextmanager
+def groups_unreadable(server: RunningServer) -> Iterator[None]:
+    """Every read of a person's groups fails inside the block: the issuer has ended their sign-in sessions."""
+    held_refresh_tokens = dict(server.issuer.refresh_tokens)
+    server.issuer.end_sso_session()
+    try:
+        yield
+    finally:
+        server.issuer.refresh_tokens.update(held_refresh_tokens)
+
+
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)
 def test_a_member_sends_the_owners_agent_away_and_an_outsider_sees_the_tile_and_no_here_row(
     scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any]
 ) -> None:
-    """CALL-84, CALL-73: A member of the adders group sees the owner's agent as here in More and sends it away; a
-    person outside the group sees its tile and no here row; the page does not overflow."""
+    """CALL-84, CALL-73: A holder of the owner's callers group sees the owner's agent as here in More and sends it
+    away; a person outside the group sees its tile and no here row; the page does not overflow."""
     scene = scene_of(form_factor)
     scene.member_adds_and_the_agent_accepts()
     scene.member.keyboard.press("Escape")
@@ -297,7 +338,7 @@ def test_a_member_whose_group_was_revoked_is_refused_above_the_rows_and_the_row_
 
 
 def test_the_owner_sends_its_agent_away(scene_of: Callable[[dict[str, Any]], Scene]) -> None:
-    """CALL-84: The owner, who holds no right of the adders group, sends its agent away from its own seat."""
+    """CALL-84: The owner, who holds no callers group, sends its agent away from its own seat."""
     scene = scene_of(DESKTOP)
     scene.member_adds_and_the_agent_accepts()
 

@@ -26,6 +26,7 @@ export enum PARTICIPATION_SIGNAL {
     AGENT_LOOKED = "agent_looked",
     AGENT_FIGURE_ENDED = "agent_figure_ended",
     AGENT_HOLD_PLAYED = "agent_hold_played",
+    HEARING_CAPTURE = "hearing_capture",
 }
 
 export enum CONTROL_REFUSAL {
@@ -109,6 +110,12 @@ export enum HOLD_OUTCOME {
     HELD = "held",
     HELD_AFTER_END = "held_after_end",
     OVERTAKEN = "overtaken",
+}
+
+export interface SpokenSound {
+    ipa: string;
+    start: number;
+    end: number;
 }
 
 export interface HeardSeat {
@@ -266,6 +273,8 @@ export type ParticipationFrameByType = {
 
 export const HEARING_PATH = "/ws/hearing";
 export const VOICE_PATH = "/api/game/voice";
+export const HEARING_CAPTURE_PARAMETER = "capture";
+export const VOICE_SOUNDS_SEGMENT = "sounds";
 export const LOOK_MAX_PIXELS = 1280;
 export const LOOK_ANSWER_SECONDS = 10;
 export const LOOK_MAX_BYTES = 524288;

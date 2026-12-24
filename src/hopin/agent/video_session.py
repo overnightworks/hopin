@@ -51,7 +51,8 @@ if TYPE_CHECKING:
     from hopin.agent.tools import AcceptedVideoLooks
     from hopin.agent.video_settings import VideoService
     from hopin.participation.feature import Participation
-    from hopin.participation.participants import DialedAgent, Person
+    from hopin.participation.participants import DialedAgent
+    from hopin.participation.person import Person
     from hopin.signaling.scheduler import Scheduler
     from hopin.web.ice_servers import IceServer, TurnRelay
 

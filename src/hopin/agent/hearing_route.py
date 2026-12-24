@@ -1,9 +1,10 @@
 """The hearing route: a person's browser sends its microphone sound through HopIn's server to the speech service, and
 each finished sentence enters the window of the agent that hears the seat.
 
-The socket is `/ws/hearing/<seat>`, registered with the MCP route on participation's router only while
-`HOPIN_SPEECH__HEARING` is on. It asks participation for the seat's hop and takes the agent's token from
-`hearing_token.py`; the languages, the one-hour deadline and the held sound limit are its constants.
+The socket is `/ws/hearing/<seat>`, its `capture` query parameter the page's number of the capture that opens it. It is
+registered with the MCP route on participation's router only while `HOPIN_SPEECH__HEARING` is on. It asks participation
+for the seat's hop and takes the agent's token from `hearing_token.py`; the languages, the one-hour deadline and the
+held sound limit are its constants.
 
 The session asks the service for its lasting-voice event with the service's default duration: the start of a person's
 speech only begins their turn, and the event holds the agent that speaks and opens the record of the people talking over
@@ -53,8 +54,15 @@ from webauth.oidc import OidcRefusal
 
 from hopin.agent.workload_token import workload_token
 from hopin.config.constants import POLICY_VIOLATION_CLOSE_CODE, SESSION_RECHECK_SECONDS
-from hopin.participation.participants import Person
-from hopin.participation.vocabulary import HearingClose, HearingFailure, HearingRefusal, ServiceBusy
+from hopin.participation.person import Person
+from hopin.participation.vocabulary import (
+    HEARING_CAPTURE_PARAMETER,
+    HearingClose,
+    HearingFailure,
+    HearingRefusal,
+    ServiceBusy,
+    capture_number,
+)
 from hopin.rooms.reference import room_reference
 from hopin.signaling.frames import PeerId
 
@@ -78,12 +86,12 @@ _STEPS: Final = logging.getLogger(__name__)
 # A guest may speak English in a German call; the service decodes each sentence in the language it hears.
 HEARING_LANGUAGES: Final = (Language.DE, Language.EN)
 HEARING_DEADLINE_SECONDS: Final = 60 * 60
-# The client holds the sound it is sent until the service's session is open and reads it, and waits up to its opening
-# bound for that opening, or its reconnect bound while it reopens a drained or cut session; a smaller hold ends the hop
-# with `OverCap` on a session that opens slowly or stalls for a moment, and the person goes unheard. So the hold is the
-# client's own `NEEDED_HOLD_BYTES`, which covers both bounds. Audio held when a hop ends may
-# still be written to the service (speech#311): sound spoken while the switch was on, and CALL-58 keeps any sentence
-# that ends after a switch-off out of every window.
+# The client holds the sound it is sent until the service's session is open and reads it. It waits up to its opening
+# bound for that opening, up to its write bound for a write that stalls, and its reconnect bound while it reopens a
+# drained or cut session; a smaller hold ends the hop with `OverCap` on a session that opens slowly or stalls, and the
+# person goes unheard. So the hold is the client's own `NEEDED_HOLD_BYTES`, which covers those bounds together. Once a
+# hop ends, a switch off included, held sound is not sent to the service; only what the socket had already taken can
+# still arrive, and CALL-58 keeps any sentence that ends after a switch-off out of every window.
 HELD_FRAMES: Final = math.ceil(NEEDED_HOLD_BYTES / HOP_FRAME_BYTES)
 HELD_LIMIT_BYTES: Final = HOP_FRAME_BYTES * HELD_FRAMES
 MILLISECONDS_PER_SECOND: Final = 1000
@@ -131,9 +139,12 @@ class _AnnouncedItems:
         self.standing = max(0, self.standing - 1)
         return ends
 
-    def forgotten(self) -> None:
-        """The service's session was reopened: the old session's unfinished items finish no more."""
+    def forgotten(self) -> bool:
+        """The service's session was reopened: the old session's unfinished items finish no more; whether that ended
+        the seat's turn."""
+        stood = self.standing > 0
         self.standing = 0
+        return stood
 
 
 class _SessionRecheck:
@@ -202,8 +213,13 @@ class HearingRoute:
             await websocket.close(code=POLICY_VIOLATION_CLOSE_CODE)
             return
         await websocket.accept()
+        named = websocket.query_params.get(HEARING_CAPTURE_PARAMETER)
+        capture = None if named is None else capture_number(named)
+        if named is not None and capture is None:
+            await websocket.close(code=POLICY_VIOLATION_CLOSE_CODE)
+            return
         handle = await self._participation().open_hearing(
-            Person(self._issuer, account.id), PeerId(seat), lambda agent: self._tokens.held(agent) is not None
+            Person(self._issuer, account.id), PeerId(seat), lambda agent: self._tokens.held(agent) is not None, capture
         )
         if isinstance(handle, HearingRefusal):
             await _close_unopened(websocket, HearingClose[handle.name])
@@ -287,7 +303,8 @@ class HearingRoute:
             return asyncio.sleep(0)
 
         def on_reconnected(_: Reconnected) -> Awaitable[None]:
-            items.forgotten()
+            if items.forgotten():
+                self._participation().speech.turn_ended(handle)
             return asyncio.sleep(0)
 
         return HearingCallbacks(

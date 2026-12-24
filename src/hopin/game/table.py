@@ -50,7 +50,7 @@ from hopin.rooms.reference import room_reference
 from hopin.signaling.features import PersonPart, TransitionFeature
 from hopin.signaling.replay import Supersedes
 from hopin.signaling.scheduler import DeadlineKind
-from hopin.signaling.transition import NoRoom, Section, Work
+from hopin.signaling.transition import NoRoom, Section, Work, failure_fields
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -74,7 +74,6 @@ QUIZ_KIND: Final = "quiz"
 QUIZ_TRANSCRIPT_KIND: Final = "quiz_transcript"
 RUN_ENDED_REASON: Final = "ended"
 RUN_KEY_BYTES: Final = 8
-_DRIVER_FAILED: Final = "game_driver.failed"
 # A seat a slow write holds back gets only the newest count, and nothing of a run an end has ended.
 _A_NEWER_COUNT: Final = Supersedes(frozenset({GameSignal.GAME_ANSWER_COUNT}))
 _AN_END: Final = Supersedes(frozenset({GameSignal.GAME_LINE, GameSignal.GAME_VOICE, GameSignal.GAME_ANSWER_COUNT}))
@@ -284,7 +283,9 @@ class Game(TransitionFeature):
         table = replace(table, quiz=quiz)
         present = frozenset(player for player in quiz.players if player in view.members)
         transition.put(TABLE, table)
-        transition.log_broken_writes_as("game_answer_count.failed")
+        transition.log_broken_writes_with(
+            lambda error: logger.error("game_answer_count.failed", **failure_fields(error))
+        )
         for seat in view.members:
             frame = AnswerCountFrame(
                 answered=quiz.answered_count(present),
@@ -419,7 +420,7 @@ class Game(TransitionFeature):
         run = held(table.run(key), "A standing room holds the run of a work that has not ended")
         if live.stopped or run.ended:
             return _Delivery(ended=run.ended)
-        transition.log_broken_writes_as(_DRIVER_FAILED)
+        transition.log_broken_writes_with(_log_driver_failed)
         recipients = view.members
         quiz = self._deliver(run, outcome, recipients, transition)
         # Each phase's recipients are read in the same step that sets it, so every seat seated now is told here, a
@@ -524,7 +525,7 @@ def _end_for_everyone(view: RoomView, table: _Table, notice: EndedFrame, transit
         transition.stop(run.key)
     ended_runs = tuple(replace(run, ended=True, quiz=run.quiz.ended()) for run in table.runs)
     transition.put(TABLE, _Table(runs=ended_runs))
-    transition.log_broken_writes_as("game_end.failed")
+    transition.log_broken_writes_with(lambda error: logger.error("game_end.failed", **failure_fields(error)))
     _send_each(transition, view.members, notice, _AN_END)
     _send_each(transition, view.members, IdlePhaseFrame(GamePhase.IDLE))
 
@@ -559,8 +560,12 @@ def _tell_thinking(key: str, live: _LiveRun, view: RoomView, transition: Transit
         return
     recipients = [seat for seat in view.members if seat not in table.phase.told]
     transition.put(TABLE, replace(table, phase=replace(table.phase, told=table.phase.told | set(recipients))))
-    transition.log_broken_writes_as(_DRIVER_FAILED)
+    transition.log_broken_writes_with(_log_driver_failed)
     _send_each(transition, recipients, table.phase.frame)
+
+
+def _log_driver_failed(error: BaseException) -> None:
+    logger.error("game_driver.failed", **failure_fields(error))
 
 
 def _send_voice_frame(
@@ -569,7 +574,7 @@ def _send_voice_frame(
     view: RoomView,
     transition: Transition,
 ) -> None:
-    transition.log_broken_writes_as(_DRIVER_FAILED)
+    transition.log_broken_writes_with(_log_driver_failed)
     _send_each(transition, (seat for seat in recipients if seat in view.members), frame)
 
 
@@ -603,7 +608,7 @@ def _voice_of(voice: asyncio.Task[bytes | None]) -> bytes | None:
     error = voice.exception()
     if error is not None:
         # The port raises nothing but cancellation; anything else is logged by its type, never its text.
-        logger.error("game_voice.failed", error_type=type(error).__name__)
+        logger.error("game_voice.failed", **failure_fields(error))
         return None
     return voice.result()
 
@@ -614,6 +619,6 @@ def _outcome_of(ask: asyncio.Task[GameOutcome]) -> GameOutcome:
     error = ask.exception()
     if error is not None:
         # The port raises nothing but cancellation; anything else is logged by its type, never its text.
-        logger.error("game_master.failed", error_type=type(error).__name__)
+        logger.error("game_master.failed", **failure_fields(error))
         return Refused(GameRefusal.UNAVAILABLE)
     return ask.result()

@@ -1,6 +1,6 @@
 import { flushSync } from "svelte";
-import type { AgentControlOutcome, AgentControlRefusal, AgentRow, TurnOutcome } from "overnightworks-design";
-import { CONTROL_OUTCOME, CONTROL_REFUSAL, CONTROL_ROW_STATE, TURN_OUTCOME, type HereRow, type Offer } from "./wire.ts";
+import type { AgentControlRefusal, AgentRow, TurnOutcome } from "overnightworks-design";
+import { CONTROL_OUTCOME, CONTROL_ROW_STATE, TURN_OUTCOME, type HereRow, type Offer } from "./wire.ts";
 
 /** What the page shows of the agents a seat may call: whether the control shows, whether no place is free for an agent,
  * its rows and the refusal of the last call. */
@@ -44,32 +44,18 @@ export function agentIdOfRow(here: ReadonlyMap<string, HereRow>, rowKey: string)
     return ([...here.values()].find((row) => row.agent_key === rowKey) as HereRow).agent_id;
 }
 
-/** The row of an offer, as the server's frame states it: an ended row shows its outcome until the kit has shown it for
- * its duration, which `over` records by the agent's key, and then the call key when the agent is called again, else no
- * row, so no row offers a call the server refuses. */
-function drawnOffer(offer: Offer, over: ReadonlySet<string>): AgentRow | undefined {
+/** The row of an offer, as the server's frame states it: the kit draws an ended row whose outcome has run out as the
+ * call key when the agent is called again, and leaves it out otherwise, so no row offers a call the server refuses. */
+function drawnOffer(offer: Offer): AgentRow {
     const { agent_key: key, name } = offer;
     if (offer.state === CONTROL_ROW_STATE.INVITING) return { key, name, state: "inviting" };
     if (offer.state !== CONTROL_ROW_STATE.ENDED) return { key, name, state: "available" };
-    if (!over.has(key)) return { key, name, state: "ended", outcome: outcomeOf(offer.outcome as CONTROL_OUTCOME) };
-    return offer.calls_again ? { key, name, state: "available" } : undefined;
+    return { key, name, state: "ended", outcome: offer.outcome as CONTROL_OUTCOME, callsAgain: offer.calls_again };
 }
 
 /** The rows of the control: the agents in the call first, then the rows of an offers frame as it states them. */
-export function drawnRows(here: readonly AgentRow[], offers: readonly Offer[], over: ReadonlySet<string>): AgentRow[] {
-    return [...here, ...offers.flatMap((offer) => drawnOffer(offer, over) ?? [])];
-}
-
-/** The kit's outcome for the control's outcome token; the kit shows no row for a call refused because not everyone
- * agreed, which hopin never sends. */
-export function outcomeOf(outcome: CONTROL_OUTCOME): AgentControlOutcome {
-    return outcome === CONTROL_OUTCOME.NOT_EVERYONE_AGREED ? "no-answer" : outcome;
-}
-
-/** The kit's reason for the control's refusal token; the kit has none for a refusal because not everyone agreed,
- * which hopin never sends, so it reads as a failed try. */
-export function refusalOf(reason: CONTROL_REFUSAL): AgentControlRefusal {
-    return reason === CONTROL_REFUSAL.NOT_EVERYONE_AGREED ? "try-again" : reason;
+export function drawnRows(here: readonly AgentRow[], offers: readonly Offer[]): AgentRow[] {
+    return [...here, ...offers.map(drawnOffer)];
 }
 
 /** Redraws and moves focus to `container` when the redraw takes away the button that had it: the kit replaces the

@@ -25,9 +25,9 @@ INVITATION_WAKE_SECONDS = 20
 
 
 class Scene:
-    """The host, the agent's owner and a member of the adders group in one call, and the owner's scripted agent. The
-    agent registers with its first call (`agent_listens` or `standings`); it holds no place yet. The member adds the
-    agents, or the owner from their own seat when `owner_adds`."""
+    """The host, the agent's owner and a member who holds the owner's callers group in one call, and the owner's
+    scripted agent. The agent registers with its first call (`agent_listens` or `standings`); it holds no place yet. The
+    member adds the agents, or the owner from their own seat when `owner_adds`."""
 
     def __init__(
         self,
@@ -36,10 +36,11 @@ class Scene:
         server: RunningServer,
         page_errors: list[str],
         form_factor: dict[str, Any],
-        grant_adders: Callable[[str], None],
+        grant_callers: Callable[[str], None],
         agent: OwnAccountAgent,
         *,
         owner_adds: bool = False,
+        before_owner_joins: Callable[[Page], None] | None = None,
     ):
         self.agent = agent
         self._open_person = open_person
@@ -49,15 +50,15 @@ class Scene:
         press_start_call(self.host, server.base_url)
         self.link = call_link_of(self.host)
         self.owner = record_page_errors(open_person(username=OWNER_USERNAME, **form_factor), page_errors)
-        if owner_adds:
-            grant_adders(member_of(self.owner).account.id)
+        if before_owner_joins is not None:
+            before_owner_joins(self.owner)
         join_by_link(self.owner, self.link)
         self.member = join(
             open_person,
             self.link,
             form_factor,
             page_errors=page_errors,
-            before_join=lambda page: grant_adders(member_of(page).account.id),
+            before_join=lambda page: grant_callers(member_of(page).account.id),
         )
         wait_until_in_the_call(self.owner)
         wait_until_in_the_call(self.member)
@@ -84,23 +85,21 @@ class Scene:
 
     def member_adds_and_the_agent_accepts(
         self,
-        figure: dict[str, str] | None = None,
         voices: Sequence[str] | None = None,
         looks: Sequence[dict[str, Any]] | None = None,
     ) -> None:
-        self.member_adds_and_accepts(self.agent, figure, voices, looks)
+        self.member_adds_and_accepts(self.agent, voices, looks)
 
     def member_adds_and_accepts(
         self,
         agent: OwnAccountAgent,
-        figure: dict[str, str] | None = None,
         voices: Sequence[str] | None = None,
         looks: Sequence[dict[str, Any]] | None = None,
     ) -> None:
         """The member adds the agent from its offer and the agent accepts the invitation, naming the voices it would
         speak with if it has some."""
         self.member_adds(agent)
-        agent.accept(agent.invitation_within(INVITATION_WAKE_SECONDS), figure=figure, voices=voices, looks=looks)
+        agent.accept(agent.invitation_within(INVITATION_WAKE_SECONDS), voices=voices, looks=looks)
 
     def member_adds(self, agent: OwnAccountAgent) -> None:
         """The agent opens its stream and the adder adds it from its offer, which then shows the invitation."""

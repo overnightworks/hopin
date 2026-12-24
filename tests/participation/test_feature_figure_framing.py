@@ -28,7 +28,7 @@ class TestTheFramingTool:
         assert (offered, SET_FRAMING_TOOL in offered_tools(gesturing)) == (True, False)
 
     def test_call_77_an_agent_without_a_figure_is_not_offered_it(self, scene):
-        accept_with(scene, None)
+        accept_with(scene)
 
         assert SET_FRAMING_TOOL not in offered_tools(scene)
 
