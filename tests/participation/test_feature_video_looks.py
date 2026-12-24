@@ -1012,7 +1012,7 @@ class TestNoCredentialLeaksToALog:
     def test_the_captured_lines_hold_no_token_credential_or_frame_with_the_sockets_logger_at_debug(
         self, scene, fake_video, with_a_figure_after, lines
     ):
-        """CALL-81."""
+        """CALL-81, CALL-497."""
         workload = next_token(scene.call.issuer.workload_answer_members)
         video_token = accepted(scene, with_a_figure_after)
         session = fake_video.sessions.wait_for(1)
