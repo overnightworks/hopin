@@ -155,6 +155,8 @@ export function fakePlayers() {
             pause: () => {
                 fake.paused = true;
             },
+            // Like the player: the switch silences the output only, so the playbacks go on as when heard; the fake has no output.
+            setHeard: () => {},
             // Like the player: the sounds the pause held back go on, in the order they were held.
             resume: () => {
                 overtake();
