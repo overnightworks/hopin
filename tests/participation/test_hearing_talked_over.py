@@ -6,7 +6,8 @@ from concurrent.futures import ThreadPoolExecutor, wait
 import pytest
 from agents.member import CONTINUE_SPEAKING_TOOL, STOP_SPEAKING_TOOL
 from speech_client.realtime_wire import SpeechStarted, TranscriptDelta
-from speech_client.wire import VoiceId, Word
+from speech_client.testing import AudioAnswer, Close, Drop, Say, Sentence
+from speech_client.wire import SentenceMarks, Word
 
 from hopin.participation.vocabulary import HOLD_STOP_BOUND_SECONDS, ParticipationSignal
 from tests.participation.support.hearing_scene import (
@@ -20,12 +21,22 @@ from tests.participation.support.hearing_scene import (
 from tests.participation.support.speaking_scene import refusal_of
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak
-from tests.support.fake_speech import ITEM, WAIT_SECONDS, a_sentence, a_voice_that_lasts, completed
-from tests.support.hearing_socket import SOUND, closed_with, hop
-from tests.support.loopback_origin import Origin
-from tests.support.speech_origin import event_stream, offering, silent_wav, speaking
+from tests.support.hearing_socket import (
+    ITEM,
+    SOUND,
+    a_sentence,
+    a_voice_that_lasts,
+    closed_with,
+    completed,
+    hop,
+    session_number,
+)
+from tests.support.speech_origin import (
+    silent_wav,
+)
+from tests.support.waiting import WAIT_SECONDS, wait_for
 
-pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_speech_origin]
+pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech, pytest.mark.speaks_through_fake_speech]
 
 
 LATER_ITEM = "item_two"
@@ -43,12 +54,12 @@ def sentence_words():
 
 
 @pytest.fixture
-def speech_origin(sentence_words):
-    origin = Origin()
-    offering(origin, *VoiceId)
-    speaking(origin, event_stream(silent_wav(SENTENCE_SECONDS), words=sentence_words))
-    yield origin
-    origin.close()
+def fake_speech(fake_speech, sentence_words):
+    """The fake speech service, whose sentence marks the words of the test."""
+    fake_speech.answer_speech(
+        AudioAnswer(Sentence((silent_wav(SENTENCE_SECONDS),), SentenceMarks(words=sentence_words)))
+    )
+    return fake_speech
 
 
 @pytest.fixture
@@ -66,11 +77,10 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54 and CALL-69, CALL-172."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
-            for event in a_sentence("Ja"):
-                session.say(event)
+            session = session_number(fake_speech, 1)
+            session.play(Say(*a_sentence("Ja")))
             window = window_when(agent_speaking, lambda read: read["entries"])
-            session.hang_up()
+            session.play(Close())
             closed_with(socket)
 
         assert ("talked_over" in window, "interrupted" in window, [entry["text"] for entry in window["entries"]]) == (
@@ -86,14 +96,14 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         starts, lasts_event = a_voice_that_lasts(item_id=LATER_ITEM, started_ms=900)
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
-            session.say(SpeechStarted(item_id=ITEM, audio_start_ms=0))
-            session.say(starts)
-            session.say(completed("Hm"))
-            session.say(lasts_event)
+            session = session_number(fake_speech, 1)
+            session.play(Say(SpeechStarted(item_id=ITEM, audio_start_ms=0)))
+            session.play(Say(starts))
+            session.play(Say(completed("Hm")))
+            session.play(Say(lasts_event))
             seat_stops(agent_speaking)
             window = window_when(agent_speaking, lambda read: "interrupted" in read)
-            session.hang_up()
+            session.play(Close())
             closed_with(socket)
 
         assert (window["interrupted"], [entry["text"] for entry in window["entries"]]) == (
@@ -107,15 +117,15 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54 and CALL-58."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            first = fake_speech.sessions.wait_for(1)
-            first.say(SpeechStarted(item_id=ITEM, audio_start_ms=0))
-            first.drop()
-            second = fake_speech.sessions.wait_for(2)
+            first = session_number(fake_speech, 1)
+            first.play(Say(SpeechStarted(item_id=ITEM, audio_start_ms=0)))
+            first.play(Drop())
+            second = session_number(fake_speech, 2)
             lasts(second)
             window_when(agent_speaking, lambda read: "talked_over" in read)
-            second.say(completed("Moment bitte"))
+            second.play(Say(completed("Moment bitte")))
             window = window_when(agent_speaking, lambda read: read["entries"])
-            second.hang_up()
+            second.play(Close())
             closed_with(socket)
 
         assert ("talked_over" in window, [entry["text"] for entry in window["entries"]]) == (False, ["Moment bitte"])
@@ -133,16 +143,16 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-441, CALL-247."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            first = fake_speech.sessions.wait_for(1)
+            first = session_number(fake_speech, 1)
             lasts(first)
             if word:
                 says_a_word(agent_speaking, first, word)
             seat_stops(agent_speaking)
             window_when(agent_speaking, lambda read: "interrupted" in read)
-            first.drop()
-            second = fake_speech.sessions.wait_for(2)
+            first.play(Drop())
+            second = session_number(fake_speech, 2)
             window = window_when(agent_speaking, lambda read: "talked_over" not in read and (held or "went_on" in read))
-            second.hang_up()
+            second.play(Close())
             closed_with(socket)
 
         assert ("interrupted" in window, window.get("went_on")) == (held, went_on)
@@ -157,22 +167,22 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-441, CALL-222, CALL-247."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            first = fake_speech.sessions.wait_for(1)
+            first = session_number(fake_speech, 1)
             lasts(first)
             seat_stops(agent_speaking)
             window_when(agent_speaking, lambda read: "interrupted" in read)
             if finished_before_the_cut:
-                first.say(completed(""))
+                first.play(Say(completed("")))
                 window_when(agent_speaking, lambda read: "went_on" in read)
-            first.drop()
-            second = fake_speech.sessions.wait_for(2)
+            first.play(Drop())
+            second = session_number(fake_speech, 2)
             window_when(agent_speaking, lambda read: "went_on" in read)
             lasts(second)
             seat_stops(agent_speaking)
             held = window_when(agent_speaking, lambda read: "interrupted" in read)
-            second.say(completed(""))
+            second.play(Say(completed("")))
             went_on = window_when(agent_speaking, lambda read: read.get("went_on") == {"id": "2"})
-            second.hang_up()
+            second.play(Close())
             closed_with(socket)
 
         assert (held["interrupted"]["id"], "interrupted" in went_on) == ("2", False)
@@ -183,12 +193,12 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54, CALL-399."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
+            session = session_number(fake_speech, 1)
             lasts(session)
             started = window_when(agent_speaking, lambda window: "talked_over" in window)
-            session.say(TranscriptDelta(item_id=ITEM, delta="Moment"))
+            session.play(Say(TranscriptDelta(item_id=ITEM, delta="Moment")))
             heard = window_when(agent_speaking, partial_of(agent_speaking, "Moment"))
-            session.hang_up()
+            session.play(Close())
             closed_with(socket)
 
         name = agent_speaking.owner_account.username
@@ -203,13 +213,13 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
+            session = session_number(fake_speech, 1)
             lasts(session)
-            session.say(TranscriptDelta(item_id=ITEM, delta="Moment"))
+            session.play(Say(TranscriptDelta(item_id=ITEM, delta="Moment")))
             window_when(agent_speaking, partial_of(agent_speaking, "Moment"))
-            session.say(completed("Moment bitte"))
+            session.play(Say(completed("Moment bitte")))
             window = window_when(agent_speaking, lambda read: read["entries"])
-            session.hang_up()
+            session.play(Close())
             closed_with(socket)
 
         assert ("talked_over" in window, [entry["text"] for entry in window["entries"]]) == (False, ["Moment bitte"])
@@ -218,12 +228,12 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54, CALL-105."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
+            session = session_number(fake_speech, 1)
             lasts(session)
             window_when(agent_speaking, lambda window: "talked_over" in window)
-            session.say(completed(""))
+            session.play(Say(completed("")))
             window = window_when(agent_speaking, lambda read: "talked_over" not in read)
-            session.hang_up()
+            session.play(Close())
             closed_with(socket)
 
         assert window["entries"] == []
@@ -234,10 +244,10 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-54, CALL-105."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
+            session = session_number(fake_speech, 1)
             lasts(session)
             window_when(agent_speaking, lambda window: "talked_over" in window)
-            session.hang_up()
+            session.play(Close())
             closed_with(socket)
 
         assert "talked_over" not in agent_speaking.window()
@@ -248,7 +258,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-69."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
+            session = session_number(fake_speech, 1)
             lasts(session)
             stopping = window_when(agent_speaking, lambda window: "talked_over" in window)
             seat_stops(agent_speaking)
@@ -256,7 +266,7 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
 
             agent_speaking.call.pass_time(SENTENCE_SECONDS)
             window = agent_speaking.window()
-            session.hang_up()
+            session.play(Close())
             closed_with(socket)
 
         assert ("interrupted" in stopping, stopping["talked_over"]["playing"]) == (False, True)
@@ -272,13 +282,13 @@ class TestAPersonTalksOverTheAgentThroughTheRoute:
         """CALL-246, CALL-247, CALL-248."""
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
+            session = session_number(fake_speech, 1)
             lasts(session)
             seat_stops(agent_speaking)
             held = window_when(agent_speaking, lambda window: "interrupted" in window)
-            session.say(completed(""))
+            session.play(Say(completed("")))
             went_on = window_when(agent_speaking, lambda window: "went_on" in window)
-            session.hang_up()
+            session.play(Close())
             closed_with(socket)
 
         assert (held["interrupted"]["wordless"], "interrupted" in went_on, went_on["went_on"]) == (
@@ -296,11 +306,11 @@ class TestAPersonTalksOverTheEndOfASentenceThroughTheRoute:
         agent_speaking.call.pass_time(SENTENCE_SECONDS - LEFT_AT_THE_HOLD_SECONDS)
         with hop(agent_speaking) as socket:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
+            session = session_number(fake_speech, 1)
             lasts(session)
             window_when(agent_speaking, lambda window: "talked_over" in window)
             says_a_word(agent_speaking, session)
-            session.hang_up()
+            session.play(Close())
             closed_with(socket)
         return agent_speaking
 
@@ -356,12 +366,12 @@ class TestTheAgentIsToldHowFarEverySeatHeard:
             agent_speaking.call.pass_time(played_seconds)
             with hop(agent_speaking) as socket:
                 socket.send_bytes(SOUND)
-                session = fake_speech.sessions.wait_for(1)
+                session = session_number(fake_speech, 1)
                 lasts(session)
                 says_a_word(agent_speaking, session)
                 seat_stops(agent_speaking, played_seconds)
                 window_when(agent_speaking, lambda window: "interrupted" in window)
-                session.hang_up()
+                session.play(Close())
                 closed_with(socket)
             return agent_speaking
 
@@ -457,7 +467,7 @@ class TestTheAgentContinuesWhileHeld:
         """CALL-70, CALL-253, CALL-254, CALL-263."""
         with hop(agent_speaking) as socket, ThreadPoolExecutor(max_workers=1) as pool:
             socket.send_bytes(SOUND)
-            session = fake_speech.sessions.wait_for(1)
+            session = session_number(fake_speech, 1)
             lasts(session)
             says_a_word(agent_speaking, session)
             seat_stops(agent_speaking)
@@ -468,9 +478,9 @@ class TestTheAgentContinuesWhileHeld:
             )
             answered_while_speaking, _ = wait({continuing}, timeout=ASKED_SECONDS)
             standing = "interrupted" in agent_speaking.window()
-            session.say(completed("Moment"))
+            session.play(Say(completed("Moment")))
             continued = continuing.result(timeout=WAIT_SECONDS)
-            session.hang_up()
+            session.play(Close())
             closed_with(socket)
 
         assert (held, answered_while_speaking, standing, (continued.is_error, continued.outcome)) == (
@@ -486,7 +496,7 @@ class TestTheAgentContinuesWhileHeld:
         """CALL-384, CALL-253."""
         with hop(agent_speaking) as older, ThreadPoolExecutor(max_workers=1) as pool:
             older.send_bytes(SOUND)
-            older_session = fake_speech.sessions.wait_for(1)
+            older_session = session_number(fake_speech, 1)
             lasts(older_session)
             says_a_word(agent_speaking, older_session)
             seat_stops(agent_speaking)
@@ -495,19 +505,19 @@ class TestTheAgentContinuesWhileHeld:
 
             with hop(agent_speaking) as newer:
                 newer.send_bytes(SOUND)
-                newer_session = fake_speech.sessions.wait_for(2)
+                newer_session = session_number(fake_speech, 2)
                 lasts(newer_session)
                 says_a_word(agent_speaking, newer_session, "Again")
                 continuing = pool.submit(
                     call_in, agent_speaking, tool=CONTINUE_SPEAKING_TOOL, interrupted="1", told_changes=2
                 )
-                older_session.wait_for_held_close_reply()
-                older_session.release_close_reply()
+                older_session.hold_close_reply(held=False)
                 closed_with(older)
+                wait_for(lambda: older_session.closed)
                 answered_after_the_older_hop_ended, _ = wait({continuing}, timeout=ASKED_SECONDS)
-                newer_session.say(completed("Moment"))
+                newer_session.play(Say(completed("Moment")))
                 continued = continuing.result(timeout=WAIT_SECONDS)
-                newer_session.hang_up()
+                newer_session.play(Close())
                 closed_with(newer)
 
         assert (answered_after_the_older_hop_ended, (continued.is_error, continued.outcome)) == (

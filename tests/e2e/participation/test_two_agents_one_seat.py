@@ -6,6 +6,7 @@ import pytest
 from agents.member import StandingState
 from design.words import text as kit_text
 from playwright.sync_api import Locator, Page, expect
+from speech_client.testing import Say
 
 from hopin.agent.tools import LEAVE_CALL
 from hopin.participation.vocabulary import AgentRefusal
@@ -28,14 +29,17 @@ from tests.e2e.support.dialed_agent import (
 )
 from tests.e2e.support.hearing_hops import Hops, settle, until
 from tests.e2e.support.people import FORM_FACTORS
-from tests.support.fake_speech import a_sentence
+from tests.support.hearing_socket import a_sentence, audio_appends
+from tests.support.waiting import wait_for
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from speech_client.testing import FakeSpeechService, ServedSession
+
     from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
-    from tests.support.fake_speech import FakeSpeech, Session
+
 
 pytestmark = [pytest.mark.e2e, pytest.mark.page_clock, pytest.mark.speaking]
 
@@ -56,7 +60,7 @@ class Seat:
     scene: Scene
     first: OwnAccountAgent
     second: OwnAccountAgent
-    speech: FakeSpeech
+    speech: FakeSpeechService
 
     def __post_init__(self) -> None:
         self.page = self.scene.owner
@@ -85,7 +89,7 @@ class Seat:
             self.tile_of(member, agent).locator(OWN_SWITCH).click()
         until(member, lambda: self.member_hops.open_ones() == [], "the member's hop to close")
         for session in self.speech.sessions[sessions_before:]:
-            session.wait_until_closed()
+            wait_for(lambda session=session: session.closed)
 
     def tile_of(self, page: Page, agent: OwnAccountAgent) -> Locator:
         return page.locator(AGENT_TILE).filter(has_text=agent.name)
@@ -97,26 +101,29 @@ class Seat:
         self.switch_of(agent).click()
         expect(self.switch_of(agent)).to_have_attribute("aria-checked", "true" if on else "false")
 
-    def hearing_session(self) -> Session:
+    def hearing_session(self) -> ServedSession:
         """The speech session of the one hop the owner's page holds open, once it sends sound."""
         until(self.page, lambda: len(self.hops.open_ones()) == 1, "exactly one open hop")
         until(self.page, self._newest_session_hears_sound, "sound at the speech service")
         session = self.speech.sessions[-1]
-        assert not session.closed.is_set()
+        assert not session.closed
         return session
 
     def _newest_session_hears_sound(self) -> bool:
         """Whether the newest speech session this seat opened has had sound; false while it opened none, as the
         service's session follows the browser's hop."""
         sessions = self.speech.sessions[self.sessions_before :]
-        return bool(sessions) and sessions[-1].audio_appends() > 0
+        return bool(sessions) and audio_appends(sessions[-1]) > 0
 
     def says(self, text: str) -> None:
         session = self.hearing_session()
-        for event in a_sentence(
-            text, started_ms=AFTER_BOTH_SWITCHES_MILLISECONDS, stopped_ms=AFTER_BOTH_SWITCHES_MILLISECONDS + 900
-        ):
-            session.say(event)
+        session.play(
+            Say(
+                *a_sentence(
+                    text, started_ms=AFTER_BOTH_SWITCHES_MILLISECONDS, stopped_ms=AFTER_BOTH_SWITCHES_MILLISECONDS + 900
+                )
+            )
+        )
 
     def heard_by(self, agent: OwnAccountAgent) -> list[str]:
         return [line.text for line in agent.window(self.room).entries if line.spoken]
@@ -127,7 +134,7 @@ def seat_of(
     scene_of: Callable[..., Scene],
     own_account_agent: OwnAccountAgent,
     second_own_account_agent: OwnAccountAgent,
-    fake_speech: FakeSpeech,
+    fake_speech: FakeSpeechService,
     form_factor: dict[str, Any],
 ) -> Callable[..., Seat]:
     """Builds the seat of a member who adds both agents, or with `owner_adds` the owner from their own seat."""
@@ -180,10 +187,10 @@ def test_a_seat_brings_both_of_its_owners_agents_and_each_hears_only_while_its_o
     until(seat.page, lambda: seat.hops.open_ones() == [], "no open hop once both are off")
     sessions = list(seat.speech.sessions[seat.sessions_before :])
     for session in sessions:
-        session.wait_until_closed()
-    sent = [session.audio_appends() for session in sessions]
+        wait_for(lambda session=session: session.closed)
+    sent = [audio_appends(session) for session in sessions]
     settle(seat.page)
-    assert [session.audio_appends() for session in sessions] == sent
+    assert [audio_appends(session) for session in sessions] == sent
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)

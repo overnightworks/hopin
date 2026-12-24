@@ -326,7 +326,7 @@ RELAYED_CALL = {CALL_META_KEY: CallMeta(told_present=()).model_dump(mode="json")
 """What a runner sends in a relayed call's `_meta`: a call that concerns no one."""
 
 
-@pytest.mark.speaks_through_speech_origin
+@pytest.mark.speaks_through_fake_speech
 class TestARelayedCall:
     def test_a_speak_carrying_call_meta_from_an_agent_account_passes_the_guard(self, joined_agent):
         dialed = speak(joined_agent, meta=RELAYED_CALL)

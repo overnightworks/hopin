@@ -6,9 +6,11 @@ from functools import partial
 import pytest
 from agents.member import LEASE_SECONDS, SPEAK_TOOL, PlaceRef
 from logline.testing import captured
+from speech_client.testing import AudioAnswer, RefusalAnswer, Sentence
 from speech_client.wire import (
     RefusalCode,
     VoiceId,
+    refusal,
 )
 
 from hopin.agent.speaking import SPEAK_MAX_BYTES
@@ -36,19 +38,16 @@ from tests.support.loopback_origin import Origin
 from tests.support.speech_origin import (
     AUDIENCE_SCOPE,
     NOT_A_WAV,
-    event_stream,
     event_stream_past_its_done,
     failures_in,
     not_chunked_answer,
-    refusal_answer,
+    scripted,
     silent_wav,
     speak_failures,
-    speaking,
-    speech_requests,
     with_sample_rate,
 )
 
-pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_speech_origin]
+pytestmark = [pytest.mark.integration, pytest.mark.speaks_through_fake_speech]
 
 VOICE_UNAVAILABLE = "agent_voice.lost"
 STREAM_BROKEN = "voice_stream.broken"
@@ -63,34 +62,39 @@ def voices_lost(lines):
 
 
 SPEECH_FAILS = [
-    pytest.param(refusal_answer(RefusalCode.FORBIDDEN), "refused", id="refused"),
-    pytest.param(refusal_answer(RefusalCode.BUSY, retry_after_seconds=3), "busy", id="busy"),
-    pytest.param(not_chunked_answer(), "malformed", id="malformed"),
-    pytest.param(event_stream(NOT_A_WAV), "malformed", id="unreadable-sound"),
-    pytest.param(event_stream(with_sample_rate(SOUND, 0)), "malformed", id="zero-sample-rate"),
+    pytest.param(RefusalAnswer(refusal(RefusalCode.FORBIDDEN)), "refused", id="refused"),
+    pytest.param(RefusalAnswer(refusal(RefusalCode.BUSY), retry_after_seconds=3), "busy", id="busy"),
+    pytest.param(not_chunked_answer(), "malformed", marks=pytest.mark.speaks_through_raw_origin, id="malformed"),
+    pytest.param(AudioAnswer(Sentence((NOT_A_WAV,))), "malformed", id="unreadable-sound"),
+    pytest.param(AudioAnswer(Sentence((with_sample_rate(SOUND, 0),))), "malformed", id="zero-sample-rate"),
 ]
 """A speech service that fails before any sound."""
 
 STREAM_BREAKS = [
-    pytest.param(event_stream(SOUND, terminated=False), "cut", id="cut"),
-    pytest.param(event_stream(SOUND, bytes(SPEAK_MAX_BYTES)), "over_cap", id="over-cap"),
-    pytest.param(event_stream(silent_wav(0)), UNREADABLE, id="no-sound-at-all"),
-    pytest.param(event_stream_past_its_done(SOUND), "malformed", id="wire-break"),
+    pytest.param(AudioAnswer(Sentence((SOUND,)), cut=True), "cut", id="cut"),
+    pytest.param(AudioAnswer(Sentence((SOUND, bytes(SPEAK_MAX_BYTES)))), "over_cap", id="over-cap"),
+    pytest.param(AudioAnswer(Sentence((silent_wav(0),))), UNREADABLE, id="no-sound-at-all"),
+    pytest.param(
+        event_stream_past_its_done(SOUND),
+        "malformed",
+        marks=pytest.mark.speaks_through_raw_origin,
+        id="wire-break",
+    ),
 ]
 """A speech service whose stream breaks off after the sound began."""
 
 
 class TestWhenTheSentenceCannotBeSpoken:
     def test_call_60_a_sentence_one_character_over_the_bound_is_too_long_and_nobody_is_called(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-132."""
         dialed = speak(joined_agent, "x" * (SPEAK_MAX_CHARACTERS + 1))
 
-        assert (refusal_of(dialed), speech_requests(speech_origin)) == ((True, {"refused": "too_long"}), [])
+        assert (refusal_of(dialed), fake_speech.speech_requests) == ((True, {"refused": "too_long"}), ())
 
     def test_call_61_an_agent_with_no_held_token_is_unavailable_and_nothing_is_written(
-        self, adding_call, joined_agent, speech_origin
+        self, adding_call, joined_agent, fake_speech
     ):
         """CALL-61."""
         adding_call.issuer.standard_token_exchange_enabled = False
@@ -108,20 +112,20 @@ class TestWhenTheSentenceCannotBeSpoken:
             failures_of(logs),
             voices_lost(logs),
             len(grants(joined_agent, CLIENT_CREDENTIALS_GRANT)) - grants_before,
-            speech_requests(speech_origin),
+            fake_speech.speech_requests,
             joined_agent.entries(),
             "voice_state" in joined_agent.window(),
             frames_of(joined_agent.member, LINE),
-        ) == ((True, {"refused": "unavailable"}), ["no_voice"], [], 0, [], [], False, [])
+        ) == ((True, {"refused": "unavailable"}), ["no_voice"], [], 0, (), [], False, [])
 
 
 class TestWhenTheVoiceFails:
     @pytest.mark.parametrize(("answer", "logged"), SPEECH_FAILS)
     def test_call_61_a_sentence_speech_does_not_answer_whole_is_written_as_the_agents_line_with_one_closed_code_logged(
-        self, joined_agent, speech_origin, answer, logged
+        self, joined_agent, request, answer, logged
     ):
         """CALL-61."""
-        speaking(speech_origin, answer)
+        scripted(request, answer)
 
         with captured("hopin") as logs:
             written = speak(joined_agent)
@@ -140,10 +144,10 @@ class TestWhenTheVoiceFails:
 
     @pytest.mark.parametrize(("answer", "logged"), STREAM_BREAKS)
     def test_call_462_a_stream_that_breaks_off_after_the_sound_began_cuts_the_sentence_with_one_closed_code_logged(
-        self, joined_agent, speech_origin, answer, logged
+        self, joined_agent, request, answer, logged
     ):
         """CALL-462."""
-        speaking(speech_origin, answer)
+        scripted(request, answer)
 
         with captured("hopin") as logs:
             spoken = speak(joined_agent, seconds=None)
@@ -161,7 +165,7 @@ class TestWhenTheVoiceFails:
         assert [len(frames_of(seat, LINE)) for seat in (joined_agent.owner, joined_agent.member)] == [1, 1]
 
     def test_call_61_a_workload_token_the_issuer_refuses_writes_the_sentence_and_speech_is_not_called(
-        self, adding_call, joined_agent, speech_origin
+        self, adding_call, joined_agent, fake_speech
     ):
         """CALL-61."""
         adding_call.issuer.service_accounts_enabled = False
@@ -169,29 +173,29 @@ class TestWhenTheVoiceFails:
         with captured("hopin") as logs:
             written = speak(joined_agent)
 
-        assert (written.outcome, failures_of(logs), speech_requests(speech_origin)) == (
+        assert (written.outcome, failures_of(logs), fake_speech.speech_requests) == (
             {"written": True},
             ["workload_token_refused"],
-            [],
+            (),
         )
 
     def test_call_61_a_sentence_with_nothing_to_pronounce_is_written_and_speech_is_not_called(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-61."""
         with captured("hopin") as logs:
             written = speak(joined_agent, text="... !?")
 
-        assert (written.outcome, failures_of(logs), speech_requests(speech_origin)) == (
+        assert (written.outcome, failures_of(logs), fake_speech.speech_requests) == (
             {"written": True},
             ["input_refused"],
-            [],
+            (),
         )
 
 
 class TestASentenceWithNoText:
     def test_call_60_a_blank_one_is_unavailable_with_no_text_logged_and_nobody_is_called(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-133."""
         place = PlaceRef(kind=CALL_KIND, id=joined_agent.owner.room_id).model_dump()
@@ -200,16 +204,16 @@ class TestASentenceWithNoText:
         with captured("hopin") as logs:
             dialed = joined_agent.call.call(joined_agent.token, SPEAK_TOOL, arguments)
 
-        assert (refusal_of(dialed), failures_of(logs), speech_requests(speech_origin)) == (
+        assert (refusal_of(dialed), failures_of(logs), fake_speech.speech_requests) == (
             (True, {"refused": "unavailable"}),
             ["no_text"],
-            [],
+            (),
         )
 
 
 class TestAPersonsOwnAgent:
     def test_call_60_it_has_no_token_held_and_its_speak_is_unavailable_and_nobody_is_called(
-        self, joined_agent, speech_origin
+        self, joined_agent, fake_speech
     ):
         """CALL-60, CALL-109."""
         call = joined_agent.call
@@ -219,7 +223,7 @@ class TestAPersonsOwnAgent:
 
         dialed = call.call(token, SPEAK_TOOL, {"place": place, "text": TEXT})
 
-        assert (refusal_of(dialed), speech_requests(speech_origin)) == ((True, {"refused": "unavailable"}), [])
+        assert (refusal_of(dialed), fake_speech.speech_requests) == ((True, {"refused": "unavailable"}), ())
 
 
 class TestAServiceThatIsNotThere:
@@ -240,10 +244,10 @@ class TestAServiceThatIsNotThere:
 
 class TestEveryEndAtTheRoute:
     def test_call_60_a_lease_that_runs_out_drops_the_sound_and_the_next_speak_is_not_active(
-        self, joined_agent, speech_origin, speaking_behind
+        self, joined_agent, fake_speech, speaking_behind
     ):
         """CALL-60, CALL-151."""
-        speaking(speech_origin, event_stream(silent_wav(LEASE_SECONDS + 1)))
+        fake_speech.answer_speech(AudioAnswer(Sentence((silent_wav(LEASE_SECONDS + 1),))))
         speak(joined_agent, seconds=LEASE_SECONDS + 1)
         waiting = speaking_behind()
         waiting_before = still_waiting(joined_agent, waiting)

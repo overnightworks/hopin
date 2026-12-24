@@ -2,7 +2,7 @@
 
 import pytest
 from logline.testing import captured
-from speech_client.testing import wait_until
+from speech_client.testing import Close, Drop, Open, Say, SessionAnswer, wait_until
 from speech_client.wire import WORKLOAD_TOKEN_HEADER
 
 from hopin.participation.vocabulary import HearingClose, HearingFailure
@@ -11,14 +11,20 @@ from tests.participation.support.hearing_scene import (
     endings_of,
     entries_of,
     frames_taken_by_the_client,
-    header_of,
     logged_before_a_hop_is_left,
     lose_the_held_token,
     told_before_a_hop_is_left,
 )
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT, grants
-from tests.support.fake_speech import WAIT_SECONDS, a_sentence
-from tests.support.hearing_socket import SOUND, closed_with, hop
+from tests.support.hearing_socket import (
+    SOUND,
+    a_sentence,
+    audio_appends,
+    closed_with,
+    hop,
+    session_number,
+    wait_for_audio,
+)
 from tests.support.issuer import TOKEN_LIFETIME_SECONDS, next_token
 
 pytestmark = [pytest.mark.integration, pytest.mark.hears_through_fake_speech]
@@ -43,10 +49,10 @@ def a_hop_that_loses_its_token(scene, fake_speech, lose):
     """A hop whose reopening finds no token; the code its socket closed with."""
     with hop(scene) as socket:
         socket.send_bytes(SOUND)
-        first = fake_speech.sessions.wait_for(1)
-        first.wait_for_audio(1)
+        first = session_number(fake_speech, 1)
+        wait_for_audio(first, 1)
         lose(scene)
-        first.drop()
+        first.play(Drop())
         return closed_with(socket)
 
 
@@ -60,14 +66,12 @@ class TestAReopenedSession:
         """CALL-58, CALL-395, CALL-427."""
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            first = fake_speech.sessions.wait_for(1)
-            for event in a_sentence("erster Satz"):
-                first.say(event)
-            first.drop()
-            second = fake_speech.sessions.wait_for(2)
-            for event in a_sentence("zweiter Satz"):
-                second.say(event)
-            second.hang_up()
+            first = session_number(fake_speech, 1)
+            first.play(Say(*a_sentence("erster Satz")))
+            first.play(Drop())
+            second = session_number(fake_speech, 2)
+            second.play(Say(*a_sentence("zweiter Satz")))
+            second.play(Close())
             closed = closed_with(socket)
 
         assert (closed, [entry["text"] for entry in entries_of(sponsored)]) == (
@@ -82,23 +86,21 @@ class TestAReopenedSession:
         taken = frames_taken_by_the_client(monkeypatch)
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            first = fake_speech.sessions.wait_for(1)
-            first.wait_for_audio(1)
-            fake_speech.opening.clear()
-            try:
-                first.drop()
-                assert fake_speech.upgrade_held.wait(WAIT_SECONDS), "the client reopened no session"
-                for _ in range(3):
-                    socket.send_bytes(SOUND)
-                wait_until(lambda: len(taken) == 4)
-            finally:
-                fake_speech.opening.set()
-            second = fake_speech.sessions.wait_for(2)
-            second.wait_for_audio(3)
-            second.hang_up()
+            first = session_number(fake_speech, 1)
+            wait_for_audio(first, 1)
+            fake_speech.answer_upgrades(SessionAnswer(opens=False))
+            first.play(Drop())
+            second = session_number(fake_speech, 2)
+            for _ in range(3):
+                socket.send_bytes(SOUND)
+            wait_until(lambda: len(taken) == 4)
+            assert audio_appends(second) == 0
+            second.play(Open())
+            wait_for_audio(second, 3)
+            second.play(Close())
             closed = closed_with(socket)
 
-        assert (closed, second.audio_appends()) == (HearingClose.NORMAL, 3)
+        assert (closed, audio_appends(second)) == (HearingClose.NORMAL, 3)
 
     def test_call_58_the_reopening_carries_the_workload_token_fetched_anew_once_the_first_lapsed(
         self, sponsored, fake_speech, issuer_clock
@@ -108,15 +110,15 @@ class TestAReopenedSession:
         first_workload = next_token(workload)
         with hop(sponsored) as socket:
             socket.send_bytes(SOUND)
-            fake_speech.sessions.wait_for(1).wait_for_audio(1)
+            wait_for_audio(session_number(fake_speech, 1), 1)
             issuer_clock.advance(TOKEN_LIFETIME_SECONDS)
             second_workload = next_token(workload)
-            fake_speech.sessions.wait_for(1).drop()
-            second = fake_speech.sessions.wait_for(2)
-            second.hang_up()
+            session_number(fake_speech, 1).play(Drop())
+            second = session_number(fake_speech, 2)
+            second.play(Close())
             closed_with(socket)
 
-        assert [header_of(session, WORKLOAD_TOKEN_HEADER) for session in fake_speech.sessions] == [
+        assert [session.asked.headers[WORKLOAD_TOKEN_HEADER.lower()] for session in fake_speech.sessions] == [
             first_workload,
             second_workload,
         ]
