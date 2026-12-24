@@ -77,6 +77,16 @@ describe("dialed-in agents", () => {
         ]);
     });
 
+    it("CALL-486: hands the keep period an agent named to its tile, and none for an agent that named none", async () => {
+        const page = await installedParticipation();
+        page.seat(false);
+
+        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, { ...joined(), keep_days: 30 });
+        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
+
+        expect([page.tiles.get("agent-a1")?.keepDays, page.tiles.get("agent-a2")?.keepDays]).toEqual([30, undefined]);
+    });
+
     it("CALL-80: hands the path of an agent's room to its tile, and none for an agent without", async () => {
         const page = await installedParticipation();
         page.seat(false);

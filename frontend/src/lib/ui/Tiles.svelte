@@ -13,6 +13,7 @@
         compactChips,
         hearingMarksOf,
         isNarrowTile,
+        isStripStage,
         remoteTiles,
         tileIdOf,
     } from "#lib/ui/stage.svelte.ts";
@@ -27,22 +28,28 @@
     // From this width the hearing chip's and the listen chip's whole label fit (the chip may take the tile's width less its two 8px insets);
     // a tile not yet measured is not spacious, so its chip starts compact.
     const SPACIOUS_TILE_WIDTH = 292;
+    // Stacked chips reach 84px down on a touch screen; a full caption takes 98px and stands 10px up.
+    const STACKED_CHIPS_HEIGHT = 192;
 
     let kitWords = $state<KitWords>();
     let agentTileWidths = $state<Record<string, number>>({});
+    let agentTileHeights = $state<Record<string, number>>({});
     let remoteTileWidths = $state<Record<string, number>>({});
     let remoteTileHeights = $state<Record<string, number>>({});
+
+    function onlyShown<Size>(sizes: Record<string, Size>, shown: { has(key: string): boolean }) {
+        return Object.fromEntries(Object.entries(sizes).filter(([key]) => shown.has(key)));
+    }
 
     // A record of sizes keeps only the tiles still shown; the effect follows the tiles, not the sizes it prunes.
     $effect(() => {
         const shown = new Set(remoteTiles.map((tile) => tile.id));
         const shownAgents = new Set(agentTiles.keys());
         untrack(() => {
-            remoteTileWidths = Object.fromEntries(Object.entries(remoteTileWidths).filter(([id]) => shown.has(id)));
-            remoteTileHeights = Object.fromEntries(Object.entries(remoteTileHeights).filter(([id]) => shown.has(id)));
-            agentTileWidths = Object.fromEntries(
-                Object.entries(agentTileWidths).filter(([key]) => shownAgents.has(key)),
-            );
+            remoteTileWidths = onlyShown(remoteTileWidths, shown);
+            remoteTileHeights = onlyShown(remoteTileHeights, shown);
+            agentTileWidths = onlyShown(agentTileWidths, shownAgents);
+            agentTileHeights = onlyShown(agentTileHeights, shownAgents);
         });
     });
     onMount(async () => {
@@ -108,19 +115,27 @@
     {@const tileId = tileIdOf(key)}
     {@const tileLabel = ACTIVITY_LABEL[agent.activity]({ name: agent.name })}
     {@const narrow = isNarrowTile(agentTileWidths[key])}
+    {@const keeps = agent.keepDays === undefined ? undefined : kitWords?.["aiMark.keeps"](agent.keepDays)}
+    {@const inOneRow =
+        !isStripStage() &&
+        (Number(agentTileWidths[key]) < SPACIOUS_TILE_WIDTH || Number(agentTileHeights[key]) < STACKED_CHIPS_HEIGHT)}
     {@const chips = compactChips({
         figured: agent.figure !== undefined,
         narrow,
         spacious: Number(agentTileWidths[key]) >= SPACIOUS_TILE_WIDTH,
         seeing: agent.seeing !== undefined,
+        inOneRow,
     })}
     <div
         bind:clientWidth={agentTileWidths[key]}
+        bind:clientHeight={agentTileHeights[key]}
         class={tileClass}
+        class:chips-in-a-row={inOneRow}
         class:speaking={agent.activity === AGENT_ACTIVITY.SPEAKING}
         id={tileId}
         role="status"
         aria-label={tileLabel}
+        title={isStripStage() ? keeps : undefined}
     >
         <div
             class="vid off"
@@ -151,7 +166,7 @@
             <span class="agent-activity" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
         {#if kitWords !== undefined && (agent.hearing !== undefined || agent.listening !== undefined || agent.seeing !== undefined)}
-            <div class="hear-set" class:narrow>
+            <div class="hear-set" class:narrow={narrow && !inOneRow}>
                 {#if agent.hearing !== undefined}
                     <HearingSwitch
                         kind="hear"
@@ -212,7 +227,9 @@
                 <i></i><i></i><i></i>
             </span><span class="name-text">{agent.name}</span><span class="ai-badge">
                 {words["tile.aiBadge"]}
-            </span>{#if agent.sponsor !== undefined}<span class="sponsor">
+            </span>{#if keeps !== undefined}<span class="keeps">
+                    {keeps}
+                </span>{/if}{#if agent.sponsor !== undefined}<span class="sponsor">
                     {agent.sponsor}
                 </span>{/if}{#if kitWords !== undefined}<TurnState outcome={agent.turnState} words={kitWords} />{/if}
         </span>

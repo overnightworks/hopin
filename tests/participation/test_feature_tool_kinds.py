@@ -95,7 +95,7 @@ class TestTheEndpoint:
             pytest.param(SPEAK_TOOL, {"keeps_queue", "told_changes"}, set(), id="speak"),
             pytest.param(STOP_SPEAKING_TOOL, {"told_changes"}, set(), id="stop_speaking"),
             pytest.param(CONTINUE_SPEAKING_TOOL, {"finish", "told_changes"}, set(), id="continue_speaking"),
-            pytest.param(ACCEPT_INVITATION_TOOL, set(), {"keep_days"}, id="accept_invitation"),
+            pytest.param(ACCEPT_INVITATION_TOOL, {"keep_days"}, set(), id="accept_invitation"),
         ],
     )
     def test_call_255_261_262_a_tool_declares_the_arguments_it_serves_and_none_it_does_not(

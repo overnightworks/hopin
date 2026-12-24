@@ -1,3 +1,4 @@
+import re
 import secrets
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any
@@ -17,8 +18,25 @@ from tests.e2e.support.dialed_agent import (
     OwnAccountAgent,
     send_away_button,
 )
+from tests.e2e.support.media import share_the_screen
 from tests.e2e.support.participation_scene import INVITATION_WAKE_SECONDS
-from tests.e2e.support.people import DESKTOP, FORM_FACTORS
+from tests.e2e.support.people import (
+    DESKTOP,
+    FORM_FACTORS,
+    LARGE_DESKTOP,
+    NARROW_PHONE,
+    NARROW_SHORT_LANDSCAPE,
+    NARROWER_SHORT_WINDOW,
+    NARROWEST_PHONE,
+    NARROWEST_SHORT_PHONE,
+    PHONE,
+    PHONE_LANDSCAPE,
+    SHORT_PHONE,
+    SHORT_PHONE_LANDSCAPE,
+    SHORTEST_PHONE,
+    SMALL_PHONE_LANDSCAPE,
+    WIDE_LOW_TILES,
+)
 from tests.support.issuer import grant_groups
 
 if TYPE_CHECKING:
@@ -33,6 +51,65 @@ LEAVE = "#leaveBtn"
 END_SCREEN = "[data-screen=end]"
 QUIET_SECONDS = 2
 LAPSE_WITHIN_MILLISECONDS = (LISTEN_ALLOWANCE_SECONDS + 10) * 1000
+
+# Whether the tile holds the name, the AI mark and the keep period.
+CAPTION_STAYS_IN_THE_TILE = """(tile) => {
+    const outer = tile.getBoundingClientRect();
+    return [".name-text", ".ai-badge", ".keeps"].every((part) => {
+        const box = tile.querySelector(part).getBoundingClientRect();
+        return box.width > 1 && box.left >= outer.left && box.right <= outer.right
+            && box.top >= outer.top && box.bottom <= outer.bottom;
+    });
+}"""
+
+# Whether the caption shows all it holds; on a tile lower than the height named below, its end is cut.
+CAPTION_IS_WHOLE = """(tile) => {
+    const caption = tile.querySelector(".name");
+    return caption.scrollHeight <= caption.clientHeight;
+}"""
+WHOLE_CAPTION_FROM_PIXELS = 120
+
+# Whether the period leaves the name free, and the caption leaves the avatar and state dots free.
+KEEPS_CLEAR_OF_THE_NAME_AND_STATE = """(tile) => {
+    const box = (part) => tile.querySelector(part).getBoundingClientRect();
+    const apart = (a, b) => a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top;
+    const keeps = box(".keeps");
+    return apart(keeps, box(".name-text"))
+        && [".av", ".agent-activity"].every((part) => apart(box(".name"), box(part)));
+}"""
+
+# The parts of the tile's caption, avatar and state dots that one of its switches lies over, once the tile has settled.
+SWITCHED_OVER = """(tile) => {
+    const switches = [...tile.querySelectorAll(".hear-set [role=switch]")].map((each) => each.getBoundingClientRect());
+    const under = (box) => switches.some((over) => over.left < box.right && box.left < over.right
+        && over.top < box.bottom && box.top < over.bottom);
+    return [".name-text", ".ai-badge", ".keeps", ".sponsor", ".turn-state", ".av", ".agent-activity"].filter((part) => {
+        const box = tile.querySelector(part)?.getBoundingClientRect();
+        return box !== undefined && box.width > 0 && under(box);
+    });
+}"""
+NO_SWITCH_OVER_THE_NAME_AND_MARK = (
+    f'(tile) => ({SWITCHED_OVER})(tile).every((part) => ![".name-text", ".ai-badge", ".keeps"].includes(part))'
+)
+
+# Whether the agent's avatar stands where a tile without a keep period has it.
+AVATAR_IS_CENTRED = """(tile) => {
+    const middle = (box) => box.top + box.height / 2;
+    const avatar = tile.querySelector(".av").getBoundingClientRect();
+    return Math.abs(middle(avatar) - middle(tile.getBoundingClientRect())) < 1;
+}"""
+
+# Whether the avatar lies whole in the tile, in the middle of its width.
+AVATAR_STANDS_WHOLE_IN_THE_MIDDLE = """(tile) => {
+    const outer = tile.getBoundingClientRect();
+    const avatar = tile.querySelector(".av").getBoundingClientRect();
+    return avatar.left >= outer.left && avatar.right <= outer.right
+        && Math.abs((avatar.left + avatar.right) / 2 - (outer.left + outer.right) / 2) < 1;
+}"""
+
+# A tile measures itself after its first paint and places its switches then, a small one with this class.
+ONE_ROW_OF_CHIPS = re.compile(r"\bchips-in-a-row\b")
+SETTLE_TIMEOUT_MILLISECONDS = 5_000
 
 # The kit shows an outcome for a few seconds before the row changes; the wait is a generous bound, not its duration.
 OUTCOME_LAPSE_TIMEOUT_MILLISECONDS = 15_000
@@ -62,6 +139,158 @@ def test_a_member_adds_the_owners_agent_its_tile_shows_the_name_and_the_mark_and
     for person in scene.everyone:
         expect(person.locator(AGENT_TILE)).to_have_count(0)
     assert scene.agent.standings() == ()
+
+
+@pytest.mark.parametrize(
+    "form_factor",
+    [
+        *FORM_FACTORS,
+        pytest.param(SHORT_PHONE, id="low_tiles"),
+        pytest.param(SHORTEST_PHONE, id="lowest_tiles"),
+        pytest.param(SMALL_PHONE_LANDSCAPE, id="very_low_tiles"),
+    ],
+)
+@pytest.mark.parametrize("keep_days", [30, None], ids=["named", "not_named"])
+def test_call_486_the_tile_says_the_keep_period_the_accept_named_beside_the_mark_and_none_it_did_not(
+    scene_of: Callable[[dict[str, Any]], Scene], form_factor: dict[str, Any], keep_days: int | None
+) -> None:
+    """CALL-486: Every seat reads the named keep period beside the AI mark, clear of the agent's name, avatar and state
+    dots, and one that joins later has it too. An accept that names none shows none."""
+    scene = scene_of(form_factor)
+
+    scene.member_adds_and_the_agent_accepts(keep_days=keep_days)
+
+    sentence = None if keep_days is None else kit_text("de", "aiMark.keeps", count=keep_days)
+    for person in scene.everyone:
+        tile = person.locator(AGENT_TILE)
+        expect(tile).to_have_count(1)
+        if sentence is None:
+            expect(tile.locator(".keeps")).to_have_count(0)
+        else:
+            expect(tile.locator(".keeps")).to_have_text(sentence)
+            assert tile.evaluate(CAPTION_STAYS_IN_THE_TILE)
+            assert tile.evaluate(KEEPS_CLEAR_OF_THE_NAME_AND_STATE)
+    if sentence is not None:
+        later = scene.person_joins_late().locator(AGENT_TILE)
+        expect(later.locator(".keeps")).to_have_text(sentence)
+
+
+@pytest.mark.speaking
+@pytest.mark.parametrize(
+    "form_factor",
+    [
+        pytest.param(NARROW_PHONE, id="narrow_phone"),
+        pytest.param(PHONE, id="phone"),
+        pytest.param(PHONE_LANDSCAPE, id="phone_landscape"),
+        pytest.param(SHORT_PHONE_LANDSCAPE, id="short_phone_landscape"),
+        pytest.param(SHORT_PHONE, id="low_tiles"),
+        pytest.param(NARROWEST_PHONE, id="narrowest_phone"),
+        pytest.param(NARROWEST_SHORT_PHONE, id="narrowest_low_tiles"),
+        pytest.param(NARROWER_SHORT_WINDOW, id="name_without_room_for_the_mark"),
+    ],
+)
+@pytest.mark.parametrize("stopped", ["budget_spent", None], ids=["stated", "unstated"])
+@pytest.mark.parametrize("keep_days", [30, None], ids=["named", "not_named"])
+def test_call_487_no_switch_lies_over_the_caption_or_the_symbol_of_a_small_tile(
+    scene_of: Callable[..., Scene],
+    form_factor: dict[str, Any],
+    second_own_account_agent: OwnAccountAgent,
+    stopped: str | None,
+    keep_days: int | None,
+) -> None:
+    """CALL-487: With every switch a seat has, with a stated turn state and without one, the name, the AI mark, a named
+    keep period, the sponsor, the state and the agent's symbol with its dots are all free, on the sponsor's seat and on
+    the others."""
+    scene = scene_of(form_factor, owner_adds=True)
+    for agent in (scene.agent, second_own_account_agent):
+        scene.member_adds_and_accepts(agent, keep_days=keep_days)
+        if stopped is not None:
+            agent.state_turn(stopped=stopped)
+
+    for person in scene.everyone:
+        tiles = person.locator(AGENT_TILE)
+        expect(tiles).to_have_count(2)
+        for tile in tiles.all():
+            expect(tile.locator(".keeps")).to_be_visible(visible=keep_days is not None)
+            expect(tile.locator(".turn-state")).to_be_visible(visible=stopped is not None)
+            expect(tile.locator(".hear-set [role=switch]")).to_have_count(3 if person is scene.owner else 2)
+            expect(tile).to_have_class(ONE_ROW_OF_CHIPS)
+            assert tile.evaluate(SWITCHED_OVER) == []
+            if tile.evaluate("(tile) => tile.clientHeight") >= WHOLE_CAPTION_FROM_PIXELS:
+                assert tile.evaluate(CAPTION_IS_WHOLE)
+
+
+def test_call_487_a_narrow_very_low_tile_holds_the_name_the_mark_and_the_keep_period_clear_of_its_switches(
+    scene_of: Callable[[dict[str, Any]], Scene],
+) -> None:
+    """CALL-486, CALL-487: A tile this low has no room for the whole caption; the name, the AI mark and the keep period
+    are inside it and no switch lies over them."""
+    scene = scene_of(NARROW_SHORT_LANDSCAPE)
+
+    scene.member_adds_and_the_agent_accepts(keep_days=30)
+
+    for person in scene.everyone:
+        tile = person.locator(AGENT_TILE)
+        expect(tile.locator(".keeps")).to_have_text(kit_text("de", "aiMark.keeps", count=30))
+        assert tile.evaluate(CAPTION_STAYS_IN_THE_TILE)
+        handle = tile.element_handle()
+        assert handle is not None
+        person.wait_for_function(NO_SWITCH_OVER_THE_NAME_AND_MARK, arg=handle, timeout=SETTLE_TIMEOUT_MILLISECONDS)
+
+
+@pytest.mark.speaking
+def test_call_487_a_large_tile_that_names_a_keep_period_keeps_its_symbol_centred_and_clear_of_its_switches(
+    scene_of: Callable[..., Scene], second_own_account_agent: OwnAccountAgent
+) -> None:
+    """CALL-486, CALL-487: A large tile has room for the caption with a keep period, so its symbol stays where a tile
+    without one has it, with no switch over it, on the sponsor's seat and on the others."""
+    scene = scene_of(LARGE_DESKTOP, owner_adds=True)
+    for agent in (scene.agent, second_own_account_agent):
+        scene.member_adds_and_accepts(agent, keep_days=30)
+
+    for person in scene.everyone:
+        tiles = person.locator(AGENT_TILE)
+        expect(tiles).to_have_count(2)
+        for tile in tiles.all():
+            expect(tile.locator(".keeps")).to_be_visible()
+            expect(tile.locator(".hear-set [role=switch]")).to_have_count(3 if person is scene.owner else 2)
+            expect(tile).not_to_have_class(ONE_ROW_OF_CHIPS)
+            assert tile.evaluate(AVATAR_IS_CENTRED)
+            assert tile.evaluate(SWITCHED_OVER) == []
+
+
+@pytest.mark.speaking
+def test_call_486_a_wide_low_tile_that_names_a_keep_period_keeps_its_whole_symbol_in_the_middle(
+    scene_of: Callable[..., Scene], second_own_account_agent: OwnAccountAgent
+) -> None:
+    """CALL-486, CALL-487: A wide low tile shows its chips in one row and has room for its symbol in its middle."""
+    scene = scene_of(WIDE_LOW_TILES, owner_adds=True)
+    for agent in (scene.agent, second_own_account_agent):
+        scene.member_adds_and_accepts(agent, keep_days=30)
+
+    for person in scene.everyone:
+        tiles = person.locator(AGENT_TILE)
+        expect(tiles).to_have_count(2)
+        for tile in tiles.all():
+            expect(tile.locator(".keeps")).to_be_visible()
+            expect(tile).to_have_class(ONE_ROW_OF_CHIPS)
+            assert tile.evaluate(AVATAR_STANDS_WHOLE_IN_THE_MIDDLE)
+
+
+def test_call_486_a_tile_of_a_strip_draws_no_mark_and_holds_the_keep_period_in_its_title(
+    scene_of: Callable[[dict[str, Any]], Scene],
+) -> None:
+    """CALL-486."""
+    scene = scene_of(DESKTOP)
+    scene.member_adds_and_the_agent_accepts(keep_days=30)
+    tile = scene.member.locator(AGENT_TILE)
+    expect(tile).not_to_have_attribute("title", re.compile(""))
+
+    share_the_screen(scene.host)
+
+    expect(tile).to_have_attribute("title", kit_text("de", "aiMark.keeps", count=30))
+    expect(tile.locator(".keeps")).to_be_hidden()
+    assert tile.evaluate(AVATAR_IS_CENTRED)
 
 
 @pytest.mark.parametrize("form_factor", FORM_FACTORS)

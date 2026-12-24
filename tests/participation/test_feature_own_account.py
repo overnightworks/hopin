@@ -134,14 +134,17 @@ class TestAcceptingInTheSharedShape:
         assert (dialed.is_error, dialed.outcome) == (True, {"refused": AgentRefusal.STALE_INVITATION.value})
         assert [item["state"] for item in scene.standings()] == ["invited"]
 
-    def test_an_accept_that_carries_keep_days_answers_that_it_is_not_served_and_takes_no_place(self, scene):
+    @pytest.mark.parametrize(
+        "named", [{"keep_days": 7}, {}], ids=["the_named_keep_period", "none_where_the_accept_named_none"]
+    )
+    def test_call_486_the_seats_those_joining_later_too_are_told_the_keep_period_the_accept_named(self, scene, named):
+        """CALL-486."""
         scene.invite()
-        [standing] = scene.standings()
+        assert not scene.accept(scene.standings()[0], **named).is_error
 
-        dialed = scene.call.call(scene.token, ACCEPT_INVITATION_TOOL, {**accept_arguments(standing), "keep_days": 7})
+        told = [scene.owner.frame_of_type(JOINED), scene.join_member(()).frame_of_type(JOINED)]
 
-        assert (dialed.is_error, "keep_days" in dialed.text) == (True, True)
-        assert [item["state"] for item in scene.standings()] == ["invited"]
+        assert [{key: frame[key] for key in frame if key == "keep_days"} for frame in told] == [named, named]
 
 
 SECRET = "secret-value"
