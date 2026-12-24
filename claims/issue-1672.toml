@@ -1,8 +1,0 @@
-claim_id = "488a89e2040947378775f5818682253d"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
-role = "builder"
-base = "1ec3ffecb6da50f711dcf9104d3816af0a0660c6"
-branch = "claude/issue-1672-hopin-keeps-an-agents-video-token"
-scope = [".aco/ahead-of-caller.toml", "docs/ARCHITECTURE.md", "docs/call.md", "docs/configuration.md", "docs/person-data.md", "src/hopin/agent/hearing_token.py", "src/hopin/agent/mcp.py", "src/hopin/agent/video_session.py", "src/hopin/participation/held_hearing.py", "src/hopin/participation/person_holdings.py", "src/hopin/participation/vocabulary.py", "src/hopin/signaling/scheduler.py", "tests/participation/test_feature_erasure.py", "tests/participation/test_feature_export.py", "tests/participation/test_feature_video_looks.py", "tests/support/signaling_fakes.py"]
-opened_commit = "30c5648f5bc006f22ed7f5a8039ccbf2ed3d9c6a"
-whole_reason = "One secret's life: who takes it, renews it, drops it, ends a session at its lapse and counts it; any part alone leaves a token nobody drops or nobody names."
