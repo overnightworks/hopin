@@ -110,9 +110,8 @@ class HoldReports:
         whatever its voice; the played time of a sound that was held or ended before the hold counts only for the voice
         the hold keeps, and more than the server's clock says the sentence played is cut down to it. Once every seat
         told and still in the room has reported, a stopping hold is placed."""
-        room_id = view.room_id
-        agent = next((place for place in self._places.joined() if place.agent_id == report.agent_id), None)
-        if agent is None or agent.room_id != room_id:
+        agent = self._places.joined_agent(view.room_id, report.agent_id)
+        if agent is None:
             return
         hold = self._current_hold(agent)
         if hold is None or hold.hold_id != report.hold_id:

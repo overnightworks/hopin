@@ -62,6 +62,15 @@ class AgentJoinedFrame(WireFrame):
     room: str | None = None
     framing: FigureFraming | None = None
     keep_days: int | None = None
+    video: str | None = None
+
+
+@dataclass(frozen=True)
+class AgentVideoFrame(WireFrame):
+    TYPE: ClassVar[ParticipationSignal] = ParticipationSignal.AGENT_VIDEO
+
+    agent_id: str
+    video: str | None
 
 
 @dataclass(frozen=True)
@@ -204,6 +213,7 @@ class AgentRefusedFrame(WireFrame):
 
 type ParticipationFrame = (
     AgentJoinedFrame
+    | AgentVideoFrame
     | AgentLeftFrame
     | AgentHearingFrame
     | HeardSeatsFrame
@@ -227,7 +237,9 @@ type ParticipationFrame = (
 BROWSER_FRAMES = get_args(ParticipationFrame.__value__)
 
 
-def joined_frame(agent: DialedAgent, sponsor_name: str, framing: FigureFraming | None) -> AgentJoinedFrame:
+def joined_frame(
+    agent: DialedAgent, sponsor_name: str, framing: FigureFraming | None, video: str | None
+) -> AgentJoinedFrame:
     figure = agent.figure
     return AgentJoinedFrame(
         agent_id=agent.agent_id,
@@ -242,4 +254,5 @@ def joined_frame(agent: DialedAgent, sponsor_name: str, framing: FigureFraming |
         else PERSONA_ROOM_FILES.path_of(figure.persona_room.sha256),
         framing=framing,
         keep_days=agent.keep_days,
+        video=video,
     )

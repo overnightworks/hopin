@@ -27,6 +27,8 @@ ENDED_EVENT = "video_session.ended"
 ESTABLISHED = "mozart"
 OTHER = "salieri"
 FIRST = {"kind": "video", "name": ESTABLISHED}
+# A lifetime no other token of the scene has, so that moving the clock by it lapses the video token alone.
+LAPSING_SECONDS = 100
 
 
 @pytest.mark.speaks_through_fake_speech
@@ -44,6 +46,16 @@ class AtThePeopleRoutesWithVideo:
     @pytest.fixture
     def turn_provider(self):
         return FakeTransport()
+
+    @pytest.fixture
+    def viewer(self, scene, face):
+        """A further seat in the owner's call, once the module's `face` has opened the agent's session."""
+        return watcher(scene)
+
+    @pytest.fixture
+    def lapsing_video_token(self, scene):
+        """The issuer grants the video token for a lifetime of `LAPSING_SECONDS`."""
+        scene.call.issuer.exchange_answer_members["expires_in"] = LAPSING_SECONDS
 
 
 def accepted(scene, looks):

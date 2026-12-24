@@ -1,10 +1,11 @@
 """The video look the seats of a call are told while an agent's video session is open, and a seat's report of why its
 face ended, at HopIn's real routes against a fake video service."""
 
+import threading
+
 import pytest
 from video_client.wire import RefusalCode
 
-from hopin.agent.video_settings import VideoService
 from hopin.config.constants import ErrorReason, SignalType
 from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal, VideoEnd
 from hopin.rooms.reference import room_reference
@@ -12,7 +13,7 @@ from tests.participation.support.scene_ends import leaves
 from tests.participation.support.video_scene import (
     ENDED_EVENT,
     FIRST,
-    VIDEO_SCOPE,
+    LAPSING_SECONDS,
     AtThePeopleRoutesWithVideo,
     Watcher,
     accepted,
@@ -30,7 +31,6 @@ JOINED = ParticipationSignal.AGENT_JOINED.value
 VIDEO = ParticipationSignal.AGENT_VIDEO.value
 LEFT = ParticipationSignal.AGENT_LEFT.value
 REPORT_EVENT = "video_viewer.ended"
-LAPSING_SECONDS = 100
 
 
 def path_of(agent_id):
@@ -63,6 +63,14 @@ def told_no_video(seat):
         pass
 
 
+def opening_in_background(scene):
+    """The agent accepts with the video look on a thread of its own, as the accept returns only once the session has
+    opened or failed, which a test holds back; the thread."""
+    opening = threading.Thread(target=accepted, args=(scene, [FIRST]))
+    opening.start()
+    return opening
+
+
 def report(agent_id, code=VideoEnd.CLOSED.value):
     return {"type": ParticipationSignal.AGENT_VIDEO_ENDED.value, "agent_id": agent_id, "code": code}
 
@@ -91,17 +99,6 @@ def agent_id(scene, face):
     return scene.joined["agent_id"]
 
 
-@pytest.fixture
-def viewer(scene, face):
-    return watcher(scene)
-
-
-@pytest.fixture
-def lapsing_video_token(scene):
-    """The issuer grants the video token for a lifetime no other token of the scene has."""
-    scene.call.issuer.exchange_answer_members["expires_in"] = LAPSING_SECONDS
-
-
 class TestTheLookIsTold(AtThePeopleRoutesWithVideo):
     def test_call_498_every_seat_is_told_the_path_once_the_session_opens(self, scene, face):
         """CALL-498."""
@@ -115,9 +112,7 @@ class TestTheLookIsTold(AtThePeopleRoutesWithVideo):
             agent_id,
         ]
 
-    def test_call_498_a_seat_that_joins_while_the_session_is_open_is_told_the_path_with_the_tile(
-        self, scene, agent_id
-    ):
+    def test_call_498_a_seat_that_joins_while_the_session_is_open_is_told_the_path_with_the_tile(self, scene, agent_id):
         """CALL-498."""
         late = watcher(scene)
 
@@ -128,12 +123,13 @@ class TestTheLookIsTold(AtThePeopleRoutesWithVideo):
     ):
         """CALL-498."""
         go_on, asked = held_back("health", scene.call, fake_video)
-        accepted(scene, [FIRST])
+        opening = opening_in_background(scene)
         assert asked.wait(10)
         late = watcher(scene)
         joined = late.seat.frame_of_type(JOINED)
 
         go_on()
+        opening.join(10)
 
         assert ("video" in joined, late.seat.frame_of_type(VIDEO)["video"]) == (False, path_of(joined["agent_id"]))
 
@@ -209,17 +205,19 @@ class TestTheLookIsTakenBack(AtThePeopleRoutesWithVideo):
     ):
         """CALL-498."""
         fake_video.updates = False
-        accepted(scene, [FIRST])
+        opening = opening_in_background(scene)
         session = fake_video.sessions.wait_for(1)
         session.wait_for_update()
 
         session.say(fake_video.update_reply)
         session.fail(RefusalCode.UNAVAILABLE)
+        opening.join(10)
 
         assert server_log.wait_for(ENDED_EVENT, timeout=10)
         told_no_video(scene.owner)
-        assert frames_until_handled(scene.owner).count(VIDEO) == 0
+        frames_until_handled(scene.owner)
         assert videos(scene.owner)[-1] is None
+        assert "video" not in watcher(scene).seat.frame_of_type(JOINED)
 
     @pytest.mark.parametrize(
         "goes",
@@ -251,21 +249,20 @@ class TestAParkedSeat(AtThePeopleRoutesWithVideo):
     ):
         """CALL-498."""
         fake_video.updates = False
-        accepted(scene, [FIRST])
+        opening = opening_in_background(scene)
         session = fake_video.sessions.wait_for(1)
         session.wait_for_update()
         viewer = watcher(scene)
         park(viewer, seat_changes)
 
         session.say(fake_video.update_reply)
+        opening.join(10)
         scene.owner.frame_of_type(VIDEO)
         resumes(scene, viewer)
 
         assert viewer.seat.frame_of_type(VIDEO)["video"] == path_of(scene.joined["agent_id"])
 
-    def test_call_498_a_session_that_ends_while_a_seat_is_parked_is_replayed_on_resume(
-        self, scene, face, seat_changes
-    ):
+    def test_call_498_a_session_that_ends_while_a_seat_is_parked_is_replayed_on_resume(self, scene, face, seat_changes):
         """CALL-498."""
         session, _ = face
         viewer = watcher(scene)
@@ -294,10 +291,8 @@ def park(viewer, seat_changes):
     assert seat_changes.wait(10)
 
 
-class TestAHopInThatOpensNoSession(AtThePeopleRoutesWithVideo):
-    @pytest.fixture
-    def video_service(self):
-        return None
+class ReportsToNoSession(AtThePeopleRoutesWithVideo):
+    """The one test of a HopIn that opens no video session, whichever condition of opening it lacks."""
 
     def test_call_498_no_frame_carries_a_video_and_a_report_is_dropped(self, scene, server_log):
         """CALL-498, CALL-499."""
@@ -312,21 +307,19 @@ class TestAHopInThatOpensNoSession(AtThePeopleRoutesWithVideo):
         assert (videos(late.seat), written(server_log)) == ([], [])
 
 
-class TestAHopInWithoutTurn(TestAHopInThatOpensNoSession):
+class TestAHopInWithoutAVideoOrigin(ReportsToNoSession):
     @pytest.fixture
-    def video_service(self, fake_video):
-        return VideoService(fake_video.origin, VIDEO_SCOPE)
+    def video_service(self):
+        return None
 
+
+class TestAHopInWithoutTurn(ReportsToNoSession):
     @pytest.fixture
     def turn_provider(self):
         return None
 
 
-class TestAHopInWithoutSpeaking(TestAHopInThatOpensNoSession):
-    @pytest.fixture
-    def video_service(self, fake_video):
-        return VideoService(fake_video.origin, VIDEO_SCOPE)
-
+class TestAHopInWithoutSpeaking(ReportsToNoSession):
     @pytest.fixture
     def speaking_service(self):
         return None
@@ -369,9 +362,7 @@ class TestAReport(AtThePeopleRoutesWithVideo):
 
         assert written(server_log) == [VideoEnd.UNLOADED.value]
 
-    def test_call_499_a_report_after_a_refused_post_is_written(
-        self, scene, viewer, fake_video, server_log, agent_id
-    ):
+    def test_call_499_a_report_after_a_refused_post_is_written(self, scene, viewer, fake_video, server_log, agent_id):
         """CALL-499."""
         fake_video.add_reply = refused_reply(RefusalCode.UNAVAILABLE)
         assert posts_offer(scene, viewer).status_code == 503

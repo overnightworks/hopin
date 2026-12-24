@@ -16,6 +16,7 @@ from tests.participation.support.scene_ends import leaves
 from tests.participation.support.video_scene import (
     ENDED_EVENT,
     FIRST,
+    LAPSING_SECONDS,
     OFFER_SDP,
     AtThePeopleRoutesWithVideo,
     PostedInTheBackground,
@@ -45,11 +46,6 @@ def face(scene, fake_video):
     session = fake_video.sessions.wait_for(1)
     session.wait_for_update()
     return session, video_token
-
-
-@pytest.fixture
-def viewer(scene, face):
-    return watcher(scene)
 
 
 def settle(scene):
@@ -340,15 +336,6 @@ class TestAnEndHopInCannotDeliver(AtThePeopleRoutesWithVideo):
             1,
             [VideoFailure.VIEWER_UNDELIVERED.value],
         )
-
-
-LAPSING_SECONDS = 100
-
-
-@pytest.fixture
-def lapsing_video_token(scene):
-    """The issuer grants the video token for a lifetime no other token of the scene has."""
-    scene.call.issuer.exchange_answer_members["expires_in"] = LAPSING_SECONDS
 
 
 def two_watchers_of_the_face(scene):

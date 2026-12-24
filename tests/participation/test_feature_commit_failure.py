@@ -442,7 +442,7 @@ class TestAFrameWhoseCommitFails:
         assert not [entry for entry in failed if entry["event"] == "agent_figure.failed"]
 
     async def test_call_499_a_video_end_whose_commit_fails_is_not_logged(
-        self, link, participation, call_store, monkeypatch
+        self, link, participation, call_store, monkeypatch, server_log
     ):
         """CALL-499."""
         host, guest = await host_and_guest(link)
@@ -457,12 +457,9 @@ class TestAFrameWhoseCommitFails:
         }
         fail_next_commit(call_store, monkeypatch, when=acting_for(host))
 
-        with structlog.testing.capture_logs() as failed:
-            await host.say(ended)
+        await host.say(ended)
+        assert server_log.events("video_viewer.ended") == []
         await resumed(host)
-        with structlog.testing.capture_logs() as retried:
-            await host.say(ended)
+        await host.say(ended)
 
-        events = [entry["event"] for logs in (failed, retried) for entry in logs]
-        assert events.count("video_viewer.ended") == 1
-        assert not [entry for entry in failed if entry["event"] == "video_viewer.ended"]
+        assert len(server_log.events("video_viewer.ended")) == 1
