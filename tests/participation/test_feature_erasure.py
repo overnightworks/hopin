@@ -42,7 +42,7 @@ from tests.participation.support.video_scene import (
 )
 from tests.participation.support.windows import chat, dial, said, window_of
 from tests.signaling.support.browsers import host_and_guest
-from tests.support.people_export import ask, counted, erase, exported, people_token, read_archive, withheld_counts
+from tests.support.people_export import counted, erase, exported, people_token, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
 from tests.support.signaling_fakes import RoomGate, StagingFeature
 
@@ -636,7 +636,7 @@ class TestARoomThatHoldsASectionToo:
         token = people_token(call.issuer)
 
         dry = erase(call.client, subject, token, dry_run=True).json()
-        _, export = read_archive(ask(call.client, subject, token).content)
+        export = exported(call.client, subject, token)
         erased = erase(call.client, subject, token).json()
         after = erase(call.client, subject, token, dry_run=True).json()
 
