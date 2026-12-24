@@ -25,10 +25,10 @@
 host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 
 [test_twins]
-"tests/agent/test_tools_looking.py" = { helpers = 2 }
 "tests/agent/test_backend.py" = { helpers = 1 }
 "tests/agent/test_backend_runs.py" = { helpers = 1 }
 "tests/agent/test_speech_settings.py" = { twins = 1 }
+"tests/agent/test_tools_looking.py" = { helpers = 2 }
 "tests/auth/test_gate.py" = { twins = 1 }
 "tests/auth/test_sign_in_backchannel_erasure.py" = { helpers = 1 }
 "tests/auth/test_sign_in_rate_limit.py" = { helpers = 1 }
