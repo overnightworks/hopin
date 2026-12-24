@@ -250,19 +250,24 @@ class TestAParkedSeat(AtThePeopleRoutesWithVideo):
         self, scene, fake_video, seat_changes
     ):
         """CALL-498."""
-        fake_video.updates = False
-        opening = opening_in_background(scene)
-        session = fake_video.sessions.wait_for(1)
-        session.wait_for_update()
-        viewer = watcher(scene)
-        park(viewer, seat_changes)
+        viewer, _ = opens_while_a_seat_is_parked(scene, fake_video, seat_changes)
 
-        session.say(fake_video.update_reply)
-        opening.join(10)
-        scene.owner.frame_of_type(VIDEO)
         resumes(scene, viewer)
 
         assert viewer.seat.frame_of_type(VIDEO)["video"] == path_of(scene.joined["agent_id"])
+
+    def test_call_498_a_resuming_seat_is_told_no_look_of_an_agent_that_left_while_it_was_parked(
+        self, scene, fake_video, seat_changes
+    ):
+        """CALL-498."""
+        viewer, _ = opens_while_a_seat_is_parked(scene, fake_video, seat_changes)
+
+        leaves(scene)
+        scene.owner.frame_of_type(LEFT)
+        resumes(scene, viewer)
+
+        viewer.seat.frame_of_type(LEFT)
+        assert videos(viewer.seat) == []
 
     def test_call_498_a_session_that_ends_while_a_seat_is_parked_is_replayed_on_resume(self, scene, face, seat_changes):
         """CALL-498."""
@@ -291,6 +296,22 @@ def park(viewer, seat_changes):
     seat_changes.clear()
     viewer.seat.drop()
     assert seat_changes.wait(10)
+
+
+def opens_while_a_seat_is_parked(scene, fake_video, seat_changes):
+    """A watcher joins while the session opens and parks before it is open, which the owner's seat is then told; the
+    watcher and the session."""
+    fake_video.updates = False
+    opening = opening_in_background(scene)
+    session = fake_video.sessions.wait_for(1)
+    session.wait_for_update()
+    viewer = watcher(scene)
+    park(viewer, seat_changes)
+
+    session.say(fake_video.update_reply)
+    opening.join(10)
+    scene.owner.frame_of_type(VIDEO)
+    return viewer, session
 
 
 class ReportsToNoSession(AtThePeopleRoutesWithVideo):
