@@ -26,6 +26,7 @@ from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS, call_pla
 from tests.e2e.support.hearing_hops import settle, until
 from tests.e2e.support.people import FORM_FACTORS
 from tests.e2e.support.speaker import SPEAKING_TILE, Speaker, speaking_hopin
+from tests.participation.support.speaking import LEFT_AT_THE_HOLD_SECONDS
 from tests.support.hearing_socket import ITEM, a_sentence, a_voice_that_lasts, completed, session_number, wait_for_audio
 
 if TYPE_CHECKING:
@@ -43,9 +44,6 @@ if TYPE_CHECKING:
 pytestmark = [pytest.mark.e2e, pytest.mark.page_clock]
 
 SENTENCE_SECONDS = 4.0
-# A sentence the hold finds with this much of it left is let finish: half the stop bound, which leaves as much on each
-# side for the lasting voice's latency and a runner's jitter.
-LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
 FINISHING_SENTENCE_SECONDS = 3.0
 HELD_SENTENCE = "Guten Tag zusammen"
 ANSWERING_SENTENCE = "Moment, ich höre"

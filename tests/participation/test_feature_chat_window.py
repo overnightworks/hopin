@@ -5,10 +5,15 @@ import asyncio
 import pytest
 from logline.testing import captured
 
-from hopin.config.constants import SignalType
 from hopin.participation.chat_window import LineKind, WindowLine
-from hopin.participation.vocabulary import ParticipationSignal
 from hopin.rooms.reference import room_reference
+from tests.participation.support.ends import (
+    end_by_the_host,
+    leave_by_the_agent,
+    leave_by_the_sponsor,
+    remove_by_the_host,
+    shut_down,
+)
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.windows import chat, dial, window_of
 from tests.signaling.support.browsers import HeldWrite, host_and_guest
@@ -190,34 +195,12 @@ class TestAnAgentsLineHeldInTheSend:
         assert [len(lines_of(participation, browser)) for browser in (guest, host)] == [1, 0]
 
 
-async def remove_the_window_by_the_host(participation, host, guest):
-    await host.say(
-        {"type": ParticipationSignal.AGENT_REMOVE.value, "agent_id": (window_of(participation, guest)).generation}
-    )
-
-
-async def leave_by_the_agent(participation, host, guest):
-    await participation.leave(person_named("guest"), room_of(host))
-
-
-async def leave_by_the_sponsor(participation, host, guest):
-    await guest.drop(1000)
-
-
-async def end_by_the_host(participation, host, guest):
-    await host.say({"type": SignalType.END_ROOM.value})
-
-
-async def shut_down(participation, host, guest):
-    await host.link.handler.shut_down()
-
-
 @pytest.mark.asyncio
 class TestTheEnd:
     @pytest.mark.parametrize(
         "end",
         [
-            pytest.param(remove_the_window_by_the_host, id="removal_by_the_host"),
+            pytest.param(remove_by_the_host, id="removal_by_the_host"),
             pytest.param(leave_by_the_agent, id="leave"),
             pytest.param(leave_by_the_sponsor, id="the_sponsors_seat_leaving"),
             pytest.param(end_by_the_host, id="the_rooms_end"),
@@ -228,10 +211,10 @@ class TestTheEnd:
         """CALL-54, CALL-90: A window goes with its place: leave, removal, the sponsor leaving, the room's end,
         shutdown."""
         host, guest = await host_and_guest(link)
-        await dial(participation, guest)
+        agent = await dial(participation, guest)
         await host.say(chat("hello"))
 
-        await end(participation, host, guest)
+        await end(participation, host, guest, agent)
 
         person = person_named("guest")
         assert (participation.window_rooms_of(person), participation.read_window(person, room_of(host))) == ((), None)
