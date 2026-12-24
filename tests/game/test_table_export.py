@@ -16,7 +16,7 @@ from tests.game.support.fake_agent_backend import FakeAgentBackend, Succeeds
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, refresh_token_for
 from tests.support.page_build import fixture_page_build
-from tests.support.people_export import ask, erase, people_token, read_archive, withheld_counts
+from tests.support.people_export import erase, exported, people_token, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
 from tests.support.signed_in import handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
@@ -68,9 +68,8 @@ class TestExportAfterAGame:
         client, issuer, config, question = quiz_call
         _, game_frames = anna_in_a_started_quiz(client, issuer, config, stores, open_sockets)
 
-        answer = ask(client, "anna", people_token(issuer))
+        export = exported(client, "anna", people_token(issuer))
 
-        _, export = read_archive(answer.content)
         assert [frame["type"] for frame in game_frames] == ["game_phase", "game_line", "game_phase"]
         assert game_frames[1]["text"] == question
         assert question not in json.dumps(export, ensure_ascii=False)
@@ -82,7 +81,7 @@ class TestExportAfterAGame:
         client, issuer, config, _ = quiz_call
         room_id, _ = anna_in_a_started_quiz(client, issuer, config, stores, open_sockets)
 
-        _, export = read_archive(ask(client, "anna", people_token(issuer)).content)
+        export = exported(client, "anna", people_token(issuer))
 
         assert export["data"]["quizzes"] == [{"call_id": room_id, "answer": None, "correct": 0}]
         assert withheld_counts(export)["quiz_transcript"] == 1

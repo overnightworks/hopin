@@ -28,7 +28,7 @@ from tests.support.dialed_call import join_arguments, serving_dialed_call
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.page_build import fixture_page_build
-from tests.support.people_export import ask, bearer, erase, people_token, read_archive, withheld_counts
+from tests.support.people_export import ask, bearer, erase, exported, people_token, read_archive, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signed_in import an_older_session, handshake_headers, signed_in_member
 from tests.support.stores import single_process_stores
@@ -196,10 +196,10 @@ class TestWhoMayCall:
     def test_the_token_of_the_people_client_from_an_admin_exports_and_erases(self, client, stores, token, person):
         person("anna")
 
-        exported = ask(client, "anna", token)
+        answer = ask(client, "anna", token)
         erased = erase(client, "anna", token)
 
-        assert (exported.status_code, erased.status_code) == (200, 200)
+        assert (answer.status_code, erased.status_code) == (200, 200)
         assert stores.account_of("anna") is None
 
     def test_an_admins_signed_in_cookie_alone_gets_401_and_changes_nothing(self, client, stores, person):
@@ -318,14 +318,14 @@ class TestExportOfAPerson:
             text = archive.read("export.json").decode()
         assert [value for value in scene["sensitive"] if value in text or value.encode() in answer.content] == []
         stores.accounts.create_for_subject("carl", "carl", AppRole.USER, kind=AccountKind.PERSON)
-        _, bare = read_archive(ask(client, "carl", token).content)
+        bare = exported(client, "carl", token)
         assert (bare["data"], bare["withheld"]) == ({"account": {"name": "carl", "role": AppRole.USER}}, [])
 
     def test_stamps_the_export_with_the_configured_clock_in_whole_seconds(self, client, token, config, wall_clock):
         export_time = int(config.wall_clock()) + 90
         wall_clock.seconds = export_time + 0.75
 
-        _, export = read_archive(ask(client, "anna", token).content)
+        export = exported(client, "anna", token)
 
         assert export["exported_at"] == rfc3339(datetime.fromtimestamp(export_time, UTC))
 
@@ -342,7 +342,7 @@ class TestExportOfAPerson:
         sockets[1].send_json({"type": SignalType.JOIN.value, "room_id": guest_room})
         sockets[1].receive_json()
 
-        _, export = read_archive(ask(client, "anna", token).content)
+        export = exported(client, "anna", token)
 
         assert len(export["data"]["seats"]) == 2
         assert {"call_id": guest_room, "host": False} in export["data"]["seats"]
@@ -397,7 +397,7 @@ class TestErasureOfAPerson:
         erased = erase(client, "anna", token)
 
         assert erased.json() == {**counted, "dry_run": False}
-        assert read_archive(ask(client, "anna", token).content)[1]["data"] == {}
+        assert exported(client, "anna", token)["data"] == {}
         assert erase(client, "anna", token, dry_run=True).json() == erasure_body("anna", dry_run=True)
 
     def test_an_unknown_subject_answers_zeros_and_creates_nothing(self, client, stores, token):
