@@ -18,6 +18,7 @@ from tests.participation.support.scene_ends import leaves, seat_changes_by
 from tests.participation.support.video_scene import (
     ENDED_EVENT,
     FIRST,
+    LAPSING_SECONDS,
     OFFER_SDP,
     AtThePeopleRoutesWithVideo,
     PostedInTheBackground,
@@ -47,11 +48,6 @@ def face(scene, fake_video):
     session = fake_video.sessions.wait_for(1)
     session.wait_for_update()
     return session, video_token
-
-
-@pytest.fixture
-def viewer(scene, face):
-    return watcher(scene)
 
 
 def settle(scene):
@@ -303,6 +299,19 @@ class TestWhoGoesWhileItsPostIsUnderWay(AtThePeopleRoutesWithVideo):
         assert (post.answer().status_code, fake_video.ended_viewers()) == (404, [offer.viewer_id])
 
 
+class TestAPageThatGoesWhileItsOfferArrives(AtThePeopleRoutesWithVideo):
+    def test_call_492_no_viewer_is_started_no_error_is_logged_and_the_next_post_is_served(
+        self, scene, viewer, fake_video, server_log
+    ):
+        """CALL-492."""
+        path = viewers_of(scene.joined["agent_id"], viewer.seat.participant_id)
+        with scene.call.held_post(path, sign_headers(viewer.login), first=OFFER_SDP[:9], rest=OFFER_SDP[9:]) as post:
+            scene.call.client.portal.call(post.go_away)
+
+        assert (len(fake_video.offers), errors_of(server_log)) == (0, [])
+        assert posts_offer(scene, viewer).status_code == 201
+
+
 class TestOneViewerASeat(AtThePeopleRoutesWithVideo):
     def test_call_493_of_two_posts_at_once_the_second_is_served_and_the_first_ends_its_viewer_and_gets_404(
         self, scene, viewer, fake_video
@@ -382,15 +391,6 @@ class TestAnEndHopInCannotDeliver(AtThePeopleRoutesWithVideo):
             1,
             [VideoFailure.VIEWER_UNDELIVERED.value],
         )
-
-
-LAPSING_SECONDS = 100
-
-
-@pytest.fixture
-def lapsing_video_token(scene):
-    """The issuer grants the video token for a lifetime no other token of the scene has."""
-    scene.call.issuer.exchange_answer_members["expires_in"] = LAPSING_SECONDS
 
 
 def two_watchers_of_the_face(scene):

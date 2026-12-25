@@ -17,3 +17,13 @@ reason = "The waits for a later start or resume have no production clock that an
 path = "src/hopin/agent/video_viewers.py"
 item = "#1602"
 reason = "No page asks for a viewer of an agent's face until #1602's V3."
+
+[[code]]
+path = "src/hopin/participation/frames.py"
+item = "#1602"
+reason = "The video look on agent_joined and the agent_video frame reach a page that reads neither until #1602's V3."
+
+[[code]]
+path = "src/hopin/participation/video_looks.py"
+item = "#1602"
+reason = "No page sends agent_video_ended until #1602's V3."

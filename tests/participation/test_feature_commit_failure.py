@@ -21,6 +21,7 @@ from hopin.participation.vocabulary import (
     LookRefusal,
     ParticipationSignal,
     ServiceBusy,
+    VideoEnd,
 )
 from hopin.signaling.call_store import RoomPlaces
 from hopin.signaling.scheduler import DeadlineKind
@@ -46,6 +47,7 @@ from tests.participation.support.speaking import (
     speak,
     talks_over,
 )
+from tests.participation.support.video_scene import dialed_with_an_open_video
 from tests.participation.support.windows import chat, dial, window_of
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.call_state import agent_ids, carrying, fail_next_commit
@@ -438,3 +440,23 @@ class TestAFrameWhoseCommitFails:
         events = [entry["event"] for logs in (failed, retried) for entry in logs]
         assert events.count("agent_figure.failed") == 1
         assert not [entry for entry in failed if entry["event"] == "agent_figure.failed"]
+
+    async def test_call_499_a_video_end_whose_commit_fails_is_not_logged(
+        self, link, participation, call_store, monkeypatch, server_log
+    ):
+        """CALL-499."""
+        host, guest = await host_and_guest(link)
+        agent, _ = await dialed_with_an_open_video(participation, guest)
+        ended = {
+            "type": ParticipationSignal.AGENT_VIDEO_ENDED.value,
+            "agent_id": agent.agent_id,
+            "code": VideoEnd.CLOSED.value,
+        }
+        fail_next_commit(call_store, monkeypatch, when=acting_for(host))
+
+        await host.say(ended)
+        assert server_log.events("video_viewer.ended") == []
+        await resumed(host)
+        await host.say(ended)
+
+        assert len(server_log.events("video_viewer.ended")) == 1

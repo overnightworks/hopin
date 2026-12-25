@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Final
 
 import structlog
 from fastapi import HTTPException, Request, Response
+from starlette.requests import ClientDisconnect
 from video_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Refused, UnexpectedStatus, Unreachable
 from video_client.viewers import Ended, Viewer, ViewerBounds, ViewerOffer, add_viewer, end_viewer
 from video_client.wire import MAX_OFFER_BYTES, SDP_CONTENT_TYPE, CallerTokens, RefusalCode
@@ -142,7 +143,11 @@ class ViewerRoutes:
             raise HTTPException(status_code=HTTPStatus.NOT_FOUND)
         if not _is_sdp(request):
             raise HTTPException(status_code=HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
-        offer = await request.body()
+        try:
+            offer = await request.body()
+        except ClientDisconnect:
+            # The page closed while its offer still arrived: nothing is started, and nobody reads this answer.
+            return Response(status_code=HTTPStatus.BAD_REQUEST)
         start = looks.start(admitted)
         if start is None:
             raise HTTPException(status_code=HTTPStatus.NOT_FOUND)
