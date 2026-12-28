@@ -26,7 +26,7 @@ from webauth.ports import AccountKind
 from hopin.agent.mcp import ParticipationFeature
 from hopin.agent.tools import CALL_KIND
 from hopin.app import create_app
-from hopin.config.constants import WEBSOCKET_PATH, SignalType
+from hopin.config.constants import WEBSOCKET_PATH, ErrorReason, SignalType
 from hopin.participation.person import Person
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.support.in_thread_stores import in_thread_stores
@@ -49,6 +49,10 @@ if TYPE_CHECKING:
 
 LISTEN_TIMEOUT_SECONDS = 10
 METADATA_PATH = "/.well-known/oauth-protected-resource/mcp"
+
+
+def _refuses_the_frame(frame):
+    return frame["type"] == SignalType.ERROR.value and frame["reason"] == ErrorReason.INVALID_MESSAGE.value
 
 
 class Seat:
@@ -88,13 +92,19 @@ class Seat:
         self._socket.send_json({"type": SignalType.UNLOCK_ROOM.value, "seq": self._sent})
         self.frame_of_type(SignalType.ROOM_UNLOCKED.value)
 
-    def settle_as_guest(self):
-        """`settle` for a seat that is not the host: the call refuses its lock, and the refusal is that answer. The
-        frames read on the way to it stay to be read."""
-        self.send({"type": SignalType.LOCK_ROOM.value})
+    def until_handled(self):
+        """Wait until the server has handled every frame the seat sent: it answers a frame of no known type, sent after
+        them, with an error. The frames read on the way to that answer."""
+        self.send({"type": "no_such_type"})
         passed_over = []
-        while (frame := self.next_frame())["type"] != SignalType.ERROR.value:
+        while not _refuses_the_frame(frame := self.next_frame()):
             passed_over.append(frame)
+        return passed_over
+
+    def settle_as_guest(self):
+        """`settle` for a seat that is not the host, which may not lock the call. The frames read on the way stay to
+        be read."""
+        passed_over = self.until_handled()
         self._passed_over.extend(passed_over)
 
     def drop(self, code=1006):

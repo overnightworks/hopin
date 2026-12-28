@@ -44,18 +44,10 @@ def path_of(agent_id):
     return f"{VIDEO_VIEWER_PATH}/{agent_id}"
 
 
-def handled(seat):
-    """Wait until the server has handled every frame the seat sent: it answers a frame of no known type, sent after
-    them, with an error."""
-    seat.send({"type": "no_such_type"})
-    while seat.frame_of_type(SignalType.ERROR.value)["reason"] != ErrorReason.INVALID_MESSAGE.value:
-        pass
-
-
 def frames_until_handled(seat):
     """The types of the frames the seat is sent up to the answer to a frame it sends now."""
     start = len(seat.received)
-    handled(seat)
+    seat.until_handled()
     return [frame["type"] for frame in seat.received[start:-1]]
 
 
@@ -84,7 +76,7 @@ def report(agent_id, code=VideoEnd.CLOSED.value):
 
 def reports(seat, agent_id, code=VideoEnd.CLOSED.value):
     seat.send(report(agent_id, code))
-    handled(seat)
+    seat.until_handled()
 
 
 def written(server_log):
