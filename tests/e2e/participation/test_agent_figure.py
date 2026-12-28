@@ -214,7 +214,7 @@ def test_a_failed_figure_leaves_the_symbol_and_no_canvas(
 def test_with_figures_off_no_file_that_holds_the_figure_code_is_requested(
     scene_of: Callable[[dict[str, Any]], Scene], e2e_server: RunningServer
 ) -> None:
-    """CALL-56: Without a figure source the page never requests the figure chunk, whoever has a figure to name."""
+    """CALL-512: Without a figure source the page never requests the figure chunk, whoever has a figure to name."""
     scene = scene_of(DESKTOP)
 
     scene.member_adds_and_the_agent_accepts(looks=[figure_look(UNDRAWABLE_URL, UNDRAWABLE)])
