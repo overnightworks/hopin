@@ -493,3 +493,7 @@ Ruled by the operator:
   - CALL-356: The list follows host and membership changes only when an offers frame goes, so a holder dropped from the group keeps the row until the next frame and is refused at the press.
   - CALL-357: `agent_remove` names an agent id and the server decides from the account, the host's seat and a fresh read at the press, never the page's list or a cached read; a failed read grants no group's right.
 - CALL-233: A tile at a chair of a stage app's table (ST-24) shows no name pill; it keeps the mute mark of CALL-23 in a top corner, the ear mark of CALL-366 in the other, and the camera-off state.
+- CALL-512: Every seat reads the call's frames at once, whichever HopIn process its connection reaches: a join, a leave, a relayed description or candidate and a media state through one process reach seats on another with no reconnect.
+- CALL-513: A call ended through one process ends as CALL-17 says for its members on another: each reads the end at once, or at its resume if its connection dropped; then the connection closes and that process frees the seat.
+- CALL-514: A connection whose seat another process removed closes at once, unless it has read its call's end (CALL-513): as a session end (4002) when its sign-in has ended, otherwise as a server error (1011).
+- CALL-515: A frame whose wake was lost reaches its seat when that process subscribes again, or at the connection's next minute check, which also closes a removed seat or one whose call ended.
