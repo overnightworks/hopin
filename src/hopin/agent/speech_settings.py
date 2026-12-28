@@ -1,13 +1,16 @@
 from dataclasses import dataclass
-from typing import Annotated, ClassVar, Final
-from urllib.parse import urlsplit
+from typing import TYPE_CHECKING, Annotated, ClassVar, Final
 
 from pydantic import Field, model_validator
 from pydantic_settings import SettingsConfigDict
+from speech_client.origin import check_origin
 from speech_client.wire import VOICES, Language, VoiceId
 
 from hopin.agent.fleet_keys import FleetKeyedSettings
 from hopin.words import SOURCE_LANGUAGE
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # RFC 6749 section 3.3: a scope token is one or more printable ASCII characters other than space, `"` and `\`.
 type ScopeToken = Annotated[str, Field(pattern=r"^[\x21\x23-\x5b\x5d-\x7e]+$")]
@@ -64,7 +67,7 @@ class SpeechSettings(FleetKeyedSettings):
     @model_validator(mode="after")
     def _origin_is_plain_http_and_names_its_scope(self) -> SpeechSettings:
         check_origin_names_its_scope(
-            self.model_config["env_prefix"], self.origin, SPEECH_SCOPE_KEY, self.audience_scope
+            self.model_config["env_prefix"], self.origin, check_origin, SPEECH_SCOPE_KEY, self.audience_scope
         )
         return self
 
@@ -85,30 +88,28 @@ class SpeechSettings(FleetKeyedSettings):
         return self
 
 
-def check_origin_names_its_scope(prefix: str, origin: str | None, scope_key: str, audience_scope: str | None) -> None:
-    """Refuse an origin that is no plain http origin, and an origin without its audience scope; a service without an
-    origin is off and needs neither. The message names the settings by `prefix` and `scope_key` and never echoes the
-    value."""
+def check_origin_names_its_scope(
+    prefix: str,
+    origin: str | None,
+    check_client_origin: Callable[[str], None],
+    scope_key: str,
+    audience_scope: str | None,
+) -> None:
+    """Refuse an origin its service's client would refuse in a call, and an origin without its audience scope; a service
+    without an origin is off and needs neither. The message names the settings by `prefix` and `scope_key` and never
+    echoes the value."""
     if origin is None:
         return
-    if not _is_plain_http_origin(origin):
+    if not _is_accepted(check_client_origin, origin):
         raise ValueError(f"{prefix}ORIGIN must be http://host[:port] with no path, query or fragment")
     if audience_scope is None:
         raise ValueError(f"{scope_key} is required when {prefix}ORIGIN is set")
 
 
-def _is_plain_http_origin(origin: str) -> bool:
+def _is_accepted(check_client_origin: Callable[[str], None], origin: str) -> bool:
+    # Answered as a boolean so that the refusal raised to the operator is chained to no error of the client's.
     try:
-        address = urlsplit(origin)
-        # Reading the port raises for one that is no number, which the speech client would raise on every call.
-        _port = address.port
+        check_client_origin(origin)
     except ValueError:
         return False
-    # An empty query or fragment parses to nothing, so the marks are looked for, as the services' clients do.
-    return (
-        address.scheme == "http"
-        and bool(address.hostname)
-        and not address.path
-        and "?" not in origin
-        and "#" not in origin
-    )
+    return True
