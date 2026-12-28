@@ -108,7 +108,7 @@ async def test_call_462_a_stream_past_its_deadline_after_the_first_chunk_ends_th
 
 GUTEN = Word(text="Guten", start_char=0, end_char=5, start=0.0, end=0.04)
 TAG = Word(text="Tag", start_char=6, end_char=9, start=0.05, end=0.09)
-# The largest times speech's client lets through have no finite number of milliseconds.
+# A time far past the audio received, for which speech's client hands out no words.
 ENDLESS_TAG = Word(text="Tag", start_char=6, end_char=9, start=0.05, end=1e306)
 
 
