@@ -4,9 +4,9 @@
 
 <output id="toasts" class="toasts">
     {#if toastState.current}
-        {@const toast = toastState.current}
+        {const toast = $derived(toastState.current)}
         {#key toast.id}
-            <div class="toast" bind:this={toastElement.current} class:leaving={toast.leaving}>
+            <div class={["toast", toast.leaving && "leaving"]} bind:this={toastElement.current}>
                 <svg
                     class="icon"
                     width="18"
