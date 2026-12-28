@@ -240,7 +240,7 @@ export function setOwnSpeaking(speaking: boolean) {
 
 interface AgentFigureSpot {
     key: string;
-    path?: string | undefined;
+    path?: string;
     gestures?: AgentGestureClips;
     room?: string;
     framing?: string;
