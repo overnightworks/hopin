@@ -167,7 +167,7 @@ def types_read(socket):
 class TestAnActForASocketAResumeReplaced:
     """A leave, a park and the forget at a call's end act only for the socket they were started for."""
 
-    async def test_call_514_a_session_end_still_deciding_leaves_the_seat_to_the_socket_that_resumed_it(
+    async def test_a_session_end_still_deciding_leaves_the_seat_to_the_socket_that_resumed_it(
         self, link, scheduler, call_store, monkeypatch, logs
     ):
         host, guest = await host_and_guest(link)
@@ -258,6 +258,31 @@ class TestAnActForASocketAResumeReplaced:
 
         assert SignalType.ROOM_CLOSED.value in types_read(guest.socket)
         assert guest.socket.closed_with == SEAT_CLOSED_BY_SERVER_CODE
+        assert await call_store.find_record(guest.peer_id) is None
+
+    async def test_the_forget_at_a_call_s_end_frees_a_seat_that_dropped_during_its_replay(self, link, call_store):
+        host, guest = await host_and_guest(link)
+        clear_sent(guest)
+        resumed = await link.open(account_named(guest.name))
+        send = resumed.send_text
+
+        async def half_close_after_the_resumed_frame(text):
+            if resumed.sent:
+                fail_every_send_like_a_half_closed_socket(resumed)
+                await resumed.send_text(text)
+            await send(text)
+
+        resumed.send_text = half_close_after_the_resumed_frame
+        resumed.push(text_frame(guest.resume_frame()))
+        await link.settle(resumed)
+        resumed.push(disconnect_frame(ABNORMAL_CLOSE_CODE))
+        await link.tasks[resumed]
+        parked = (await call_store.find_record(guest.peer_id)).park
+
+        await host.say({"type": SignalType.END_ROOM.value})
+
+        assert parked is not None
+        assert types_read(resumed) == [SignalType.RESUMED.value]
         assert await call_store.find_record(guest.peer_id) is None
 
 

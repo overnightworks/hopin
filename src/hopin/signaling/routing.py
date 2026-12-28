@@ -51,7 +51,7 @@ from hopin.signaling.frames import (
 )
 from hopin.signaling.replay import Supersedes
 from hopin.signaling.scheduler import DeadlineKind
-from hopin.signaling.seats import SeatSocket, mint_peer_id, mint_resume_token
+from hopin.signaling.seats import SeatSocket, is_connected, mint_peer_id, mint_resume_token
 from hopin.signaling.transition import CoreTransition
 
 if TYPE_CHECKING:
@@ -380,12 +380,13 @@ class RoomRouting:
         recipients = await self._decide(room_id, decide)
         if recipients is None:
             return
-        # The process that holds a seat's socket ends the seat. A socket still replaying is left to its replay, which
-        # writes the end, and to the delivery after the resume, which ends the seat.
+        # The process that holds a seat's socket ends the seat, except a connected one still replaying: its replay
+        # writes the end, and the delivery after the resume ends the seat.
         held = [
             (peer_id, socket)
             for peer_id in recipients
-            if (socket := self._seats.find(peer_id)) is not None and not socket.replaying
+            if (socket := self._seats.find(peer_id)) is not None
+            and not (socket.replaying and is_connected(socket.websocket))
         ]
         await self._store.deciding(None, partial(self._forget, held))
         for _, socket in held:
