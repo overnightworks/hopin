@@ -337,8 +337,7 @@ def seat_removed(room_id, peer_id):
 class TestTheTickCatchesUpALostWake:
     """Another process over the same Redis commits here and wakes nobody."""
 
-    async def test_call_515_it_writes_the_frame_redis_server_logged(self, link, scheduler, redis_server):
-        """CALL-515."""
+    async def test_call_515_it_writes_the_frame_another_process_logged(self, link, scheduler, redis_server):
         another_process = call_store_over(redis_server)
         _, guest = await host_and_guest(link)
         await another_process.commit(note_logged_for(guest.peer_id, "missed"))
@@ -347,7 +346,7 @@ class TestTheTickCatchesUpALostWake:
 
         assert (notes_heard(guest), guest.socket.closed_with) == (["missed"], None)
 
-    async def test_call_515_it_closes_a_seat_redis_server_removed(self, link, scheduler, redis_server):
+    async def test_call_515_it_closes_a_seat_another_process_removed(self, link, scheduler, redis_server):
         another_process = call_store_over(redis_server)
         host, guest = await host_and_guest(link)
         await another_process.commit(seat_removed(host.room_id, guest.peer_id))
@@ -356,7 +355,7 @@ class TestTheTickCatchesUpALostWake:
 
         assert guest.socket.closed_with == SERVER_ERROR_CLOSE_CODE
 
-    async def test_call_515_it_ends_the_seat_whose_call_redis_server_ended(
+    async def test_call_515_it_ends_the_seat_whose_call_another_process_ended(
         self, link, scheduler, call_store, redis_server
     ):
         another_process = call_store_over(redis_server)
