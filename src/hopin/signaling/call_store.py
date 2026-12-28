@@ -176,7 +176,7 @@ class SeatOpened:
 
 @dataclass(frozen=True)
 class SeatForgotten:
-    """The seat ends, its record and its log with it; a seat already gone is left as it is."""
+    """The seat ends, its record and its log with it."""
 
     peer_id: PeerId
 
@@ -461,10 +461,9 @@ class _Draft:
         await self.bump_account(edit.record.account.id)
 
     async def _forget_seat(self, edit: SeatForgotten) -> None:
-        forgotten = await self.seat(edit.peer_id)
-        if forgotten is not None:
-            self.seats[edit.peer_id] = None
-            await self.bump_account(forgotten.account.id)
+        forgotten = await self.required_seat(edit.peer_id)
+        self.seats[edit.peer_id] = None
+        await self.bump_account(forgotten.account.id)
 
     async def _park_seat(self, edit: SeatParked) -> None:
         seat = await self.required_seat(edit.peer_id)
