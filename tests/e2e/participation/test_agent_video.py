@@ -9,7 +9,7 @@ from video_client.wire import RefusalCode
 from hopin.config.constants import ICE_SERVERS_PATH
 from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, VideoEnd
 from tests.e2e.support.calls import open_more
-from tests.e2e.support.client_manifest import url_of_the_video_chunk
+from tests.e2e.support.client_manifest import LOADED_FILES, url_of_the_video_chunk
 from tests.e2e.support.dialed_agent import AGENT_TILE, send_away_button
 from tests.e2e.support.drawn_figure import DRAWABLE, DRAWABLE_URL, WAIT_FOR_THE_FIGURE_MILLISECONDS
 from tests.e2e.support.mesh_pair import SignalingTap, cut_signaling
@@ -31,7 +31,6 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.e2e
 
 LOOKS = [{"kind": "video", "name": ESTABLISHED}, figure_look(DRAWABLE_URL, DRAWABLE)]
-LOADED_FILES = "() => performance.getEntriesByType('resource').map((entry) => entry.name)"
 REPORT_EVENT = "video_viewer.ended"
 # A look is out of sight, its opacity zero, until its first picture is painted.
 FACE = ".figure-host > video"

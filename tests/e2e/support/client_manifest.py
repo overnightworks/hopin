@@ -16,6 +16,9 @@ def entry_of(feature: str) -> dict[str, Any]:
     return _manifest()[f"src/lib/features/{feature}/index.ts"]
 
 
+# Read in a page: the URL of every file it has loaded, to hold against the build's files below.
+LOADED_FILES = "() => performance.getEntriesByType('resource').map((entry) => entry.name)"
+
 # The manifest key of the build's stand-in for an optional package that is not installed: it holds no code.
 ABSENT_OPTIONAL_PACKAGE = "__vite-optional-peer-dep:"
 
