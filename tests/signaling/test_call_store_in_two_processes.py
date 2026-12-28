@@ -25,7 +25,7 @@ from hopin.config.constants import (
 )
 from hopin.people import CALL_KIND, SEAT_KIND
 from hopin.rooms.models import Account
-from hopin.signaling.call_store import Commit, ParticipantRemoved, RoomPlaces, SeatForgotten
+from hopin.signaling.call_store import Commit, RoomPlaces
 from tests.stores.support.call_client import Browser, candidate_to, heard, lock_round_trip, received
 from tests.stores.support.call_redis import (
     call_state,
@@ -34,7 +34,7 @@ from tests.stores.support.call_redis import (
     seat_record,
     seats_held,
 )
-from tests.support.call_state import agent_ids, played_process, seat_in, take_agent_place
+from tests.support.call_state import agent_ids, played_process, seat_in, seat_removed, take_agent_place
 from tests.support.signed_in import signed_in_member
 from tests.support.waiting import wait_for
 
@@ -473,9 +473,7 @@ class TestWhatALostProcessLeaves:
 
         async def depart_untold(process: Process) -> str:
             peer_id = await seat_in(process.store, host.room_id, "leaver", account_of(third_member))
-            await process.store.commit(
-                Commit(edits=(SeatForgotten(peer_id), ParticipantRemoved(host.room_id, peer_id)))
-            )
+            await process.store.commit(seat_removed(host.room_id, peer_id))
             return peer_id
 
         lost, leaver = played_process(redis_url, depart_untold)

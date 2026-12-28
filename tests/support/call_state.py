@@ -14,13 +14,16 @@ from redis.exceptions import RedisError
 from tandem import Hold
 from tandem.testing import FakeWakeBus
 
+from hopin.config.constants import RoomClosedReason
 from hopin.rooms.models import Account, Room, SeatRecord, TakenPlace, hash_token
 from hopin.signaling.call_format import room_key
 from hopin.signaling.call_store import (
     CallStore,
     Commit,
     Edit,
+    Outbound,
     ParticipantAdded,
+    ParticipantRemoved,
     ProcessLease,
     RoomCreated,
     RoomEnded,
@@ -30,7 +33,7 @@ from hopin.signaling.call_store import (
     SeatOpened,
     call_leases,
 )
-from hopin.signaling.frames import PeerId
+from hopin.signaling.frames import PeerId, RoomClosedFrame
 from tests.support.signaling_fakes import ROOM_LIMIT
 
 if TYPE_CHECKING:
@@ -177,6 +180,17 @@ async def strip_agent_accounts(server: FakeServer | str, room_id: str) -> None:
     stored = json.loads(await redis.hget(room_key(room_id), "d"))
     del stored["agent_accounts"]
     await redis.hset(room_key(room_id), "d", json.dumps(stored))
+
+
+def seat_removed(room_id: str, peer_id: PeerId) -> Commit:
+    """The commit that removes a seat from its room and the store."""
+    return Commit(edits=(SeatForgotten(peer_id), ParticipantRemoved(room_id, peer_id)))
+
+
+def room_closed_for(*peer_ids: PeerId) -> tuple[Outbound, ...]:
+    """The end of the call that the host named "host" ended, as a commit logs it for those seats."""
+    frame = RoomClosedFrame(reason=RoomClosedReason.ENDED, host_name="host", grace_seconds=None).to_json()
+    return tuple(Outbound(peer_id, frame) for peer_id in peer_ids)
 
 
 def carrying(frame_type: str) -> Callable[[Commit], bool]:

@@ -13,21 +13,18 @@ from hopin.config.constants import (
     SESSION_ENDED_CLOSE_CODE,
     SESSION_RECHECK_SECONDS,
     ErrorReason,
-    RoomClosedReason,
     SignalType,
 )
-from hopin.signaling.call_store import (
-    Commit,
-    Outbound,
-    ParticipantRemoved,
-    RoomEnded,
-    SeatForgotten,
-    SeatParked,
-    SeatTakenOver,
-)
-from hopin.signaling.frames import RoomClosedFrame
+from hopin.signaling.call_store import Commit, RoomEnded, SeatForgotten, SeatParked, SeatTakenOver
 from tests.signaling.support.browsers import clear_sent, host_and_guest, resume_holding_the_first_replayed_frame
-from tests.support.call_state import call_store_over, editing, forgetting_only, process_over
+from tests.support.call_state import (
+    call_store_over,
+    editing,
+    forgetting_only,
+    process_over,
+    room_closed_for,
+    seat_removed,
+)
 from tests.support.log_fields import events_of
 from tests.support.signaling_fakes import (
     CommitGate,
@@ -167,15 +164,6 @@ def types_read(socket):
     return [frame["type"] for frame in socket.sent]
 
 
-async def removed_by(store, room_id, peer_id):
-    await store.commit(Commit(edits=(SeatForgotten(peer_id), ParticipantRemoved(room_id, peer_id))))
-
-
-def room_closed_for(*peer_ids):
-    frame = RoomClosedFrame(reason=RoomClosedReason.ENDED, host_name="host", grace_seconds=None).to_json()
-    return tuple(Outbound(peer_id, frame) for peer_id in peer_ids)
-
-
 class TestAnActForASocketAResumeReplaced:
     """A leave, a park and the forget at a call's end act only for the socket they were started for."""
 
@@ -283,7 +271,7 @@ class TestASeatThatEndsWhileItsResumeReplays:
         replay = await resume_holding_the_first_replayed_frame(link, guest)
         await replay.reached.wait()
 
-        await removed_by(another_process, host.room_id, guest.peer_id)
+        await another_process.commit(seat_removed(host.room_id, guest.peer_id))
         replay.release.set()
         await guest.socket.until_closed()
 
@@ -299,7 +287,7 @@ class TestASeatThatEndsWhileItsResumeReplays:
         resumed.push(text_frame(guest.resume_frame()))
         await gate.until_held(1)
 
-        await removed_by(another_process, host.room_id, guest.peer_id)
+        await another_process.commit(seat_removed(host.room_id, guest.peer_id))
         gate.open()
         await resumed.until_closed()
 

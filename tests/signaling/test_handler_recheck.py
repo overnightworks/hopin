@@ -13,14 +13,18 @@ from hopin.config.constants import (
     SESSION_ENDED_CLOSE_CODE,
     SESSION_RECHECK_SECONDS,
     ErrorReason,
-    RoomClosedReason,
     SignalType,
 )
-from hopin.signaling.call_store import Commit, Outbound, ParticipantRemoved, RoomEnded, SeatForgotten
-from hopin.signaling.frames import RoomClosedFrame
+from hopin.signaling.call_store import Commit, Outbound, RoomEnded, SeatForgotten
 from hopin.signaling.handler import SignalingHandler
 from tests.signaling.support.browsers import HeldClose, HeldWrite, Link, host_and_guest, note_for, notes_heard
-from tests.support.call_state import call_store_over, fail_next_commit, forgetting_only
+from tests.support.call_state import (
+    call_store_over,
+    fail_next_commit,
+    forgetting_only,
+    room_closed_for,
+    seat_removed,
+)
 from tests.support.signaling_fakes import account_named, disconnect_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -330,10 +334,6 @@ def note_logged_for(peer_id, text):
     return Commit(frames=(Outbound(peer_id, {"type": SignalType.ICE_CANDIDATE.value, "candidate": text}),))
 
 
-def seat_removed(room_id, peer_id):
-    return Commit(edits=(SeatForgotten(peer_id), ParticipantRemoved(room_id, peer_id)))
-
-
 class TestTheTickCatchesUpALostWake:
     """Another process over the same Redis commits here and wakes nobody."""
 
@@ -360,11 +360,10 @@ class TestTheTickCatchesUpALostWake:
     ):
         another_process = call_store_over(redis_server)
         host, guest = await host_and_guest(link)
-        closed = RoomClosedFrame(reason=RoomClosedReason.ENDED, host_name="host", grace_seconds=None).to_json()
         await another_process.commit(
             Commit(
                 edits=(RoomEnded(host.room_id, (host.peer_id, guest.peer_id)),),
-                frames=(Outbound(guest.peer_id, closed),),
+                frames=room_closed_for(guest.peer_id),
             )
         )
 

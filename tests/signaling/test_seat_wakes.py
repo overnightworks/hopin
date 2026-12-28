@@ -11,7 +11,7 @@ from tandem import StoreError
 from hopin.config.constants import SESSION_RECHECK_SECONDS, SignalType
 from hopin.signaling.call_store import RoomLockSet
 from tests.signaling.support.browsers import HeldWrite, clear_sent, note_for, notes_heard
-from tests.signaling.support.pods import WAIT_SECONDS, Pod, happened, serving, types_heard, wake_bus
+from tests.signaling.support.pods import WAIT_SECONDS, happened, pod_pair, serving, types_heard, wake_bus
 from tests.support.call_state import editing
 from tests.support.signaling_fakes import CommitGate
 
@@ -20,14 +20,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 MARK = "heard-up-to-here"
 
 bus = pytest.fixture(wake_bus, name="bus")
-
-
-@pytest_asyncio.fixture
-async def pods(redis_server, scheduler, bus):
-    pair = (Pod(redis_server, scheduler, bus), Pod(redis_server, scheduler, bus))
-    yield pair
-    for pod in pair:
-        await pod.link.close_all()
+pods = pytest_asyncio.fixture(pod_pair, name="pods")
 
 
 @pytest_asyncio.fixture
