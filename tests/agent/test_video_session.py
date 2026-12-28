@@ -78,15 +78,13 @@ def start_of(sentence, **members):
 
 async def test_two_sentences_reach_the_service_in_order_with_their_sound_rate_and_trace(fake_video, owner):
     traceparent = f"00-{'1' * 32}-{'2' * 16}-01"
-    first, second = b"marker-first-pcm" * 2, b"\x00\x01\x02\x03"
-    with captured("hopin", level="debug") as lines:
-        session, service_side = await owner.open(fake_video)
+    first, second = b"first-pcm-" * 2, b"\x00\x01\x02\x03"
+    session, service_side = await owner.open(fake_video)
 
-        await said(session, "first", first, traceparent)
-        await said(session, "second", second)
+    await said(session, "first", first, traceparent)
+    await said(session, "second", second)
 
-        messages = await arrived(service_side, 6)
-    assert events(messages) == [
+    assert events(await arrived(service_side, 6)) == [
         start_of("first", traceparent=traceparent),
         first,
         {"type": "sentence.end", "sentence": "first"},
@@ -94,8 +92,24 @@ async def test_two_sentences_reach_the_service_in_order_with_their_sound_rate_an
         second,
         {"type": "sentence.end", "sentence": "second"},
     ]
+
+
+async def test_the_sound_of_a_sentence_reaches_no_log_line(fake_video, owner):
+    with captured("hopin", level="debug") as lines:
+        session, service_side = await owner.open(fake_video)
+
+        await said(session, "first", b"marker-first-pcm" * 2)
+
+        await arrived(service_side, 3)
     lines.assert_no_secret("marker-first-pcm")
-    assert session.max_queued_audio_seconds == fake_video.max_queued_audio_seconds
+
+
+async def test_a_session_keeps_the_sound_limit_the_service_named(fake_video, owner):
+    fake_video.max_queued_audio_seconds = 7.5
+
+    session, _ = await owner.open(fake_video)
+
+    assert session.max_queued_audio_seconds == 7.5
 
 
 async def test_the_listener_hears_each_playback_event_once_with_its_sentence_and_milliseconds(fake_video, owner):
