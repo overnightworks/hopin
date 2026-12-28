@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { fromAction } from "svelte/attachments";
     import { screenMedia } from "#lib/ui/stage-media.ts";
     import { screenShares } from "#lib/ui/stage.svelte.ts";
 </script>
@@ -9,9 +10,11 @@
             <div class="tile screen" id={"screen-" + share.participantId}>
                 <video
                     id={"screen-video-" + share.participantId}
-                    autoplay
                     playsinline
-                    use:screenMedia={{ participantId: share.participantId, delivery: share.streamDelivery }}
+                    {@attach fromAction(screenMedia, () => ({
+                        participantId: share.participantId,
+                        delivery: share.streamDelivery,
+                    }))}
                 ></video>
                 <span class="name"><span class="name-text">{share.name}</span></span>
             </div>
