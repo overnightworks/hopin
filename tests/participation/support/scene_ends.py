@@ -1,8 +1,6 @@
 """Ways the presence of a joined agent ends, each a step on a scene (`call`, `owner`, `token`) of an agent that joined
 over the call's `/mcp`."""
 
-import asyncio
-
 from agents.member import LEASE_SECONDS
 
 from hopin.agent.tools import LEAVE_CALL
@@ -14,7 +12,7 @@ def seat_changes_by(scene, seat_changes, change):
     seat_changes.clear()
     change()
     assert seat_changes.wait(10)
-    scene.call.client.portal.call(asyncio.sleep, 0)
+    scene.call.run_until_blocked()
 
 
 def leaves(scene):

@@ -1,11 +1,11 @@
 """HopIn's real composition around participation: sockets on `/ws`, the MCP endpoint, and a fake issuer that signs
 the agents' tokens."""
 
-import asyncio
 import json
 import secrets
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
@@ -18,6 +18,7 @@ from agents.mcp_wire import PROTOCOL_VERSION, PROTOCOL_VERSION_HEADER
 from agents.member import STANDING_URI, PlaceRef, place_window_uri
 from fastapi.testclient import TestClient
 from mcp_types import CLIENT_CAPABILITIES_META_KEY, PROTOCOL_VERSION_META_KEY
+from starlette.datastructures import Headers
 from webauth.admission import AppRole
 from webauth.config import installed_web_auth_config
 from webauth.ports import AccountKind
@@ -32,6 +33,7 @@ from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import agent_access_token, grant_groups, issuer_calls, refresh_token_for
 from tests.support.manual_scheduler import ManualScheduler
 from tests.support.page_build import fixture_page_build
+from tests.support.settling import until_every_other_task_is_blocked
 from tests.support.sign_in_settings import TEST_ISSUER, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.signed_in import handshake_headers, signed_in_member
 from tests.support.stores import InThreadIdentity, WatchedSessions, WatchedVoices, single_process_stores
@@ -276,6 +278,7 @@ class DialedCall:
     scheduler: ManualScheduler
     participation: BuiltParticipationFeature
     voices: WatchedVoices
+    unanswered: Counter[str]
 
     def member(self, *, role=AppRole.USER, subject=None, groups=None):
         """A person with a login. With `groups` the issuer holds those groups for them and their login holds a refresh
@@ -476,16 +479,26 @@ class DialedCall:
         self.client.portal.call(ending)
 
     def after_sounds_stored(self, stored, timeout_seconds=LISTEN_TIMEOUT_SECONDS):
-        """Return once `stored` sounds were put in the voice store and the app's loop has run on past the step that put
-        the last one: the sentence of that sound is queued by then."""
+        """Return once `stored` sounds were put in the voice store and the app has run until nothing is left to do: the
+        sentence of the last sound is queued by then."""
         self.voices.wait_for(stored, timeout_seconds)
-        self.client.portal.call(asyncio.sleep, 0)
+        self.run_until_blocked()
 
     def after_sounds_released(self, released, timeout_seconds=LISTEN_TIMEOUT_SECONDS):
-        """Return once `released` sounds were dropped from the voice store and the app's loop has run on past the step
-        that dropped the last one: the sentence of that sound has ended and entered the windows by then."""
+        """Return once `released` sounds were dropped from the voice store and the app has run until nothing is left to
+        do: the sentence of the last sound has ended and entered the windows by then."""
         self.voices.wait_for_released(released, timeout_seconds)
-        self.client.portal.call(asyncio.sleep, 0)
+        self.run_until_blocked()
+
+    def run_until_blocked(self):
+        """Return once every task of the app waits for something from outside: the test, a timer, a thread or a
+        socket."""
+        self.client.portal.call(until_every_other_task_is_blocked)
+
+    def unanswered_calls(self, tool):
+        """How many calls of the tool the app has in hand and has not answered, once it has run until blocked."""
+        self.run_until_blocked()
+        return self.unanswered[tool]
 
     def _signaling_handler(self):
         """The app's signaling handler, whose bound method serves the call's socket."""
@@ -524,6 +537,28 @@ class DialedCall:
         except json.JSONDecodeError:
             outcome = None  # a tool error that is plain text
         return Dialed(200, outcome, result["isError"], response, text)
+
+
+class _CountsUnanswered:
+    """Keeps, per name an MCP request routes by, how many of them the app has not yet answered to their end."""
+
+    def __init__(self, app, unanswered: Counter[str]) -> None:
+        self._app = app
+        self._unanswered = unanswered
+
+    async def __call__(self, scope, receive, send):
+        name = Headers(scope=scope).get("mcp-name") if scope["type"] == "http" else None
+        if name is None:
+            await self._app(scope, receive, send)
+            return
+        self._unanswered[name] += 1
+
+        async def answering(message):
+            if message["type"] == "http.response.body" and not message.get("more_body", False):
+                self._unanswered[name] -= 1
+            await send(message)
+
+        await self._app(scope, receive, answering)
 
 
 class _ParticipationBuilt:
@@ -642,6 +677,8 @@ def serving_dialed_call(
         call_features=(*more_call_features, participation),
         **({} if turn_transport is None else {"turn_transport": turn_transport}),
     )
+    unanswered: Counter[str] = Counter()
+    app.add_middleware(_CountsUnanswered, unanswered=unanswered)
     with TestClient(app, base_url=TEST_PUBLIC_ORIGIN, follow_redirects=False) as client, ExitStack() as sockets:
         audience = client.get(METADATA_PATH).json()["resource"]
-        yield DialedCall(issuer, stores, client, sockets, audience, scheduler, participation.built, voices)
+        yield DialedCall(issuer, stores, client, sockets, audience, scheduler, participation.built, voices, unanswered)

@@ -250,7 +250,7 @@ class TestEveryEndAtTheRoute:
         fake_speech.answer_speech(AudioAnswer(Sentence((silent_wav(LEASE_SECONDS + 1),))))
         speak(joined_agent, seconds=LEASE_SECONDS + 1)
         waiting = speaking_behind()
-        waiting_before = still_waiting(joined_agent, waiting)
+        waiting_before = still_waiting(joined_agent)
         path = f"{VOICE_PATH}/{joined_agent.member.frame_of_type(VOICE)['voice_id']}"
 
         joined_agent.call.pass_time(LEASE_SECONDS)

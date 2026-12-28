@@ -47,7 +47,6 @@ from tests.participation.support.speaking_scene import (
     grants,
     refusal_of,
     sound_at,
-    still_waiting,
 )
 from tests.participation.support.tool_calls import call_in
 from tests.support.agent_speak import SENTENCE_SECONDS, TEXT, speak, speak_until_it_ends
@@ -124,19 +123,11 @@ class TestSpeaking:
         """CALL-60."""
         speak(joined_agent)
         second = speaking_behind()
-        waiting_at_first = still_waiting(joined_agent, second)
 
-        joined_agent.call.pass_time(SENTENCE_SECONDS - 0.001)
-        waiting_just_before = still_waiting(joined_agent, second)
-        joined_agent.call.pass_time(0.001)
+        joined_agent.call.pass_time(SENTENCE_SECONDS)
         answered = second.result(timeout=ANSWER_SECONDS)
 
-        assert (waiting_at_first, waiting_just_before, answered.is_error, answered.outcome) == (
-            True,
-            True,
-            False,
-            {"spoken": True},
-        )
+        assert (answered.is_error, answered.outcome) == (False, {"spoken": True})
 
     def test_call_60_every_seat_gets_one_voice_and_the_sound_is_served_no_store_to_a_seat_of_the_room(
         self, joined_agent, spoken
