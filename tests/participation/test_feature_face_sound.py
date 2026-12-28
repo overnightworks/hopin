@@ -729,12 +729,13 @@ class TestTheSessionsEnd:
     ):
         """CALL-511."""
         running = asyncio.all_tasks()
-        face = await open_face(agent)
+        face = await open_face(agent, 0.4)
         stream = StreamedSentence(HEADER)
         await speak(participation, "Eins", room_id=room, render=stream.render)
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
-        await stream.chunk(pcm("a"))
-        await face.settled()
+        # More than half the limit: the feeding waits for room on a deadline when the session ends.
+        await stream.chunk(pcm("a", 1.0))
+        await face.play_started()
 
         await end(face)
         await asyncio.to_thread(face.service.wait_until_closed)
@@ -750,18 +751,20 @@ class TestTheSessionsEnd:
         "end", [leave_by_the_agent, end_by_the_host, shut_down], ids=["leave", "call_end", "shutdown"]
     )
     async def test_call_511_the_end_of_the_agents_place_leaves_no_task_and_logs_no_error(
-        self, participation, call, room, agent, open_face, end
+        self, participation, scheduler, call, room, agent, open_face, end
     ):
         """CALL-511."""
         host, guest, *_ = call
         running = asyncio.all_tasks()
         face = await open_face(agent, 0.4)
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a", 2.0)))
-        await face.settled()
+        # The feeding waits for room on a deadline once the first frame left.
+        await face.play_started()
 
         with captured("hopin", level="error") as errors:
             await end(participation, host, guest, agent)
             await asyncio.to_thread(face.service.wait_until_closed)
+            await scheduler.advance(0.25)
 
             assert await left_running(running) == []
         assert errors.all() == []
