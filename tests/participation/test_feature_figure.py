@@ -111,6 +111,13 @@ class TestTheFigureModuleWithVideo(AtThePeopleRoutesWithVideo):
             FIGURE_MODULE,
         ]
 
+    @pytest.mark.parametrize(("sources", "turn_provider"), [([], None)], ids=["TURN off"])
+    def test_video_that_opens_no_session_does_not_list_the_figure_module(self, scene):
+        """CALL-56: With no figure source and no video sessions the page is told of no figure module."""
+        listed = read_figure(scene, CALL_FEATURES_PATH).json()["features"]
+
+        assert [module for module in listed if module in {FEATURE_NAME, FIGURE_MODULE}] == [FEATURE_NAME]
+
 
 class TestTheFigureAtAccept:
     def test_an_accept_without_a_figure_joins_with_no_figure_on_the_tile(self, scene):
