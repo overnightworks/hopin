@@ -161,7 +161,8 @@ async def open_connection(
     connection: ClientConnection | None = None
     try:
         async with asyncio.timeout(VIDEO_SESSION_OPEN_SECONDS):
-            connection = await connect(url, additional_headers=headers, logger=_SOCKET, open_timeout=None)
+            # The upgrade carries tokens over plain HTTP, so no proxy that the environment names may carry it.
+            connection = await connect(url, additional_headers=headers, logger=_SOCKET, open_timeout=None, proxy=None)
             created = await _expect(connection, SessionCreated)
             if not is_path_id(created.session.id):
                 raise _EndedError(VideoFailure.MALFORMED)
