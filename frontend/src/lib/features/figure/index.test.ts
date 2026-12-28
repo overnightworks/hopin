@@ -57,7 +57,7 @@ interface Tile {
     noFigure?: boolean;
 }
 
-const VIDEO = { path: "/api/participation/video/a1/me", iceServers: [{ urls: "stun:stun.example" }] };
+const VIDEO = { path: "/api/participation/video/a1/me", iceServers: [{ urls: "ice-server-of-the-call" }] };
 const VIDEO_LOOK = { kind: "video", ...VIDEO };
 
 async function drawn({ gestures, framing, room, video, noFigure }: Tile = {}) {

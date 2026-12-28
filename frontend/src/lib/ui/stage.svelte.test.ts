@@ -611,7 +611,7 @@ describe("an agent tile's figure", () => {
     it("CALL-502: draws a tile with a video face and no figure, and hands the drawer the ICE servers", async () => {
         const { agentFigure, drawAgentFigures } = await freshStage();
         const { loadIceServers } = await import("#lib/call/mesh.ts");
-        const servers = [{ urls: "turn:relay.example.test:3478", username: "seat", credential: "secret" }];
+        const servers = [{ urls: "ice-server-from-the-endpoint", username: "seat", credential: "secret" }];
         vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ iceServers: servers })));
         onTestFinished(() => {
             vi.unstubAllGlobals();
