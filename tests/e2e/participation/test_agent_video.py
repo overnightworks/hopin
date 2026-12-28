@@ -8,8 +8,9 @@ from video_client.wire import RefusalCode
 
 from hopin.config.constants import ICE_SERVERS_PATH
 from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, VideoEnd
+from tests.e2e.support.calls import open_more
 from tests.e2e.support.client_manifest import url_of_the_video_chunk
-from tests.e2e.support.dialed_agent import AGENT_TILE
+from tests.e2e.support.dialed_agent import AGENT_TILE, send_away_button
 from tests.e2e.support.drawn_figure import DRAWABLE, DRAWABLE_URL, WAIT_FOR_THE_FIGURE_MILLISECONDS
 from tests.e2e.support.mesh_pair import SignalingTap, cut_signaling
 from tests.e2e.support.people import DESKTOP
@@ -32,9 +33,9 @@ pytestmark = pytest.mark.e2e
 LOOKS = [{"kind": "video", "name": ESTABLISHED}, figure_look(DRAWABLE_URL, DRAWABLE)]
 LOADED_FILES = "() => performance.getEntriesByType('resource').map((entry) => entry.name)"
 REPORT_EVENT = "video_viewer.ended"
+# A look is out of sight, its opacity zero, until its first picture is painted.
 FACE = ".figure-host > video"
-# The face is out of sight under a style of its own until its first picture is painted.
-SHOWN_FACE = ".figure-host > video:not([style])"
+FIGURE = ".figure-host > canvas"
 CLOSE_THE_FACES_PEERS = "() => window.facePeers.forEach((peer) => peer.close())"
 FACE_IS_PLAYING = """
 (video) => video.videoWidth > 0 && !video.paused && video.muted
@@ -129,15 +130,14 @@ def reports(caplog: pytest.LogCaptureFixture) -> Callable[[], list[str]]:
 
 
 def expect_face(tile: Locator) -> None:
-    expect(tile.locator(SHOWN_FACE)).to_have_count(1, timeout=WAIT_FOR_THE_FIGURE_MILLISECONDS)
+    expect(tile.locator(FACE)).to_have_count(1, timeout=WAIT_FOR_THE_FIGURE_MILLISECONDS)
+    expect(tile.locator(FACE)).to_have_css("opacity", "1", timeout=WAIT_FOR_THE_FIGURE_MILLISECONDS)
     expect(tile.locator(".vid")).to_have_attribute("data-figure", "drawn")
-    expect(tile.locator("canvas")).to_have_count(0)
+    expect(tile.locator(FIGURE)).to_have_count(0)
 
 
 def expect_figure(tile: Locator) -> None:
-    expect(tile.locator(".figure-host > canvas:not([style])")).to_have_count(
-        1, timeout=WAIT_FOR_THE_FIGURE_MILLISECONDS
-    )
+    expect(tile.locator(FIGURE)).to_have_css("opacity", "1", timeout=WAIT_FOR_THE_FIGURE_MILLISECONDS)
     expect(tile.locator(".vid")).to_have_attribute("data-figure", "drawn")
     expect(tile.locator(FACE)).to_have_count(0)
 
@@ -171,6 +171,33 @@ def test_a_face_stands_over_the_figure_and_gives_way_to_it_when_its_peer_closes(
     assert reports() == [VideoEnd.CLOSED]
     for other in (scene.host, scene.member):
         expect_face(other.locator(AGENT_TILE))
+
+
+def test_an_agent_without_a_figure_shows_its_symbol_again_when_its_face_ends(
+    scene_of: Callable[[dict[str, Any]], Scene], face_service: FakeVideo
+) -> None:
+    """CALL-501: A face alone stands over the symbol and gives the symbol back when it ends; when the agent is sent
+    away, a seat that still shows the face asks for its viewer's end."""
+    scene = scene_of(DESKTOP)
+    scene.member_adds_and_the_agent_accepts(looks=LOOKS[:1])
+    for person in scene.everyone:
+        expect_face(person.locator(AGENT_TILE))
+    ended_before = len(face_service.ends)
+
+    scene.owner.evaluate(CLOSE_THE_FACES_PEERS)
+
+    tile = scene.owner.locator(AGENT_TILE)
+    expect(tile.locator(".vid")).to_have_attribute("data-figure", "ended")
+    expect(tile.locator(".av")).to_be_visible()
+    expect(tile.locator(FACE)).to_have_count(0)
+    face_service.ends.wait_for(ended_before + 1)
+
+    open_more(scene.adder)
+    with scene.host.expect_request(lambda request: request.method == "DELETE" and VIDEO_VIEWER_PATH in request.url):
+        send_away_button(scene.adder, scene.agent.name).click()
+
+    for person in scene.everyone:
+        expect(person.locator(AGENT_TILE)).to_have_count(0)
 
 
 def test_a_person_who_joins_late_is_shown_the_face(scene_of: Callable[[dict[str, Any]], Scene]) -> None:
