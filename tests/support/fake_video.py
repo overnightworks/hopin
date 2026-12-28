@@ -349,8 +349,9 @@ class FakeVideo:
     """The service: `sessions` fills as the app upgrades; `health_status` answers `GET /health`; `refusal` answers the
     next upgrades over HTTP; a clear `health_open` or `opening` holds that answer back, a clear `closing` what follows
     the app's close frame (the answer to its close, or the end of the TCP connection after the service's hang-up), and
-    `close_received` says that frame has arrived; with `updates` off the service never answers `session.update`, and otherwise it answers with
-    `update_reply`. A session is named `session_id` when that is set and takes `max_queued_audio_seconds` of sound.
+    `close_received` says that frame has arrived; with `updates` off the service never answers `session.update`, and
+    otherwise it answers with `update_reply`. A session is named `session_id` when that is set and takes
+    `max_queued_audio_seconds` of sound.
 
     `offers` and `ends` fill with the viewer calls. A clear `adding` or `ending` holds the answer to a POST or a DELETE
     back; `add_reply` and `end_reply` replace the service's own answer, which grants the viewer or ends it."""
