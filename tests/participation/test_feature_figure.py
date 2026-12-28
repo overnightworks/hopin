@@ -86,30 +86,16 @@ def is_active(scene):
     return [item["state"] for item in scene.standings()] == ["active"]
 
 
-class TestTheFigureModule:
-    @pytest.mark.parametrize(
-        ("sources", "modules"),
-        [
-            pytest.param([SOURCE_PREFIX], [FEATURE_NAME, FIGURE_MODULE], id="a source allowed"),
-            pytest.param([], [FEATURE_NAME], id="no source allowed"),
-        ],
-    )
-    def test_without_video_only_an_allowed_figure_source_lists_the_figure_module(self, scene, modules):
-        """CALL-56: Without video, only a call with an allowed figure source lists the module the page installs."""
-        listed = read_figure(scene, CALL_FEATURES_PATH).json()["features"]
-
-        assert [module for module in listed if module in {FEATURE_NAME, FIGURE_MODULE}] == modules
-
-
-class TestTheFigureModuleWithVideo(AtThePeopleRoutesWithVideo):
+class TestTheFigureModule(AtThePeopleRoutesWithVideo):
     @pytest.mark.parametrize(
         ("sources", "turn_provider", "modules"),
         [
-            pytest.param([], FakeTransport(), [FEATURE_NAME, FIGURE_MODULE], id="video sessions open"),
-            pytest.param([], None, [FEATURE_NAME], id="TURN off opens no video session"),
+            pytest.param([SOURCE_PREFIX], None, [FEATURE_NAME, FIGURE_MODULE], id="an allowed source lists it"),
+            pytest.param([], FakeTransport(), [FEATURE_NAME, FIGURE_MODULE], id="video sessions open lists it"),
+            pytest.param([], None, [FEATURE_NAME], id="no source and TURN off lists none"),
         ],
     )
-    def test_video_lists_the_figure_module_only_where_it_opens_sessions(self, scene, modules):
+    def test_only_a_figure_source_or_open_video_sessions_list_the_figure_module(self, scene, modules):
         """CALL-502: The figure module also draws the video face, so a call that opens video sessions lists it.
         CALL-56: With no figure source and no video sessions the page is told of no figure module."""
         listed = read_figure(scene, CALL_FEATURES_PATH).json()["features"]
