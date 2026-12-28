@@ -49,6 +49,7 @@ from tests.participation.support.figures import (
 from tests.participation.support.tool_calls import call_in
 from tests.participation.support.video_scene import AtThePeopleRoutesWithVideo
 from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED, TOOLS_LIST_CHANGED
+from tests.support.fake_turn import FakeTransport
 
 pytestmark = pytest.mark.integration
 
@@ -101,22 +102,19 @@ class TestTheFigureModule:
 
 
 class TestTheFigureModuleWithVideo(AtThePeopleRoutesWithVideo):
-    @pytest.mark.parametrize("sources", [[]])
-    def test_video_alone_lists_the_figure_module_too(self, scene):
-        """CALL-502: The figure module also draws the video face, so a call that opens video sessions lists it."""
+    @pytest.mark.parametrize(
+        ("sources", "turn_provider", "modules"),
+        [
+            pytest.param([], FakeTransport(), [FEATURE_NAME, FIGURE_MODULE], id="video sessions open"),
+            pytest.param([], None, [FEATURE_NAME], id="TURN off opens no video session"),
+        ],
+    )
+    def test_video_lists_the_figure_module_only_where_it_opens_sessions(self, scene, modules):
+        """CALL-502: The figure module also draws the video face, so a call that opens video sessions lists it.
+        CALL-56: With no figure source and no video sessions the page is told of no figure module."""
         listed = read_figure(scene, CALL_FEATURES_PATH).json()["features"]
 
-        assert [module for module in listed if module in {FEATURE_NAME, FIGURE_MODULE}] == [
-            FEATURE_NAME,
-            FIGURE_MODULE,
-        ]
-
-    @pytest.mark.parametrize(("sources", "turn_provider"), [([], None)], ids=["TURN off"])
-    def test_video_that_opens_no_session_does_not_list_the_figure_module(self, scene):
-        """CALL-56: With no figure source and no video sessions the page is told of no figure module."""
-        listed = read_figure(scene, CALL_FEATURES_PATH).json()["features"]
-
-        assert [module for module in listed if module in {FEATURE_NAME, FIGURE_MODULE}] == [FEATURE_NAME]
+        assert [module for module in listed if module in {FEATURE_NAME, FIGURE_MODULE}] == modules
 
 
 class TestTheFigureAtAccept:
