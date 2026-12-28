@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
+import { SIGNAL_TYPE } from "#lib/wire.ts";
 import { ME, installedParticipation, joined } from "./page.fixture.ts";
 import { PARTICIPATION_SIGNAL, VIDEO_END } from "./wire.ts";
 
@@ -66,10 +67,10 @@ describe("an agent's video face", () => {
         const lost = face();
         page.turnLive();
         const afterLive = face();
-        page.seat(true);
+        page.seat(true, SIGNAL_TYPE.ROOM_CREATED, "me-again");
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, { ...joined(), video: VIDEO });
 
-        expect([lost, afterLive, face()]).toEqual([undefined, undefined, { path: `${VIDEO}/${ME}` }]);
+        expect([lost, afterLive, face()]).toEqual([undefined, undefined, { path: `${VIDEO}/me-again` }]);
     });
 
     it("CALL-503: tells the server why a face ended, with the id of its agent", async () => {

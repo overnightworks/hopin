@@ -245,8 +245,8 @@ export async function installedParticipation(installOn?: typeof install) {
                 handler(stream);
             });
         },
-        seat: (isHost: boolean, signal: string = SIGNAL_TYPE.ROOM_CREATED) => {
-            emit(signal, { participant_id: ME, is_host: isHost });
+        seat: (isHost: boolean, signal: string = SIGNAL_TYPE.ROOM_CREATED, participantId: string = ME) => {
+            emit(signal, { participant_id: participantId, is_host: isHost });
         },
     };
 }
