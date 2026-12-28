@@ -328,22 +328,28 @@ class Session:
 
 
 class _Connection(ServerConnection):
-    """A connection that sends its close frame only while `closing` is set."""
+    """A connection that sends what follows the app's close frame only while `closing` is set, and sets
+    `close_received` once that frame has arrived."""
 
-    def __init__(self, closing: threading.Event, *arguments: Any, **options: Any) -> None:
+    def __init__(
+        self, closing: threading.Event, close_received: threading.Event, *arguments: Any, **options: Any
+    ) -> None:
         self._closing = closing
+        self._close_received = close_received
         super().__init__(*arguments, **options)
 
     def send_data(self) -> None:
-        if self.protocol.state is State.CLOSING:
+        if self.protocol.state is State.CLOSING and self.protocol.close_rcvd is not None:
+            self._close_received.set()
             assert self._closing.wait(WAIT_SECONDS), "a close was held for good"
         super().send_data()
 
 
 class FakeVideo:
     """The service: `sessions` fills as the app upgrades; `health_status` answers `GET /health`; `refusal` answers the
-    next upgrades over HTTP; a clear `health_open`, `opening` or `closing` holds that answer back, the last one the
-    answer to a close, and with `updates` off the service never answers `session.update`, and otherwise it answers with
+    next upgrades over HTTP; a clear `health_open` or `opening` holds that answer back, a clear `closing` what follows
+    the app's close frame (the answer to its close, or the end of the TCP connection after the service's hang-up), and
+    `close_received` says that frame has arrived; with `updates` off the service never answers `session.update`, and otherwise it answers with
     `update_reply`. A session is named `session_id` when that is set and takes `max_queued_audio_seconds` of sound.
 
     `offers` and `ends` fill with the viewer calls. A clear `adding` or `ending` holds the answer to a POST or a DELETE
@@ -366,6 +372,7 @@ class FakeVideo:
         self.opening.set()
         self.closing = threading.Event()
         self.closing.set()
+        self.close_received = threading.Event()
         self.session_id: str | None = None
         self.max_queued_audio_seconds = 2.0
         self.offers = Arrivals[ViewerOfferReceived](WAIT_SECONDS)
@@ -393,7 +400,7 @@ class FakeVideo:
             logger=_QUIET,
             # A session that stops reading has taken the head of a large message, which must not end it.
             max_size=None,
-            create_connection=partial(_Connection, self.closing),
+            create_connection=partial(_Connection, self.closing, self.close_received),
         )
         self._port = _Port(self, self._server)
         # Connections come in on `_port`; serving its own socket, which nothing dials, is what lets `shutdown` return.

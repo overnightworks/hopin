@@ -197,6 +197,22 @@ async def test_a_connection_that_drops_under_a_verb_ends_it_quietly_and_reports_
     assert (owner.ended, owner.closed) == ([VideoFailure.CLOSED], [True])
 
 
+async def test_a_verb_on_a_closing_connection_raises_nothing(fake_video, owner):
+    session, service_side = await owner.open(fake_video)
+    fake_video.closing.clear()
+    service_side.hang_up()
+    # The app has answered the service's close and waits for the end of the TCP connection, which the fake holds.
+    assert await asyncio.to_thread(fake_video.close_received.wait, WAIT_SECONDS)
+    writer = asyncio.create_task(session.clear_sentences())
+    await asyncio.sleep(0)
+
+    fake_video.closing.set()
+
+    await asyncio.wait_for(writer, WAIT_SECONDS)
+    await heard_of(lambda: owner.closed)
+    assert (owner.ended, owner.closed) == ([VideoFailure.CLOSED], [True])
+
+
 @pytest.mark.parametrize("limit", [0, -1.0, math.inf, math.nan], ids=str)
 async def test_a_session_whose_sound_limit_is_no_positive_number_does_not_open(fake_video, limit):
     fake_video.max_queued_audio_seconds = limit
