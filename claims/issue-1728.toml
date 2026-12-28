@@ -1,8 +1,0 @@
-claim_id = "467f34f956f141f4a4b07c97458d8800"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "ae9db7082abbd668c74ce5dd7cd433df7ffb3fea"
-branch = "claude/issue-1728-hopin-judges-its-video-and-speech-origin"
-scope = ["frontend/package.json", "frontend/pnpm-lock.yaml", "pyproject.toml", "src/hopin/agent/speech_settings.py", "src/hopin/agent/video_settings.py", "tests", "uv.lock"]
-opened_commit = "42551606936ad217db6f62826fcef37478e1f8e8"
-whole_reason = "One check at start for both services: the shared helper loses its own rule only when both settings use their client's."
