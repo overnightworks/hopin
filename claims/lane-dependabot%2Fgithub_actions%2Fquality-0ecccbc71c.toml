@@ -1,0 +1,8 @@
+claim_id = "e53f7ff0d529401fba6d9826f91c97a0"
+agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
+role = "builder"
+base = "fdcd37de06fae18ba950000d9268a11ebd8f06f9"
+branch = "dependabot/github_actions/quality-0ecccbc71c"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release.yml"]
+opened_commit = "9d6f56734e0f45a4b22b8fbe36a4d0b3e7ea12ba"
+whole_reason = "The five quality pins move together: one release, one gate."
