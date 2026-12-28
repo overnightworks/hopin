@@ -31,6 +31,7 @@ from tests.participation.support.speaking import (
     renders_failing,
     seats_stop,
     speak,
+    still_rendering,
     talks_over,
     turn_ends,
     voicing,
@@ -483,7 +484,7 @@ class TestClears:
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         await played(scheduler, face, 0.25)
         rendered = asyncio.Event()
-        second = asyncio.create_task(speak(participation, "Zwei", room_id=room, render=gated(rendered, pcm("b"))))
+        second = asyncio.create_task(speak(participation, "Zwei", room_id=room, render=still_rendering(rendered, made_by=voiced(pcm("b")))))
         await face.settled()
 
         await talks_over(participation, hops, room, call[1].peer_id)
@@ -502,7 +503,7 @@ class TestClears:
         sound = pcm("a", 2.0)
         await speak(participation, "Eins", room_id=room, render=voiced(sound))
         rendered = asyncio.Event()
-        second = asyncio.create_task(speak(participation, "Zwei", room_id=room, render=gated(rendered, pcm("b"))))
+        second = asyncio.create_task(speak(participation, "Zwei", room_id=room, render=still_rendering(rendered, made_by=voiced(pcm("b")))))
         await face.settled()
         await talks_over(participation, hops, room, guest.peer_id)
 
@@ -652,16 +653,6 @@ class TestClears:
 
         assert await face.fed() == [whole(pcm("a")), whole(pcm("b"))]
         second.cancel()
-
-
-def gated(rendered, sound):
-    """A sentence whose render answers only once `rendered` is set."""
-
-    async def render(text, voice):
-        await rendered.wait()
-        return await voiced(sound)(text, voice)
-
-    return render
 
 
 async def service_fails(face):
