@@ -55,9 +55,7 @@ class ServiceGate:
     def __init__(self, service_url: str, port: int = 0) -> None:
         target = urlsplit(service_url)
         self._target = (target.hostname or LOCALHOST, target.port)
-        self._listener = socket.socket()
-        self._listener.bind((LOCALHOST, port))
-        self._listener.listen()
+        self._listener = socket.create_server((LOCALHOST, port))
         self._forwards: list[_Forward] = []
         self._lock = threading.Lock()
         userinfo = target.netloc.rpartition("@")[0]

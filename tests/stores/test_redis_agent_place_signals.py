@@ -1,4 +1,3 @@
-import socket
 import time
 from http import HTTPStatus
 from urllib.parse import urlsplit
@@ -12,7 +11,7 @@ from redis import Redis
 from hopin.agent.mcp import PLACE_SIGNAL_FAILED_EVENT
 from hopin.config.constants import HEALTH_PATH
 from hopin.stores.redis import connect_shared_stores
-from tests.stores.support.pod_pair import LOCALHOST, starting_pod
+from tests.stores.support.pod_pair import LOCALHOST, held_port, starting_pod
 from tests.stores.support.service_gate import ServiceGate
 from tests.support.dialed_call import RESOURCE_UPDATED, accept_arguments, serving_dialed_call
 from tests.support.issuer import build_issuer
@@ -107,41 +106,37 @@ class TestAgentPlaceSignals:
         assert call.places_held_by(agent_subject) == ()
 
 
-def free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind((LOCALHOST, 0))
-        return probe.getsockname()[1]
-
-
 class TestReadinessWaitsForTheSubscription:
     def test_a_pod_answers_no_health_until_its_subscription_is_up(
         self, sign_in_settings, redis_url, migrated_database, tmp_path
     ):
-        port = free_port()
-        unreachable = f"redis://{LOCALHOST}:{port}{urlsplit(redis_url).path}"
-        with starting_pod(sign_in_settings(**migrated_database.settings).environment, unreachable, tmp_path) as pod:
-            deadline = time.monotonic() + NOT_READY_OBSERVED_SECONDS
-            while time.monotonic() < deadline:
-                with pytest.raises(OSError, match=r"."):
-                    pod.status(HEALTH_PATH)
-                time.sleep(0.2)
-            reachable = ServiceGate(redis_url, port)
-            try:
-                pod.wait_until_serving(HEALTH_PATH)
-                assert pod.status(HEALTH_PATH) == HTTPStatus.OK
-            finally:
-                reachable.close()
+        with held_port() as port:
+            unreachable = f"redis://{LOCALHOST}:{port}{urlsplit(redis_url).path}"
+            with starting_pod(sign_in_settings(**migrated_database.settings).environment, unreachable, tmp_path) as pod:
+                deadline = time.monotonic() + NOT_READY_OBSERVED_SECONDS
+                while time.monotonic() < deadline:
+                    with pytest.raises(OSError, match=r"."):
+                        pod.status(HEALTH_PATH)
+                    time.sleep(0.2)
+                reachable = ServiceGate(redis_url, port)
+                try:
+                    pod.wait_until_serving(HEALTH_PATH)
+                    assert pod.status(HEALTH_PATH) == HTTPStatus.OK
+                finally:
+                    reachable.close()
 
     def test_a_pod_whose_subscription_never_comes_up_exits_non_zero(
         self, sign_in_settings, migrated_database, tmp_path
     ):
-        unreachable = f"redis://{LOCALHOST}:{free_port()}/0"
-        with starting_pod(
-            sign_in_settings(**migrated_database.settings).environment,
-            unreachable,
-            tmp_path,
-            SHORT_SUBSCRIPTION_WAIT_SECONDS,
-        ) as pod:
+        with (
+            held_port() as port,
+            starting_pod(
+                sign_in_settings(**migrated_database.settings).environment,
+                f"redis://{LOCALHOST}:{port}/0",
+                tmp_path,
+                SHORT_SUBSCRIPTION_WAIT_SECONDS,
+            ) as pod,
+        ):
             exit_code = pod.process.wait(SHORT_SUBSCRIPTION_WAIT_SECONDS + PROCESS_START_ALLOWANCE_SECONDS)
 
         assert exit_code != 0
