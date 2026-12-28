@@ -1,5 +1,5 @@
 claim_id = "d9fbac5d068c459392957941acef24d2"
-agent = "Claude 8edff09f-ed6e-4b05-86e8-20b264cacaf2"
+agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
 role = "builder"
 base = "cd720e4b53cd44d0866b94d96c296bc2a2e43c0e"
 branch = "claude/issue-1693-v2b-the-seats-are-told-an-agent-s-video"
