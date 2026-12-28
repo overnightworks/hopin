@@ -211,9 +211,9 @@ class TestAHeldAgentThatGivesWay:
         scene, *_ = first_gave_way
         floors = [scene.window(token)["place_floor"] for token in (scene.token, scene.second_token)]
 
-        behind = speaking_behind(token=scene.second_token)
+        speaking_behind(token=scene.second_token)
 
-        assert (floors, still_waiting(scene, behind)) == (["taken", "free"], True)
+        assert (floors, still_waiting(scene)) == (["taken", "free"], True)
 
     @pytest.mark.parametrize(
         ("decides", "refusal"),
@@ -386,7 +386,7 @@ class TestARefusalKnownAtTheCall:
         joined_agent.call.issuer.standard_token_exchange_enabled = holds_a_token
         joined_agent.add_second_agent()
         speak(joined_agent)
-        waiting = speaking_behind()
+        speaking_behind()
 
         while_it_plays = second_speaks(joined_agent, **named)
         talks_over_until_held(joined_agent, fake_speech, PLAYED_AT_THE_HOLD_SECONDS)
@@ -395,7 +395,7 @@ class TestARefusalKnownAtTheCall:
         assert (
             [refusal_of(dialed) for dialed in (while_it_plays, while_it_is_held)],
             "interrupted" in joined_agent.window(),
-            still_waiting(joined_agent, waiting),
+            still_waiting(joined_agent),
         ) == ([(True, {"refused": refusal})] * 2, True, True)
 
 
@@ -502,7 +502,7 @@ class TestTheFloorIsFree:
             refused = second_speaks(two_agents)
 
             floor = two_agents.window(two_agents.second_token)["place_floor"]
-            waits = still_waiting(two_agents, next_one)
+            waits = still_waiting(two_agents)
             speaks_again(fake_speech)
             assert (refusal_of(refused), floor, waits, next_one.result(ANSWER_SECONDS).outcome) == (
                 TAKEN,
