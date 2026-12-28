@@ -1,8 +1,0 @@
-claim_id = "809619434f7d4271bbb815465262d7c7"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "5a6205f249a0933d734dd3af3f4013d0d46dee44"
-branch = "claude/issue-1721-one-wait"
-scope = ["tests/participation/support/scene_ends.py", "tests/participation/support/speaking_scene.py", "tests/participation/support/video_scene.py", "tests/participation/test_feature_video_viewers.py", "tests/participation/test_hearing_one_agent_speaks.py", "tests/participation/test_speaking_failure.py", "tests/participation/test_speaking_tool.py", "tests/support/dialed_call.py", "tests/support/settling.py"]
-opened_commit = "eecbc2b908395002655ee7d622153395f06d0d4d"
-whole_reason = "One idiom in place of three; the helper and its callers change together."
