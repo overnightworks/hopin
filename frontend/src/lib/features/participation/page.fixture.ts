@@ -61,6 +61,23 @@ function hookList<Arguments extends unknown[] = []>() {
     };
 }
 
+/** The slots that register a feature's hooks for how a tile's looks ended, and what a test does to them. */
+function fakeLookEnds() {
+    const figureEnded = hookList<[key: string, reason: string]>();
+    const videoEnded = hookList<[key: string, reason: string]>();
+    return {
+        slots: {
+            ...lookEnds.slots,
+            onAgentVideoEnded: videoEnded.add,
+        } satisfies Partial<FeatureCore>,
+        drivers: {
+            // The tile under `key` ended its figure or its face for `reason`, as the stage tells the feature.
+            endFigure: figureEnded.run,
+            endVideo: videoEnded.run,
+        },
+    };
+}
+
 /** The page's session: the core's slots that tell of it, and what a test does to it. */
 function fakeSession() {
     const sessionLive = hookList();
@@ -120,7 +137,7 @@ export async function installedParticipation(installOn?: typeof install) {
     const moreItems: Element[] = [];
     const callEnded = hookList();
     const session = fakeSession();
-    const figureEnded = hookList<[key: string, reason: string]>();
+    const lookEnds = fakeLookEnds();
     // What the camera gives: a picture's base64 text, none or an error it fails with; the bounds each request named.
     let picture: string | Error | null | Promise<string | null> = null;
     const pictureBounds: PictureBounds[] = [];
@@ -146,7 +163,7 @@ export async function installedParticipation(installOn?: typeof install) {
             else hearingMarks.set(participantId, marks);
         },
         drawAgentFigures: vi.fn(),
-        onAgentFigureEnded: figureEnded.add,
+        ...lookEnds.slots,
         gestureAgentFigure: (key, gesture) => {
             gestures.push([key, gesture]);
         },
@@ -210,8 +227,7 @@ export async function installedParticipation(installOn?: typeof install) {
         lines,
         lineReaders: () => lineReaders,
         ...moreReaders(moreItems),
-        // The tile under `key` ended its figure for `reason`, as the stage tells the feature.
-        endFigure: figureEnded.run,
+        ...lookEnds.drivers,
         ...session.drivers,
         endCall: callEnded.run,
         pictureBounds,

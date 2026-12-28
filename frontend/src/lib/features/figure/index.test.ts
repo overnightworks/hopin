@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LookEnd, LookHandle, LookReport, preload, show } from "overnightworks-figure/look";
-import { AGENT_FIGURE, type AgentFigure, type AgentFigureDrawer, type FeatureCore } from "#lib/call/feature-port.ts";
-import { FIGURE_END } from "#lib/features/participation/wire.ts";
+import type { Look, LookEnd, LookHandle, LookReport, preload, show } from "overnightworks-figure/look";
+import {
+    AGENT_FIGURE,
+    type AgentFigure,
+    type AgentFigureDrawer,
+    type AgentVideoLook,
+    type FeatureCore,
+} from "#lib/call/feature-port.ts";
+import { FIGURE_END, VIDEO_END } from "#lib/features/participation/wire.ts";
 import { install } from "./index.ts";
 
 // figure owns the look step and proves it; what hopin owns is what it hands the step and what it does with a report.
@@ -47,9 +53,14 @@ interface Tile {
     gestures?: Record<string, string>;
     framing?: string;
     room?: string;
+    video?: AgentVideoLook;
+    noFigure?: boolean;
 }
 
-async function drawn({ gestures, framing, room }: Tile = {}) {
+const VIDEO = { path: "/api/participation/video/a1/me", iceServers: [{ urls: "stun:stun.example" }] };
+const VIDEO_LOOK = { kind: "video", ...VIDEO };
+
+async function drawn({ gestures, framing, room, video, noFigure }: Tile = {}) {
     const drawer = await installedDrawer();
     const videoLayer = document.createElement("div");
     const symbol = document.createElement("span");
@@ -57,22 +68,30 @@ async function drawn({ gestures, framing, room }: Tile = {}) {
     const shown: AgentFigure[] = [];
     // The reason each report gave, undefined for none.
     const reasons: (string | undefined)[] = [];
+    const videoEnds: string[] = [];
     const figure = drawer(
         videoLayer,
-        FIGURE_PATH,
-        (state, reason) => {
-            shown.push(state);
-            reasons.push(reason);
+        { ...(!noFigure && { figure: { path: FIGURE_PATH, gestures, room } }), video, framing },
+        {
+            figure: (state, reason) => {
+                shown.push(state);
+                reasons.push(reason);
+            },
+            videoEnded: (code) => void videoEnds.push(code),
         },
-        gestures,
-        framing,
-        room,
     );
     const [call] = step.show.mock.calls;
     if (call === undefined) throw new Error("no look was shown");
     const [host, looks, options] = call;
     const tell = (report: LookReport) => options?.onReport?.(report);
-    return { ...figure, videoLayer, symbol, host, looks, tell, shown, reasons };
+    return { ...figure, videoLayer, symbol, host, looks, tell, shown, reasons, videoEnds };
+}
+
+/** The look of `kind` among those the step was last handed. */
+function lookOf(looks: readonly Look[], kind: Look["kind"]): Look {
+    const found = looks.find((candidate) => candidate.kind === kind);
+    if (found === undefined) throw new Error(`no ${kind} look`);
+    return found;
 }
 
 describe("a figure on an agent's tile", () => {
@@ -140,6 +159,83 @@ describe("a figure on an agent's tile", () => {
             expect([shown, reasons]).toEqual([[AGENT_FIGURE.ENDED], [reason]]);
         },
     );
+
+    it("CALL-501, CALL-503: hands the step the video look before the figure, muted before anything else", async () => {
+        const { looks } = await drawn({ video: VIDEO, framing: "upperBody" });
+
+        expect(looks).toEqual([VIDEO_LOOK, { kind: "figure", path: FIGURE_PATH }]);
+        expect(look.mute.mock.calls).toEqual([[true]]);
+        expect(look.mute.mock.invocationCallOrder[0]).toBeLessThan(look.frame.mock.invocationCallOrder[0] ?? 0);
+    });
+
+    it("CALL-501: hands the step a video look alone for a tile without a figure", async () => {
+        const { looks } = await drawn({ video: VIDEO, noFigure: true });
+
+        expect(looks).toEqual([VIDEO_LOOK]);
+    });
+
+    it("CALL-502: orders a new video look ahead of the same figure look", async () => {
+        const { video, looks } = await drawn({ video: VIDEO });
+        const next = { ...VIDEO, path: "/api/participation/video/a1/other" };
+
+        video(next);
+
+        const [[ordered] = []] = look.order.mock.calls;
+        expect(ordered).toEqual([{ kind: "video", ...next }, { kind: "figure", path: FIGURE_PATH }]);
+        expect(ordered?.[1]).toBe(looks[1]);
+    });
+
+    it("CALL-502: orders the figure alone when the video look is gone", async () => {
+        const { video, looks } = await drawn({ video: VIDEO });
+
+        video(undefined);
+
+        expect(look.order.mock.calls).toEqual([[[looks[1]]]]);
+    });
+
+    it.each<[LookEnd, VIDEO_END]>([
+        ["unloaded", VIDEO_END.UNLOADED],
+        ["closed", VIDEO_END.CLOSED],
+    ])("CALL-501: sends the video's code alone for a face that ended as %s before it was shown", async (end, code) => {
+        const { tell, looks, shown, videoEnds } = await drawn({ video: VIDEO });
+        tell({ state: "shown", look: lookOf(looks, "figure"), carriesVoice: false });
+
+        tell({ state: "ended", look: lookOf(looks, "video"), reason: end, wasShown: false });
+
+        expect([shown, videoEnds]).toEqual([[AGENT_FIGURE.DRAWN], [code]]);
+    });
+
+    it("CALL-502: says the tile loads again when a shown face ends, and ends it when nothing is left", async () => {
+        const { tell, looks, shown, videoEnds } = await drawn({ video: VIDEO });
+        tell({ state: "shown", look: lookOf(looks, "video"), carriesVoice: true });
+
+        tell({ state: "ended", look: lookOf(looks, "video"), reason: "closed", wasShown: true });
+        tell({ state: "none" });
+
+        expect([shown, videoEnds]).toEqual([
+            [AGENT_FIGURE.DRAWN, AGENT_FIGURE.LOADING, AGENT_FIGURE.ENDED],
+            [VIDEO_END.CLOSED],
+        ]);
+    });
+
+    it("CALL-501: ends a tile whose face alone ended before it was shown", async () => {
+        const { tell, looks, shown } = await drawn({ video: VIDEO, noFigure: true });
+
+        tell({ state: "ended", look: lookOf(looks, "video"), reason: "closed", wasShown: false });
+        tell({ state: "none" });
+
+        expect(shown).toEqual([AGENT_FIGURE.ENDED]);
+    });
+
+    it("CALL-502: sends nothing for the late end of a replaced face, which still leaves the tile", async () => {
+        const { tell, looks, video, shown, videoEnds } = await drawn({ video: VIDEO });
+        tell({ state: "shown", look: lookOf(looks, "video"), carriesVoice: true });
+        video({ ...VIDEO });
+
+        tell({ state: "ended", look: lookOf(looks, "video"), reason: "closed", wasShown: true });
+
+        expect([shown, videoEnds]).toEqual([[AGENT_FIGURE.DRAWN, AGENT_FIGURE.LOADING], []]);
+    });
 
     it("CALL-56: stop ends the look once and takes its element off the page", async () => {
         const { stop, videoLayer, symbol } = await drawn();

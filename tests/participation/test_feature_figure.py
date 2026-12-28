@@ -46,6 +46,7 @@ from tests.participation.support.figures import (
     ok,
     redirect,
 )
+from tests.participation.support.video_scene import AtThePeopleRoutesWithVideo
 from tests.participation.support.tool_calls import call_in
 from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED, TOOLS_LIST_CHANGED
 
@@ -97,6 +98,18 @@ class TestTheFigureModule:
         listed = read_figure(scene, CALL_FEATURES_PATH).json()["features"]
 
         assert [module for module in listed if module in {FEATURE_NAME, FIGURE_MODULE}] == modules
+
+
+class TestTheFigureModuleWithVideo(AtThePeopleRoutesWithVideo):
+    @pytest.mark.parametrize("sources", [[]])
+    def test_video_alone_lists_the_figure_module_too(self, scene):
+        """CALL-501: The figure module also draws the video face, so a call that opens video sessions lists it."""
+        listed = read_figure(scene, CALL_FEATURES_PATH).json()["features"]
+
+        assert [module for module in listed if module in {FEATURE_NAME, FIGURE_MODULE}] == [
+            FEATURE_NAME,
+            FIGURE_MODULE,
+        ]
 
 
 class TestTheFigureAtAccept:

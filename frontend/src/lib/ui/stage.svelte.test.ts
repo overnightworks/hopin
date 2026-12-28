@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 
-import { AGENT_ACTIVITY, AGENT_FIGURE, type AgentFigure } from "#lib/call/feature-port.ts";
+import {
+    AGENT_ACTIVITY,
+    AGENT_FIGURE,
+    type AgentFigure,
+    type AgentLooks,
+    type AgentLooksReports,
+} from "#lib/call/feature-port.ts";
 import type { FeatureView } from "#lib/ui/chat.svelte.ts";
 import { freshStage } from "./stage.fixture.ts";
 
@@ -409,9 +415,11 @@ describe("an agent tile's figure", () => {
     function drawerOf() {
         const started: {
             host: HTMLElement;
-            path: string;
-            gestures: Record<string, string> | undefined;
+            looks: AgentLooks;
+            path: string | undefined;
+            gestures: Readonly<Record<string, string>> | undefined;
             show: (figure: AgentFigure, reason?: string) => void;
+            videoEnded: (code: string) => void;
             stop: ReturnType<typeof vi.fn>;
             gesture: ReturnType<typeof vi.fn>;
             frame: ReturnType<typeof vi.fn>;
@@ -420,23 +428,35 @@ describe("an agent tile's figure", () => {
             listen: ReturnType<typeof vi.fn>;
             speak: ReturnType<typeof vi.fn>;
             think: ReturnType<typeof vi.fn>;
+            video: ReturnType<typeof vi.fn>;
         }[] = [];
-        const drawer = (
-            host: HTMLElement,
-            path: string,
-            show: (figure: AgentFigure, reason?: string) => void,
-            gestures?: Record<string, string>,
-            framing?: string,
-            room?: string,
-        ) => {
+        const drawer = (host: HTMLElement, looks: AgentLooks, reports: AgentLooksReports) => {
             const stop = vi.fn();
             const gesture = vi.fn();
             const frame = vi.fn();
             const listen = vi.fn();
             const speak = vi.fn();
             const think = vi.fn();
-            started.push({ host, path, gestures, show, stop, gesture, frame, framing, room, listen, speak, think });
-            return { stop, gesture, frame, listen, speak, think };
+            const video = vi.fn();
+            const { figure, framing } = looks;
+            started.push({
+                host,
+                looks,
+                path: figure?.path,
+                gestures: figure?.gestures,
+                room: figure?.room,
+                framing,
+                show: reports.figure,
+                videoEnded: reports.videoEnded,
+                stop,
+                gesture,
+                frame,
+                listen,
+                speak,
+                think,
+                video,
+            });
+            return { stop, gesture, frame, listen, speak, think, video };
         };
         return { drawer, started };
     }
@@ -584,6 +604,67 @@ describe("an agent tile's figure", () => {
             0,
             AGENT_FIGURE.DRAWN,
         ]);
+    });
+
+    const VIDEO = { path: "/api/participation/video/a1/me" };
+
+    it("CALL-501: draws a tile with a video face and no figure, and hands the drawer the ICE servers", async () => {
+        const { agentFigure, drawAgentFigures } = await freshStage();
+        const { drawer, started } = drawerOf();
+        drawAgentFigures(drawer);
+        const host = document.createElement("div");
+
+        agentFigure(host, { key: KEY, video: VIDEO });
+
+        expect([started[0]?.looks.video, started[0]?.looks.figure, host.dataset.figure]).toEqual([
+            { path: VIDEO.path, iceServers: [] },
+            undefined,
+            AGENT_FIGURE.LOADING,
+        ]);
+    });
+
+    it("CALL-502: hands a new video object on without drawing afresh, and nothing for the same one", async () => {
+        const { agentFigure, drawAgentFigures } = await freshStage();
+        const { drawer, started } = drawerOf();
+        drawAgentFigures(drawer);
+        const action = agentFigure(document.createElement("div"), { key: KEY, path: PATH });
+
+        action.update({ key: KEY, path: PATH, video: VIDEO });
+        action.update({ key: KEY, path: PATH, video: VIDEO });
+        action.update({ key: KEY, path: PATH, video: { ...VIDEO } });
+        action.update({ key: KEY, path: PATH });
+
+        expect([started.length, started[0]?.stop.mock.calls.length]).toEqual([1, 0]);
+        expect(started[0]?.video.mock.calls).toEqual([
+            [{ path: VIDEO.path, iceServers: [] }],
+            [{ path: VIDEO.path, iceServers: [] }],
+            [undefined],
+        ]);
+    });
+
+    it("CALL-502: stops the tile once neither a figure nor a face is left", async () => {
+        const { agentFigure, drawAgentFigures } = await freshStage();
+        const { drawer, started } = drawerOf();
+        drawAgentFigures(drawer);
+        const host = document.createElement("div");
+        const action = agentFigure(host, { key: KEY, video: VIDEO });
+
+        action.update({ key: KEY });
+
+        expect([started[0]?.stop.mock.calls.length, host.dataset.figure]).toEqual([1, undefined]);
+    });
+
+    it("CALL-502: hands the code a face ended with to the video hook with the tile's key", async () => {
+        const { agentFigure, drawAgentFigures, onAgentVideoEnded } = await freshStage();
+        const { drawer, started } = drawerOf();
+        drawAgentFigures(drawer);
+        const ended: [string, string][] = [];
+        onAgentVideoEnded((key, code) => void ended.push([key, code]));
+        agentFigure(document.createElement("div"), { key: KEY, video: VIDEO });
+
+        started[0]?.videoEnded("closed");
+
+        expect(ended).toEqual([[KEY, "closed"]]);
     });
 
     it("CALL-56: takes the figure away when the path goes", async () => {
