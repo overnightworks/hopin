@@ -27,6 +27,14 @@ def test_the_joined_frame_sends_no_figure_or_gestures_it_does_not_have() -> None
     }
 
 
+def test_call_498_the_joined_frame_carries_the_video_look_only_while_there_is_one() -> None:
+    """CALL-498."""
+    path = "/api/participation/video/a1"
+
+    assert AgentJoinedFrame("a1", "Mozart", "Ana", video=path).to_json()["video"] == path
+    assert "video" not in AgentJoinedFrame("a1", "Mozart", "Ana", video=None).to_json()
+
+
 def test_an_offers_frame_sends_each_row_as_its_own_object() -> None:
     frame = AgentOffersFrame(
         shown=True,

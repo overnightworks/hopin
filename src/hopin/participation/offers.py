@@ -173,9 +173,7 @@ class Offers:
         """The joined agent the frame names when the sender may send it away on the facts of the call now, with no
         groups; else read the sender's groups afresh, which then decides it, for an agent with an account of its own, or
         refuse a person's own agent's send-away. An agent that is not in the sender's room is not sent away."""
-        agent = next(
-            (agent for agent in self._places.joined_in(view.room_id) if agent.agent_id == asked.agent_id), None
-        )
+        agent = self._places.joined_agent(view.room_id, asked.agent_id)
         if agent is None:
             return None
         if self._may_send_away(view, peer_id, agent, frozenset()):

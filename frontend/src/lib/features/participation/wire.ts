@@ -25,6 +25,8 @@ export enum PARTICIPATION_SIGNAL {
     AGENT_LOOK_NONE = "agent_look_none",
     AGENT_LOOKED = "agent_looked",
     AGENT_FIGURE_ENDED = "agent_figure_ended",
+    AGENT_VIDEO = "agent_video",
+    AGENT_VIDEO_ENDED = "agent_video_ended",
     AGENT_HOLD_PLAYED = "agent_hold_played",
     HEARING_CAPTURE = "hearing_capture",
 }
@@ -106,6 +108,11 @@ export enum FIGURE_END {
     UNLOADED = "unloaded",
 }
 
+export enum VIDEO_END {
+    UNLOADED = "unloaded",
+    CLOSED = "closed",
+}
+
 export enum HOLD_OUTCOME {
     HELD = "held",
     HELD_AFTER_END = "held_after_end",
@@ -147,6 +154,13 @@ export type AgentJoinedFrame = {
     room?: string;
     framing?: FIGURE_FRAMING;
     keep_days?: number;
+    video?: string;
+};
+
+export type AgentVideoFrame = {
+    type: PARTICIPATION_SIGNAL.AGENT_VIDEO;
+    agent_id: string;
+    video: string | null;
 };
 
 export type AgentLeftFrame = {
@@ -253,6 +267,7 @@ export type AgentRefusedFrame = {
 
 export type ParticipationFrameByType = {
     [PARTICIPATION_SIGNAL.AGENT_JOINED]: AgentJoinedFrame;
+    [PARTICIPATION_SIGNAL.AGENT_VIDEO]: AgentVideoFrame;
     [PARTICIPATION_SIGNAL.AGENT_LEFT]: AgentLeftFrame;
     [PARTICIPATION_SIGNAL.AGENT_HEARING]: AgentHearingFrame;
     [PARTICIPATION_SIGNAL.HEARD_SEATS]: HeardSeatsFrame;

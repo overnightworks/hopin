@@ -3,8 +3,11 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from hopin.errors import InvalidMessageError
+
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from enum import StrEnum
 
     from hopin.signaling.frames import ForeignFrame, PeerId
     from hopin.signaling.transition import RoomView, Transition
@@ -31,3 +34,20 @@ def frame_row[Asked](
         handle(peer_id, parse(frame), view, transition)
 
     return FrameRow(parse, in_room, refused_outside)
+
+
+@dataclass(frozen=True)
+class EndReported[EndCode: StrEnum]:
+    """A seat's report that something an agent shows ended, and why."""
+
+    agent_id: str
+    code: EndCode
+
+
+def end_report_in[EndCode: StrEnum](codes: type[EndCode], frame: ForeignFrame) -> EndReported[EndCode]:
+    """The report the frame carries; an invalid message without the agent's id or one of the closed `codes`."""
+    agent_id = frame.data.get("agent_id")
+    code = frame.data.get("code")
+    if not isinstance(agent_id, str) or not isinstance(code, str) or code not in codes:
+        raise InvalidMessageError("An end report needs the agent's id and one of the closed codes")
+    return EndReported(agent_id, codes(code))

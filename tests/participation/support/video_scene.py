@@ -5,15 +5,18 @@ import asyncio
 import secrets
 import threading
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
 
 from hopin.agent.video_settings import VideoService
-from hopin.config.constants import WEBSOCKET_PATH, SignalType
+from hopin.config.constants import WEBSOCKET_PATH
 from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
+from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT
+from tests.participation.support.windows import dial
 from tests.support.fake_turn import FakeTransport
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM
@@ -27,6 +30,8 @@ ENDED_EVENT = "video_session.ended"
 ESTABLISHED = "mozart"
 OTHER = "salieri"
 FIRST = {"kind": "video", "name": ESTABLISHED}
+# A lifetime no other token of the scene has, so that moving the clock by it lapses the video token alone.
+LAPSING_SECONDS = 100
 
 
 @pytest.mark.speaks_through_fake_speech
@@ -44,6 +49,16 @@ class AtThePeopleRoutesWithVideo:
     @pytest.fixture
     def turn_provider(self):
         return FakeTransport()
+
+    @pytest.fixture
+    def viewer(self, scene, face):
+        """A further seat in the owner's call, once the module's `face` has opened the agent's session."""
+        return watcher(scene)
+
+    @pytest.fixture
+    def lapsing_video_token(self, scene):
+        """The issuer grants the video token for a lifetime of `LAPSING_SECONDS`."""
+        scene.call.issuer.exchange_answer_members["expires_in"] = LAPSING_SECONDS
 
 
 def accepted(scene, looks):
@@ -116,6 +131,17 @@ def two_openings_on_one_exchange(scene, looks, openings_started):
     return go_on
 
 
+async def dialed_with_an_open_video(participation, browser):
+    """The browser's person dials an agent in, which holds an open stub video session at the participation feature; the
+    agent and the attempt that opened the session."""
+    await dial(participation, browser)
+    looks = participation.video_looks
+    agent = looks.joined(person_named(browser.name), room_of(browser))
+    attempt = looks.attempt(agent)
+    looks.opened(agent, SimpleNamespace(close=lambda: None), attempt)
+    return agent, attempt
+
+
 def exchanges_for(call, scope):
     return [
         request
@@ -181,17 +207,8 @@ class PostedInTheBackground:
 
 def resumes(scene, viewer):
     """The watcher's page reconnects and resumes its parked seat."""
-    socket = scene.call.sockets.enter_context(
-        scene.call.client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(viewer.login))
+    viewer.seat.resume(
+        scene.call.sockets.enter_context(
+            scene.call.client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(viewer.login))
+        )
     )
-    socket.send_json(
-        {
-            "type": SignalType.RESUME.value,
-            "participant_id": viewer.seat.participant_id,
-            "token": viewer.seat.resume_token,
-            "last_seq": 0,
-            "sent_floor": 0,
-        }
-    )
-    while socket.receive_json()["type"] != SignalType.RESUMED.value:
-        pass

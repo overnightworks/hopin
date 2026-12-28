@@ -1,13 +1,11 @@
 """The figures the joined agents show on their tiles: which a digest names, whether an agent shows one, the
 gestures it makes with it, the framing it takes, whether it thinks and why its turns do not answer."""
 
-from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
 
 import structlog
 
-from hopin.errors import InvalidMessageError
 from hopin.participation.figures import NamedFigure, ServedFileKind
 from hopin.participation.frames import (
     AgentFramingFrame,
@@ -20,7 +18,6 @@ from hopin.participation.participants import DialedAgent
 from hopin.participation.vocabulary import (
     THINKING_MAX_SECONDS,
     AgentRefusal,
-    FigureEnd,
     FigureFraming,
     FigureGesture,
     TurnOutcome,
@@ -32,30 +29,15 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Sequence
 
     from hopin.participation.figures import FigureVerdict
+    from hopin.participation.frame_rows import EndReported
     from hopin.participation.person import Person
     from hopin.participation.places import Places
-    from hopin.signaling.frames import ForeignFrame, PeerId
+    from hopin.participation.vocabulary import FigureEnd
+    from hopin.signaling.frames import PeerId
     from hopin.signaling.scheduler import Deadlines
     from hopin.signaling.transition import RoomView, Transition
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
-
-
-@dataclass(frozen=True)
-class FigureEndReported:
-    """A seat's report that the figure of an agent ended, and why."""
-
-    agent_id: str
-    code: FigureEnd
-
-
-def figure_end_in(frame: ForeignFrame) -> FigureEndReported:
-    """The report the frame carries; an invalid message for a code outside the closed set."""
-    agent_id = frame.data.get("agent_id")
-    code = frame.data.get("code")
-    if not isinstance(agent_id, str) or not isinstance(code, str) or code not in FigureEnd:
-        raise InvalidMessageError("A figure end needs the agent's id and one of the closed codes")
-    return FigureEndReported(agent_id, FigureEnd(code))
 
 
 class ShownFigures:
@@ -193,14 +175,13 @@ class ShownFigures:
         if (outcome := self._stopped.get(agent.agent_id)) is not None:
             transition.send(peer_id, AgentTurnStateFrame(agent.agent_id, outcome).to_json())
 
-    def ended(self, peer_id: PeerId, reported: FigureEndReported, view: RoomView, transition: Transition) -> None:
+    def ended(self, peer_id: PeerId, reported: EndReported[FigureEnd], view: RoomView, transition: Transition) -> None:
         """Write down, once the transition has committed, the closed code a seat reports for why an agent's figure
         ended, with ids and the code only; a code outside the set is an invalid message, and a report for an agent not
         joined in the seat's room, or a repeat of a seat for an agent, is dropped without an answer."""
-        joined = {agent.agent_id: agent.room_id for agent in self._places.joined()}
         transition.after_commit(self._forget_ends_of_gone_agents)
         agent_id = reported.agent_id
-        if joined.get(agent_id) != view.room_id or peer_id in self._ended.get(agent_id, ()):
+        if self._places.joined_agent(view.room_id, agent_id) is None or peer_id in self._ended.get(agent_id, ()):
             return
         transition.after_commit(partial(self._keep_end, agent_id, peer_id, view.room_id, reported.code))
 

@@ -214,6 +214,18 @@ FROM_NO_CALL = [
     ),
     pytest.param(
         False,
+        {"type": ParticipationSignal.AGENT_VIDEO_ENDED.value, "agent_id": "any", "code": "closed"},
+        NOTHING,
+        id="call_499_a_video_end_is_dropped",
+    ),
+    pytest.param(
+        False,
+        {"type": ParticipationSignal.AGENT_VIDEO_ENDED.value, "agent_id": "any", "code": "lost"},
+        INVALID,
+        id="call_499_a_video_end_with_a_code_outside_the_two_is_an_invalid_message",
+    ),
+    pytest.param(
+        False,
         {"type": ParticipationSignal.LINE_FOR_AGENTS.value, "text": "hello"},
         NOTHING,
         id="call_71_a_line_for_agents_is_dropped",

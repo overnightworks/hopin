@@ -271,3 +271,7 @@ class Places:
 
     def joined_in(self, room_id: str | None) -> list[DialedAgent]:
         return [agent for agent in self.joined() if agent.room_id == room_id]
+
+    def joined_agent(self, room_id: str | None, agent_id: str) -> DialedAgent | None:
+        """The agent of that id joined in the room, or none."""
+        return next((agent for agent in self.joined_in(room_id) if agent.agent_id == agent_id), None)

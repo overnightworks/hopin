@@ -92,6 +92,21 @@ class Seat:
         self._sent += 1
         self._socket.send_json({**frame, "seq": self._sent})
 
+    def resume(self, socket):
+        """Take the parked seat up on a new socket, as the page does after its connection was lost, so the frames the
+        seat was sent meanwhile are read from it."""
+        self._socket = socket
+        socket.send_json(
+            {
+                "type": SignalType.RESUME.value,
+                "participant_id": self.participant_id,
+                "token": self.resume_token,
+                "last_seq": 0,
+                "sent_floor": 0,
+            }
+        )
+        self.frame_of_type(SignalType.RESUMED.value)
+
     def frame_of_type(self, signal_type):
         """The next frame of this type the server sends, those before it passed over."""
         while True:
@@ -206,6 +221,7 @@ class HeldPost:
         self.reading_on = threading.Event()
         self._handed_over: anyio.Event | None = None
         self.status: int | None = None
+        self._goes = False
 
     async def serve(self, app, scope, first: bytes, rest: bytes) -> None:
         self._handed_over = anyio.Event()
@@ -216,6 +232,8 @@ class HeldPost:
                 return {"type": "http.request", "body": pieces.pop(), "more_body": True}
             self.reading_on.set()
             await self._handed_over.wait()
+            if self._goes:
+                return {"type": "http.disconnect"}
             return {"type": "http.request", "body": rest, "more_body": False}
 
         async def send(message):
@@ -225,6 +243,11 @@ class HeldPost:
         await app(scope, receive, send)
 
     async def hand_over(self) -> None:
+        self._handed_over.set()
+
+    async def go_away(self) -> None:
+        """The client closes its connection while the body still arrives."""
+        self._goes = True
         self._handed_over.set()
 
 

@@ -21,7 +21,7 @@ from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
 from hopin.participation.ear_marks import EarMarks, capture_report_in
 from hopin.participation.figures import Figure, FigureSource, judge_figure
-from hopin.participation.frame_rows import FrameRow, frame_row
+from hopin.participation.frame_rows import FrameRow, end_report_in, frame_row
 from hopin.participation.frames import AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
 from hopin.participation.hold_reports import report_in
@@ -40,7 +40,7 @@ from hopin.participation.places import (
 )
 from hopin.participation.seeing import Seeing
 from hopin.participation.sentence_clock import AT_ONCE
-from hopin.participation.shown_figures import ShownFigures, figure_end_in
+from hopin.participation.shown_figures import ShownFigures
 from hopin.participation.speech_in_windows import SpeechInWindows, line_in
 from hopin.participation.switches import Switches, switch_in
 from hopin.participation.telling import send_in_room, tell_joined, tell_left
@@ -52,11 +52,13 @@ from hopin.participation.vocabulary import (
     FIGURE_MODULE,
     SIGNAL_TYPES,
     AgentRefusal,
+    FigureEnd,
     FigureMood,
     HearingRefusal,
     LookRefusal,
     NamedHold,
     ParticipationSignal,
+    VideoEnd,
     control_refusal_of,
 )
 from hopin.rooms.reference import room_reference
@@ -182,7 +184,8 @@ class Participation(TransitionFeature):
             ParticipationSignal.AGENT_ADD: frame_row(add_in, self._on_add, refused_outside=True),
             ParticipationSignal.LINE_FOR_AGENTS: frame_row(line_in, self.speech.person_line),
             ParticipationSignal.AGENT_SEEING: switch,
-            ParticipationSignal.AGENT_FIGURE_ENDED: frame_row(figure_end_in, self.figures.ended),
+            ParticipationSignal.AGENT_FIGURE_ENDED: frame_row(partial(end_report_in, FigureEnd), self.figures.ended),
+            ParticipationSignal.AGENT_VIDEO_ENDED: frame_row(partial(end_report_in, VideoEnd), self.video_looks.ended),
             ParticipationSignal.AGENT_HOLD_PLAYED: frame_row(report_in, self._agent_speech.hold_reported),
             ParticipationSignal.AGENT_LOOK_PART: frame_row(partial(answer_in, part=True), self._on_look_answer),
             ParticipationSignal.AGENT_LOOK_NONE: frame_row(partial(answer_in, part=False), self._on_look_answer),
@@ -200,6 +203,7 @@ class Participation(TransitionFeature):
         self._transitions = transitions
         self._ear_marks.attach(transitions)
         self._agent_speech.attach(transitions)
+        self.video_looks.attach(transitions)
         self._leases.attach(transitions, self._invitations)
         self._invitations.attach(transitions)
 
@@ -256,7 +260,7 @@ class Participation(TransitionFeature):
             partial(self._hearing.joined, agent, bringer),
             partial(self._on_changed, agent.person),
         )
-        tell_joined(view, agent, self.figures.framing_of(agent), view.members, transition)
+        tell_joined(view, agent, self.figures.framing_of(agent), None, view.members, transition)
         transition.follow(partial(self._switches.tell_joined_agent, agent))
 
     async def leave(self, person: Person, room_id: str) -> AgentRefusal | None:
@@ -510,7 +514,8 @@ class Participation(TransitionFeature):
         """Show a seat that just joined the agents already in its room, and the agents it may add."""
         self._seat_views.joined(peer_id, view.room_id)
         for agent in self._places.joined_in(view.room_id):
-            tell_joined(view, agent, self.figures.framing_of(agent), [peer_id], transition)
+            video = self.video_looks.video_of(agent)
+            tell_joined(view, agent, self.figures.framing_of(agent), video, [peer_id], transition)
             self._switches.tell_hearing(agent, peer_id, transition)
             self.figures.tell_turn_state(agent, peer_id, transition)
             self._agent_speech.tell_held(view, transition, agent, peer_id)
@@ -570,6 +575,7 @@ class Participation(TransitionFeature):
         """Announce the tiles of the agents the seat took with it and send the seats the agents they may add now, which
         tell the seats that invited the owner's agents how their invitation ended."""
         self.figures.seat_left(peer_id)
+        self.video_looks.seat_left(peer_id)
         for agent in self._departed.pop(peer_id, []):
             tell_left(agent, view.members, transition)
         self._offer(view, transition)

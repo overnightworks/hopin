@@ -5,6 +5,10 @@ each attempt writes one `video_session.ended` line. An attempt that ends for goo
 leaves the agent on the next look it can show; the connector opens no second session in that place. A session survives a
 parked sponsor, which keeps the agent's place.
 
+Every seat of the call is told the agent's video look, a path of HopIn's own, while its session is open, and that it is
+gone once the session ended. A seat reports why its face ended, which is written at most once before the seat's first
+start of a viewer of that agent and once per start.
+
 A seat holds one viewer per agent. A start is taken before the service is asked, and a newer start of the seat, the
 seat's leaving, removal or park and the session's end each void it; only a start that still stands, of a seat that is
 still admitted, keeps the viewer it was granted. Sound and picture of a session are not this module's: it knows a
@@ -12,23 +16,29 @@ session only as something that has viewers and can be closed."""
 
 import logging
 from dataclasses import dataclass, field
+from functools import partial
 from typing import TYPE_CHECKING, Final, Protocol
 
 from logline import StepTimer
 
+from hopin.participation.frames import AgentVideoFrame
 from hopin.participation.participants import DialedAgent
+from hopin.participation.telling import announce_in_own_turn, send_in_room
+from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal
 from hopin.rooms.reference import room_reference
 from hopin.signaling.call_store import COMMIT_FAILURES
+from hopin.signaling.replay import Supersedes
 from hopin.signaling.transition import NoRoom
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from hopin.participation.frame_rows import EndReported
     from hopin.participation.person import Person
     from hopin.participation.places import Places
-    from hopin.participation.vocabulary import VideoFailure
+    from hopin.participation.vocabulary import VideoEnd, VideoFailure
     from hopin.signaling.frames import PeerId
-    from hopin.signaling.transition import RoomView
+    from hopin.signaling.transition import FeatureTransitions, RoomView, Transition
 
 _STEPS: Final = logging.getLogger(__name__)
 
@@ -87,6 +97,14 @@ class _SeatWatch:
     ending: Awaitable[None] | None = None
 
 
+@dataclass
+class _SeatReports:
+    """How often a seat has started a viewer of an agent's face, and that count when its end was last written."""
+
+    starts: int = 0
+    written: int | None = None
+
+
 @dataclass(frozen=True)
 class _Held:
     session: VideoSession
@@ -107,6 +125,17 @@ class VideoLooks:
         self._places = places
         self._seat_view = seat_view
         self._held: dict[str, _Held] = {}
+        # What each seat reported of an agent's face, by the agent's id, from the first session opened in the agent's
+        # place until that place ends.
+        self._reports: dict[str, dict[PeerId, _SeatReports]] = {}
+        self._transitions: FeatureTransitions
+
+    def attach(self, transitions: FeatureTransitions) -> None:
+        self._transitions = transitions
+
+    def video_of(self, agent: DialedAgent) -> str | None:
+        """The video look the seats show of the agent now: none while it has no open session."""
+        return f"{VIDEO_VIEWER_PATH}/{agent.agent_id}" if agent.agent_id in self._held else None
 
     def joined(self, person: Person, room_id: str) -> DialedAgent | None:
         """The person's agent joined in the room now, or nothing."""
@@ -129,6 +158,7 @@ class VideoLooks:
         wrote it as `ok`. The agent stays on the next look it can show."""
         if (held := self._held.get(agent.agent_id)) is not None and held.attempt is attempt:
             del self._held[agent.agent_id]
+            self._tell(agent)
         attempt.refuse(failure.value)
         attempt.end()
 
@@ -140,10 +170,13 @@ class VideoLooks:
             attempt.end()
             return
         self._held[agent.agent_id] = _Held(session, attempt)
+        self._reports.setdefault(agent.agent_id, {})
+        self._tell(agent)
 
     def agent_ended(self, agent: DialedAgent) -> None:
         """The agent's removal, leave, lease end, call end or HopIn's shutdown: its session closes and its line says
         `ok`. The service ends the session's viewers with it."""
+        self._reports.pop(agent.agent_id, None)
         held = self._held.pop(agent.agent_id, None)
         if held is not None:
             held.session.close()
@@ -158,7 +191,7 @@ class VideoLooks:
             return None
         if isinstance(view, NoRoom) or seat not in view.seats_in(account) or view.is_parked(seat):
             return None
-        agent = next((each for each in self._places.joined_in(view.room_id) if each.agent_id == agent_id), None)
+        agent = self._places.joined_agent(view.room_id, agent_id)
         held = self._held.get(agent_id)
         if agent is None or held is None:
             return None
@@ -173,6 +206,7 @@ class VideoLooks:
         watch = held.watches.setdefault(admitted.seat, _SeatWatch())
         held.end_viewer_of(watch)
         watch.start = ViewerStart(admitted, watch.ending)
+        self._reports[admitted.agent.agent_id].setdefault(admitted.seat, _SeatReports()).starts += 1
         return watch.start
 
     async def still_admitted(self, start: ViewerStart) -> bool:
@@ -205,3 +239,45 @@ class VideoLooks:
             if (watch := held.watches.get(seat)) is not None:
                 watch.start = None
                 held.end_viewer_of(watch)
+
+    def ended(self, peer_id: PeerId, reported: EndReported[VideoEnd], view: RoomView, transition: Transition) -> None:
+        """Write down, once the transition has committed, the closed code a seat reports for why an agent's video look
+        ended. A report for an agent not joined in the seat's room or with no session opened in its place, or a further
+        one since the seat's last start, is dropped without an answer."""
+        agent = self._places.joined_agent(view.room_id, reported.agent_id)
+        seats = self._reports.get(reported.agent_id)
+        if agent is None or seats is None:
+            return
+        seat = seats.get(peer_id, _SeatReports())
+        if seat.written != seat.starts:
+            transition.after_commit(partial(self._keep_report, agent, peer_id, seat.starts, reported.code))
+
+    def seat_left(self, peer_id: PeerId) -> None:
+        """Forget what the seat reported and started, so a seat that comes back does not grow what is kept."""
+        for seats in self._reports.values():
+            seats.pop(peer_id, None)
+
+    def _keep_report(self, agent: DialedAgent, peer_id: PeerId, starts: int, code: VideoEnd) -> None:
+        self._reports[agent.agent_id].setdefault(peer_id, _SeatReports()).written = starts
+        StepTimer(
+            "video_viewer.ended",
+            _STEPS,
+            room_ref=room_reference(agent.room_id),
+            agent_id=agent.agent_id,
+            code=code.value,
+        ).end()
+
+    def _tell(self, agent: DialedAgent) -> None:
+        announce_in_own_turn(self._transitions, agent, self._tell_video(agent))
+
+    async def _tell_video(self, agent: DialedAgent) -> None:
+        await self._transitions.apply(agent.room_id, partial(self._send_video, agent), gone=None)
+
+    def _send_video(self, agent: DialedAgent, view: RoomView, transition: Transition) -> None:
+        """Tell every seat the look the agent has now, read here and not when the step was started, so steps that run
+        late never tell an earlier one; an agent that no longer holds its place tells nothing."""
+        if not self.holds_place(agent):
+            return
+        supersedes = Supersedes(frozenset({ParticipationSignal.AGENT_VIDEO}), holding=("agent_id", agent.agent_id))
+        frame = AgentVideoFrame(agent.agent_id, self.video_of(agent))
+        send_in_room(view, transition, view.members, frame, supersedes)

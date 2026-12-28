@@ -71,6 +71,8 @@ class ParticipationSignal(StrEnum):
     AGENT_LOOK_NONE = "agent_look_none"
     AGENT_LOOKED = "agent_looked"
     AGENT_FIGURE_ENDED = "agent_figure_ended"
+    AGENT_VIDEO = "agent_video"
+    AGENT_VIDEO_ENDED = "agent_video_ended"
     AGENT_HOLD_PLAYED = "agent_hold_played"
     HEARING_CAPTURE = "hearing_capture"
 
@@ -155,6 +157,14 @@ class FigureEnd(StrEnum):
     LOST = "lost"
     SLOW = "slow"
     UNLOADED = "unloaded"
+
+
+class VideoEnd(StrEnum):
+    """Why an agent's video look ended on a seat's tile, as the seat's browser reports it: the video look's code did not
+    load, or the look closed."""
+
+    UNLOADED = "unloaded"
+    CLOSED = "closed"
 
 
 class LookRefusal(StrEnum):
@@ -396,5 +406,6 @@ BROWSER_ENUMS: dict[str, type[StrEnum | IntEnum]] = {
     "FIGURE_MOOD": FigureMood,
     "TURN_OUTCOME": TurnOutcome,
     "FIGURE_END": FigureEnd,
+    "VIDEO_END": VideoEnd,
     "HOLD_OUTCOME": HoldOutcome,
 }
