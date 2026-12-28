@@ -85,6 +85,15 @@ class FigureSource:
 
 
 @dataclass(frozen=True)
+class TileLooks:
+    """The looks an agent's tile can have: a figure from an allowed source, and its video face where HopIn opens video
+    sessions."""
+
+    figure_sources: Collection[FigureSource]
+    shows_video: bool = False
+
+
+@dataclass(frozen=True)
 class NamedFigure:
     """A URL a joined agent names for a digest, and the room it is joined in."""
 

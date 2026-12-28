@@ -81,6 +81,7 @@ from hopin.participation.figures import (
     FigureTransport,
     NamedFigure,
     ServedFileKind,
+    TileLooks,
     fetch_figure,
 )
 from hopin.participation.hearing import Hearing
@@ -145,12 +146,11 @@ class _BuiltParticipation:
     deadlines: Deadlines
     wall_clock: Callable[[], float]
     groups: SessionGroups
-    figure_sources: tuple[FigureSource, ...]
+    looks: TileLooks
     hears: bool
     voices: VoiceStore
     places: PlaceStore
     held_hearing: HeldHearing
-    shows_video: bool
     # An init-only variable, so no field, repr or comparison of this record holds the function and the secret it binds.
     row_key_of: InitVar[Callable[[str], str]]
     changes: ResourceChanges = field(init=False)
@@ -172,12 +172,11 @@ class _BuiltParticipation:
             self.wall_clock,
             self._groups_of,
             self._listens_to_standing,
-            self.figure_sources,
+            self.looks,
             Hearing(MemberHearingRecord(MemberHearing(now=self.deadlines.now)), enabled=self.hears),
             self.voices,
             self.held_hearing,
             row_key_of,
-            shows_video=self.shows_video,
         )
 
     async def _groups_of(self, connection: HTTPConnection) -> frozenset[str] | None:
@@ -545,13 +544,12 @@ class ParticipationFeature:
             deadlines,
             auth_config.wall_clock,
             SessionGroups(relying_party, session_transaction, auth_config),
-            self.figure_sources,
+            TileLooks(self.figure_sources, shows_video=video is not None),
             hears=self.hearing is not None,
             voices=self.voices,
             places=RedisPlaceStore(self.redis, key_prefix=REDIS_FAMILY_PREFIX),
             held_hearing=_HeldHearingOf(relying_party.issuer, hearing_tokens, video_tokens),
             row_key_of=RowKeys(auth_config.signing_key),
-            shows_video=video is not None,
         )
         voice = self._voice(relying_party, hearing_tokens)
         stores = {kind: self._store_of(kind) for kind in SERVED_FILE_KINDS}
