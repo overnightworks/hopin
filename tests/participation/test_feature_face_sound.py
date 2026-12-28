@@ -313,6 +313,21 @@ class TestFeeding:
         await face.settled()
         assert face.seconds_fed() == pytest.approx(0.2)
 
+    async def test_call_508_the_word_that_a_later_sentences_first_frame_left_does_not_start_the_playout_anew(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-508."""
+        face = await open_face(agent, 0.4)
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a", 0.05)))
+        await face.play_started()
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b", 1.0)), room_id=room)
+        await played(scheduler, face, 0.05)
+
+        await face.play_started(1)
+
+        assert face.seconds_fed() == pytest.approx(0.05 + 0.15)
+        second.cancel()
+
     async def test_call_508_a_voice_slower_than_it_plays_that_catches_up_stays_within_the_limit(
         self, participation, scheduler, room, agent, open_face
     ):
@@ -514,6 +529,17 @@ class TestClears:
         rendered.set()
         assert await face.fed() == [whole(pcm("a")), CLEAR]
         second.cancel()
+
+    async def test_call_506_a_hold_over_a_sentence_started_before_the_session_opened_sends_nothing(
+        self, participation, hops, call, room, agent, open_face
+    ):
+        """CALL-506."""
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        face = await open_face(agent)
+
+        await talks_over(participation, hops, room, call[1].peer_id)
+
+        assert await face.fed() == []
 
     @pytest.mark.parametrize(
         ("first_seconds", "marks", "until_the_clear", "stopped_at", "fed_as_the_hold_ends"),
