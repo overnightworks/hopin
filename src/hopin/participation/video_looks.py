@@ -11,8 +11,10 @@ start of a viewer of that agent and once per start.
 
 A seat holds one viewer per agent. A start is taken before the service is asked, and a newer start of the seat, the
 seat's leaving, removal or park and the session's end each void it; only a start that still stands, of a seat that is
-still admitted, keeps the viewer it was granted. Sound and picture of a session are not this module's: it knows a
-session only as something that has viewers and can be closed."""
+still admitted, keeps the viewer it was granted.
+
+`VideoSession` is the port of an open session: its viewers and its end, which this module drives, and the sentences sent
+to it with what the service says of their playback. Picture and sound of a session are not this module's."""
 
 import logging
 from dataclasses import dataclass, field
@@ -43,8 +45,37 @@ if TYPE_CHECKING:
 _STEPS: Final = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class SentenceStarted:
+    """A sentence's first frame left for the viewers."""
+
+    sentence_id: str
+
+
+@dataclass(frozen=True)
+class SentenceStopped:
+    """A sentence's last frame left; `audio_end_ms` is its whole sound."""
+
+    sentence_id: str
+    audio_end_ms: int
+
+
+@dataclass(frozen=True)
+class SentenceCleared:
+    """A clear dropped the sentence; `audio_end_ms` is the part of its sound that had left."""
+
+    sentence_id: str
+    audio_end_ms: int
+
+
+type SentencePlayback = SentenceStarted | SentenceStopped | SentenceCleared
+
+
 class VideoSession(Protocol):
-    """An open session on the video service."""
+    """An open session on the video service.
+
+    One writer awaits the sentence verbs in order. A verb on a session that is closed, or whose connection closes under
+    it, ends quietly: the session reports its end by itself."""
 
     @property
     def session_id(self) -> str:
@@ -60,6 +91,28 @@ class VideoSession(Protocol):
     def end_viewer(self, viewer_id: str) -> Awaitable[None]:
         """Begin ending the service's viewer of that id, without blocking; the awaitable is done once the service has
         ended it, or once the session is closed because HopIn could not."""
+
+    @property
+    def max_queued_audio_seconds(self) -> float:
+        """The seconds of sound the service holds queued at most, more than which end the session."""
+
+    def takes_rate(self, rate: int) -> bool:
+        """Whether a sentence may carry sound of that sample rate."""
+
+    async def start_sentence(self, sentence_id: str, rate: int, traceparent: str | None = None) -> None:
+        """Open a sentence of sound at a rate the session takes; one sentence is open at a time."""
+
+    async def send_sound(self, pcm: bytes) -> None:
+        """Send PCM16 little-endian mono of the open sentence."""
+
+    async def end_sentence(self, sentence_id: str) -> None:
+        """The open sentence has all its sound."""
+
+    async def clear_sentences(self) -> None:
+        """Drop the playing sentence and every queued one, the open one included."""
+
+    def listen(self, listener: Callable[[SentencePlayback], None]) -> None:
+        """Have `listener` hear each playback event of the service from now on."""
 
 
 @dataclass(frozen=True)

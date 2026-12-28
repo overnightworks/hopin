@@ -411,7 +411,7 @@ class Speaking:
                 lambda seconds: queue.sound_arrived(sentence, seconds, self._deadlines.now()),
             )
         )
-        sentence = QueuedSentence(text, mood, voice, sound, marks, ended, filling, answer)
+        sentence = QueuedSentence(text, mood, voice, sound, marks, ended, filling, answer, rendered.sound_format)
         return sentence
 
     def stop(self, agent: DialedAgent, interrupted: str | None = None, told_changes: int | None = None) -> StopResult:

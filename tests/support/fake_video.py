@@ -391,6 +391,8 @@ class FakeVideo:
             0,
             process_request=self._answer,
             logger=_QUIET,
+            # A session that stops reading has taken the head of a large message, which must not end it.
+            max_size=None,
             create_connection=partial(_Connection, self.closing),
         )
         self._port = _Port(self, self._server)

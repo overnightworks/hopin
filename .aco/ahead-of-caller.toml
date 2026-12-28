@@ -27,3 +27,13 @@ reason = "The video look on agent_joined and the agent_video frame reach a page 
 path = "src/hopin/participation/video_looks.py"
 item = "#1602"
 reason = "No page sends agent_video_ended until #1602's V3."
+
+[[code]]
+path = "src/hopin/agent/video_session.py"
+item = "#1602"
+reason = "The sentence verbs and playback events of a session have no production caller until #1602's V5d feeds a watched sentence through them."
+
+[[code]]
+path = "src/hopin/participation/speaking_queue.py"
+item = "#1602"
+reason = "The format of a queued sentence's sound has no production reader until #1602's V5d feeds it to an agent's video session."

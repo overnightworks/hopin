@@ -11,6 +11,7 @@ from hopin.participation.hearing import HearingHandle
 from hopin.participation.sentence_sound import (
     RenderedSentence,
     SoundChunk,
+    SoundFormat,
     SoundLength,
     VoiceSentenceMarks,
     WordEnd,
@@ -37,6 +38,7 @@ SENTENCE_SECONDS = SENTENCE_MS / 1000
 LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
 PLAYED_BEFORE_THE_HOLD_SECONDS = SENTENCE_SECONDS - LEFT_AT_THE_HOLD_SECONDS
 LONG_SENTENCE_MS = 4000
+SOUND_FORMAT = SoundFormat(sample_rate=24000, header_bytes=44)
 STOP = ParticipationSignal.AGENT_STOP
 VOICE = ParticipationSignal.AGENT_VOICE
 HELD = ParticipationSignal.AGENT_HELD
@@ -77,7 +79,7 @@ def a_sentence(wav=b"sound", duration_ms=SENTENCE_MS, marks=()):
             yield voice_sentence
         yield SoundLength(duration_ms)
 
-    return RenderedSentence(SoundChunk(wav, duration_ms / 1000), after_the_first_chunk())
+    return RenderedSentence(SoundChunk(wav, duration_ms / 1000), after_the_first_chunk(), SOUND_FORMAT)
 
 
 class StreamedSentence:
@@ -90,7 +92,7 @@ class StreamedSentence:
         self._taken = asyncio.Event()
         self._closed = asyncio.Event()
         self._then = None
-        self._sentence = RenderedSentence(SoundChunk(first, LONG_MS / 1000), self._stream())
+        self._sentence = RenderedSentence(SoundChunk(first, LONG_MS / 1000), self._stream(), SOUND_FORMAT)
 
     @property
     def closed(self):
@@ -192,7 +194,7 @@ class Watch:
         if not isinstance(rendered, RenderedSentence):
             self.settled.set()
             return rendered
-        return RenderedSentence(rendered.first, _NotedStream(rendered.rest, self))
+        return RenderedSentence(rendered.first, _NotedStream(rendered.rest, self), rendered.sound_format)
 
     async def until_settled(self, answer=None):
         """Wait until the queue has read the sentence's stream as far as it goes without another piece, or `answer`

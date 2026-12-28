@@ -101,7 +101,7 @@ async def test_two_sentences_reach_the_service_in_order_with_their_sound_rate_an
         second,
         {"type": "sentence.end", "sentence": "second"},
     ]
-    assert "marker-first-pcm" not in lines.getvalue()
+    lines.assert_no_secret("marker-first-pcm")
     assert session.max_queued_audio_seconds == fake_video.max_queued_audio_seconds
 
 
@@ -116,6 +116,8 @@ async def test_the_listener_hears_each_playback_event_once_with_its_sentence_and
     service_side.say(SessionUpdated())
     service_side.play_started("first")
     service_side.play_stopped("first")
+    # The clear is answered at once, so it follows only once both are heard.
+    await heard_of(lambda: heard, lambda got: len(got) >= 2)
     await session.clear_sentences()
 
     await heard_of(lambda: heard, lambda got: len(got) >= 3)
@@ -211,9 +213,7 @@ async def test_a_session_whose_sound_limit_is_no_positive_number_does_not_open(f
         ),
     ],
 )
-async def test_a_close_ends_within_its_bound_while_the_service_reads_nothing(
-    fake_video, owner, monkeypatch, end, told
-):
+async def test_a_close_ends_within_its_bound_while_the_service_reads_nothing(fake_video, owner, monkeypatch, end, told):
     monkeypatch.setattr(video_session, "VIDEO_SESSION_CLOSE_SECONDS", 0.2)
     session, service_side = await owner.open(fake_video)
     service_side.stop_reading()

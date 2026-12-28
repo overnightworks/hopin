@@ -5,20 +5,25 @@ the accept's token for that audience alone where it holds none, asks HopIn's own
 upgrades `WS /v1/sessions` (WIRE-2, WIRE-3) and sends `session.update` with the relay's servers alone under the `relay`
 policy (WIRE-4). The session is open once the service answers `session.updated`, within `VIDEO_SESSION_OPEN_SECONDS`
 of the upgrade, and participation's look owner keeps it; from then on a task of its own reads the service's events
-until an `error` or a close ends the session (WIRE-7) or the owner closes it. A session ends its viewers through the
-relay (`video_viewers`), and one it cannot end closes it.
+until an `error` or a close ends the session (WIRE-7) or the owner closes it. A close is bounded even against a service
+that reads nothing. A session ends its viewers through the relay (`video_viewers`), and one it cannot end closes it.
+
+An open session takes sentences of PCM16 sound and a clear (WIRE-5, WIRE-6), and tells its listener each playback event
+of the service (WIRE-6, WIRE-7).
 
 The keeper holds an agent's token while an opening or an open session of the agent uses it, and HopIn ends every open
 session of an agent whose token lapses.
 
-No token, ICE credential or frame reaches a log line: the connection's logger drops what it logs at DEBUG, and the
-steps' lines carry closed codes."""
+No token, ICE credential, frame, sound or event body reaches a log line: the connection's logger drops what it logs at
+DEBUG, and the steps' lines carry closed codes."""
 
 import asyncio
 import logging
+import math
+from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import partial
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, get_args
 from urllib.parse import urlencode
 
 from pydantic import ValidationError
@@ -26,6 +31,13 @@ from video_client.health import fetch_health
 from video_client.session_wire import (
     ErrorEvent,
     IceConfiguration,
+    OutputAudioBufferClear,
+    OutputAudioBufferCleared,
+    OutputAudioBufferStarted,
+    OutputAudioBufferStopped,
+    PcmFormat,
+    SentenceEnd,
+    SentenceStart,
     ServerEvent,
     ServerEventError,
     SessionCreated,
@@ -52,6 +64,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketExce
 from hopin.agent.video_viewers import ViewerRelay
 from hopin.agent.workload_token import workload_token
 from hopin.narrowing import held
+from hopin.participation.video_looks import SentenceCleared, SentenceStarted, SentenceStopped
 from hopin.participation.vocabulary import VideoFailure
 from hopin.web.ice_servers import TurnRelayFailure, issued_relay_servers
 
@@ -68,10 +81,13 @@ if TYPE_CHECKING:
     from hopin.participation.feature import Participation
     from hopin.participation.participants import DialedAgent
     from hopin.participation.person import Person
+    from hopin.participation.video_looks import SentencePlayback
     from hopin.signaling.scheduler import Scheduler
     from hopin.web.ice_servers import IceServer, TurnRelay
 
 VIDEO_SESSION_OPEN_SECONDS: Final = 10
+VIDEO_SESSION_CLOSE_SECONDS: Final = 5
+_SENTENCE_RATES: Final = frozenset(get_args(PcmFormat.model_fields["rate"].annotation))
 HEALTH_DEADLINE_SECONDS: Final = 5
 HEALTH_MAX_BYTES: Final = 64 * 1024
 SOCKET_LOGGER_NAME: Final = f"{__name__}.socket"
@@ -151,6 +167,7 @@ class OpenedConnection:
 
     connection: ClientConnection
     session_id: str = field(repr=False)
+    max_queued_audio_seconds: float
 
 
 async def open_connection(
@@ -163,7 +180,8 @@ async def open_connection(
         async with asyncio.timeout(VIDEO_SESSION_OPEN_SECONDS):
             connection = await connect(url, additional_headers=headers, logger=_SOCKET, open_timeout=None)
             created = await _expect(connection, SessionCreated)
-            if not is_path_id(created.session.id):
+            limit = created.session.max_queued_audio_seconds
+            if not (is_path_id(created.session.id) and math.isfinite(limit) and limit > 0):
                 raise _EndedError(VideoFailure.MALFORMED)
             await connection.send(_session_update(servers))
             await _expect(connection, SessionUpdated)
@@ -183,10 +201,20 @@ async def open_connection(
     else:
         # The connection keeps the upgrade's request, whose headers carry both tokens, for its whole life.
         held(connection.request, "the upgrade's request").headers.clear()
-        return OpenedConnection(connection, created.session.id)
+        return OpenedConnection(connection, created.session.id, limit)
     if connection is not None:
         await connection.close()
     return failure
+
+
+async def _close_within_bound(connection: ClientConnection) -> None:
+    """Close the connection, and cut its transport when that takes longer than the bound: a close first waits, with no
+    bound of its own, until the service has read what is buffered."""
+    try:
+        async with asyncio.timeout(VIDEO_SESSION_CLOSE_SECONDS):
+            await connection.close()
+    except TimeoutError:
+        connection.transport.abort()
 
 
 class OpenSession:
@@ -205,6 +233,8 @@ class OpenSession:
         `end_service_viewer` ends the service's viewer of a session and says whether it did."""
         self._connection = opened.connection
         self.session_id = opened.session_id
+        self.max_queued_audio_seconds = opened.max_queued_audio_seconds
+        self._listener: Callable[[SentencePlayback], None] | None = None
         self._ended = ended
         self._on_closed = closed
         self._tasks = tasks
@@ -216,7 +246,7 @@ class OpenSession:
         if self._closed:
             return
         self._closed = True
-        self._start(self._connection.close())
+        self._start(_close_within_bound(self._connection))
         self._on_closed()
 
     def end(self, failure: VideoFailure) -> None:
@@ -228,6 +258,39 @@ class OpenSession:
 
     def end_viewer(self, viewer_id: str) -> asyncio.Task[None]:
         return self._start(self._end_viewer(viewer_id))
+
+    def takes_rate(self, rate: int) -> bool:
+        return rate in _SENTENCE_RATES
+
+    async def start_sentence(self, sentence_id: str, rate: int, traceparent: str | None = None) -> None:
+        start = SentenceStart(
+            type="sentence.start",
+            sentence=sentence_id,
+            format=PcmFormat.model_validate({"type": "audio/pcm", "rate": rate}),
+            traceparent=traceparent,
+        )
+        await self._send(start.model_dump_json(exclude_none=True))
+
+    async def send_sound(self, pcm: bytes) -> None:
+        await self._send(pcm)
+
+    async def end_sentence(self, sentence_id: str) -> None:
+        end = SentenceEnd(type="sentence.end", sentence=sentence_id)
+        await self._send(end.model_dump_json(exclude_none=True))
+
+    async def clear_sentences(self) -> None:
+        clear = OutputAudioBufferClear(type="output_audio_buffer.clear")
+        await self._send(clear.model_dump_json(exclude_none=True))
+
+    def listen(self, listener: Callable[[SentencePlayback], None]) -> None:
+        self._listener = listener
+
+    async def _send(self, message: str | bytes) -> None:
+        if self._closed:
+            return
+        # The task that reads the events reports the end of the connection.
+        with suppress(ConnectionClosed):
+            await self._connection.send(message)
 
     def _start(self, work: Coroutine[None, None, None]) -> asyncio.Task[None]:
         task = asyncio.get_running_loop().create_task(work)
@@ -246,14 +309,28 @@ class OpenSession:
             # Before the awaited close, which a service that answers no close holds up for the close timeout.
             self.end(failure)
         finally:
-            await self._connection.close()
+            await _close_within_bound(self._connection)
 
     async def _until_ended(self) -> VideoFailure:
         try:
             while True:
-                await _next_event(self._connection)
+                self._hear(await _next_event(self._connection))
         except _EndedError as ended:
             return ended.failure
+
+    def _hear(self, event: ServerEvent) -> None:
+        playback: SentencePlayback
+        match event:
+            case OutputAudioBufferStarted():
+                playback = SentenceStarted(event.response_id)
+            case OutputAudioBufferStopped():
+                playback = SentenceStopped(event.response_id, event.audio_end_ms)
+            case OutputAudioBufferCleared():
+                playback = SentenceCleared(event.response_id, event.audio_end_ms)
+            case _:
+                return
+        if self._listener is not None:
+            self._listener(playback)
 
 
 @dataclass(eq=False)
