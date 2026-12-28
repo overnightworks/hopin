@@ -24,11 +24,9 @@ from tests.participation.support.figures import figure_url, ok
 from tests.participation.support.own_accounts import OWNER, GroupReadLog, HeldRead, WallClock
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import OpenedHops, RecordedVoices
-from tests.participation.support.video_scene import ESTABLISHED, OTHER
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.agent_speak import speak
 from tests.support.callers import callers_of
-from tests.support.fake_video import FakeVideo
 from tests.support.signaling_fakes import (
     HeldHearingFake,
     RecordingDeadlines,
@@ -41,6 +39,7 @@ adding_call = scene_fixtures.adding_call
 call_feature = scene_fixtures.call_feature
 fake_speech = scene_fixtures.fake_speech
 fake_speech_hearing = scene_fixtures.fake_speech_hearing
+fake_video = scene_fixtures.fake_video
 figure_origin = scene_fixtures.figure_origin
 figure_sources = scene_fixtures.figure_sources
 figure_transport = scene_fixtures.figure_transport
@@ -148,15 +147,6 @@ def group_reads(groups_of_seat):
 def hears(request):
     """Whether participation lets an agent hear; a module about hearing turns it on with the `hears` marker."""
     return request.node.get_closest_marker("hears") is not None
-
-
-@pytest.fixture
-def fake_video():
-    """The video service on a loopback port, with two looks ready; a module about video names it as `video_service`."""
-    service = FakeVideo({ESTABLISHED: True, OTHER: True})
-    service.start()
-    yield service
-    service.stop()
 
 
 @pytest.fixture

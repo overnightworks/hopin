@@ -14,8 +14,10 @@ from hopin.participation.settings import ParticipationSettings
 from hopin.participation.vocabulary import ParticipationSignal
 from tests.participation.support.figures import FigureOrigin
 from tests.participation.support.speaking_scene import SOUND
+from tests.participation.support.video_scene import ESTABLISHED, OTHER
 from tests.support.dialed_call import serving_dialed_call
 from tests.support.fake_turn import turn_on
+from tests.support.fake_video import FakeVideo
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, next_token
 from tests.support.own_account_scene import Scene
@@ -56,6 +58,15 @@ def speaking_service(request):
     else:
         return None
     return SpeechService(origin, VoiceId.THORSTEN, AUDIENCE_SCOPE)
+
+
+@pytest.fixture
+def fake_video():
+    """The video service on a loopback port, with two looks ready; a module about video names it as `video_service`."""
+    service = FakeVideo({ESTABLISHED: True, OTHER: True})
+    service.start()
+    yield service
+    service.stop()
 
 
 @pytest.fixture

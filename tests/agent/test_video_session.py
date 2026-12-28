@@ -14,7 +14,8 @@ from video_client.wire import RefusalCode
 from hopin.agent import video_session
 from hopin.participation.video_looks import SentenceCleared, SentenceStarted, SentenceStopped
 from hopin.participation.vocabulary import VideoFailure
-from tests.support.fake_video import WAIT_SECONDS, FakeVideo
+from tests.participation.support.video_scene import ESTABLISHED
+from tests.support.fake_video import WAIT_SECONDS
 from tests.support.waiting import wait_for
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -22,14 +23,6 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 RATE = 16000
 # More than the kernel buffers of a loopback connection take, so its send waits for a reader.
 UNREAD_SOUND = bytes(32 * 1024 * 1024)
-
-
-@pytest.fixture
-def fake_video():
-    service = FakeVideo({"mozart": True})
-    service.start()
-    yield service
-    service.stop()
 
 
 class Owner:
@@ -42,7 +35,7 @@ class Owner:
 
     async def open(self, fake_video):
         """A session opened on the fake, and the fake's side of it."""
-        opened = await video_session.open_connection(fake_video.origin, "mozart", {}, [])
+        opened = await video_session.open_connection(fake_video.origin, ESTABLISHED, {}, [])
         assert not isinstance(opened, VideoFailure), opened
         session = video_session.OpenSession(
             opened, self.ended.append, lambda: self.closed.append(True), self.tasks, end_no_viewer
@@ -194,7 +187,7 @@ async def test_a_connection_that_drops_under_a_verb_ends_it_quietly_and_reports_
 async def test_a_session_whose_sound_limit_is_no_positive_number_does_not_open(fake_video, limit):
     fake_video.max_queued_audio_seconds = limit
 
-    failure = await video_session.open_connection(fake_video.origin, "mozart", {}, [])
+    failure = await video_session.open_connection(fake_video.origin, ESTABLISHED, {}, [])
 
     assert failure is VideoFailure.MALFORMED
 
