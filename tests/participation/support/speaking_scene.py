@@ -1,7 +1,7 @@
 """What the tests of the agent's `speak` at the real `/mcp` and `/ws` share: the sound a fake speech service answers
 with and the reads of what a call and its seats received."""
 
-import asyncio
+from agents.member import SPEAK_TOOL
 
 from hopin.participation.vocabulary import VOICE_PATH, ParticipationSignal
 from tests.support.agent_speak import SENTENCE_SECONDS
@@ -15,10 +15,9 @@ CLIENT_CREDENTIALS_GRANT = "client_credentials"
 ANSWER_SECONDS = 30
 
 
-def still_waiting(scene, call):
-    """Whether the call has no answer after the app's loop ran on past everything already due."""
-    scene.call.client.portal.call(asyncio.sleep, 0)
-    return not call.done()
+def still_waiting(scene):
+    """Whether the app has one `speak` it has not answered, with nothing left for it to do."""
+    return scene.call.unanswered_calls(SPEAK_TOOL) == 1
 
 
 def refusal_of(dialed):
