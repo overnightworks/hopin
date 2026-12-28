@@ -1,4 +1,5 @@
 import secrets
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -29,6 +30,7 @@ from tests.support.speech_origin import AUDIENCE_SCOPE, UNREACHABLE_HEARING, run
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from pathlib import Path
 
     from playwright.sync_api import Page
     from speech_client.testing import FakeSpeechService
@@ -150,22 +152,39 @@ def voicing_server(
         yield server
 
 
-@pytest.fixture(scope="module")
-def figure_server(
-    tmp_path_factory: pytest.TempPathFactory, figure_origin: FigureOrigin, speech_service: FakeSpeechService
+@contextmanager
+def figure_hopin(
+    tmp_path_factory: pytest.TempPathFactory,
+    name: str,
+    figure_origin: FigureOrigin,
+    speech_service: FakeSpeechService,
+    *,
+    sign_in_settings: dict[str, str | Path] | None = None,
+    **server_options: Any,
 ) -> Iterator[RunningServer]:
     """HopIn with participation that allows figures from the test source, fetched through `figure_origin`, and lets
-    agents speak through `speech_service`."""
-    loopback = loopback_sign_in(tmp_path_factory.mktemp("figure-sign-in"))
+    agents speak through `speech_service`; its directories are made under `name`, and `sign_in_settings` and
+    `server_options` are what one such server has beyond that."""
+    loopback = loopback_sign_in(tmp_path_factory.mktemp(f"{name}-sign-in"), **(sign_in_settings or {}))
     with running_hopin(
         loopback,
-        tmp_path_factory.mktemp("figure-tls"),
+        tmp_path_factory.mktemp(f"{name}-tls"),
         participation=True,
         speaks=True,
         speech=SpeechService(speech_service.origin, VoiceId.THORSTEN, AUDIENCE_SCOPE),
         figure_sources=ParticipationSettings(figure_sources=[SOURCE_PREFIX]).figure_sources,
         figure_transport=figure_origin,
+        **server_options,
     ) as server:
+        yield server
+
+
+@pytest.fixture(scope="module")
+def figure_server(
+    tmp_path_factory: pytest.TempPathFactory, figure_origin: FigureOrigin, speech_service: FakeSpeechService
+) -> Iterator[RunningServer]:
+    """The `figure_hopin` of the tests whose agents show a figure."""
+    with figure_hopin(tmp_path_factory, "figure", figure_origin, speech_service) as server:
         yield server
 
 
@@ -185,18 +204,13 @@ def video_server(
     speech_service: FakeSpeechService,
     face_service: FakeVideo,
 ) -> Iterator[RunningServer]:
-    """The `figure_server` with video on: its agents' video sessions open on `face_service`, with TURN switched on."""
-    loopback = loopback_sign_in(
-        tmp_path_factory.mktemp("video-sign-in"), **turn_on(tmp_path_factory.mktemp("video-turn"))
-    )
-    with running_hopin(
-        loopback,
-        tmp_path_factory.mktemp("video-tls"),
-        participation=True,
-        speaks=True,
-        speech=SpeechService(speech_service.origin, VoiceId.THORSTEN, AUDIENCE_SCOPE),
-        figure_sources=ParticipationSettings(figure_sources=[SOURCE_PREFIX]).figure_sources,
-        figure_transport=figure_origin,
+    """A `figure_hopin` with video on: its agents' video sessions open on `face_service`, with TURN switched on."""
+    with figure_hopin(
+        tmp_path_factory,
+        "video",
+        figure_origin,
+        speech_service,
+        sign_in_settings=turn_on(tmp_path_factory.mktemp("video-turn")),
         video=VideoService(face_service.origin, VIDEO_SCOPE),
         turn_transport=FakeTransport(),
     ) as server:
