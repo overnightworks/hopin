@@ -5,7 +5,7 @@ import json
 import secrets
 import threading
 import time
-from collections import Counter
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
@@ -61,6 +61,8 @@ class Seat:
         self.resume_token = None
         self.room_id = None
         self.received = []
+        # Frames read while waiting for a later one, still to be handed out.
+        self._passed_over = deque()
         self.listen_timeout_seconds = LISTEN_TIMEOUT_SECONDS
         self._reading = ThreadPoolExecutor(max_workers=1)
 
@@ -85,6 +87,15 @@ class Seat:
         self._sent += 1
         self._socket.send_json({"type": SignalType.UNLOCK_ROOM.value, "seq": self._sent})
         self.frame_of_type(SignalType.ROOM_UNLOCKED.value)
+
+    def settle_as_guest(self):
+        """`settle` for a seat that is not the host: the call refuses its lock, and the refusal is that answer. The
+        frames read on the way to it stay to be read."""
+        self.send({"type": SignalType.LOCK_ROOM.value})
+        passed_over = []
+        while (frame := self.next_frame())["type"] != SignalType.ERROR.value:
+            passed_over.append(frame)
+        self._passed_over.extend(passed_over)
 
     def drop(self, code=1006):
         """Close the socket abnormally, so the seat parks."""
@@ -156,6 +167,8 @@ class Seat:
         """The next frame the server sends; a frame that does not arrive within the deadline fails the test with the
         frames read so far, instead of waiting out the job. A seat whose read timed out is not read again: its
         abandoned read stays blocked and would take the next frame."""
+        if self._passed_over:
+            return self._passed_over.popleft()
         reading = self._reading.submit(self._socket.receive_json)
         try:
             frame = reading.result(timeout=self.listen_timeout_seconds)

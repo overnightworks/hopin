@@ -164,10 +164,14 @@ class Watcher:
 
 
 def watcher(scene):
-    """A further person takes a seat in the owner's call."""
+    """A further person takes a seat in the owner's call; returns once the app has handled the join."""
     subject = f"watcher-{secrets.token_hex(4)}"
     _, login = scene.call.member(subject=subject, groups=())
-    return Watcher(subject, login, scene.call.seat(login, scene.owner.room_id))
+    seat = scene.call.seat(login, scene.owner.room_id)
+    # The join logs on a thread, which the app counts as blocked, so only the answer to a later frame says it is done.
+    seat.settle_as_guest()
+    scene.call.run_until_blocked()
+    return Watcher(subject, login, seat)
 
 
 def viewers_of(agent_id, seat_id):
