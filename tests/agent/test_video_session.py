@@ -14,7 +14,7 @@ from video_client.wire import RefusalCode
 from hopin.agent import video_session
 from hopin.participation.video_looks import SentenceCleared, SentenceStarted, SentenceStopped
 from hopin.participation.vocabulary import VideoFailure
-from tests.participation.support.video_scene import ESTABLISHED
+from tests.participation.support.video_scene import ESTABLISHED, opened_on
 from tests.support.fake_video import WAIT_SECONDS
 from tests.support.waiting import wait_for
 
@@ -35,16 +35,10 @@ class Owner:
 
     async def open(self, fake_video):
         """A session opened on the fake, and the fake's side of it."""
-        opened = await video_session.open_connection(fake_video.origin, ESTABLISHED, {}, [])
-        assert not isinstance(opened, VideoFailure), opened
-        session = video_session.OpenSession(
-            opened, self.ended.append, lambda: self.closed.append(True), self.tasks, end_no_viewer
+        session, _, service = await opened_on(
+            fake_video, self.ended.append, lambda: self.closed.append(True), self.tasks
         )
-        return session, await asyncio.to_thread(fake_video.sessions.wait_for, len(fake_video.sessions))
-
-
-async def end_no_viewer(_session_id, _viewer_id):
-    return True
+        return session, service
 
 
 @pytest.fixture

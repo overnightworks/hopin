@@ -183,10 +183,8 @@ class _SessionEndedError(Exception):
 class _Queued:
     rate: int
     samples: int = 0
-
-    @property
-    def seconds(self) -> float:
-        return self.samples / self.rate
+    # The samples whose frames have not left.
+    waiting: int = 0
 
 
 class _Sentences:
@@ -222,7 +220,16 @@ class _Sentences:
     def stop(self, sentence: str) -> int:
         """The sentence's last frame left: it is queued no longer; its whole audio in milliseconds."""
         with self._lock:
-            return round(self._queued.pop(sentence).seconds * 1000)
+            queued = self._queued.pop(sentence)
+            return round(queued.samples / queued.rate * 1000)
+
+    def play(self, seconds: float) -> None:
+        """The frames of `seconds` of the queued audio left, in the order the sentences were queued."""
+        with self._lock:
+            for queued in self._queued.values():
+                left = min(queued.waiting, round(seconds * queued.rate))
+                queued.waiting -= left
+                seconds -= left / queued.rate
 
     def _start(self, event: SentenceStart) -> None:
         if self._open is not None or event.sentence in self._queued:
@@ -234,7 +241,8 @@ class _Sentences:
         if self._open is None or len(pcm) % BYTES_PER_SAMPLE:
             raise _SessionEndedError(RefusalCode.INVALID_REQUEST)
         self._queued[self._open].samples += len(pcm) // BYTES_PER_SAMPLE
-        if sum(queued.seconds for queued in self._queued.values()) > self._limit_seconds:
+        self._queued[self._open].waiting += len(pcm) // BYTES_PER_SAMPLE
+        if sum(queued.waiting / queued.rate for queued in self._queued.values()) > self._limit_seconds:
             raise _SessionEndedError(RefusalCode.TOO_LARGE)
 
     def _end(self, event: SentenceEnd) -> None:
@@ -245,6 +253,13 @@ class _Sentences:
     def _clear(self) -> list[ServerEvent]:
         dropped, self._queued, self._open = list(self._queued), {}, None
         return [OutputAudioBufferCleared(response_id=sentence, audio_end_ms=0) for sentence in dropped]
+
+
+@dataclass
+class _Settle:
+    """Take every message that has arrived, then hear from the app that it has what was said to it before."""
+
+    done: threading.Event = field(default_factory=threading.Event)
 
 
 @dataclass
@@ -261,7 +276,7 @@ class Session:
     refused_as: RefusalCode | None = None
     closed: threading.Event = field(default_factory=threading.Event)
     close_code: int | None = None
-    _outgoing: queue.Queue[ServerEvent | str | bytes | None] = field(default_factory=queue.Queue)
+    _outgoing: queue.Queue[ServerEvent | str | bytes | _Settle | None] = field(default_factory=queue.Queue)
     _arrived: threading.Condition = field(default_factory=threading.Condition)
 
     def say(self, message: ServerEvent | str | bytes) -> None:
@@ -280,6 +295,13 @@ class Session:
         """Say that the sentence's last frame left."""
         self.say(OutputAudioBufferStopped(response_id=sentence, audio_end_ms=self.sentences.stop(sentence)))
 
+    def settle(self) -> None:
+        """Wait until every message the app's connection had sent is in `client_messages`, and every event said before
+        is at the app."""
+        step = _Settle()
+        self._outgoing.put(step)
+        assert step.done.wait(WAIT_SECONDS), "the service did not settle"
+
     def stop_reading(self) -> None:
         """Read nothing more from the app until `read_again`, so what it sends fills its buffers."""
         self.reading.acquire()
@@ -295,7 +317,7 @@ class Session:
         """End the connection from the service's side, in order."""
         self._outgoing.put(None)
 
-    def next_outgoing(self) -> ServerEvent | str | bytes | None:
+    def next_outgoing(self) -> ServerEvent | str | bytes | _Settle | None:
         """The next thing to send the app, `None` for the hang-up; `queue.Empty` when nothing waits."""
         return self._outgoing.get_nowait()
 
@@ -499,23 +521,45 @@ class FakeVideo:
             if outgoing is None:
                 connection.close()
                 return
+            if isinstance(outgoing, _Settle):
+                if not self._take_arrived(connection, session):
+                    return
+                assert connection.ping().wait(WAIT_SECONDS), "the app answered no ping"
+                outgoing.done.set()
+                continue
             if outgoing != "":
                 connection.send(outgoing if isinstance(outgoing, str | bytes) else outgoing.model_dump_json())
             try:
                 message = connection.recv(timeout=POLL_SECONDS)
             except TimeoutError:
                 continue
-            session.received(message)
-            if len(session.client_messages) > 1:
-                try:
-                    answers = session.sentences.take(message)
-                except _SessionEndedError as ended:
-                    session.refused_as = ended.code
-                    connection.send(error_event(ended.code).model_dump_json())
-                    connection.close()
-                    return
-                for answer in answers:
-                    connection.send(answer.model_dump_json())
+            if not self._take(connection, session, message):
+                return
             if self.updates and not answered:
                 answered = True
                 connection.send(self.update_reply.model_dump_json())
+
+    def _take_arrived(self, connection: ServerConnection, session: Session) -> bool:
+        while True:
+            try:
+                message = connection.recv(timeout=0)
+            except TimeoutError:
+                return True
+            if not self._take(connection, session, message):
+                return False
+
+    @staticmethod
+    def _take(connection: ServerConnection, session: Session, message: str | bytes) -> bool:
+        """Record the app's message and answer it under the service's rules; whether the session goes on."""
+        session.received(message)
+        if len(session.client_messages) > 1:
+            try:
+                answers = session.sentences.take(message)
+            except _SessionEndedError as ended:
+                session.refused_as = ended.code
+                connection.send(error_event(ended.code).model_dump_json())
+                connection.close()
+                return False
+            for answer in answers:
+                connection.send(answer.model_dump_json())
+        return True
