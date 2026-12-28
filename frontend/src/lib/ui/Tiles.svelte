@@ -124,7 +124,7 @@
     )}
     {const chips = $derived(
         compactChips({
-            figured: agent.figure !== undefined,
+            figured: agent.figure !== undefined || agent.video !== undefined,
             narrow,
             spacious: Number(agentTileWidths[key]) >= SPACIOUS_TILE_WIDTH,
             seeing: agent.seeing !== undefined,
@@ -148,6 +148,7 @@
                 gestures: agent.gestures,
                 room: agent.room,
                 framing: agent.framing,
+                video: agent.video,
             }))}
         >
             <span class="av">

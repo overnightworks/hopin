@@ -207,10 +207,13 @@ importers:
         version: https://github.com/overnightworks/design/releases/download/v0.56.0/overnightworks-design-0.56.0.tgz(svelte@5.63.0(@typescript-eslint/types@8.76.0))
       overnightworks-figure:
         specifier: https://github.com/overnightworks/figure/releases/download/v0.14.0/overnightworks-figure-0.14.0.tgz
-        version: https://github.com/overnightworks/figure/releases/download/v0.14.0/overnightworks-figure-0.14.0.tgz
+        version: https://github.com/overnightworks/figure/releases/download/v0.14.0/overnightworks-figure-0.14.0.tgz(overnightworks-video-browser@https://github.com/overnightworks/video/releases/download/v0.6.0/overnightworks-video-browser-0.6.0.tgz)
       overnightworks-speech-browser:
         specifier: https://github.com/overnightworks/speech/releases/download/v0.39.0/overnightworks-speech-browser-0.39.0.tgz
         version: https://github.com/overnightworks/speech/releases/download/v0.39.0/overnightworks-speech-browser-0.39.0.tgz
+      overnightworks-video-browser:
+        specifier: https://github.com/overnightworks/video/releases/download/v0.6.0/overnightworks-video-browser-0.6.0.tgz
+        version: https://github.com/overnightworks/video/releases/download/v0.6.0/overnightworks-video-browser-0.6.0.tgz
       prettier:
         specifier: ^3.10.3
         version: 3.10.3
@@ -1269,6 +1272,10 @@ packages:
   overnightworks-speech-browser@https://github.com/overnightworks/speech/releases/download/v0.39.0/overnightworks-speech-browser-0.39.0.tgz:
     resolution: {integrity: sha512-fY0OUHK0KCtsZikT7oXPLfDCmXAu+lAA0waRw3AowiFp/hofT1+xGVYetknBv0V5BiPxFktXGZFAgmHsNfvuxw==, tarball: https://github.com/overnightworks/speech/releases/download/v0.39.0/overnightworks-speech-browser-0.39.0.tgz}
     version: 0.39.0
+
+  overnightworks-video-browser@https://github.com/overnightworks/video/releases/download/v0.6.0/overnightworks-video-browser-0.6.0.tgz:
+    resolution: {integrity: sha512-4D7H3ERZ3LnVi3Gns2h6K2OsU+KJpFiVgMYKRVRyRZmfaVr3ZI43+Rh31VSYGr0ZuirPfdTfvn3OVN+oQonLMA==, tarball: https://github.com/overnightworks/video/releases/download/v0.6.0/overnightworks-video-browser-0.6.0.tgz}
+    version: 0.6.0
 
   p-limit@3.1.0:
     resolution: {integrity: sha512-TYOanM3wGwNGsZN2cVTYPArw454xnXj5qmWF1bEoAc4+cU/ol7GVh7odevjp1FNHduHc3KZMcFduxU5Xc6uJRQ==}
@@ -2642,13 +2649,17 @@ snapshots:
     optionalDependencies:
       svelte: 5.63.0(@typescript-eslint/types@8.76.0)
 
-  overnightworks-figure@https://github.com/overnightworks/figure/releases/download/v0.14.0/overnightworks-figure-0.14.0.tgz:
+  overnightworks-figure@https://github.com/overnightworks/figure/releases/download/v0.14.0/overnightworks-figure-0.14.0.tgz(overnightworks-video-browser@https://github.com/overnightworks/video/releases/download/v0.6.0/overnightworks-video-browser-0.6.0.tgz):
     dependencies:
       '@pixiv/three-vrm': 3.6.1(three@0.187.0)
       '@pixiv/three-vrm-animation': 3.6.1(three@0.187.0)
       three: 0.187.0
+    optionalDependencies:
+      overnightworks-video-browser: https://github.com/overnightworks/video/releases/download/v0.6.0/overnightworks-video-browser-0.6.0.tgz
 
   overnightworks-speech-browser@https://github.com/overnightworks/speech/releases/download/v0.39.0/overnightworks-speech-browser-0.39.0.tgz: {}
+
+  overnightworks-video-browser@https://github.com/overnightworks/video/releases/download/v0.6.0/overnightworks-video-browser-0.6.0.tgz: {}
 
   p-limit@3.1.0:
     dependencies:

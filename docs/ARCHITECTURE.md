@@ -56,7 +56,7 @@ flowchart TB
     web -.-> TU[TURN provider]
 ```
 
-Caption: what each part may import, from the `layers` contract in `pyproject.toml` (`errors`, `words` and `narrowing` stand in the bottom layers) and `frontend/src/lib/`. A dashed arrow leaves HopIn.
+Caption: what each part may import, from the `layers` contract in `pyproject.toml` (`errors`, `words` and `narrowing` stand in the bottom layers) and `frontend/src/lib/`. A dashed arrow leaves HopIn. The browser's `figure` feature draws an agent's tile: its figure, and its live video face, whose viewer connects with the ICE servers the seat holds for its own call, their relay credential included.
 
 | Package | Job |
 |---|---|

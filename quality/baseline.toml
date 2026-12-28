@@ -13,10 +13,10 @@
 "installedGame" = 71
 
 [function_lines."frontend/src/lib/features/participation/index.ts"]
-"installWith" = 289
+"installWith" = 287
 
 [function_lines."frontend/src/lib/features/participation/page.fixture.ts"]
-"installedParticipation" = 138
+"installedParticipation" = 137
 
 [function_lines."frontend/src/lib/ui/pip.ts"]
 "pictureInPicture" = 68
