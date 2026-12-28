@@ -338,6 +338,7 @@ class TestTheTickCatchesUpALostWake:
     """Another process over the same Redis commits here and wakes nobody."""
 
     async def test_call_515_it_writes_the_frame_another_process_logged(self, link, scheduler, redis_server):
+        """CALL-515."""
         another_process = call_store_over(redis_server)
         _, guest = await host_and_guest(link)
         await another_process.commit(note_logged_for(guest.peer_id, "missed"))
