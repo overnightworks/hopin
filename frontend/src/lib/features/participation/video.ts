@@ -10,13 +10,13 @@ export function agentOfTile(
     return [...shown.keys()].find((agentId) => tileKey(agentId) === key);
 }
 
-/** Holds the video face of each agent, the object a tile's viewer goes by: it stays while its path does, and another one starts another viewer. It is kept from the handlers of the feature that draws the tiles of `shown`, which are therefore installed after this; `tileKey` names an agent's tile, `ownSeat` is the seat each path ends in and `draw` draws an agent's tile anew. */
-export function installAgentVideos<Shown>(
+/** Holds the video face of each agent, the object a tile's viewer goes by: it stays while its path does, and another one starts another viewer. It is kept from the handlers of the feature that draws the tiles of `shown`, which are therefore installed after this; `tileKey` names an agent's tile, `ownSeat` is the seat each path ends in and `redraw` draws the tile of an agent that is still shown anew. */
+export function installAgentVideos(
     core: FeatureCore<ParticipationFrameByType>,
-    shown: ReadonlyMap<string, Shown>,
+    shown: ReadonlyMap<string, unknown>,
     tileKey: (agentId: string) => string,
     ownSeat: () => string,
-    draw: (agent: Shown) => void,
+    redraw: (agentId: string) => void,
 ) {
     const faces = new Map<string, AgentVideo>();
 
@@ -27,11 +27,6 @@ export function installAgentVideos<Shown>(
         }
         const path = `${video}/${ownSeat()}`;
         if (faces.get(agentId)?.path !== path) faces.set(agentId, { path });
-    }
-
-    function redraw(agentId: string) {
-        const agent = shown.get(agentId);
-        if (agent !== undefined) draw(agent);
     }
 
     core.on(PARTICIPATION_SIGNAL.AGENT_JOINED, (frame) => {
@@ -55,7 +50,7 @@ export function installAgentVideos<Shown>(
     core.onSessionLost(() => {
         const lost = [...faces.keys()];
         faces.clear();
-        lost.forEach(redraw);
+        for (const agentId of lost) redraw(agentId);
     });
     core.onAgentVideoEnded((key, code) => {
         const agentId = agentOfTile(shown, tileKey, key);

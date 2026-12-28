@@ -159,7 +159,7 @@ export async function installWith(
     const shown = new Map<string, ShownAgent>();
     // The agents the last offers frame says this seat may send away, by id, each under the row key the frame gave it.
     let hereRows = new Map<string, HereRow>();
-    const videos = installAgentVideos(core, shown, tileKey, () => seatId, draw);
+    const videos = installAgentVideos(core, shown, tileKey, () => seatId, record);
     const capture = seatCapture(core, () => seatId);
     const looks = createLooks(
         (bounds) => core.takePicture(bounds),
@@ -257,7 +257,7 @@ export async function installWith(
 
     // What a frame of an agent states is kept with the agent and drawn on its tile; a frame of an agent that left is
     // dropped, and the answer says whether it was kept.
-    function record(agentId: string, stated: Partial<ShownAgent>) {
+    function record(agentId: string, stated: Partial<ShownAgent> = {}) {
         const agent = shown.get(agentId);
         if (agent === undefined) return false;
         const recorded = { ...agent, ...stated };
