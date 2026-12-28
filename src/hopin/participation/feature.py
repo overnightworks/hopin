@@ -21,7 +21,7 @@ from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
 from hopin.participation.ear_marks import EarMarks, capture_report_in
 from hopin.participation.face_sound import FaceSound
-from hopin.participation.figures import Figure, FigureSource, judge_figure
+from hopin.participation.figures import Figure, TileLooks, judge_figure
 from hopin.participation.frame_rows import FrameRow, end_report_in, frame_row
 from hopin.participation.frames import AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
@@ -67,7 +67,7 @@ from hopin.signaling.frames import PeerId
 from hopin.signaling.transition import NoRoom, RoomView, failure_fields
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from agents.calling import BookEntry
     from agents.member import AcceptInvitationArguments, DeclineInvitationArguments
@@ -129,7 +129,7 @@ class Participation(TransitionFeature):
         wall_clock: Callable[[], float],
         groups_of: GroupsOf,
         listens_to_standing: Callable[[Person], bool],
-        figure_sources: Collection[FigureSource],
+        looks: TileLooks,
         hearing: Hearing,
         voices: VoiceStore,
         held_hearing: HeldHearing,
@@ -142,7 +142,7 @@ class Participation(TransitionFeature):
         self._on_window_changed = on_window_changed
         self._wall_clock = wall_clock
         self._groups_of = groups_of
-        self._figure_sources = figure_sources
+        self._looks = looks
         self._hearing = hearing
         self._held_hearing = held_hearing
         self._places = Places()
@@ -211,7 +211,9 @@ class Participation(TransitionFeature):
 
     @property
     def browser_modules(self) -> tuple[str, ...]:
-        return (FEATURE_NAME, FIGURE_MODULE) if self._figure_sources else (FEATURE_NAME,)
+        """The figure module draws an agent's figure and its video face."""
+        draws = self._looks.figure_sources or self._looks.shows_video
+        return (FEATURE_NAME, FIGURE_MODULE) if draws else (FEATURE_NAME,)
 
     @property
     def signal_types(self) -> Mapping[str, str]:
@@ -411,7 +413,7 @@ class Participation(TransitionFeature):
         shows the figure only when an allowed source holds it, and the agent keeps `voices` for its sentences."""
         room_id = accepted.place.id
         room_ref = room_reference(room_id)
-        verdict = judge_figure(self._figure_sources, figure)
+        verdict = judge_figure(self._looks.figure_sources, figure)
         outcome = await self._transitions.apply(
             room_id, partial(self._accept, person, accepted, verdict, voices), gone=AgentRefusal.STALE_INVITATION
         )

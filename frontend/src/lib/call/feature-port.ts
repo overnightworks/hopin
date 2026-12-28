@@ -51,7 +51,7 @@ export interface AgentSentence {
     sounds?: AgentSounds;
 }
 
-/** What a drawn figure offers the page: `stop` takes the figure away and is the last the drawer reports; `gesture` plays the gesture of that name once, and is dropped while the figure is loading; `frame` takes the framing of that name, which a figure still loading shows once it is drawn; `listen` turns the figure toward the tile of whoever speaks, null toward nobody; `speak` makes the figure speak the sentence, null makes it stop; `think` shows whether its agent thinks; one `listen`, `speak` or `think` given while the figure loads holds once it is drawn. */
+/** What the drawn looks of a tile offer the page: `stop` takes them away and is the last the drawer reports; `gesture` plays the gesture of that name once, and is dropped while the figure is loading; `frame` takes the framing of that name, which a figure still loading shows once it is drawn; `listen` turns the figure toward the tile of whoever speaks, null toward nobody; `speak` makes the figure speak the sentence, null makes it stop; `think` shows whether its agent thinks; one `listen`, `speak` or `think` given while the figure loads holds once it is drawn; `video` gives the tile another face, or none, without drawing its figure again. */
 export interface AgentFigureHandle {
     stop: () => void;
     gesture: (name: string) => void;
@@ -59,20 +59,37 @@ export interface AgentFigureHandle {
     listen: (speaker: Element | null) => void;
     speak: (sentence: AgentSentence | null) => void;
     think: (working: boolean) => void;
+    video: (video: AgentVideoLook | undefined) => void;
 }
 
 /** The same-origin paths of a persona's clips, by the name of the gesture each replaces. */
 export type AgentGestureClips = Readonly<Record<string, string>>;
 
-/** Draws the figure at the same-origin `path` into `host`, with the clips at `gestures` where it has any, behind it the persona's room read from the same-origin path `room` when it has one, seen in the framing named `framing` from its first frame (the figure's own default when none), and reports whether it is `DRAWN` or `ENDED`, an end with the `reason` it ended for; the tile shows its symbol until `DRAWN`. */
-export type AgentFigureDrawer = (
-    host: HTMLElement,
-    path: string,
-    show: (figure: AgentFigure, reason?: string) => void,
-    gestures?: AgentGestureClips,
-    framing?: string,
-    room?: string,
-) => AgentFigureHandle;
+/** An agent's live video face, by the same-origin path this seat starts its viewer at. The object is the look: the same object is the same viewer, and an equal new one starts another, because a resumed seat has lost its viewer. */
+export interface AgentVideo {
+    readonly path: string;
+}
+
+/** A video face with the ICE servers its viewer's media may go through; their relay credential is never logged. */
+export interface AgentVideoLook extends AgentVideo {
+    readonly iceServers: readonly RTCIceServer[];
+}
+
+/** The looks of one tile, the face ahead of the figure: the figure at the same-origin `path`, with the clips at `gestures` where it has any, behind it the persona's room read from the same-origin path `room` when it has one; `framing` names the framing the figure is seen in from its first frame (the figure's own default when none). */
+export interface AgentLooks {
+    readonly figure?: { readonly path: string; readonly gestures?: AgentGestureClips; readonly room?: string };
+    readonly video?: AgentVideoLook;
+    readonly framing?: string;
+}
+
+/** How a tile's looks tell the stage what it shows: `figure` says how the tile stands, `LOADING`, `DRAWN` or `ENDED`, an end of the figure with the `reason` it ended for; `videoEnded` gives the code the face ended with. */
+export interface AgentLooksReports {
+    readonly figure: (figure: AgentFigure, reason?: string) => void;
+    readonly videoEnded: (code: string) => void;
+}
+
+/** Draws the looks into `host` and reports how they stand; the tile shows its symbol until `DRAWN`. */
+export type AgentFigureDrawer = (host: HTMLElement, looks: AgentLooks, reports: AgentLooksReports) => AgentFigureHandle;
 
 /** The switch on an agent's tile that lets the agent hear the person: the tile shows `on` and hands each press, as the value it asks for, to `onChange`; it holds no state of its own. An on switch may carry `notHearingReason`, the sentence that says why the agent does not hear the person right now: the tile shows the switch in the kit's not-hearing look. */
 export type AgentHearing =
@@ -91,7 +108,7 @@ export interface AgentSeeing {
     onChange: (on: boolean) => void;
 }
 
-/** What the stage shows of an agent in the call: a tile with its name, an AI badge and what it is doing; a dialed-in agent also names its sponsor, one with a stated `turnState` shows it beside the name, and one with a figure names the same-origin path that serves it the paths of the clips it brings, the path of the room it is seen in and the framing its agent has taken; a tile with `hearing`, `listening` or `seeing` carries the person's switch for the agent, and a tile with `looking` shows the mark of a look. */
+/** What the stage shows of an agent in the call: a tile with its name, an AI badge and what it is doing; a dialed-in agent also names its sponsor, one with a stated `turnState` shows it beside the name, and one with a figure names the same-origin path that serves it the paths of the clips it brings, the path of the room it is seen in and the framing its agent has taken, and one with a live face names it; a tile with `hearing`, `listening` or `seeing` carries the person's switch for the agent, and a tile with `looking` shows the mark of a look. */
 export interface AgentTile {
     name: string;
     activity: AgentActivity;
@@ -101,6 +118,7 @@ export interface AgentTile {
     gestures?: AgentGestureClips;
     room?: string;
     framing?: string;
+    video?: AgentVideo;
     hearing?: AgentHearing;
     listening?: AgentListening;
     seeing?: AgentSeeing;
@@ -180,10 +198,12 @@ export interface FeatureCore<Frames extends object = object> {
     setLineReaders(link: AgentLink): void;
     /** Show an agent's tile on the stage under its key, beside the people's and taking none of the call's places, until null takes it away. */
     showAgentTile(tile: AgentTile | null, key?: string): void;
-    /** Hand the drawer that draws the figure of each agent tile that names one. The core keeps it and an action on the tile's video layer, which writes the figure's state as `data-figure` and stops the figure when the tile goes or names another path. */
+    /** Hand the drawer that draws the looks of each agent tile that names a figure or a face. The core keeps it and an action on the tile's video layer, which writes their state as `data-figure` and stops them when the tile goes or names neither. */
     drawAgentFigures(drawer: AgentFigureDrawer): void;
     /** Register a handler told, with the key of the agent tile and the reason, each time that tile's figure ends; the tile keeps the reason as `data-figure-end`. */
     onAgentFigureEnded(hook: (key: string, reason: string) => void): void;
+    /** Register a handler told, with the key of the agent tile and the reason, each time that tile's video face ends. */
+    onAgentVideoEnded(hook: (key: string, reason: string) => void): void;
     /** Play the gesture on the figure of the agent tile shown under `key`; dropped when that tile has no drawn figure. */
     gestureAgentFigure(key: string, gesture: string): void;
     /** Show the figure of the agent tile shown under `key` in the framing named `framing`; dropped when that tile has no drawn figure. */

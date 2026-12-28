@@ -14,6 +14,7 @@ from agents.member import LEASE_SECONDS
 
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.feature import Participation
+from hopin.participation.figures import TileLooks
 from hopin.participation.hearing import Hearing
 from hopin.participation.video_looks import VideoLooks
 from hopin.signaling.handler import SignalingHandler
@@ -245,7 +246,7 @@ def handler(
                 on_window_changed=lambda person, room_id: window_changes.append((person, room_id)),
                 wall_clock=wall_clock,
                 groups_of=groups_of,
-                figure_sources=(),
+                looks=TileLooks(figure_sources=()),
                 listens_to_standing=lambda person: person in listeners,
                 hearing=hearing,
                 voices=voices,

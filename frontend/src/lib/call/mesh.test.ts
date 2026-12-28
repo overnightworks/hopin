@@ -117,6 +117,15 @@ describe("loading the ice servers", () => {
         await expect(mesh.loadIceServers()).rejects.toMatchObject({ status: 503 });
     });
 
+    it("reads out the servers it holds, none until they are loaded", async () => {
+        const mesh = await freshMesh();
+        const before = mesh.iceServers();
+
+        await mesh.loadIceServers();
+
+        expect([before, mesh.iceServers()]).toEqual([[], iceServers]);
+    });
+
     it("connects with no servers until they are loaded", async () => {
         const mesh = await freshMesh();
 

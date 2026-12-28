@@ -315,6 +315,12 @@
     width: 100%;
     height: 100%;
 }
+/* A face fills a portrait tile and is shown whole in a landscape one, which would cut its head and chin. */
+@container (orientation: landscape) {
+    .tile .figure-host > video {
+        object-fit: contain;
+    }
+}
 .vid.off[data-figure="drawn"] {
     background: radial-gradient(ellipse 70% 80% at 50% 38%, var(--stage-3), var(--stage-2) 75%);
 }

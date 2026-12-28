@@ -18,7 +18,7 @@ import { type MonitoredConnection, monitorSpeaking } from "#lib/call/speaking.ts
 import { addRemoteTile, removeRemoteTile, showRemoteScreen, showRemoteStream } from "#lib/call/stage-port.ts";
 import { state } from "#lib/call/state.ts";
 
-let rtcConfiguration: RTCConfiguration = { iceServers: [] };
+let rtcConfiguration: RTCConfiguration & { iceServers: RTCIceServer[] } = { iceServers: [] };
 
 export class SignedOutError extends Error {}
 
@@ -29,6 +29,11 @@ export class IceServersUnavailableError extends Error {
         super(`ICE servers answered ${String(status)}`);
         this.status = status;
     }
+}
+
+/** The ICE servers held for this call, none until they are loaded. */
+export function iceServers(): readonly RTCIceServer[] {
+    return rtcConfiguration.iceServers;
 }
 
 export async function loadIceServers(): Promise<void> {

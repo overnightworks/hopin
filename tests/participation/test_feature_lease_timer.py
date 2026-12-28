@@ -3,6 +3,7 @@ from agents.mcp_server.hearing import MemberHearing
 
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.feature import Participation
+from hopin.participation.figures import TileLooks
 from hopin.participation.hearing import Hearing
 from hopin.participation.participants import OwnAccount
 from hopin.participation.person import Person
@@ -63,7 +64,7 @@ def _participation(deadlines, changed, row_key_of):
         wall_clock=lambda: 0.0,
         groups_of=groups_never_read,
         listens_to_standing=lambda person: False,
-        figure_sources=(),
+        looks=TileLooks(figure_sources=()),
         hearing=Hearing(MemberHearingRecord(MemberHearing()), enabled=False),
         voices=VoiceStore(),
         held_hearing=HeldHearingFake(),

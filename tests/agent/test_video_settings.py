@@ -20,6 +20,9 @@ MALFORMED_SETTINGS = [
     pytest.param("HOPIN_VIDEO__ORIGIN", f"http://video.test:8100#{SECRET_SHAPED}", id="an-origin-with-a-fragment"),
     pytest.param("HOPIN_VIDEO__ORIGIN", f"https://{SECRET_SHAPED}.test", id="an-origin-over-https"),
     pytest.param("HOPIN_VIDEO__ORIGIN", f"http://video.test:{SECRET_SHAPED}", id="an-origin-with-a-bad-port"),
+    pytest.param("HOPIN_VIDEO__ORIGIN", f"http://{SECRET_SHAPED}@video.test:8100", id="an-origin-with-userinfo"),
+    pytest.param("HOPIN_VIDEO__ORIGIN", f"http://{SECRET_SHAPED}\n.video.test:8100", id="an-origin-with-a-line-break"),
+    pytest.param("HOPIN_VIDEO__ORIGIN", f"http://{SECRET_SHAPED}\t.video.test:8100", id="an-origin-with-a-tab"),
     pytest.param("HOPIN_VIDEO__AUDIENCE_SCOPE", f"two {SECRET_SHAPED}", id="a-scope-with-a-space"),
     pytest.param("HOPIN_VIDEO__AUDIENCE_SCOPE", "", id="an-empty-scope"),
 ]
