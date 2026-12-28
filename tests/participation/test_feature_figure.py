@@ -97,7 +97,7 @@ class TestTheFigureModule(AtThePeopleRoutesWithVideo):
     )
     def test_only_a_figure_source_or_open_video_sessions_list_the_figure_module(self, scene, modules):
         """CALL-502: The figure module also draws the video face, so a call that opens video sessions lists it.
-        CALL-512: With no figure source and no video sessions the page is told of no figure module."""
+        CALL-516: With no figure source and no video sessions the page is told of no figure module."""
         listed = read_figure(scene, CALL_FEATURES_PATH).json()["features"]
 
         assert [module for module in listed if module in {FEATURE_NAME, FIGURE_MODULE}] == modules
