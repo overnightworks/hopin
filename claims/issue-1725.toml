@@ -1,7 +1,0 @@
-claim_id = "031ddde7cd4149a3996b74c01cf0f6f5"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "34a4892d51f157b139ec1832c86e754d94529baa"
-branch = "claude/issue-1725-no-proxy"
-scope = ["src/hopin/agent/video_session.py", "tests/participation/test_feature_video_looks.py"]
-opened_commit = "951ae4654c81261ddc60ccab574c5d18f6991a69"
