@@ -16,6 +16,7 @@ from hopin.main import BUILD_DIRECTORY, uvicorn_config, uvicorn_options
 from hopin.participation.figure_transport import get_figure_over_https
 from hopin.participation.voice import VoiceStore
 from hopin.signaling import handler as signaling_handler
+from hopin.web.turn_relay import TURN_OVER_HTTPS
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
 from tests.support.served_certificate import ServedCertificate
@@ -32,10 +33,12 @@ if TYPE_CHECKING:
     from webauth.testing import FakeIssuer
 
     from hopin.agent.speech_settings import SpeechService
+    from hopin.agent.video_settings import VideoService
     from hopin.app import CallFeatureBuilder
     from hopin.config.settings import ServerSettings
     from hopin.participation.figures import FigureSource, FigureTransport
     from hopin.stores.shared import SharedStores
+    from hopin.web.turn_relay import TurnCredentialsPost
     from tests.support.sign_in_settings import SignInSettings
 
 LOOPBACK_HOST = "127.0.0.1"
@@ -115,10 +118,14 @@ class LoopbackSignIn:
 
 
 def loopback_sign_in(
-    directory: Path, public_host: str = LOOPBACK_HOST, oidc_issuer: str = TEST_ISSUER
+    directory: Path,
+    public_host: str = LOOPBACK_HOST,
+    oidc_issuer: str = TEST_ISSUER,
+    **settings: str | int | Path | None,
 ) -> LoopbackSignIn:
     """The sign-in of a HopIn that listens on a free loopback port and is reached as `public_host`, which must
-    resolve to the loopback address; its realm is the issuer at `oidc_issuer`."""
+    resolve to the loopback address; its realm is the issuer at `oidc_issuer`, and `settings` are further server
+    settings."""
     listener = bound_loopback_socket()
     port = port_of(listener)
     sign_in = build_sign_in_settings(
@@ -128,6 +135,7 @@ def loopback_sign_in(
         public_origin=f"https://{public_host}:{port}",
         trusted_proxies=LOOPBACK_HOST,
         oidc_issuer=oidc_issuer,
+        **settings,
     )
     return LoopbackSignIn(
         listener, public_host, sign_in, single_process_stores(), build_issuer(sign_in), in_thread_stores()
@@ -142,6 +150,7 @@ def participation_feature(
     hears: bool,
     speaks: bool,
     voices: VoiceStore | None,
+    video: VideoService | None,
 ) -> ParticipationFeature:
     """The participation feature of a HopIn on `loopback`, hearing through `speech` only when `hears` and speaking
     through it only when `speaks`."""
@@ -151,6 +160,7 @@ def participation_feature(
         figure_transport,
         hearing=speech if hears else None,
         speaking=speech if speaks else None,
+        video=video,
         voices=voices or VoiceStore(),
         redis=loopback.shared_stores.async_redis,
         realm=TEST_REALM,
@@ -184,12 +194,15 @@ def running_hopin(
     figure_sources: tuple[FigureSource, ...] = (),
     figure_transport: FigureTransport = get_figure_over_https,
     voices: VoiceStore | None = None,
+    video: VideoService | None = None,
+    turn_transport: TurnCredentialsPost = TURN_OVER_HTTPS,
 ) -> Iterator[RunningServer]:
     """Serve HopIn over https on `loopback`, with the call's feature and participation only when asked for, and with
     the setting that lets agents hear on when `hears` and the one that lets them speak when `speaks`, through `speech`;
     `figure_sources` are where participation may fetch an agent's figure from, through `figure_transport`, and
     `more_call_features` wires further features beside `call_feature`, and `voices` is the store the game's voices
-    and participation's route share.
+    and participation's route share; `video` is the service agents' video sessions open on, and `turn_transport` the
+    TURN provider's side where the settings switch TURN on.
 
     The page comes from `page_build_directory`, so a test can serve a copy it changes, and over
     `certificate` when one is given.
@@ -201,11 +214,16 @@ def running_hopin(
         shared_stores=loopback.shared_stores,
         identity=loopback.stores,
         issuer_calls=issuer_calls(loopback.issuer),
+        turn_transport=turn_transport,
         call_features=(
             *(() if call_feature is None else (call_feature,)),
             *more_call_features,
             *(
-                (participation_feature(loopback, figure_sources, figure_transport, speech, hears, speaks, voices),)
+                (
+                    participation_feature(
+                        loopback, figure_sources, figure_transport, speech, hears, speaks, voices, video
+                    ),
+                )
                 if participation
                 else ()
             ),

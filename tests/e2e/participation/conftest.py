@@ -6,6 +6,7 @@ import pytest
 from speech_client.wire import VoiceId
 
 from hopin.agent.speech_settings import SpeechService
+from hopin.agent.video_settings import VideoService
 from hopin.participation.settings import ParticipationSettings
 from tests.e2e.support.dialed_agent import (
     AGENT_NAME,
@@ -19,7 +20,10 @@ from tests.e2e.support.participation_scene import Scene
 from tests.e2e.support.server import RunningServer, loopback_sign_in, running_hopin
 from tests.e2e.support.speaker import Speaker, speaking_hopin
 from tests.participation.support.figures import SOURCE_PREFIX, FigureOrigin
+from tests.participation.support.video_scene import ESTABLISHED, VIDEO_SCOPE
 from tests.support.callers import callers_of
+from tests.support.fake_turn import FakeTransport, turn_on
+from tests.support.fake_video import FakeVideo
 from tests.support.issuer import grant_groups
 from tests.support.speech_origin import AUDIENCE_SCOPE, UNREACHABLE_HEARING, running_speech_service
 
@@ -161,6 +165,40 @@ def figure_server(
         speech=SpeechService(speech_service.origin, VoiceId.THORSTEN, AUDIENCE_SCOPE),
         figure_sources=ParticipationSettings(figure_sources=[SOURCE_PREFIX]).figure_sources,
         figure_transport=figure_origin,
+    ) as server:
+        yield server
+
+
+@pytest.fixture(scope="module")
+def face_service() -> Iterator[FakeVideo]:
+    """The video service of the server whose agents show a video face, with the look `ESTABLISHED` ready."""
+    service = FakeVideo({ESTABLISHED: True})
+    service.start()
+    yield service
+    service.stop()
+
+
+@pytest.fixture(scope="module")
+def video_server(
+    tmp_path_factory: pytest.TempPathFactory,
+    figure_origin: FigureOrigin,
+    speech_service: FakeSpeechService,
+    face_service: FakeVideo,
+) -> Iterator[RunningServer]:
+    """The `figure_server` with video on: its agents' video sessions open on `face_service`, with TURN switched on."""
+    loopback = loopback_sign_in(
+        tmp_path_factory.mktemp("video-sign-in"), **turn_on(tmp_path_factory.mktemp("video-turn"))
+    )
+    with running_hopin(
+        loopback,
+        tmp_path_factory.mktemp("video-tls"),
+        participation=True,
+        speaks=True,
+        speech=SpeechService(speech_service.origin, VoiceId.THORSTEN, AUDIENCE_SCOPE),
+        figure_sources=ParticipationSettings(figure_sources=[SOURCE_PREFIX]).figure_sources,
+        figure_transport=figure_origin,
+        video=VideoService(face_service.origin, VIDEO_SCOPE),
+        turn_transport=FakeTransport(),
     ) as server:
         yield server
 
