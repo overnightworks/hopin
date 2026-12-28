@@ -151,7 +151,7 @@ class _Feed:
         """End the chain, and have a new task send the clear before anything else."""
         self.close()
         self._clear_due = True
-        self._feed()
+        self._ensure_feeding()
 
     def close(self) -> None:
         """End the chain and the task that fed it."""
@@ -169,7 +169,7 @@ class _Feed:
         for sentence in waiting:
             if sentence.voice.id not in chain.handed:
                 chain.handed[sentence.voice.id] = _Handed(sentence if self._takes(sentence) else None)
-        self._feed()
+        self._ensure_feeding()
 
     def _takes(self, sentence: QueuedSentence) -> bool:
         """Whether the session takes the rate of the sentence's sound; the first one it does not is logged."""
@@ -200,7 +200,7 @@ class _Feed:
         if chain.clear_at is _ClearAt.STOPPED and handed is chain.handed[chain.asked]:
             self.clear()
 
-    def _feed(self) -> None:
+    def _ensure_feeding(self) -> None:
         if self._task is None or self._task.done():
             self._task = asyncio.get_running_loop().create_task(self._send(), name=FEEDING_TASK)
 
