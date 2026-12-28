@@ -648,6 +648,30 @@ class TestTheOpenConnectionHoldsNoToken:
         assert [value for value in held if value in sent.values()] == []
 
 
+class TestTheOpenGoesToTheServiceAlone:
+    def test_a_proxy_named_in_the_environment_gets_no_connection_and_the_session_opens_at_the_service(
+        self, fake_video, monkeypatch
+    ):
+        with socket.create_server(("127.0.0.1", 0)) as proxy:
+            proxy.setblocking(False)
+            for variable in ("ws_proxy", "http_proxy", "https_proxy"):
+                monkeypatch.setenv(variable, f"http://127.0.0.1:{proxy.getsockname()[1]}")
+            for variable in ("no_proxy", "NO_PROXY"):
+                monkeypatch.delenv(variable, raising=False)
+
+            async def open_and_close():
+                opened = await video_session.open_connection(fake_video.origin, ESTABLISHED, {}, [])
+                if isinstance(opened, video_session.OpenedConnection):
+                    await opened.connection.close()
+                return opened
+
+            opened = asyncio.run(open_and_close())
+
+            assert isinstance(opened, video_session.OpenedConnection)
+            with pytest.raises(BlockingIOError):
+                proxy.accept()
+
+
 class TestTheVoiceAndTheAcceptNeverWaitOnVideo:
     @pytest.mark.parametrize("gate", ["health", "exchange", "grant", "turn", "upgrade"])
     def test_call_81_with_a_step_of_the_open_held_back_the_accept_answers_and_the_sentence_plays_at_once(
