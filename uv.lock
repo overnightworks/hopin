@@ -506,9 +506,9 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.123.7" },
     { name = "overnightworks-agents", extras = ["backend", "mcp-client", "mcp-server", "redis"], git = "https://github.com/overnightworks/agents?tag=v0.120.0" },
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
-    { name = "overnightworks-speech-client", git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&tag=v0.38.0" },
+    { name = "overnightworks-speech-client", git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&tag=v0.39.0" },
     { name = "overnightworks-tandem", git = "https://github.com/overnightworks/tandem?tag=v0.22.0" },
-    { name = "overnightworks-video-client", git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.6.0" },
+    { name = "overnightworks-video-client", git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.7.0" },
     { name = "overnightworks-webauth", extras = ["postgres"], git = "https://github.com/overnightworks/webauth?tag=v0.62.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.10" },
@@ -984,8 +984,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-speech-client"
-version = "0.38.0"
-source = { git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&tag=v0.38.0#dd466fbed58dbbd4b4dbb0d4739db12c9d8386cb" }
+version = "0.39.0"
+source = { git = "https://github.com/overnightworks/speech?subdirectory=packages%2Fclient&tag=v0.39.0#10e3fd0b7bc1bdbc2a974faff3c3940dc3b1132c" }
 dependencies = [
     { name = "overnightworks-logline" },
     { name = "pydantic" },
@@ -1003,8 +1003,8 @@ dependencies = [
 
 [[package]]
 name = "overnightworks-video-client"
-version = "0.6.0"
-source = { git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.6.0#b8ab77cd9d27baec57b80263b96a1133fbdaec28" }
+version = "0.7.0"
+source = { git = "https://github.com/overnightworks/video?subdirectory=packages%2Fclient&tag=v0.7.0#5af10eae6bb9b10b0b51ab75dff25a1820bf271c" }
 dependencies = [
     { name = "pydantic" },
 ]
