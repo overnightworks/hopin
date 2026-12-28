@@ -103,7 +103,7 @@ class TestTheFigureModule:
 class TestTheFigureModuleWithVideo(AtThePeopleRoutesWithVideo):
     @pytest.mark.parametrize("sources", [[]])
     def test_video_alone_lists_the_figure_module_too(self, scene):
-        """CALL-501: The figure module also draws the video face, so a call that opens video sessions lists it."""
+        """CALL-502: The figure module also draws the video face, so a call that opens video sessions lists it."""
         listed = read_figure(scene, CALL_FEATURES_PATH).json()["features"]
 
         assert [module for module in listed if module in {FEATURE_NAME, FIGURE_MODULE}] == [

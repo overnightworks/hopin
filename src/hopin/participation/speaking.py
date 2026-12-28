@@ -200,8 +200,9 @@ class Speaking:
     `sound_ended` tells that the sound of a sentence that a hold kept ends at the seats, and `choice_played` that a
     continue or a wordless hold's going on played, with the sentence to play again from its start when no seat heard a
     word of it.
-    `place_freed` tells that the `place_floor` of one of the agents joined in a room, which `joined_in` gives, turned
-    free.
+    `state_changed` tells that what an agent's speaking states changed, maybe with no line: the `place_floor` of one of
+    the agents joined in a room, which `joined_in` gives, turned free, or a wait for the clock's answer to a resume
+    ended.
     `in_own_turn` runs a step of an agent's queue, such as showing a started sentence, without holding its speaker's
     answer back behind a browser's blocked write; each step finds whether an end or a stop came first."""
 
@@ -219,7 +220,7 @@ class Speaking:
         choice_played: Callable[[DialedAgent, QueuedSentence | None], Coroutine[None, None, None]],
         in_own_turn: Callable[[DialedAgent, Coroutine[None, None, None]], None],
         joined_in: Callable[[str], list[DialedAgent]],
-        place_freed: Callable[[DialedAgent], None],
+        state_changed: Callable[[DialedAgent], None],
     ) -> None:
         self._voices = voices
         self._deadlines = deadlines
@@ -235,8 +236,9 @@ class Speaking:
         self._sound_ended = sound_ended
         self._choice_played = choice_played
         self._in_own_turn = in_own_turn
+        self._state_changed = state_changed
         self._queues: dict[str, SpeakingQueue] = {}
-        self._place_floors = PlaceFloors(lambda room_id: _floors_of(self._queues_in(room_id)), joined_in, place_freed)
+        self._place_floors = PlaceFloors(lambda room_id: _floors_of(self._queues_in(room_id)), joined_in, state_changed)
 
     async def speak(
         self,
@@ -427,11 +429,14 @@ class Speaking:
         hold_id = queue.hold_id
         heard_text = None if started is None else started.text
         # The floor's hold is over while a resume is asked, and its place still says how far the sentence was heard.
-        place = queue.floor.place if queue.asked_resume is not None else hold_place(heard_text, None)
+        resume_waits = queue.asked_resume is not None
+        place = queue.floor.place if resume_waits else hold_place(heard_text, None)
         stopped = queue.floor.stop(interrupted, place, told_changes)
         if isinstance(stopped, StopSpeakingRefusal):
             return stopped
         self._end_stopped(queue, hold_id, stopped)
+        if resume_waits:
+            self._state_changed(agent)
         return DroppedSpeaking(dropped=True) if stopped.cut is None else stopped.cut
 
     def _end_stopped(self, queue: SpeakingQueue, hold_id: str | None, stopped: Drop[WaitingSentence]) -> None:
@@ -485,9 +490,10 @@ class Speaking:
         return queue is not None and queue.floor.hold_id == hold_id and queue.floor.may_go_on
 
     def plays(self, agent: DialedAgent) -> bool:
-        """Whether a sentence of the agent plays now: not one that waits, is held or is still being rendered."""
+        """Whether a sentence of the agent plays now: not one that waits, is held, waits for the clock to go on or is
+        still being rendered."""
         queue = self._queues.get(agent.agent_id)
-        return queue is not None and (queue.floor.plays or queue.finishing is not None)
+        return queue is not None and queue.asked_resume is None and (queue.floor.plays or queue.finishing is not None)
 
     def is_speaking(self, agent: DialedAgent) -> bool:
         """Whether a sentence of the agent plays, waits or is still being rendered, which counts as waiting."""
@@ -637,6 +643,7 @@ class Speaking:
             return
         queue.asked_resume = None
         self._resume(agent, queue, question.sentence, replays=question.replays)
+        self._state_changed(agent)
         _resolve(question.answer, None)
         self._in_own_turn(agent, self._choice_played(agent, question.sentence if question.replays else None))
 
@@ -781,6 +788,7 @@ class Speaking:
         if line is not None:
             self._ended(agent, line, SentenceEnd.CUT)
         if asked is not None:
+            self._state_changed(agent)
             _resolve(asked.answer, None)
             self._in_own_turn(agent, self._choice_played(agent, None))
             if queue.floor.waiting:

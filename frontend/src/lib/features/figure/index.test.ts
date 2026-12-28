@@ -160,7 +160,7 @@ describe("a figure on an agent's tile", () => {
         },
     );
 
-    it("CALL-501, CALL-503: hands the step the video look before the figure, muted before anything else", async () => {
+    it("CALL-502, CALL-504: hands the step the video look before the figure, muted before anything else", async () => {
         const { looks } = await drawn({ video: VIDEO, framing: "upperBody" });
 
         expect(looks).toEqual([VIDEO_LOOK, { kind: "figure", path: FIGURE_PATH }]);
@@ -168,13 +168,13 @@ describe("a figure on an agent's tile", () => {
         expect(look.mute.mock.invocationCallOrder[0]).toBeLessThan(look.frame.mock.invocationCallOrder[0] ?? 0);
     });
 
-    it("CALL-501: hands the step a video look alone for a tile without a figure", async () => {
+    it("CALL-502: hands the step a video look alone for a tile without a figure", async () => {
         const { looks } = await drawn({ video: VIDEO, noFigure: true });
 
         expect(looks).toEqual([VIDEO_LOOK]);
     });
 
-    it("CALL-502: orders a new video look ahead of the same figure look", async () => {
+    it("CALL-503: orders a new video look ahead of the same figure look", async () => {
         const { video, looks } = await drawn({ video: VIDEO });
         const next = { ...VIDEO, path: "/api/participation/video/a1/other" };
 
@@ -188,7 +188,7 @@ describe("a figure on an agent's tile", () => {
         expect(ordered?.[1]).toBe(looks[1]);
     });
 
-    it("CALL-502: orders the figure alone when the video look is gone", async () => {
+    it("CALL-503: orders the figure alone when the video look is gone", async () => {
         const { video, looks } = await drawn({ video: VIDEO });
 
         video(undefined);
@@ -199,7 +199,7 @@ describe("a figure on an agent's tile", () => {
     it.each<[LookEnd, VIDEO_END]>([
         ["unloaded", VIDEO_END.UNLOADED],
         ["closed", VIDEO_END.CLOSED],
-    ])("CALL-501: sends the video's code alone for a face that ended as %s before it was shown", async (end, code) => {
+    ])("CALL-502: sends the video's code alone for a face that ended as %s before it was shown", async (end, code) => {
         const { tell, looks, shown, videoEnds } = await drawn({ video: VIDEO });
         tell({ state: "shown", look: lookOf(looks, "figure"), carriesVoice: false });
 
@@ -208,7 +208,7 @@ describe("a figure on an agent's tile", () => {
         expect([shown, videoEnds]).toEqual([[AGENT_FIGURE.DRAWN], [code]]);
     });
 
-    it("CALL-502: says the tile loads again when a shown face ends, and ends it when nothing is left", async () => {
+    it("CALL-503: says the tile loads again when a shown face ends, and ends it when nothing is left", async () => {
         const { tell, looks, shown, videoEnds } = await drawn({ video: VIDEO });
         tell({ state: "shown", look: lookOf(looks, "video"), carriesVoice: true });
 
@@ -221,7 +221,7 @@ describe("a figure on an agent's tile", () => {
         ]);
     });
 
-    it("CALL-501: ends a tile whose face alone ended before it was shown", async () => {
+    it("CALL-502: ends a tile whose face alone ended before it was shown", async () => {
         const { tell, looks, shown } = await drawn({ video: VIDEO, noFigure: true });
 
         tell({ state: "ended", look: lookOf(looks, "video"), reason: "closed", wasShown: false });
@@ -230,7 +230,7 @@ describe("a figure on an agent's tile", () => {
         expect(shown).toEqual([AGENT_FIGURE.ENDED]);
     });
 
-    it("CALL-502: sends nothing for the late end of a replaced face, which still leaves the tile", async () => {
+    it("CALL-503: sends nothing for the late end of a replaced face, which still leaves the tile", async () => {
         const { tell, looks, video, shown, videoEnds } = await drawn({ video: VIDEO });
         tell({ state: "shown", look: lookOf(looks, "video"), carriesVoice: true });
         video({ ...VIDEO });

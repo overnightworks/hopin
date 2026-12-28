@@ -20,14 +20,14 @@ async function seatedWithFace() {
 }
 
 describe("an agent's video face", () => {
-    it("CALL-501: names the face on the tile under the seat's own path, and none for an agent without one", async () => {
+    it("CALL-502: names the face on the tile under the seat's own path, and none for an agent without one", async () => {
         const { page, face } = await seatedWithFace();
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined("a2"));
 
         expect([face(), page.tiles.get("agent-a2")?.video]).toEqual([{ path: `${VIDEO}/${ME}` }, undefined]);
     });
 
-    it("CALL-501: names a face told after the agent joined", async () => {
+    it("CALL-502: names a face told after the agent joined", async () => {
         const page = await installedParticipation();
         page.seat(true);
         page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, joined());
@@ -37,7 +37,7 @@ describe("an agent's video face", () => {
         expect(page.tiles.get(AGENT_TILE)?.video).toEqual({ path: `${VIDEO}/${ME}` });
     });
 
-    it("CALL-502: keeps one look object while the path is the same, and drops it when the session ends", async () => {
+    it("CALL-503: keeps one look object while the path is the same, and drops it when the session ends", async () => {
         const { page, face } = await seatedWithFace();
         const first = face();
 
@@ -48,7 +48,7 @@ describe("an agent's video face", () => {
         expect([repeated === first, face()]).toEqual([true, undefined]);
     });
 
-    it("CALL-502: names a new look object after a resume, for the park ended the seat's viewer", async () => {
+    it("CALL-503: names a new look object after a resume, for the park ended the seat's viewer", async () => {
         const { page, face } = await seatedWithFace();
         const first = face();
 
@@ -59,7 +59,7 @@ describe("an agent's video face", () => {
         expect(face()).not.toBe(first);
     });
 
-    it("CALL-502: drops the face of a lost seat, and names the new seat's path on the next join", async () => {
+    it("CALL-503: drops the face of a lost seat, and names the new seat's path on the next join", async () => {
         const { page, face } = await seatedWithFace();
 
         page.loseSeat();
@@ -72,7 +72,7 @@ describe("an agent's video face", () => {
         expect([lost, afterLive, face()]).toEqual([undefined, undefined, { path: `${VIDEO}/${ME}` }]);
     });
 
-    it("CALL-502: tells the server why a face ended, with the id of its agent", async () => {
+    it("CALL-503: tells the server why a face ended, with the id of its agent", async () => {
         const { page } = await seatedWithFace();
 
         page.endVideo(AGENT_TILE, VIDEO_END.CLOSED);

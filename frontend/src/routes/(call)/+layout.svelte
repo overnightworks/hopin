@@ -1,6 +1,7 @@
 <script lang="ts">
     import { AccountMenu, LegalLinks, Marked } from "overnightworks-design";
     import { onMount } from "svelte";
+    import { fromAction } from "svelte/attachments";
     import type { LayoutProps } from "./$types";
     import { DELIVERY } from "#lib/call/lines.ts";
     import { LEGAL_LINKS } from "#lib/legal.ts";
@@ -125,7 +126,7 @@
 </div>
 
 <!-- prettier-ignore -->
-<main class="end page" class:hidden={screens.current !== SCREEN.END} data-screen="end">
+<main class={["end page", screens.current !== SCREEN.END && "hidden"]} data-screen="end">
     <div class="topbar">
         <div class="brand"><span class="brand-mark"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="13" height="11" rx="2.8"/><path d="M15.5 10.4l4.6-2.6a.9.9 0 0 1 1.4.8v6.8a.9.9 0 0 1-1.4.8l-4.6-2.6"/></svg></span>{words["call.brandName"]}</div>
         <button type="button" class="av av-btn account-button" aria-label={words["end.accountButton"]} aria-expanded="false" aria-controls="accountMenu">{#if avatarInitials() === ""}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.4 3.3-5.2 6.5-5.2s5.8 1.8 6.5 5.2"/></svg>{:else}{avatarInitials()}{/if}</button>
@@ -149,7 +150,7 @@
 {#snippet typed({ text }: { text: string })}<span class="as-typed">{text}</span>{/snippet}
 
 <!-- prettier-ignore -->
-<main class="home page" class:hidden={screens.current !== SCREEN.HOME} data-screen="home">
+<main class={["home page", screens.current !== SCREEN.HOME && "hidden"]} data-screen="home">
     <div class="topbar">
         <div class="brand"><span class="brand-mark"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="13" height="11" rx="2.8"/><path d="M15.5 10.4l4.6-2.6a.9.9 0 0 1 1.4.8v6.8a.9.9 0 0 1-1.4.8l-4.6-2.6"/></svg></span>{words["call.brandName"]}</div>
         <button type="button" class="av av-btn account-button" aria-label={words["home.accountButton"]} aria-expanded="false" aria-controls="accountMenu">{#if avatarInitials() === ""}<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.4 3.3-5.2 6.5-5.2s5.8 1.8 6.5 5.2"/></svg>{:else}{avatarInitials()}{/if}</button>
@@ -162,7 +163,7 @@
 </main>
 
 <!-- prettier-ignore -->
-<main class="prejoin page" class:hidden={screens.current !== SCREEN.PREJOIN} data-screen="prejoin">
+<main class={["prejoin page", screens.current !== SCREEN.PREJOIN && "hidden"]} data-screen="prejoin">
     <div class="topbar">
         <button id="prejoinHomeBtn" class="brand brand-button" type="button" onclick={goHome}><span class="brand-mark"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="13" height="11" rx="2.8"/><path d="M15.5 10.4l4.6-2.6a.9.9 0 0 1 1.4.8v6.8a.9.9 0 0 1-1.4.8l-4.6-2.6"/></svg></span>{words["call.brandName"]}</button>
         <button id="prejoinBackBtn" class="iconbtn ghost" type="button" onclick={goHome} aria-label={words["prejoin.backButton"]}><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
@@ -171,39 +172,39 @@
     </div>
     <div class="prejoin-main">
         <div class="preview">
-            <video id="prejoinVideo" autoplay muted playsinline class:hidden={!ownPicture.showsVideo} use:ownPictureMedia={ownPicture.delivery}></video>
-            <div id="prejoinPlaceholder" class="vid off" class:hidden={ownPicture.showsVideo}><span class="av"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.4 3.3-5.2 6.5-5.2s5.8 1.8 6.5 5.2"/></svg></span></div>
-            <p id="prejoinMessage" class="preview-msg" class:hidden={prejoin.failureMessage === ""}>{prejoin.failureMessage}</p>
+            <video id="prejoinVideo" autoplay muted playsinline class={{ hidden: !ownPicture.showsVideo }} {@attach fromAction(ownPictureMedia, () => ownPicture.delivery)}></video>
+            <div id="prejoinPlaceholder" class={["vid off", ownPicture.showsVideo && "hidden"]}><span class="av"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.4 3.3-5.2 6.5-5.2s5.8 1.8 6.5 5.2"/></svg></span></div>
+            <p id="prejoinMessage" class={["preview-msg", prejoin.failureMessage === "" && "hidden"]}>{prejoin.failureMessage}</p>
             <div class="preview-ctl">
-                <button id="prejoinMicBtn" class="cb" class:off={!prejoin.isMicrophoneOn} type="button" aria-label={words["prejoin.muteButton"]} aria-pressed={!prejoin.isMicrophoneOn} disabled={isPrejoinInert()} onclick={prejoinMicrophoneClicked}><svg class="icon shows-on" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><svg class="icon shows-off" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9.5V6a3 3 0 0 0-5.6-1.5M9 9v2.5a3 3 0 0 0 4.6 2.5M18.5 11a6.5 6.5 0 0 1-1 3.4M5.5 11a6.5 6.5 0 0 0 10 5.5M12 17.5V21M4 4l16 16"/></svg></button>
-                <button id="prejoinCamBtn" class="cb" class:off={!prejoin.isCameraOn} type="button" aria-label={words["prejoin.cameraOffButton"]} aria-pressed={!prejoin.isCameraOn} disabled={isPrejoinInert()} onclick={() => void prejoinCameraClicked()}><svg class="icon shows-on" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="13" height="11" rx="2.8"/><path d="M15.5 10.4l4.6-2.6a.9.9 0 0 1 1.4.8v6.8a.9.9 0 0 1-1.4.8l-4.6-2.6"/></svg><svg class="icon shows-off" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6.5h4.7a2.8 2.8 0 0 1 2.8 2.8v3.2M15.5 15.2a2.8 2.8 0 0 1-2.8 2.3H5.3a2.8 2.8 0 0 1-2.8-2.8V9.3a2.8 2.8 0 0 1 2-2.7M15.5 10.4l4.6-2.6a.9.9 0 0 1 1.4.8v6.8a.9.9 0 0 1-.5.8M3 3l18 18"/></svg></button>
+                <button id="prejoinMicBtn" class={["cb", !prejoin.isMicrophoneOn && "off"]} type="button" aria-label={words["prejoin.muteButton"]} aria-pressed={!prejoin.isMicrophoneOn} disabled={isPrejoinInert()} onclick={prejoinMicrophoneClicked}><svg class="icon shows-on" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><svg class="icon shows-off" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9.5V6a3 3 0 0 0-5.6-1.5M9 9v2.5a3 3 0 0 0 4.6 2.5M18.5 11a6.5 6.5 0 0 1-1 3.4M5.5 11a6.5 6.5 0 0 0 10 5.5M12 17.5V21M4 4l16 16"/></svg></button>
+                <button id="prejoinCamBtn" class={["cb", !prejoin.isCameraOn && "off"]} type="button" aria-label={words["prejoin.cameraOffButton"]} aria-pressed={!prejoin.isCameraOn} disabled={isPrejoinInert()} onclick={() => void prejoinCameraClicked()}><svg class="icon shows-on" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="13" height="11" rx="2.8"/><path d="M15.5 10.4l4.6-2.6a.9.9 0 0 1 1.4.8v6.8a.9.9 0 0 1-1.4.8l-4.6-2.6"/></svg><svg class="icon shows-off" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6.5h4.7a2.8 2.8 0 0 1 2.8 2.8v3.2M15.5 15.2a2.8 2.8 0 0 1-2.8 2.3H5.3a2.8 2.8 0 0 1-2.8-2.8V9.3a2.8 2.8 0 0 1 2-2.7M15.5 10.4l4.6-2.6a.9.9 0 0 1 1.4.8v6.8a.9.9 0 0 1-.5.8M3 3l18 18"/></svg></button>
             </div>
         </div>
         <div class="self-row"><span class="av av-28"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.4 3.3-5.2 6.5-5.2s5.8 1.8 6.5 5.2"/></svg></span><b>{ownRowName()}</b></div>
         <div class="prejoin-side">
             <h2 id="prejoinHeading">{prejoinTexts().heading}</h2>
-            <p id="prejoinSub" class="prejoin-sub" class:hidden={prejoinTexts().subLine === ""}>{prejoinTexts().subLine}</p>
+            <p id="prejoinSub" class={["prejoin-sub", prejoinTexts().subLine === "" && "hidden"]}>{prejoinTexts().subLine}</p>
             <button id="prejoinStartBtn" class="button button-primary button-block button-lg" type="button" disabled={isPrejoinInert()} onclick={startClicked}>{startLabel()}</button>
         </div>
     </div>
 </main>
 
 <!-- prettier-ignore -->
-<main class="call" class:hidden={screens.current !== SCREEN.CALL} data-screen="call">
+<main class={["call", screens.current !== SCREEN.CALL && "hidden"]} data-screen="call">
     <div class="stage" id="stage" data-count={stageTileCount()} data-surface={isStripStage() ? "" : undefined}>
         <div class="ctop">
             <div class="left">
                 <div id="status" class={"status status-" + statusLine.type}>{statusLine.text}</div>
-                <span id="lockIndicator" class="tag-glass" class:hidden={!lockTag.isShown}><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg>{words["call.lockedTag"]}</span>
+                <span id="lockIndicator" class={["tag-glass", !lockTag.isShown && "hidden"]}><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg>{words["call.lockedTag"]}</span>
             </div>
-            <span id="participantCount" class="tag-glass" class:hidden={!participantCount.isShown} aria-label={words["call.participantCountLabel"]}><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.4 3.3-5.2 6.5-5.2s5.8 1.8 6.5 5.2M15.8 4.7a3.5 3.5 0 0 1 0 6.6M18 14.6c2 .7 3.2 2.4 3.5 4.9"/></svg><span class="num">{participantCount.count}</span></span>
+            <span id="participantCount" class={["tag-glass", !participantCount.isShown && "hidden"]} aria-label={words["call.participantCountLabel"]}><svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.4 3.3-5.2 6.5-5.2s5.8 1.8 6.5 5.2M15.8 4.7a3.5 3.5 0 0 1 0 6.6M18 14.6c2 .7 3.2 2.4 3.5 4.9"/></svg><span class="num">{participantCount.count}</span></span>
         </div>
         <div id="videoGrid" class="grid">
             <div class="tiles">
-                <div bind:clientWidth={ownTileWidth} bind:clientHeight={ownTileHeight} class="tile self mirror" class:placed={chairStyles.has(OWN_TILE_ID)} {@attach atChair(OWN_TILE_ID)} id={OWN_TILE_ID} {@attach pictureInPicture}>
-                    <video id="localVideo" autoplay muted playsinline class:hidden={!ownPicture.showsVideo} use:ownPictureMedia={ownPicture.delivery}></video>
-                    <div id="localPlaceholder" class="vid off" class:hidden={ownPicture.showsVideo}><span class="av"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.4 3.3-5.2 6.5-5.2s5.8 1.8 6.5 5.2"/></svg></span></div>
-                    <span class="name"><span class="muted" class:hidden={!ownPicture.muted}><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9.5V6a3 3 0 0 0-5.6-1.5M9 9v2.5a3 3 0 0 0 4.6 2.5M18.5 11a6.5 6.5 0 0 1-1 3.4M5.5 11a6.5 6.5 0 0 0 10 5.5M12 17.5V21M4 4l16 16"/></svg></span><span class="name-text">{words["call.ownTileName"]}</span></span>
+                <div bind:clientWidth={ownTileWidth} bind:clientHeight={ownTileHeight} class={["tile self mirror", chairStyles.has(OWN_TILE_ID) && "placed"]} {@attach atChair(OWN_TILE_ID)} id={OWN_TILE_ID} {@attach pictureInPicture}>
+                    <video id="localVideo" autoplay muted playsinline class={{ hidden: !ownPicture.showsVideo }} {@attach fromAction(ownPictureMedia, () => ownPicture.delivery)}></video>
+                    <div id="localPlaceholder" class={["vid off", ownPicture.showsVideo && "hidden"]}><span class="av"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.7-3.4 3.3-5.2 6.5-5.2s5.8 1.8 6.5 5.2"/></svg></span></div>
+                    <span class="name"><span class={["muted", !ownPicture.muted && "hidden"]}><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9.5V6a3 3 0 0 0-5.6-1.5M9 9v2.5a3 3 0 0 0 4.6 2.5M18.5 11a6.5 6.5 0 0 1-1 3.4M5.5 11a6.5 6.5 0 0 0 10 5.5M12 17.5V21M4 4l16 16"/></svg></span><span class="name-text">{words["call.ownTileName"]}</span></span>
                     <HearingMarks marks={hearingMarksOf(null)} tile={{ width: ownTileWidth, height: ownTileHeight, placed: chairStyles.has(OWN_TILE_ID) }} words={data.kitWords} />
                 </div>
                 <Tiles />

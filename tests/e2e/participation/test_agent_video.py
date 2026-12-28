@@ -149,7 +149,7 @@ def loaded_paths(page: Page) -> set[str]:
 def test_a_face_stands_over_the_figure_and_gives_way_to_it_when_its_peer_closes(
     scene_of: Callable[[dict[str, Any]], Scene], reports: Callable[[], list[str]], face_service: FakeVideo
 ) -> None:
-    """CALL-501, CALL-502, CALL-503: Each seat shows the agent's face, silent, and returns to the figure when its
+    """CALL-502, CALL-503, CALL-504: Each seat shows the agent's face, silent, and returns to the figure when its
     viewer's peer closes, which that seat alone reports, and its viewer ends."""
     scene = scene_of(DESKTOP)
     ended_before = len(face_service.ends)
@@ -176,7 +176,7 @@ def test_a_face_stands_over_the_figure_and_gives_way_to_it_when_its_peer_closes(
 def test_an_agent_without_a_figure_shows_its_symbol_again_when_its_face_ends(
     scene_of: Callable[[dict[str, Any]], Scene], face_service: FakeVideo
 ) -> None:
-    """CALL-501: A face alone stands over the symbol and gives the symbol back when it ends; when the agent is sent
+    """CALL-502: A face alone stands over the symbol and gives the symbol back when it ends; when the agent is sent
     away, a seat that still shows the face asks for its viewer's end."""
     scene = scene_of(DESKTOP)
     scene.member_adds_and_the_agent_accepts(looks=LOOKS[:1])
@@ -201,7 +201,7 @@ def test_an_agent_without_a_figure_shows_its_symbol_again_when_its_face_ends(
 
 
 def test_a_person_who_joins_late_is_shown_the_face(scene_of: Callable[[dict[str, Any]], Scene]) -> None:
-    """CALL-501, CALL-502: A seat that takes its place while the agent's session is open shows its face."""
+    """CALL-502, CALL-503: A seat that takes its place while the agent's session is open shows its face."""
     scene = scene_of(DESKTOP)
     scene.member_adds_and_the_agent_accepts(looks=LOOKS)
     expect_face(scene.member.locator(AGENT_TILE))
@@ -215,7 +215,7 @@ def test_a_person_who_joins_late_is_shown_the_face(scene_of: Callable[[dict[str,
 def test_a_refused_viewer_leaves_the_figure_and_is_reported(
     scene_of: Callable[[dict[str, Any]], Scene], reports: Callable[[], list[str]]
 ) -> None:
-    """CALL-501: A route that refuses the viewer leaves the figure on the tile, and each seat reports the face's end
+    """CALL-502: A route that refuses the viewer leaves the figure on the tile, and each seat reports the face's end
     once."""
     scene = scene_of(DESKTOP)
 
@@ -232,7 +232,7 @@ def test_a_refused_viewer_leaves_the_figure_and_is_reported(
 def test_a_seat_that_parks_and_resumes_starts_a_new_viewer(
     scene_of: Callable[..., Scene], reports: Callable[[], list[str]]
 ) -> None:
-    """CALL-502: A resumed seat shows the face through a new viewer, and the end of the one the park took says
+    """CALL-503: A resumed seat shows the face through a new viewer, and the end of the one the park took says
     nothing."""
     tap = SignalingTap()
     scene = scene_of(DESKTOP, before_owner_joins=lambda page: page.route_web_socket("**/ws", tap.relay))
@@ -252,7 +252,7 @@ def test_a_seat_that_parks_and_resumes_starts_a_new_viewer(
 def test_with_video_off_no_file_that_holds_videos_code_is_requested(
     scene_of: Callable[[dict[str, Any]], Scene],
 ) -> None:
-    """CALL-501: Without a video origin the seats show the figure, start no viewer and never request video's code."""
+    """CALL-502: Without a video origin the seats show the figure, start no viewer and never request video's code."""
     scene = scene_of(DESKTOP)
 
     scene.member_adds_and_the_agent_accepts(looks=LOOKS)

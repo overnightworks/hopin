@@ -150,6 +150,32 @@ async def resume_asked(participation, hops, call, clock, scheduler, render=LONG,
     return room_id, await continuing(participation, room_id)
 
 
+async def resume_asked_under_a_record(
+    participation, hops, call, member_hearing, clock, scheduler, render, *, heard_seconds, arrives=None
+):
+    """`resume_asked` for `Guten Tag` with a record of the talk-over that stands, so the window says whether it
+    plays."""
+
+    async def plays_for_a_while():
+        if arrives is not None:
+            await arrives()
+        await scheduler.advance(PLAYED_BEFORE_THE_HOLD)
+
+    room_id = await a_record_that_outlives_the_talk_over(
+        participation,
+        hops,
+        call,
+        member_hearing,
+        "Guten Tag",
+        render,
+        heard_seconds=heard_seconds,
+        arrives=plays_for_a_while,
+    )
+    await ends_a_turn_with_a_word(participation, hops, call[1].peer_id)
+    clock.waits.add("resume")
+    return room_id, await continuing(participation, room_id)
+
+
 class TestAStartThatWaits:
     async def test_speak_answers_and_the_seats_are_told_the_sentence_only_at_the_clocks_answer(
         self, participation, call, sentence_clock
@@ -470,6 +496,115 @@ class TestAResumeThatWaits:
         await answers(sentence_clock.resumes[0])
 
         assert sounds(host) == [VOICE.value, HELD.value, CONTINUED.value]
+
+    @pytest.mark.parametrize(
+        "heard_seconds",
+        [pytest.param(0.4, id="a part was heard"), pytest.param(0.0, id="nothing was heard")],
+    )
+    async def test_call_101_501_the_window_reads_that_it_plays_and_is_told_only_at_the_clocks_answer(
+        self, participation, hops, call, scheduler, sentence_clock, member_hearing, window_changes, heard_seconds
+    ):
+        """CALL-101, CALL-501."""
+        room_id, _ = await resume_asked_under_a_record(
+            participation,
+            hops,
+            call,
+            member_hearing,
+            sentence_clock,
+            scheduler,
+            marked(WORDS, duration_ms=LONG_MS),
+            heard_seconds=heard_seconds,
+        )
+        waiting = standing(participation, room_id)
+        window_changes.clear()
+
+        await answers(sentence_clock.resumes[0])
+
+        assert (waiting, standing(participation, room_id), (GUEST, room_id) in window_changes) == (
+            (None, False),
+            (None, True),
+            True,
+        )
+
+    @pytest.mark.parametrize(
+        ("heard_seconds", "lines"),
+        [
+            pytest.param(0.4, [("Guten", True, True)], id="a part was heard"),
+            pytest.param(0.0, [], id="nothing was heard"),
+        ],
+    )
+    async def test_call_501_a_stop_in_the_wait_tells_the_window(
+        self,
+        participation,
+        hops,
+        call,
+        scheduler,
+        sentence_clock,
+        member_hearing,
+        window_changes,
+        heard_seconds,
+        lines,
+    ):
+        """CALL-501."""
+        room_id, _ = await resume_asked_under_a_record(
+            participation,
+            hops,
+            call,
+            member_hearing,
+            sentence_clock,
+            scheduler,
+            marked(WORDS, duration_ms=LONG_MS),
+            heard_seconds=heard_seconds,
+        )
+        window_changes.clear()
+
+        await participation.stop_speaking(GUEST, room_id)
+
+        assert (
+            standing(participation, room_id),
+            window_texts(participation, GUEST, room_id),
+            (GUEST, room_id) in window_changes,
+        ) == ((None, False), lines, True)
+
+    @pytest.mark.parametrize("heard_seconds", [pytest.param(0.4, id="heard"), pytest.param(0.0, id="unheard")])
+    @pytest.mark.parametrize(
+        ("waiting_texts", "plays"),
+        [pytest.param((), False, id="nothing waits"), pytest.param(("Zwei",), True, id="the queue goes on")],
+    )
+    async def test_call_501_a_stream_that_breaks_off_in_the_wait_tells_the_window(
+        self,
+        participation,
+        hops,
+        call,
+        scheduler,
+        sentence_clock,
+        member_hearing,
+        window_changes,
+        heard_seconds,
+        waiting_texts,
+        plays,
+    ):
+        """CALL-501."""
+        streamed = StreamedSentence()
+        room_id, _ = await resume_asked_under_a_record(
+            participation,
+            hops,
+            call,
+            member_hearing,
+            sentence_clock,
+            scheduler,
+            streamed.render,
+            heard_seconds=heard_seconds,
+            arrives=lambda: streamed.marked(WORDS),
+        )
+        for text in waiting_texts:
+            await waiting_to_speak(participation, text, room_id=room_id)
+        window_changes.clear()
+
+        await streamed.breaks_off()
+        await until_every_other_task_is_blocked()
+
+        assert (standing(participation, room_id), (GUEST, room_id) in window_changes) == ((None, plays), True)
 
     async def test_call_238_a_sentence_nobody_heard_plays_again_only_at_the_clocks_answer(
         self, participation, hops, call, sentence_clock

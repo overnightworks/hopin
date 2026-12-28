@@ -1,6 +1,7 @@
 <script lang="ts">
     import { HearingSwitch, loadKitWords, TurnState, type KitWords } from "overnightworks-design";
     import { onMount, untrack } from "svelte";
+    import { fromAction } from "svelte/attachments";
     import { qualityPill, remoteMedia } from "#lib/ui/stage-media.ts";
     import { language, words } from "#lib/words.ts";
     import { AGENT_ACTIVITY } from "#lib/call/feature-port.ts";
@@ -61,19 +62,16 @@
     <div
         bind:clientWidth={remoteTileWidths[tile.id]}
         bind:clientHeight={remoteTileHeights[tile.id]}
-        class="tile"
-        class:speaking={tile.isSpeaking}
-        class:placed={chairStyles.has(tileIdOf(tile.id))}
+        class={["tile", tile.isSpeaking && "speaking", chairStyles.has(tileIdOf(tile.id)) && "placed"]}
         {@attach atChair(tileIdOf(tile.id))}
         id={tileIdOf(tile.id)}
     >
         <video
             id={"video-" + tile.id}
-            autoplay
-            class:hidden={!tile.showsVideo}
-            use:remoteMedia={{ participantId: tile.id, delivery: tile.streamDelivery }}
+            class={{ hidden: !tile.showsVideo }}
+            {@attach fromAction(remoteMedia, () => ({ participantId: tile.id, delivery: tile.streamDelivery }))}
         ></video>
-        <div class="vid off" class:hidden={tile.showsVideo} id={"placeholder-" + tile.id}>
+        <div class={["vid off", tile.showsVideo && "hidden"]} id={"placeholder-" + tile.id}>
             <span class="av">
                 <svg
                     class="icon"
@@ -90,8 +88,11 @@
             </span>
         </div>
         <!-- prettier-ignore -->
-        <span class="name"><span class="muted" class:hidden={!tile.isMuted}><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9.5V6a3 3 0 0 0-5.6-1.5M9 9v2.5a3 3 0 0 0 4.6 2.5M18.5 11a6.5 6.5 0 0 1-1 3.4M5.5 11a6.5 6.5 0 0 0 10 5.5M12 17.5V21M4 4l16 16"/></svg></span><span class="wave" class:hidden={!tile.isSpeaking} aria-hidden="true"><i></i><i></i><i></i></span><span class="name-text">{tile.name}</span></span>
-        <div class="connection-quality" use:qualityPill={{ participantId: tile.id, delivery: tile.qualityDelivery }}>
+        <span class="name"><span class={["muted", !tile.isMuted && "hidden"]}><svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 9.5V6a3 3 0 0 0-5.6-1.5M9 9v2.5a3 3 0 0 0 4.6 2.5M18.5 11a6.5 6.5 0 0 1-1 3.4M5.5 11a6.5 6.5 0 0 0 10 5.5M12 17.5V21M4 4l16 16"/></svg></span><span class={["wave", !tile.isSpeaking && "hidden"]} aria-hidden="true"><i></i><i></i><i></i></span><span class="name-text">{tile.name}</span></span>
+        <div
+            class="connection-quality"
+            {@attach fromAction(qualityPill, () => ({ participantId: tile.id, delivery: tile.qualityDelivery }))}
+        >
             <div class="quality-bar"></div>
             <div class="quality-bar"></div>
             <div class="quality-bar"></div>
@@ -111,27 +112,29 @@
     </div>
 {/each}
 {#each [...agentTiles] as [key, agent] (key)}
-    {@const tileClass = "tile agent activity-" + agent.activity}
-    {@const tileId = tileIdOf(key)}
-    {@const tileLabel = ACTIVITY_LABEL[agent.activity]({ name: agent.name })}
-    {@const narrow = isNarrowTile(agentTileWidths[key])}
-    {@const keeps = agent.keepDays === undefined ? undefined : kitWords?.["aiMark.keeps"](agent.keepDays)}
-    {@const inOneRow =
+    {const tileClass = $derived("tile agent activity-" + agent.activity)}
+    {const tileId = $derived(tileIdOf(key))}
+    {const tileLabel = $derived(ACTIVITY_LABEL[agent.activity]({ name: agent.name }))}
+    {const narrow = $derived(isNarrowTile(agentTileWidths[key]))}
+    {const keeps = $derived(agent.keepDays === undefined ? undefined : kitWords?.["aiMark.keeps"](agent.keepDays))}
+    {const inOneRow = $derived(
         !isStripStage() &&
-        (Number(agentTileWidths[key]) < SPACIOUS_TILE_WIDTH || Number(agentTileHeights[key]) < STACKED_CHIPS_HEIGHT)}
-    {@const chips = compactChips({
-        figured: agent.figure !== undefined || agent.video !== undefined,
-        narrow,
-        spacious: Number(agentTileWidths[key]) >= SPACIOUS_TILE_WIDTH,
-        seeing: agent.seeing !== undefined,
-        inOneRow,
-    })}
+            (Number(agentTileWidths[key]) < SPACIOUS_TILE_WIDTH ||
+                Number(agentTileHeights[key]) < STACKED_CHIPS_HEIGHT),
+    )}
+    {const chips = $derived(
+        compactChips({
+            figured: agent.figure !== undefined || agent.video !== undefined,
+            narrow,
+            spacious: Number(agentTileWidths[key]) >= SPACIOUS_TILE_WIDTH,
+            seeing: agent.seeing !== undefined,
+            inOneRow,
+        }),
+    )}
     <div
         bind:clientWidth={agentTileWidths[key]}
         bind:clientHeight={agentTileHeights[key]}
-        class={tileClass}
-        class:chips-in-a-row={inOneRow}
-        class:speaking={agent.activity === AGENT_ACTIVITY.SPEAKING}
+        class={[tileClass, inOneRow && "chips-in-a-row", agent.activity === AGENT_ACTIVITY.SPEAKING && "speaking"]}
         id={tileId}
         role="status"
         aria-label={tileLabel}
@@ -139,14 +142,14 @@
     >
         <div
             class="vid off"
-            use:agentFigure={{
+            {@attach fromAction(agentFigure, () => ({
                 key,
                 path: agent.figure,
                 gestures: agent.gestures,
                 room: agent.room,
                 framing: agent.framing,
                 video: agent.video,
-            }}
+            }))}
         >
             <span class="av">
                 <svg
@@ -167,7 +170,7 @@
             <span class="agent-activity" aria-hidden="true"><i></i><i></i><i></i></span>
         </div>
         {#if kitWords !== undefined && (agent.hearing !== undefined || agent.listening !== undefined || agent.seeing !== undefined)}
-            <div class="hear-set" class:narrow={narrow && !inOneRow}>
+            <div class={["hear-set", narrow && !inOneRow && "narrow"]}>
                 {#if agent.hearing !== undefined}
                     <HearingSwitch
                         kind="hear"
@@ -179,7 +182,7 @@
                 {/if}
                 <div class="hear-row">
                     {#if agent.listening !== undefined}
-                        <div class="listen-slot" class:beside-consents={agent.seeing !== undefined}>
+                        <div class={["listen-slot", agent.seeing !== undefined && "beside-consents"]}>
                             <HearingSwitch
                                 kind="listen"
                                 on={agent.listening.on}
@@ -223,8 +226,8 @@
                 </svg>
             </span>
         {/if}
-        <span class="name" class:stated={agent.turnState !== undefined}>
-            <span class="wave" class:hidden={agent.activity !== AGENT_ACTIVITY.SPEAKING} aria-hidden="true">
+        <span class={["name", agent.turnState !== undefined && "stated"]}>
+            <span class={["wave", agent.activity !== AGENT_ACTIVITY.SPEAKING && "hidden"]} aria-hidden="true">
                 <i></i><i></i><i></i>
             </span><span class="name-text">{agent.name}</span><span class="ai-badge">
                 {words["tile.aiBadge"]}

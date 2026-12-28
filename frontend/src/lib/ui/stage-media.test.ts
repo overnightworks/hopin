@@ -57,6 +57,21 @@ describe("own picture action", () => {
     });
 });
 
+// These two videos carry a person's voice and a shared screen's sound, so muting either would silence the call.
+describe("received video actions", () => {
+    it.each(["remoteMedia", "screenMedia"] as const)(
+        "%s starts its video by itself and leaves it audible",
+        async (action) => {
+            const media = await freshStageMedia();
+            const video = document.createElement("video");
+
+            media[action](video, { participantId: "a", delivery: 0 });
+
+            expect([video.autoplay, video.muted]).toEqual([true, false]);
+        },
+    );
+});
+
 describe("own picture action in a component", () => {
     it("assigns the stream once per delivery, the same stream again included", () => {
         const assigned = vi.fn();
@@ -457,7 +472,7 @@ describe("an agent tile's chips in a component", () => {
     );
 
     it.each(chips)(
-        "CALL-504: makes the $switch chip compact for a tile that names a video face, as for one that names a figure",
+        "CALL-505: makes the $switch chip compact for a tile that names a video face, as for one that names a figure",
         async (chip) => {
             const withFace = await chipOf(chip, undefined, { path: "/api/participation/video/a1/me" });
 

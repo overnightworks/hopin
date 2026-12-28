@@ -608,7 +608,7 @@ describe("an agent tile's figure", () => {
 
     const VIDEO = { path: "/api/participation/video/a1/me" };
 
-    it("CALL-501: draws a tile with a video face and no figure, and hands the drawer the ICE servers", async () => {
+    it("CALL-502: draws a tile with a video face and no figure, and hands the drawer the ICE servers", async () => {
         const { agentFigure, drawAgentFigures } = await freshStage();
         const { drawer, started } = drawerOf();
         drawAgentFigures(drawer);
@@ -623,7 +623,7 @@ describe("an agent tile's figure", () => {
         ]);
     });
 
-    it("CALL-502: hands a new video object on without drawing afresh, and nothing for the same one", async () => {
+    it("CALL-503: hands a new video object on without drawing afresh, and nothing for the same one", async () => {
         const { agentFigure, drawAgentFigures } = await freshStage();
         const { drawer, started } = drawerOf();
         drawAgentFigures(drawer);
@@ -642,7 +642,7 @@ describe("an agent tile's figure", () => {
         ]);
     });
 
-    it("CALL-502: stops the tile once neither a figure nor a face is left", async () => {
+    it("CALL-503: stops the tile once neither a figure nor a face is left", async () => {
         const { agentFigure, drawAgentFigures } = await freshStage();
         const { drawer, started } = drawerOf();
         drawAgentFigures(drawer);
@@ -654,7 +654,7 @@ describe("an agent tile's figure", () => {
         expect([started[0]?.stop.mock.calls.length, host.dataset.figure]).toEqual([1, undefined]);
     });
 
-    it("CALL-502: hands the code a face ended with to the video hook with the tile's key", async () => {
+    it("CALL-503: hands the code a face ended with to the video hook with the tile's key", async () => {
         const { agentFigure, drawAgentFigures, onAgentVideoEnded } = await freshStage();
         const { drawer, started } = drawerOf();
         drawAgentFigures(drawer);

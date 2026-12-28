@@ -18,7 +18,7 @@
 </script>
 
 {#if marks.length > 0}
-    <div class="ear-marks" class:in-a-row={form === "ear-row"} class:below-icon={form === "below-icon"}>
+    <div class={["ear-marks", form === "ear-row" && "in-a-row", form === "below-icon" && "below-icon"]}>
         {#each marks as mark (mark.key)}
             <EarMark agent={mark.agent} notHearingReason={mark.notHearingReason} {person} {compact} {words} />
         {/each}

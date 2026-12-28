@@ -179,6 +179,18 @@ def tls_server(app: FastAPI, settings: ServerSettings, certificate: ServedCertif
 
 
 @contextmanager
+def served_hopin(app: FastAPI, loopback: LoopbackSignIn, certificate: ServedCertificate) -> Iterator[RunningServer]:
+    """Serve the app built on `loopback` over https, under `certificate`, until the block ends."""
+    with (
+        quick_session_rechecks(),
+        serving(tls_server(app, loopback.sign_in.settings, certificate), loopback.listener),
+    ):
+        yield RunningServer(
+            f"https://{loopback.host}:{loopback.port}", installed_web_auth_config(app), loopback.stores, loopback.issuer
+        )
+
+
+@contextmanager
 def running_hopin(
     loopback: LoopbackSignIn,
     tls_directory: Path,
@@ -229,15 +241,5 @@ def running_hopin(
             ),
         ),
     )
-    with (
-        quick_session_rechecks(),
-        serving(
-            tls_server(
-                app, loopback.sign_in.settings, certificate or ServedCertificate.write(tls_directory, (LOOPBACK_HOST,))
-            ),
-            loopback.listener,
-        ),
-    ):
-        yield RunningServer(
-            f"https://{loopback.host}:{loopback.port}", installed_web_auth_config(app), loopback.stores, loopback.issuer
-        )
+    with served_hopin(app, loopback, certificate or ServedCertificate.write(tls_directory, (LOOPBACK_HOST,))) as server:
+        yield server
