@@ -41,6 +41,9 @@ export function installAgentVideos<Shown>(
         keep(frame.agent_id, frame.video);
         redraw(frame.agent_id);
     });
+    core.on(PARTICIPATION_SIGNAL.AGENT_LEFT, (frame) => {
+        faces.delete(frame.agent_id);
+    });
     // A resume has lost the seat's viewers, which the server ended when it parked: each face is a new one.
     core.onSessionLive(() => {
         for (const [agentId, face] of faces) {

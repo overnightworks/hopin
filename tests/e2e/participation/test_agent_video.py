@@ -231,8 +231,7 @@ def test_a_refused_viewer_leaves_the_figure_and_is_reported(
 def test_a_seat_that_parks_and_resumes_starts_a_new_viewer(
     scene_of: Callable[..., Scene], reports: Callable[[], list[str]]
 ) -> None:
-    """CALL-503: A resumed seat shows the face through a new viewer, and the end of the one the park took says
-    nothing."""
+    """CALL-503: A resumed seat shows the face through a new viewer."""
     tap = SignalingTap()
     scene = scene_of(DESKTOP, before_owner_joins=lambda page: page.route_web_socket("**/ws", tap.relay))
     scene.member_adds_and_the_agent_accepts(looks=LOOKS)
