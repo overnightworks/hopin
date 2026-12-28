@@ -605,15 +605,21 @@ def standing(participation, room_id, person=GUEST):
     return hold_id(window), None if record is None else record.playing
 
 
-async def a_record_that_outlives_the_talk_over(participation, hops, call, member_hearing):
-    """The room where Eins plays an hour, the host began speaking before it and the guest has held the agent: the host's
-    voice lasting joins the record, but only the guest's turn holds, so the record stands when a choice plays."""
+async def a_record_that_outlives_the_talk_over(
+    participation, hops, call, member_hearing, text="Eins", render=LONG, *, heard_seconds=0.0, arrives=None
+):
+    """The room where `text` plays an hour, the host began speaking before it and the guest has held the agent: the
+    host's voice lasting joins the record, but only the guest's turn holds, so the record stands when a choice plays.
+    `arrives` runs while the sentence plays, and the seats report `heard_seconds` of it."""
     host, guest, *_ = call
     hears_the_host(member_hearing, call)
     room_id = room_of(host)
     participation.person_started(await hops.of(host.peer_id))
-    await speak(participation, "Eins", room_id=room_id, render=LONG)
-    await talks_over(participation, hops, room_id, guest.peer_id, seats=(host, guest))
+    await speak(participation, text, room_id=room_id, render=render)
+    if arrives is not None:
+        await arrives()
+    await talks_over(participation, hops, room_id, guest.peer_id)
+    await seats_stop(host, guest, played_seconds=heard_seconds)
     await participation.voice_lasted(room_id, host.peer_id)
     return room_id
 
