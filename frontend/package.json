@@ -37,7 +37,7 @@
         "overnightworks-video-browser": "https://github.com/overnightworks/video/releases/download/v0.6.0/overnightworks-video-browser-0.6.0.tgz",
         "prettier": "^3.10.3",
         "prettier-plugin-svelte": "^4.2.0",
-        "svelte": "^5.61.1",
+        "svelte": "^5.63.0",
         "svelte-check": "^4.8.1",
         "typescript": "^6.0.0",
         "typescript-eslint": "^8.76.0",
