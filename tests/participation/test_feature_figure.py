@@ -47,7 +47,9 @@ from tests.participation.support.figures import (
     redirect,
 )
 from tests.participation.support.tool_calls import call_in
+from tests.participation.support.video_scene import AtThePeopleRoutesWithVideo
 from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED, TOOLS_LIST_CHANGED
+from tests.support.fake_turn import FakeTransport
 
 pytestmark = pytest.mark.integration
 
@@ -84,16 +86,18 @@ def is_active(scene):
     return [item["state"] for item in scene.standings()] == ["active"]
 
 
-class TestTheFigureModule:
+class TestTheFigureModule(AtThePeopleRoutesWithVideo):
     @pytest.mark.parametrize(
-        ("sources", "modules"),
+        ("sources", "turn_provider", "modules"),
         [
-            pytest.param([SOURCE_PREFIX], [FEATURE_NAME, FIGURE_MODULE], id="a source allowed"),
-            pytest.param([], [FEATURE_NAME], id="no source allowed"),
+            pytest.param([SOURCE_PREFIX], None, [FEATURE_NAME, FIGURE_MODULE], id="an allowed source lists it"),
+            pytest.param([], FakeTransport(), [FEATURE_NAME, FIGURE_MODULE], id="video sessions open lists it"),
+            pytest.param([], None, [FEATURE_NAME], id="no source and TURN off lists none"),
         ],
     )
-    def test_the_page_installs_the_figure_module_only_when_a_figure_source_is_allowed(self, scene, modules):
-        """CALL-56: Only a call with an allowed figure source lists the figure module the page installs."""
+    def test_only_a_figure_source_or_open_video_sessions_list_the_figure_module(self, scene, modules):
+        """CALL-502: The figure module also draws the video face, so a call that opens video sessions lists it.
+        CALL-516: With no figure source and no video sessions the page is told of no figure module."""
         listed = read_figure(scene, CALL_FEATURES_PATH).json()["features"]
 
         assert [module for module in listed if module in {FEATURE_NAME, FIGURE_MODULE}] == modules

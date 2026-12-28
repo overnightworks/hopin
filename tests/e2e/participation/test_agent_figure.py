@@ -13,7 +13,12 @@ from speech_client.wire import Sound
 from hopin.agent.tools import CALL_KIND
 from hopin.participation.figures import CLIP_FILES
 from hopin.participation.vocabulary import FIGURE_MODULE, VOICE_PATH, FigureMood
-from tests.e2e.support.client_manifest import entry_of, urls_of_the_chunks_of, urls_of_the_chunks_shared_within
+from tests.e2e.support.client_manifest import (
+    LOADED_FILES,
+    entry_of,
+    urls_of_the_chunks_of,
+    urls_of_the_chunks_shared_within,
+)
 from tests.e2e.support.dialed_agent import AGENT_TILE, OWN_TILE, room_of_link
 from tests.e2e.support.drawn_figure import (
     DRAWABLE,
@@ -40,7 +45,6 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.e2e
 
-LOADED_FILES = "() => performance.getEntriesByType('resource').map((entry) => entry.name)"
 # The clip passes figure v0.8.0's own checks and holds the right upper arm straight up for eight seconds, far past the
 # length of figure's own wave.
 HOLDING_WAVE = (FIGURE_FILES / "holding_wave.vrma").read_bytes()
@@ -210,7 +214,7 @@ def test_a_failed_figure_leaves_the_symbol_and_no_canvas(
 def test_with_figures_off_no_file_that_holds_the_figure_code_is_requested(
     scene_of: Callable[[dict[str, Any]], Scene], e2e_server: RunningServer
 ) -> None:
-    """CALL-56: Without a figure source the page never requests the figure chunk, whoever has a figure to name."""
+    """CALL-516: Without a figure source the page never requests the figure chunk, whoever has a figure to name."""
     scene = scene_of(DESKTOP)
 
     scene.member_adds_and_the_agent_accepts(looks=[figure_look(UNDRAWABLE_URL, UNDRAWABLE)])

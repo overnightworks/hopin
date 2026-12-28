@@ -12,10 +12,12 @@ import {
     type AgentFigureHandle,
     type AgentGestureClips,
     type AgentTile,
+    type AgentVideo,
     type HearingMark,
     type TilePlacement,
 } from "#lib/call/feature-port.ts";
 import type { ConnectionQuality, RemoteMediaState } from "#lib/call/stage-port.ts";
+import { iceServers } from "#lib/call/mesh.ts";
 import { state } from "#lib/call/state.ts";
 import type { FeatureView } from "#lib/ui/chat.svelte.ts";
 import { chairStyle } from "#lib/ui/chairs.ts";
@@ -187,7 +189,7 @@ export function compactChips(tile: {
     };
 }
 
-// The call core draws no figure itself: the feature that does hands over its drawer, and a tile without one or without a path stays as it is.
+// The call core draws no figure itself: the feature that does hands over its drawer, and a tile without one or without a figure and a face stays as it is.
 let figureDrawer: AgentFigureDrawer | null = null;
 
 export function drawAgentFigures(drawer: AgentFigureDrawer) {
@@ -198,6 +200,12 @@ let figureEndedHook: ((key: string, reason: string) => void) | null = null;
 
 export function onAgentFigureEnded(hook: (key: string, reason: string) => void) {
     figureEndedHook = hook;
+}
+
+let videoEndedHook: ((key: string, reason: string) => void) | null = null;
+
+export function onAgentVideoEnded(hook: (key: string, reason: string) => void) {
+    videoEndedHook = hook;
 }
 
 let ownSpeaking = false;
@@ -232,17 +240,48 @@ export function setOwnSpeaking(speaking: boolean) {
 
 interface AgentFigureSpot {
     key: string;
-    path: string | undefined;
+    path?: string;
     gestures?: AgentGestureClips;
     room?: string;
     framing?: string;
+    video?: AgentVideo;
 }
 
-/** A Svelte action on an agent tile's video layer: `data-figure` holds how its figure stands, `data-figure-end` why it ended, and a new path draws afresh; the clips and the room go with the path they came with. */
+/** The face with the ICE servers the call holds, which its viewer is made with. */
+function videoLookOf(video: AgentVideo | undefined) {
+    return video && { path: video.path, iceServers: iceServers() };
+}
+
+/** Draws the looks the tile names, which report to `host` and to the hooks under the tile's key. */
+function drawLooks(drawer: AgentFigureDrawer, host: HTMLElement, spot: AgentFigureSpot): AgentFigureHandle {
+    const { key, path, gestures, room, framing, video } = spot;
+    return drawer(
+        host,
+        {
+            figure: path === undefined ? undefined : { path, gestures, room },
+            video: videoLookOf(video),
+            framing,
+        },
+        {
+            figure: (state, reason) => {
+                host.dataset.figure = state;
+                if (reason === undefined) return;
+                host.dataset.figureEnd = reason;
+                figureEndedHook?.(key, reason);
+            },
+            videoEnded: (code) => {
+                videoEndedHook?.(key, code);
+            },
+        },
+    );
+}
+
+/** A Svelte action on an agent tile's video layer: `data-figure` holds how its figure or face stands, `data-figure-end` why its figure ended, and a new figure path draws afresh; the clips and the room go with the path they came with, and another face object goes to the looks already drawn. */
 export function agentFigure(host: HTMLElement, spot: AgentFigureSpot) {
     // The key is the tile's own and never changes while its action lives.
     const { key } = spot;
     let drawnPath = spot.path;
+    let drawnVideo = spot.video;
     let drawn: AgentFigureHandle | null = null;
 
     function stop() {
@@ -252,38 +291,31 @@ export function agentFigure(host: HTMLElement, spot: AgentFigureSpot) {
     }
 
     function draw(spotted: AgentFigureSpot) {
-        const { path: figure, gestures, room, framing } = spotted;
+        const { path, video } = spotted;
         stop();
         delete host.dataset.figureEnd;
-        if (figureDrawer === null || figure === undefined) {
+        if (figureDrawer === null || (path === undefined && video === undefined)) {
             delete host.dataset.figure;
             return;
         }
         host.dataset.figure = AGENT_FIGURE.LOADING;
-        drawn = figureDrawer(
-            host,
-            figure,
-            (state, reason) => {
-                host.dataset.figure = state;
-                if (reason === undefined) return;
-                host.dataset.figureEnd = reason;
-                figureEndedHook?.(key, reason);
-            },
-            gestures,
-            framing,
-            room,
-        );
+        drawn = drawLooks(figureDrawer, host, spotted);
         keepDrawnFigure(key, drawn);
         refreshListening();
     }
 
     draw(spot);
     return {
-        // Svelte calls update with the unchanged path whenever the tile's entry re-renders; only a new path draws afresh.
+        // Svelte calls update with the unchanged path and face whenever the tile's entry re-renders; only a new path
+        // draws afresh.
         update(next: AgentFigureSpot) {
-            if (next.path === drawnPath) return;
+            const redrawn = next.path !== drawnPath;
+            if (!redrawn && next.video === drawnVideo) return;
             drawnPath = next.path;
-            draw(next);
+            drawnVideo = next.video;
+            // A tile that drew nothing yet, or has neither a figure nor a face left, is drawn or cleared whole.
+            if (redrawn || drawn === null || (next.path === undefined && next.video === undefined)) draw(next);
+            else drawn.video(videoLookOf(next.video));
         },
         destroy: stop,
     };

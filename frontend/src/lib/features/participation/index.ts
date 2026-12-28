@@ -19,6 +19,7 @@ import {
     redrawKeepingFocus,
     turnStateOf,
 } from "./offers.svelte.ts";
+import { agentOfTile, installAgentVideos } from "./video.ts";
 import { createAgentVoices, type AgentVoices, type PlayerFactory } from "./voice.ts";
 import {
     HEARING_CAPTURE_PARAMETER,
@@ -86,6 +87,15 @@ function tileKey(agentId: string) {
     return `agent-${agentId}`;
 }
 
+/** Tells the server the closed code the figure of an agent's tile ended with. */
+function reportFigureEnds(core: FeatureCore<ParticipationFrameByType>, shown: ReadonlyMap<string, ShownAgent>) {
+    core.onAgentFigureEnded((key, code) => {
+        const agentId = agentOfTile(shown, tileKey, key);
+        if (agentId === undefined) return;
+        core.send({ type: PARTICIPATION_SIGNAL.AGENT_FIGURE_ENDED, agent_id: agentId, code });
+    });
+}
+
 /** The hearing switch of an agent's tile, absent until the server's record of it came; the reason shows only on a switch that is on. */
 function hearingSwitch(
     on: boolean | undefined,
@@ -149,6 +159,7 @@ export async function installWith(
     const shown = new Map<string, ShownAgent>();
     // The agents the last offers frame says this seat may send away, by id, each under the row key the frame gave it.
     let hereRows = new Map<string, HereRow>();
+    const videos = installAgentVideos(core, shown, tileKey, () => seatId, record);
     const capture = seatCapture(core, () => seatId);
     const looks = createLooks(
         (bounds) => core.takePicture(bounds),
@@ -196,6 +207,7 @@ export async function installWith(
                 sponsor: frame.sponsor,
                 keepDays: frame.keep_days,
                 figure: frame.figure,
+                video: videos.of(frame.agent_id),
                 gestures: frame.gestures,
                 room: frame.room,
                 framing: framing ?? frame.framing,
@@ -245,7 +257,7 @@ export async function installWith(
 
     // What a frame of an agent states is kept with the agent and drawn on its tile; a frame of an agent that left is
     // dropped, and the answer says whether it was kept.
-    function record(agentId: string, stated: Partial<ShownAgent>) {
+    function record(agentId: string, stated: Partial<ShownAgent> = {}) {
         const agent = shown.get(agentId);
         if (agent === undefined) return false;
         const recorded = { ...agent, ...stated };
@@ -416,11 +428,7 @@ export async function installWith(
     core.on(PARTICIPATION_SIGNAL.AGENT_REFUSED, (frame) => {
         offersView.refusal = frame.reason;
     });
-    core.onAgentFigureEnded((key, code) => {
-        const agentId = [...shown.keys()].find((id) => tileKey(id) === key);
-        if (agentId === undefined) return;
-        core.send({ type: PARTICIPATION_SIGNAL.AGENT_FIGURE_ENDED, agent_id: agentId, code });
-    });
+    reportFigureEnds(core, shown);
     followCore(core, capture, shown);
     core.onCallEnded(() => {
         looks.end();
