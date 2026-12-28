@@ -1,9 +1,6 @@
 """A seat's viewer of an agent's face at HopIn's real routes, relayed to a fake video service on a loopback port under a
 fake issuer and a fake TURN provider."""
 
-import asyncio
-
-import anyio
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 from video_client.wire import AUTHORIZATION_HEADER, MAX_OFFER_BYTES, WORKLOAD_TOKEN_HEADER, RefusalCode
@@ -50,10 +47,6 @@ def face(scene, fake_video):
     return session, video_token
 
 
-def settle(scene):
-    scene.call.client.portal.call(asyncio.sleep, 0)
-
-
 def leaves_the_call(scene, viewer, seat_changes):
     seat_changes_by(scene, seat_changes, lambda: viewer.seat.drop(code=1000))
 
@@ -82,7 +75,7 @@ def parks_and_resumes(scene, viewer, seat_changes):
 def is_erased(scene, viewer, seat_changes):
     answer = erase(scene.call.client, viewer.subject, people_token(scene.call.issuer))
     assert answer.status_code == 200
-    settle(scene)
+    scene.call.run_until_blocked()
 
 
 # An id no agent joined under.
@@ -343,7 +336,7 @@ class TestOneViewerASeat(AtThePeopleRoutesWithVideo):
         path = viewers_of(scene.joined["agent_id"], viewer.seat.participant_id)
         with scene.call.held_post(path, sign_headers(viewer.login), first=OFFER_SDP[:9], rest=OFFER_SDP[9:]) as third:
             scene.call.client.portal.call(third.hand_over)
-            scene.call.client.portal.call(anyio.wait_all_tasks_blocked)
+            scene.call.run_until_blocked()
             fake_video.ending.set()
 
         assert (second.answer().status_code, third.status, len(fake_video.offers), fake_video.ended_viewers()) == (
@@ -626,7 +619,7 @@ class TestTheSeatsGoingEndsItsViewers(AtThePeopleRoutesWithVideo):
 
         session.wait_until_closed()
         assert server_log.wait_for(ENDED_EVENT, timeout=10)
-        settle(scene)
+        scene.call.run_until_blocked()
         assert (session_ended_reasons(server_log), errors_of(server_log)) == (
             [VideoFailure.VIEWER_UNDELIVERED.value],
             [],
@@ -648,7 +641,7 @@ class TestTheSeatsGoingEndsItsViewers(AtThePeopleRoutesWithVideo):
         fake_video.ending.set()
 
         assert server_log.wait_for(ENDED_EVENT, timeout=10)
-        scene.call.client.portal.call(anyio.wait_all_tasks_blocked)
+        scene.call.run_until_blocked()
         assert ([line["outcome"] for line in server_log.events(ENDED_EVENT)], errors_of(server_log)) == (["ok"], [])
 
 

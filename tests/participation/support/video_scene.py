@@ -1,7 +1,6 @@
 """The scene of an agent that accepts with a video look: the audience its session's token is exchanged for, the accept
 that opens the session, the same agent's accept in a second call, and a further seat that watches the agent's face."""
 
-import asyncio
 import secrets
 import threading
 from dataclasses import dataclass
@@ -122,7 +121,7 @@ def two_openings_on_one_exchange(scene, looks, openings_started):
     second.start()
     assert openings_started.acquire(timeout=10)
     assert openings_started.acquire(timeout=10)
-    scene.call.client.portal.call(asyncio.sleep, 0)
+    scene.call.run_until_blocked()
 
     def go_on():
         hold.release.set()
@@ -179,10 +178,14 @@ class Watcher:
 
 
 def watcher(scene):
-    """A further person takes a seat in the owner's call."""
+    """A further person takes a seat in the owner's call; returns once the app has handled the join."""
     subject = f"watcher-{secrets.token_hex(4)}"
     _, login = scene.call.member(subject=subject, groups=())
-    return Watcher(subject, login, scene.call.seat(login, scene.owner.room_id))
+    seat = scene.call.seat(login, scene.owner.room_id)
+    # The join logs on a thread, which the app counts as blocked, so only the answer to a later frame says it is done.
+    seat.settle_as_guest()
+    scene.call.run_until_blocked()
+    return Watcher(subject, login, seat)
 
 
 def viewers_of(agent_id, seat_id):
