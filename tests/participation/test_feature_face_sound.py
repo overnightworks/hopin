@@ -405,6 +405,18 @@ class TestFeeding:
         assert (await new_face.fed(), await other_face.fed()) == ([whole(pcm("c"))], [whole(pcm("b"))])
 
 
+async def nothing_more(scheduler, face):
+    """The hold's clear is out already."""
+
+
+async def its_word_end_passes(scheduler, face):
+    await played(scheduler, face, 0.45)
+
+
+async def the_service_stops_it(scheduler, face):
+    await face.play_stopped()
+
+
 async def stop(participation, room, call):
     await participation.stop_speaking(GUEST, room)
 
@@ -491,7 +503,9 @@ class TestClears:
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         await played(scheduler, face, 0.25)
         rendered = asyncio.Event()
-        second = asyncio.create_task(speak(participation, "Zwei", room_id=room, render=still_rendering(rendered, made_by=voiced(pcm("b")))))
+        second = asyncio.create_task(
+            speak(participation, "Zwei", room_id=room, render=still_rendering(rendered, made_by=voiced(pcm("b"))))
+        )
         await face.settled()
 
         await talks_over(participation, hops, room, call[1].peer_id)
@@ -501,25 +515,51 @@ class TestClears:
         assert await face.fed() == [whole(pcm("a")), CLEAR]
         second.cancel()
 
+    @pytest.mark.parametrize(
+        ("first_seconds", "marks", "until_the_clear", "stopped_at", "fed_as_the_hold_ends"),
+        [
+            (2.0, (), nothing_more, 0.0, []),
+            (2.0, WORD_END_MARKS, its_word_end_passes, 0.4, []),
+            (0.3, (), the_service_stops_it, 0.3, [whole(pcm("b"))]),
+        ],
+        ids=["cleared_at_once", "cleared_at_the_word_end", "cleared_at_its_stopped"],
+    )
     async def test_call_510_a_sentence_rendered_into_a_hold_is_fed_at_its_start_alone(
-        self, participation, scheduler, hops, call, room, agent, open_face
+        self,
+        participation,
+        scheduler,
+        hops,
+        call,
+        room,
+        agent,
+        open_face,
+        first_seconds,
+        marks,
+        until_the_clear,
+        stopped_at,
+        fed_as_the_hold_ends,
     ):
         """CALL-510."""
         host, guest, *_ = call
         face = await open_face(agent)
-        sound = pcm("a", 2.0)
-        await speak(participation, "Eins", room_id=room, render=voiced(sound))
+        sound = pcm("a", first_seconds)
+        await speak(participation, "Guten Tag", room_id=room, render=voiced(sound, marks))
         rendered = asyncio.Event()
-        second = asyncio.create_task(speak(participation, "Zwei", room_id=room, render=still_rendering(rendered, made_by=voiced(pcm("b")))))
+        second = asyncio.create_task(
+            speak(participation, "Zwei", room_id=room, render=still_rendering(rendered, made_by=voiced(pcm("b"))))
+        )
         await face.settled()
         await talks_over(participation, hops, room, guest.peer_id)
 
         rendered.set()
+        assert [taken for taken in await face.fed() if taken != CLEAR] == [whole(sound)]
+        await until_the_clear(scheduler, face)
         assert await face.fed() == [whole(sound), CLEAR]
         await turn_ends(participation, hops, guest.peer_id)
-        await seats_stop(host, guest, played_seconds=0.0)
+        await played(scheduler, face, 0.3)
+        await seats_stop(host, guest, played_seconds=stopped_at)
 
-        assert await face.fed() == [whole(sound), CLEAR]
+        assert await face.fed() == [whole(sound), CLEAR, *fed_as_the_hold_ends]
         await played(scheduler, face, 2.1)
         assert await face.fed() == [whole(sound), CLEAR, whole(pcm("b"))]
         await second
