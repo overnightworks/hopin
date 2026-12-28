@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
     AGENT_ACTIVITY,
@@ -610,6 +610,13 @@ describe("an agent tile's figure", () => {
 
     it("CALL-502: draws a tile with a video face and no figure, and hands the drawer the ICE servers", async () => {
         const { agentFigure, drawAgentFigures } = await freshStage();
+        const { loadIceServers } = await import("#lib/call/mesh.ts");
+        const servers = [{ urls: "turn:relay.example.test:3478", username: "seat", credential: "secret" }];
+        vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ iceServers: servers })));
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+        await loadIceServers();
         const { drawer, started } = drawerOf();
         drawAgentFigures(drawer);
         const host = document.createElement("div");
@@ -617,7 +624,7 @@ describe("an agent tile's figure", () => {
         agentFigure(host, { key: KEY, video: VIDEO });
 
         expect([started[0]?.looks.video, started[0]?.looks.figure, host.dataset.figure]).toEqual([
-            { path: VIDEO.path, iceServers: [] },
+            { path: VIDEO.path, iceServers: servers },
             undefined,
             AGENT_FIGURE.LOADING,
         ]);
