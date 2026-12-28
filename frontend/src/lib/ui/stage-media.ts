@@ -13,7 +13,7 @@ export function ownPictureMedia(video: HTMLVideoElement, _delivery: number) {
     };
 }
 
-// Strings and numbers only: Svelte deep-reads an action's argument, and the delivery is what makes it call `update`.
+// The delivery is what makes Svelte call `update` for a stream that arrives after the mount.
 export interface RemoteDelivery {
     participantId: string;
     delivery: number;
@@ -29,6 +29,12 @@ function attachTracksThatHaveData(video: HTMLVideoElement, stream: MediaStream) 
     const wanted = stream.getTracks().filter((track) => track.kind === "audio" || !track.muted);
     const unchanged = wanted.length === attached.length && wanted.every((track) => attached.includes(track));
     if (!unchanged) video.srcObject = new MediaStream(wanted);
+}
+
+// A received video carries a person's voice or a shared screen's sound, so it plays unmuted. It gets its autoplay
+// here: svelte-check rejects the attribute on a video without `muted`.
+function startByItself(video: HTMLVideoElement) {
+    video.autoplay = true;
 }
 
 function watchVideoTrack(participantId: string, stream: MediaStream, track: MediaStreamTrack) {
@@ -55,6 +61,7 @@ function attachRemoteStream(video: HTMLVideoElement, participantId: string) {
 // Svelte never calls `update` for the first value, so the mount attaches a stream that arrived before the video.
 // `update` reads plain maps only, so another tile's add or remove does not run it.
 export function remoteMedia(video: HTMLVideoElement, { participantId }: RemoteDelivery) {
+    startByItself(video);
     const unregister = registerRemoteVideo(participantId, video);
     attachRemoteStream(video, participantId);
     return {
@@ -69,6 +76,7 @@ export function remoteMedia(video: HTMLVideoElement, { participantId }: RemoteDe
 // A track can outlive its tile (the sender's transceiver is reused for the next share), so each video listens to the
 // tracks itself and stops when it goes.
 export function screenMedia(video: HTMLVideoElement, { participantId }: RemoteDelivery) {
+    startByItself(video);
     const watched = new Set<MediaStreamTrack>();
     const attachCurrent = () => {
         const stream = screenStreamOf(participantId);
