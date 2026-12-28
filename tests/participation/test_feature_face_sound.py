@@ -50,6 +50,8 @@ BYTES_PER_SECOND = SOUND_FORMAT.sample_rate * 2
 # More than a sentence of the scene plays, so only a test about the limit meets it.
 ROOMY_LIMIT_SECONDS = 30
 UNKNOWN_RATE = 44100
+# Marks of "Guten Tag": a hold in its first 0.4 s stops the sound at that word end.
+WORD_END_MARKS = (word_marks((5, 400), (9, 1500)),)
 
 
 def pcm(word, seconds=0.2):
@@ -413,22 +415,28 @@ async def park(participation, room, call):
 
 
 class TestClears:
+    @pytest.mark.parametrize("held", [False, True], ids=["while_it_plays", "before_a_holds_word_end"])
     @pytest.mark.parametrize("end", [stop, park], ids=["a_stop", "the_sponsors_park"])
     async def test_call_509_a_stop_and_the_sponsors_park_clear_once_and_nothing_of_the_sentences_follows(
-        self, participation, scheduler, call, room, agent, open_face, end
+        self, participation, scheduler, hops, call, room, agent, open_face, end, held
     ):
         """CALL-509."""
         face = await open_face(agent)
-        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        sound = pcm("a", 2.0)
+        await speak(participation, "Guten Tag", room_id=room, render=voiced(sound, WORD_END_MARKS))
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
         third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
         await face.settled()
+        fed = [whole(sound), whole(pcm("b")), whole(pcm("c"))]
+        if held:
+            await talks_over(participation, hops, room, call[1].peer_id)
+            assert await face.fed() == fed
 
         await end(participation, room, call)
 
-        assert await face.fed() == [whole(pcm("a")), whole(pcm("b")), whole(pcm("c")), CLEAR]
+        assert await face.fed() == [*fed, CLEAR]
         await played(scheduler, face, 1.0)
-        assert (await face.fed())[-1] == CLEAR
+        assert await face.fed() == [*fed, CLEAR]
         await asyncio.wait([second, third])
 
     async def test_call_510_a_hold_clears_at_the_word_end_the_seats_stop_at_and_the_rest_is_not_fed(
@@ -437,8 +445,7 @@ class TestClears:
         """CALL-510."""
         face = await open_face(agent, 0.4)
         sound = pcm("a", 2.0)
-        marks = (word_marks((5, 400), (9, 1500)),)
-        await speak(participation, "Guten Tag", room_id=room, render=voiced(sound, marks))
+        await speak(participation, "Guten Tag", room_id=room, render=voiced(sound, WORD_END_MARKS))
         await face.play_started()
         await played(scheduler, face, 0.1)
 
