@@ -19,6 +19,12 @@ MALFORMED_SETTINGS = [
     pytest.param("HOPIN_SPEECH__ORIGIN", f"http://speech.test:8090/{SECRET_SHAPED}", id="an-origin-with-a-path"),
     pytest.param("HOPIN_SPEECH__ORIGIN", f"https://{SECRET_SHAPED}.test", id="an-origin-over-https"),
     pytest.param("HOPIN_SPEECH__ORIGIN", f"http://speech.test:{SECRET_SHAPED}", id="an-origin-with-a-bad-port"),
+    pytest.param("HOPIN_SPEECH__ORIGIN", f"http://{SECRET_SHAPED}@speech.test:8090", id="an-origin-with-userinfo"),
+    pytest.param(
+        "HOPIN_SPEECH__ORIGIN", f"http://{SECRET_SHAPED}\n.speech.test:8090", id="an-origin-with-a-line-break"
+    ),
+    pytest.param("HOPIN_SPEECH__ORIGIN", f"http://{SECRET_SHAPED}\t.speech.test:8090", id="an-origin-with-a-tab"),
+    pytest.param("HOPIN_SPEECH__ORIGIN", f"http://{SECRET_SHAPED}.test:0", id="an-origin-with-port-zero"),
     pytest.param("HOPIN_SPEECH__VOICE", "", id="an-empty-voice"),
     pytest.param("HOPIN_SPEECH__VOICE", f"not-a-catalogue-voice-{SECRET_SHAPED}", id="a-voice-outside-the-catalogue"),
     pytest.param("REALM_SPEECH_SCOPE", f"two {SECRET_SHAPED}", id="a-scope-with-a-space"),
