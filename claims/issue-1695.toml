@@ -1,8 +1,0 @@
-claim_id = "acb09a8f829743c4a3ecd6291fea1f4f"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "5a6205f249a0933d734dd3af3f4013d0d46dee44"
-branch = "claude/issue-1695-v3-the-face-on-the-tile"
-scope = [".aco/ahead-of-caller.toml", "docs/ARCHITECTURE.md", "docs/call.md", "docs/configuration.md", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/call/feature-port.ts", "frontend/src/lib/call/mesh.test.ts", "frontend/src/lib/call/mesh.ts", "frontend/src/lib/features/figure/index.test.ts", "frontend/src/lib/features/figure/index.ts", "frontend/src/lib/features/participation/index.test.ts", "frontend/src/lib/features/participation/index.ts", "frontend/src/lib/features/participation/page.fixture.ts", "frontend/src/lib/features/participation/participation.css", "frontend/src/lib/features/participation/video.test.ts", "frontend/src/lib/features/participation/video.ts", "frontend/src/lib/ui/Tiles.svelte", "frontend/src/lib/ui/stage.svelte.test.ts", "frontend/src/lib/ui/stage.svelte.ts", "frontend/src/routes/(call)/start-up.ts", "quality/baseline.toml", "src/hopin/agent/mcp.py", "src/hopin/participation/feature.py", "tests/e2e/participation/conftest.py", "tests/e2e/participation/test_agent_video.py", "tests/e2e/support/client_manifest.py", "tests/e2e/support/server.py", "tests/participation/test_feature_figure.py"]
-opened_commit = "1e4832802ec7e0fd33526a554653393f74d97a57"
-whole_reason = "One path from the frame to the tile: a look without its report, or without the module that draws it, is nothing a person can use. About 260 production lines."
