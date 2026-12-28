@@ -31,6 +31,11 @@ export class IceServersUnavailableError extends Error {
     }
 }
 
+/** The ICE servers held for this call, none until they are loaded. */
+export function iceServers(): readonly RTCIceServer[] {
+    return rtcConfiguration.iceServers ?? [];
+}
+
 export async function loadIceServers(): Promise<void> {
     const response = await fetch(ICE_SERVERS_PATH);
     if (response.status === 401) {

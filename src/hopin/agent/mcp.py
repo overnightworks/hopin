@@ -150,6 +150,7 @@ class _BuiltParticipation:
     voices: VoiceStore
     places: PlaceStore
     held_hearing: HeldHearing
+    shows_video: bool
     # An init-only variable, so no field, repr or comparison of this record holds the function and the secret it binds.
     row_key_of: InitVar[Callable[[str], str]]
     changes: ResourceChanges = field(init=False)
@@ -176,6 +177,7 @@ class _BuiltParticipation:
             self.voices,
             self.held_hearing,
             row_key_of,
+            shows_video=self.shows_video,
         )
 
     async def _groups_of(self, connection: HTTPConnection) -> frozenset[str] | None:
@@ -549,6 +551,7 @@ class ParticipationFeature:
             places=RedisPlaceStore(self.redis, key_prefix=REDIS_FAMILY_PREFIX),
             held_hearing=_HeldHearingOf(relying_party.issuer, hearing_tokens, video_tokens),
             row_key_of=RowKeys(auth_config.signing_key),
+            shows_video=video is not None,
         )
         voice = self._voice(relying_party, hearing_tokens)
         stores = {kind: self._store_of(kind) for kind in SERVED_FILE_KINDS}

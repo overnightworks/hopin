@@ -46,8 +46,8 @@ from tests.participation.support.figures import (
     ok,
     redirect,
 )
-from tests.participation.support.video_scene import AtThePeopleRoutesWithVideo
 from tests.participation.support.tool_calls import call_in
+from tests.participation.support.video_scene import AtThePeopleRoutesWithVideo
 from tests.support.dialed_call import LISTEN_TIMEOUT_SECONDS, RESOURCE_UPDATED, TOOLS_LIST_CHANGED
 
 pytestmark = pytest.mark.integration

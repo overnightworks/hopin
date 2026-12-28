@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ME, installedParticipation, joined } from "./page.fixture.ts";
 import { PARTICIPATION_SIGNAL, VIDEO_END } from "./wire.ts";
+
+// The real chat module loads the call sounds, which build an audio context when first imported.
+vi.hoisted(() => {
+    globalThis.AudioContext = function AudioContextStub() {} as unknown as typeof AudioContext;
+});
 
 const VIDEO = "/api/participation/video/a1";
 const AGENT_TILE = "agent-a1";
@@ -79,7 +84,9 @@ describe("an agent's video face", () => {
             code: VIDEO_END.CLOSED,
         });
         expect(
-            page.sent.filter((frame) => (frame as { type: string }).type === PARTICIPATION_SIGNAL.AGENT_VIDEO_ENDED),
+            page.sent.filter(
+                (frame) => (frame as { type: PARTICIPATION_SIGNAL }).type === PARTICIPATION_SIGNAL.AGENT_VIDEO_ENDED,
+            ),
         ).toHaveLength(1);
     });
 });

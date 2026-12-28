@@ -67,7 +67,7 @@ function fakeLookEnds() {
     const videoEnded = hookList<[key: string, reason: string]>();
     return {
         slots: {
-            ...lookEnds.slots,
+            onAgentFigureEnded: figureEnded.add,
             onAgentVideoEnded: videoEnded.add,
         } satisfies Partial<FeatureCore>,
         drivers: {

@@ -419,9 +419,19 @@ describe("an agent tile's chips in a component", () => {
         { switch: "seeing" as const, expected: [true, false] },
     ];
 
-    async function chipOf(chip: Pick<(typeof chips)[number], "switch">, figure: string | undefined) {
+    async function chipOf(
+        chip: Pick<(typeof chips)[number], "switch">,
+        figure: string | undefined,
+        video?: { path: string },
+    ) {
         showAgentTile(
-            { name: "Ada", activity: "present", figure, [chip.switch]: { on: true, onChange: () => {} } } as never,
+            {
+                name: "Ada",
+                activity: "present",
+                figure,
+                video,
+                [chip.switch]: { on: true, onChange: () => {} },
+            } as never,
             "agent-a1",
         );
         const component = mount(Tiles, { target: document.body });
@@ -443,6 +453,15 @@ describe("an agent tile's chips in a component", () => {
             const withoutFigure = await chipOf(chip, undefined);
 
             expect([withFigure.compact, withoutFigure.compact]).toEqual(chip.expected);
+        },
+    );
+
+    it.each(chips)(
+        "CALL-504: makes the $switch chip compact for a tile that names a video face, as for one that names a figure",
+        async (chip) => {
+            const withFace = await chipOf(chip, undefined, { path: "/api/participation/video/a1/me" });
+
+            expect(withFace.compact).toBe(true);
         },
     );
 

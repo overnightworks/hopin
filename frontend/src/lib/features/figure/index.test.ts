@@ -181,7 +181,10 @@ describe("a figure on an agent's tile", () => {
         video(next);
 
         const [[ordered] = []] = look.order.mock.calls;
-        expect(ordered).toEqual([{ kind: "video", ...next }, { kind: "figure", path: FIGURE_PATH }]);
+        expect(ordered).toEqual([
+            { kind: "video", ...next },
+            { kind: "figure", path: FIGURE_PATH },
+        ]);
         expect(ordered?.[1]).toBe(looks[1]);
     });
 

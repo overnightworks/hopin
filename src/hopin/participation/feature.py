@@ -135,6 +135,7 @@ class Participation(TransitionFeature):
         held_hearing: HeldHearing,
         row_key_of: Callable[[str], str],
         speech_clock: SentenceClock = AT_ONCE,
+        shows_video: bool = False,
     ) -> None:
         self._transitions: FeatureTransitions
         self._row_key_of = row_key_of
@@ -143,6 +144,7 @@ class Participation(TransitionFeature):
         self._wall_clock = wall_clock
         self._groups_of = groups_of
         self._figure_sources = figure_sources
+        self._shows_video = shows_video
         self._hearing = hearing
         self._held_hearing = held_hearing
         self._places = Places()
@@ -209,7 +211,9 @@ class Participation(TransitionFeature):
 
     @property
     def browser_modules(self) -> tuple[str, ...]:
-        return (FEATURE_NAME, FIGURE_MODULE) if self._figure_sources else (FEATURE_NAME,)
+        """The figure module draws an agent's figure and its video face."""
+        draws = self._figure_sources or self._shows_video
+        return (FEATURE_NAME, FIGURE_MODULE) if draws else (FEATURE_NAME,)
 
     @property
     def signal_types(self) -> Mapping[str, str]:
