@@ -1,6 +1,7 @@
 """The scene of an agent that accepts with a video look: the audience its session's token is exchanged for, the accept
 that opens the session, the same agent's accept in a second call, and a further seat that watches the agent's face."""
 
+import asyncio
 import secrets
 import threading
 from dataclasses import dataclass
