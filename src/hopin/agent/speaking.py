@@ -55,6 +55,7 @@ from webauth.oidc import OidcRefusal
 from hopin.agent.speech_settings import PAGE_LANGUAGE, SpeechService
 from hopin.agent.workload_token import workload_token
 from hopin.participation.sentence_sound import (
+    BYTES_PER_SAMPLE,
     MILLISECONDS_PER_SECOND,
     RenderedSentence,
     SoundChunk,
@@ -231,7 +232,7 @@ class SpeechRenderer:
 def _format_of(first: SpokenChunk) -> SoundFormat:
     # The client may hold back the first byte of a split sample, so the header is the even part of what is no sample.
     header_bytes = len(first.wav) - len(first.pcm)
-    return SoundFormat(first.sample_rate, header_bytes - header_bytes % 2)
+    return SoundFormat(first.sample_rate, header_bytes - header_bytes % BYTES_PER_SAMPLE)
 
 
 def _voice_sentence_marks(marks: SentenceMarks) -> VoiceSentenceMarks:

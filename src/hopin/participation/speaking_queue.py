@@ -36,7 +36,8 @@ class QueuedSentence:
     """A sentence that waits or plays: its text, the mood its agent's figure shows while it plays, its sound's place in
     the store, which grows while `filling` reads the renderer's stream, how long the sound that has arrived plays, how
     long it plays or why its stream broke off once that is known (`ended`), the word marks that stream gathered, its
-    speaker's answer, which is that it started, or why it never does, and the format of its sound."""
+    speaker's answer, which is that it started, or why it never does, the format of its sound and the `traceparent` of
+    the turn that spoke it."""
 
     text: str
     mood: FigureMood | None
@@ -47,6 +48,7 @@ class QueuedSentence:
     filling: asyncio.Task[None] = field(repr=False, compare=False)
     answer: asyncio.Future[SpeakResult] = field(repr=False, compare=False)
     sound_format: SoundFormat
+    traceparent: str | None = field(repr=False, compare=False)
 
     @property
     def stream_length_ms(self) -> int | None:
@@ -104,6 +106,11 @@ def spoken(sentence: WaitingSentence | None) -> QueuedSentence | None:
     """The sentence as the spoken one it is: a written sentence ends at its start, so one that plays or is held was
     voiced."""
     return cast("QueuedSentence | None", sentence)
+
+
+def spoken_waiting(floor: Floor[WaitingSentence]) -> tuple[QueuedSentence, ...]:
+    """The spoken sentences that wait for their turn on the floor, in the order they play."""
+    return tuple(sentence for sentence in floor.waiting if isinstance(sentence, QueuedSentence))
 
 
 @dataclass(frozen=True)

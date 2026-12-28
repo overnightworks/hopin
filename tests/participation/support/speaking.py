@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from agents.member import Sense
 
 from hopin.agent.hearing import MemberHearingRecord
+from hopin.participation.face_sound import FEEDING_TASK
 from hopin.participation.hearing import HearingHandle
 from hopin.participation.sentence_sound import (
     RenderedSentence,
@@ -240,7 +241,9 @@ class _NotedStream:
 
 async def announced_since(known):
     """Wait for the announcements the queue started after the tasks `known` were running."""
-    announcements = asyncio.all_tasks() - known - {asyncio.current_task()}
+    # The feeding of an open video session waits for the playout, so it is no announcement.
+    started = asyncio.all_tasks() - known - {asyncio.current_task()}
+    announcements = {task for task in started if task.get_name() != FEEDING_TASK}
     if announcements:
         await asyncio.wait(announcements)
 

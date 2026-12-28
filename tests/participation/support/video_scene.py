@@ -139,7 +139,7 @@ async def dialed_with_an_open_video(participation, browser):
     looks = participation.video_looks
     agent = looks.joined(person_named(browser.name), room_of(browser))
     attempt = looks.attempt(agent)
-    looks.opened(agent, SimpleNamespace(close=lambda: None), attempt)
+    looks.opened(agent, SimpleNamespace(close=lambda: None, listen=lambda listener: None), attempt)
     return agent, attempt
 
 

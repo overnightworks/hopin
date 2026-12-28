@@ -67,8 +67,11 @@ class AnsweringClock:
         self.holds = []
         self.drops = []
 
-    def start(self, agent, sentence):
-        return self._ask("start", self.starts, sentence)
+    def start(self, agent, waiting):
+        return self._ask("start", self.starts, waiting[0])
+
+    def entered(self, agent, waiting):
+        pass
 
     def resume(self, agent, sentence):
         return self._ask("resume", self.resumes, sentence)
@@ -854,7 +857,7 @@ class TestWhatTheClockIsTold:
 
         assert sentence_clock.drops == ["Eins"]
 
-    async def test_a_sentence_that_played_out_or_broke_off_while_it_played_is_no_drop(
+    async def test_a_sentence_that_broke_off_while_it_played_is_a_drop_and_one_that_played_out_is_none(
         self, participation, call, scheduler, sentence_clock
     ):
         host, *_ = call
@@ -867,4 +870,4 @@ class TestWhatTheClockIsTold:
         await streamed.breaks_off()
         await until_every_other_task_is_blocked()
 
-        assert sentence_clock.drops == []
+        assert sentence_clock.drops == ["Zwei"]

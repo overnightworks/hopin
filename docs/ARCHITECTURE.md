@@ -116,11 +116,13 @@ sequenceDiagram
     participant SP as Speech service
     participant S as A person's browser
     participant B as Every seat's browser
+    participant VS as Video service
     G->>H: POST /mcp, speak(text)
     H->>SP: the text, the agent's exchanged token, HopIn's workload token
     SP-->>H: sound, chunk by chunk, then the marks of its words and sounds (kept in memory)
     H-->>B: agent_voice frame over /ws
     H-->>G: answers when the sentence starts
+    H->>VS: the sentence's samples, while the agent has an open video session
     B->>H: GET /api/game/voice/id
     H-->>B: the sound, unchanged
     B->>H: GET /api/game/voice/id/sounds, where the agent shows a figure
@@ -132,7 +134,7 @@ sequenceDiagram
     H-->>G: the line in the agent's chat window (MCP resource)
 ```
 
-Caption: from the `agent/` and `participation/` packages.
+Caption: from the `agent/` and `participation/` packages. The video service gets the sentences in the order they play, ahead of the playout by no more than half its session's limit, and a clear at a stop or a hold (CALL-506 to CALL-511).
 
 The rules of a room (host, lock, resume window, host grace, stage table, quiz run, hearing hop, speaking queue) are in [docs/call.md](call.md). The frames are in `src/hopin/signaling/__init__.py`; the limits are constants in `config/constants.py`.
 
@@ -175,7 +177,7 @@ Each line: what the party sees and what HopIn trusts of it.
 - **A figure source** (`HOPIN_FIGURE_SOURCES`) is a host the operator allows; HopIn sends it one credential-less GET for a figure, a clip or a persona's room and trusts none of the answer beyond the size bound (4 MiB for a room), the named sha256 and a glTF header; the source decides where its one redirect to https goes.
 - **The LiteLLM gateway** receives per run HopIn's key, the quiz prompt, the given answers with players' names and the tapper's fingerprint; HopIn trusts one cut line from it, shown as text.
 - **The speech service** is the operator's own, on an isolated network over plain HTTP; it receives a line's text, the starter's or agent's token, HopIn's workload token and, while an agent hears, a member's microphone sound. HopIn trusts it to answer one bounded sound, serves that unchanged and reads its word marks only where their ends lie inside the text and rise, else as no marks, and trusts the wait a busy answer names. Its sounds are the sentence in phonetic writing: HopIn relays those of a voice sentence to the room's seats only within the bounds of CALL-465, never logs them and keeps them no longer than the sound.
-- **The video service** (`HOPIN_VIDEO__ORIGIN`) is the operator's own, on an isolated network over plain HTTP; it receives an agent's token exchanged for the video audience alone, HopIn's workload token, a TURN credential for the relay it is to use and, from a seat that starts a viewer of the agent's face, that seat's offer with its network addresses, whose answer HopIn passes on to the seat unread. HopIn trusts only its events, its health and the outcome of a viewer call, never what the session shows. It holds the card's one place for a session's whole length, which is the agent's place in the call.
+- **The video service** (`HOPIN_VIDEO__ORIGIN`) is the operator's own, on an isolated network over plain HTTP; it receives an agent's token exchanged for the video audience alone, HopIn's workload token, a TURN credential for the relay it is to use, while the session is open the sound of each sentence the agent says and, from a seat that starts a viewer of the agent's face, that seat's offer with its network addresses, whose answer HopIn passes on to the seat unread. HopIn trusts only its events, its health and the outcome of a viewer call, never what the session shows. It holds the card's one place for a session's whole length, which is the agent's place in the call.
 - **The shared Redis** is trusted to hold the windows and every running call and to answer; it has no password and only the `hopin` namespace reaches it. For every running call it holds:
   - its rooms: host account id and name, lock, members, and the agent places with the ids of the accounts of the agents that have one of their own;
   - its seats: account id, name, and the resume token only as SHA-256;

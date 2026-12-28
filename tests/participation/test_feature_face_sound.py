@@ -192,10 +192,10 @@ async def played(scheduler, face, seconds):
 
 class TestWithoutAnOpenSession:
     @pytest.mark.parametrize("refused", [False, True], ids=["none_opened", "the_attempt_refused"])
-    async def test_call_525_an_agent_without_an_open_session_speaks_as_ever_and_leaves_no_task(
+    async def test_call_506_an_agent_without_an_open_session_speaks_as_ever_and_leaves_no_task(
         self, participation, fake_video, room, agent, refused
     ):
-        """CALL-525."""
+        """CALL-506."""
         if refused:
             looks = participation.video_looks
             looks.refused(agent, looks.attempt(agent), VideoFailure.UNREACHABLE)
@@ -209,10 +209,10 @@ class TestWithoutAnOpenSession:
 
 
 class TestFeeding:
-    async def test_call_525_a_sentence_is_fed_and_the_seats_are_told_as_without_a_face(
-        self, participation, call, room, agent, open_face
+    async def test_call_506_a_sentence_is_fed_and_the_seats_are_told_as_without_a_face(
+        self, participation, scheduler, call, room, agent, open_face
     ):
-        """CALL-525."""
+        """CALL-506."""
         face = await open_face(agent)
         with unit_trace(None):
             traceparent = current_traceparent()
@@ -221,16 +221,18 @@ class TestFeeding:
         assert await face.fed() == [whole(pcm("a"))]
         [start] = face.starts()
         assert (start["format"], start["traceparent"]) == ({"type": "audio/pcm", "rate": 24000}, traceparent)
+        # The line is written once the sentence has played.
+        await played(scheduler, face, 0.2)
         assert (answer, len(call[1].frames(VOICE)), len(participation.read_window(GUEST, room).lines)) == (
             SpeakStarted.SPOKEN,
             1,
             1,
         )
 
-    async def test_call_525_a_sentence_started_before_the_session_opened_is_not_fed_and_the_next_one_is_whole(
+    async def test_call_506_a_sentence_started_before_the_session_opened_is_not_fed_and_the_next_one_is_whole(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-525."""
+        """CALL-506."""
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
         face = await open_face(agent)
@@ -243,10 +245,10 @@ class TestFeeding:
         assert await face.fed() == [whole(pcm("b")), whole(pcm("c"))]
         third.cancel()
 
-    async def test_call_526_three_sentences_are_fed_in_order_while_the_first_plays(
+    async def test_call_507_three_sentences_are_fed_in_order_while_the_first_plays(
         self, participation, room, agent, open_face
     ):
-        """CALL-526."""
+        """CALL-507."""
         face = await open_face(agent)
 
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
@@ -258,8 +260,8 @@ class TestFeeding:
         second.cancel()
         third.cancel()
 
-    async def test_call_526_the_sentence_behind_a_written_one_is_fed(self, participation, room, agent, open_face):
-        """CALL-526."""
+    async def test_call_507_the_sentence_behind_a_written_one_is_fed(self, participation, room, agent, open_face):
+        """CALL-507."""
         face = await open_face(agent)
 
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
@@ -275,10 +277,10 @@ class TestFeeding:
         [(0.4, 1.0), (0.05, 0.2)],
         ids=["a_sentence_longer_than_half_the_limit", "a_limit_smaller_than_the_chunk"],
     )
-    async def test_call_527_the_sound_goes_in_pieces_as_it_plays_never_more_than_half_the_limit_ahead(
+    async def test_call_508_the_sound_goes_in_pieces_as_it_plays_never_more_than_half_the_limit_ahead(
         self, participation, scheduler, room, agent, open_face, limit_seconds, sound_seconds
     ):
-        """CALL-527."""
+        """CALL-508."""
         face = await open_face(agent, limit_seconds)
         half = limit_seconds / 2
         sound = pcm("a", sound_seconds)
@@ -295,10 +297,10 @@ class TestFeeding:
 
         assert await face.fed() == [whole(sound)]
 
-    async def test_call_527_nothing_more_than_half_the_limit_goes_before_the_first_frame_left(
+    async def test_call_508_nothing_more_than_half_the_limit_goes_before_the_first_frame_left(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-527."""
+        """CALL-508."""
         face = await open_face(agent, 0.4)
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a", 1.0)))
         await face.settled()
@@ -308,10 +310,10 @@ class TestFeeding:
         await face.settled()
         assert face.seconds_fed() == pytest.approx(0.2)
 
-    async def test_call_527_a_voice_slower_than_it_plays_that_catches_up_stays_within_the_limit(
+    async def test_call_508_a_voice_slower_than_it_plays_that_catches_up_stays_within_the_limit(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-527."""
+        """CALL-508."""
         face = await open_face(agent, 0.4)
         stream = StreamedSentence(HEADER)
         await speak(participation, "Eins", room_id=room, render=stream.render)
@@ -327,10 +329,10 @@ class TestFeeding:
             await played(scheduler, face, 0.1)
         assert await face.fed() == [open_sentence(pcm("a", 0.1) + pcm("b", 0.6))]
 
-    async def test_call_525_a_voice_that_starts_with_its_header_and_cuts_a_sample_is_whole_byte_for_byte(
+    async def test_call_506_a_voice_that_starts_with_its_header_and_cuts_a_sample_is_whole_byte_for_byte(
         self, participation, room, agent, open_face
     ):
-        """CALL-525."""
+        """CALL-506."""
         face = await open_face(agent)
         sound = pcm("a")
         stream = StreamedSentence(HEADER[:20])
@@ -344,10 +346,10 @@ class TestFeeding:
 
         assert await face.fed() == [whole(sound)]
 
-    async def test_call_525_a_voice_with_no_sample_opens_no_sentence_and_the_one_behind_it_is_fed(
+    async def test_call_506_a_voice_with_no_sample_opens_no_sentence_and_the_one_behind_it_is_fed(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-525."""
+        """CALL-506."""
         face = await open_face(agent)
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         stream = StreamedSentence(HEADER)
@@ -362,10 +364,10 @@ class TestFeeding:
         assert await silent is SpeakStarted.SPOKEN
         third.cancel()
 
-    async def test_call_525_a_rate_the_service_has_not_is_not_fed_and_logged_once_for_the_session(
+    async def test_call_506_a_rate_the_service_has_not_is_not_fed_and_logged_once_for_the_session(
         self, participation, room, agent, open_face
     ):
-        """CALL-525."""
+        """CALL-506."""
         face = await open_face(agent)
         with captured("hopin", level="debug") as lines:
             await speak(participation, "Eins", room_id=room, render=at_rate(UNKNOWN_RATE, voiced(pcm("a"))))
@@ -381,10 +383,10 @@ class TestFeeding:
         second.cancel()
         third.cancel()
 
-    async def test_call_525_each_session_gets_only_its_own_places_sentences(
+    async def test_call_506_each_session_gets_only_its_own_places_sentences(
         self, link, participation, room, agent, open_face
     ):
-        """CALL-525."""
+        """CALL-506."""
         other = await link.join("guest")
         elsewhere = await participation.dial_in(GUEST, room_of(other), "Mozart")
         face, other_face = await open_face(agent), await open_face(elsewhere)
@@ -411,10 +413,10 @@ async def park(participation, room, call):
 
 class TestClears:
     @pytest.mark.parametrize("end", [stop, park], ids=["a_stop", "the_sponsors_park"])
-    async def test_call_528_a_stop_and_the_sponsors_park_clear_once_and_nothing_of_the_sentences_follows(
+    async def test_call_509_a_stop_and_the_sponsors_park_clear_once_and_nothing_of_the_sentences_follows(
         self, participation, scheduler, call, room, agent, open_face, end
     ):
-        """CALL-528."""
+        """CALL-509."""
         face = await open_face(agent)
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
@@ -428,10 +430,10 @@ class TestClears:
         assert (await face.fed())[-1] == CLEAR
         await asyncio.wait([second, third])
 
-    async def test_call_529_a_hold_clears_at_the_word_end_the_seats_stop_at_and_the_rest_is_not_fed(
+    async def test_call_510_a_hold_clears_at_the_word_end_the_seats_stop_at_and_the_rest_is_not_fed(
         self, participation, scheduler, hops, call, room, agent, open_face
     ):
-        """CALL-529."""
+        """CALL-510."""
         face = await open_face(agent, 0.4)
         sound = pcm("a", 2.0)
         marks = (word_marks((5, 400), (9, 1500)),)
@@ -450,10 +452,10 @@ class TestClears:
         await played(scheduler, face, 0.5)
         assert await face.fed() == fed_at_the_clear
 
-    async def test_call_529_a_hold_that_goes_on_before_the_word_end_clears_once_before_anything_else(
+    async def test_call_510_a_hold_that_goes_on_before_the_word_end_clears_once_before_anything_else(
         self, participation, scheduler, hops, call, room, agent, open_face
     ):
-        """CALL-529."""
+        """CALL-510."""
         host, guest, *_ = call
         face = await open_face(agent)
         sound = pcm("a", 2.0)
@@ -473,10 +475,10 @@ class TestClears:
         assert await face.fed() == [whole(sound), whole(pcm("b")), CLEAR, whole(pcm("b"))]
         await second
 
-    async def test_call_529_a_hold_over_an_agent_that_plays_nothing_clears_at_once(
+    async def test_call_510_a_hold_over_an_agent_that_plays_nothing_clears_at_once(
         self, participation, scheduler, hops, call, room, agent, open_face
     ):
-        """CALL-529."""
+        """CALL-510."""
         face = await open_face(agent)
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         await played(scheduler, face, 0.25)
@@ -491,10 +493,10 @@ class TestClears:
         assert await face.fed() == [whole(pcm("a")), CLEAR]
         second.cancel()
 
-    async def test_call_529_a_sentence_rendered_into_a_hold_is_fed_at_its_start_alone(
+    async def test_call_510_a_sentence_rendered_into_a_hold_is_fed_at_its_start_alone(
         self, participation, scheduler, hops, call, room, agent, open_face
     ):
-        """CALL-529."""
+        """CALL-510."""
         host, guest, *_ = call
         face = await open_face(agent)
         sound = pcm("a", 2.0)
@@ -519,10 +521,10 @@ class TestClears:
         [("in_the_hold", True), ("before_the_hold", True), ("never", False)],
         ids=["clears_at_its_stopped", "clears_at_once_when_it_stopped_before", "clears_at_the_next_start"],
     )
-    async def test_call_529_a_hold_that_lets_the_sentence_play_out_clears_and_the_next_is_fed_again(
+    async def test_call_510_a_hold_that_lets_the_sentence_play_out_clears_and_the_next_is_fed_again(
         self, participation, scheduler, hops, call, room, agent, open_face, stopped, fed_in_the_hold
     ):
-        """CALL-529."""
+        """CALL-510."""
         host, guest, *_ = call
         face = await open_face(agent)
         first, second_sound = pcm("a", 0.3), pcm("b")
@@ -545,10 +547,10 @@ class TestClears:
         assert await second is SpeakStarted.SPOKEN
         assert await face.fed() == [*cleared, whole(second_sound)]
 
-    async def test_call_526_a_sentence_entering_behind_one_no_start_has_handed_waits_for_that_ones_start(
+    async def test_call_507_a_sentence_entering_behind_one_no_start_has_handed_waits_for_that_ones_start(
         self, participation, scheduler, hops, call, room, agent, open_face
     ):
-        """CALL-526."""
+        """CALL-507."""
         host, guest, *_ = call
         face = await open_face(agent)
         sound = pcm("a", 2.0)
@@ -568,13 +570,14 @@ class TestClears:
         await second
         third.cancel()
 
-    async def test_call_526_a_reply_that_keeps_the_queue_is_fed_before_the_queue(
+    async def test_call_507_a_reply_that_keeps_the_queue_is_fed_before_the_queue(
         self, participation, hops, call, room, agent, open_face
     ):
-        """CALL-526."""
+        """CALL-507."""
         host, guest, *_ = call
         face = await open_face(agent)
-        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        sound = pcm("a", 4.0)
+        await speak(participation, "Eins", room_id=room, render=voiced(sound))
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
         await face.settled()
         await talks_over(participation, hops, room, guest.peer_id, seats=(host, guest))
@@ -582,21 +585,22 @@ class TestClears:
 
         await speak(participation, "Ja", room_id=room, render=voiced(pcm("r")), interrupted="1", keeps_queue=True)
 
-        cleared = [whole(pcm("a")), whole(pcm("b")), CLEAR]
+        cleared = [whole(sound), whole(pcm("b")), CLEAR]
         assert await face.fed() == [*cleared, whole(pcm("r")), whole(pcm("b"))]
         second.cancel()
 
-    async def test_call_526_a_reply_that_waited_for_the_talk_over_is_fed_before_the_queue(
+    async def test_call_507_a_reply_that_waited_for_the_talk_over_is_fed_before_the_queue(
         self, participation, hops, call, room, agent, open_face
     ):
-        """CALL-526."""
+        """CALL-507."""
         host, guest, *_ = call
         face = await open_face(agent)
-        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        sound = pcm("a", 4.0)
+        await speak(participation, "Eins", room_id=room, render=voiced(sound))
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
         await face.settled()
         await talks_over(participation, hops, room, guest.peer_id, seats=(host, guest))
-        cleared = [whole(pcm("a")), whole(pcm("b")), CLEAR]
+        cleared = [whole(sound), whole(pcm("b")), CLEAR]
 
         reply = asyncio.create_task(
             participation.speak(
@@ -616,10 +620,10 @@ class TestClears:
         assert await face.fed() == [*cleared, whole(pcm("r")), whole(pcm("b"))]
         second.cancel()
 
-    async def test_call_528_a_started_sentence_whose_voice_breaks_off_is_cleared_once_cut_and_the_next_is_fed(
+    async def test_call_509_a_started_sentence_whose_voice_breaks_off_is_cleared_once_cut_and_the_next_is_fed(
         self, participation, room, agent, open_face
     ):
-        """CALL-528."""
+        """CALL-509."""
         face = await open_face(agent)
         stream = StreamedSentence(HEADER)
         await speak(participation, "Eins", room_id=room, render=stream.render)
@@ -630,12 +634,14 @@ class TestClears:
         await stream.breaks_off()
 
         assert await second is SpeakStarted.SPOKEN
-        assert await face.fed() == [whole(pcm("a")), CLEAR, whole(pcm("b"))]
+        # The one behind may have gone out ahead of the cut, whose clear drops it too: it is fed again from its start.
+        fed = await face.fed()
+        assert (fed[0], fed[-2:]) == (whole(pcm("a")), [CLEAR, whole(pcm("b"))])
 
-    async def test_call_528_a_later_sentences_broken_voice_leaves_the_earlier_one_playing(
+    async def test_call_509_a_later_sentences_broken_voice_leaves_the_earlier_one_playing(
         self, participation, room, agent, open_face
     ):
-        """CALL-528."""
+        """CALL-509."""
         face = await open_face(agent)
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         stream = StreamedSentence(HEADER)
@@ -680,10 +686,10 @@ class TestTheSessionsEnd:
     @pytest.mark.parametrize(
         "end", [service_fails, service_hangs_up, token_lapses], ids=["an_error", "a_close", "a_token_lapse"]
     )
-    async def test_call_530_a_session_that_ends_inside_a_sentence_leaves_the_call_as_it_was(
+    async def test_call_511_a_session_that_ends_inside_a_sentence_leaves_the_call_as_it_was(
         self, participation, scheduler, room, agent, open_face, end
     ):
-        """CALL-530."""
+        """CALL-511."""
         running = asyncio.all_tasks()
         face = await open_face(agent)
         stream = StreamedSentence(HEADER)
@@ -705,10 +711,10 @@ class TestTheSessionsEnd:
     @pytest.mark.parametrize(
         "end", [leave_by_the_agent, end_by_the_host, shut_down], ids=["leave", "call_end", "shutdown"]
     )
-    async def test_call_530_the_end_of_the_agents_place_leaves_no_task_and_logs_no_error(
+    async def test_call_511_the_end_of_the_agents_place_leaves_no_task_and_logs_no_error(
         self, participation, call, room, agent, open_face, end
     ):
-        """CALL-530."""
+        """CALL-511."""
         host, guest, *_ = call
         running = asyncio.all_tasks()
         face = await open_face(agent, 0.4)
@@ -720,13 +726,12 @@ class TestTheSessionsEnd:
             await asyncio.to_thread(face.service.wait_until_closed)
 
             assert await left_running(running) == []
-        assert errors.events("agent_announcement.failed") == []
-        assert errors.getvalue() == ""
+        assert errors.all() == []
 
-    async def test_call_530_a_service_that_stops_reading_holds_up_neither_the_speaking_nor_the_end(
+    async def test_call_511_a_service_that_stops_reading_holds_up_neither_the_speaking_nor_the_end(
         self, participation, scheduler, room, agent, open_face, monkeypatch
     ):
-        """CALL-530."""
+        """CALL-511."""
         monkeypatch.setattr(video_session, "VIDEO_SESSION_CLOSE_SECONDS", 0.2)
         running = asyncio.all_tasks()
         face = await open_face(agent, 10_000)
@@ -746,10 +751,10 @@ class TestTheSessionsEnd:
 
 
 class TestWhatIsLogged:
-    async def test_call_525_no_sound_and_no_text_of_a_fed_sentence_reaches_a_log_line(
+    async def test_call_506_no_sound_and_no_text_of_a_fed_sentence_reaches_a_log_line(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-525."""
+        """CALL-506."""
         with captured("hopin", level="debug") as lines:
             face = await open_face(agent)
             await speak(participation, "Geheimtext", room_id=room, render=voiced(pcm("klangmarke")))

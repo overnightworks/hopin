@@ -22,6 +22,8 @@ if TYPE_CHECKING:
     from hopin.participation.voice import StoredVoice
 
 MILLISECONDS_PER_SECOND: Final = 1000
+BYTES_PER_SAMPLE: Final = 2
+"""The bytes of one sample of a sentence's sound, which is PCM16 mono."""
 SOUND_IPA_MAX_CODE_POINTS: Final = 16
 SOUNDS_MAX_PER_SENTENCE: Final = 4096
 

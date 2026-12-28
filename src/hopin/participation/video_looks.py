@@ -14,7 +14,8 @@ seat's leaving, removal or park and the session's end each void it; only a start
 still admitted, keeps the viewer it was granted.
 
 `VideoSession` is the port of an open session: its viewers and its end, which this module drives, and the sentences sent
-to it with what the service says of their playback. Picture and sound of a session are not this module's."""
+to it with what the service says of their playback. Picture and sound of a session are not this module's: its
+`SessionWatcher` is told each session that opens and ends, and feeds it."""
 
 import logging
 from dataclasses import dataclass, field
@@ -115,6 +116,16 @@ class VideoSession(Protocol):
         """Have `listener` hear each playback event of the service from now on."""
 
 
+class SessionWatcher(Protocol):
+    """Hears which agents have an open session."""
+
+    def opened(self, agent: DialedAgent, session: VideoSession) -> None:
+        """The agent's session is open."""
+
+    def ended(self, agent: DialedAgent) -> None:
+        """The agent's open session is over, for whatever reason."""
+
+
 @dataclass(frozen=True)
 class SeatViewer:
     """A viewer a seat holds: the id HopIn gave it, which the seat's page knows, and the service's own."""
@@ -174,9 +185,12 @@ class _Held:
 class VideoLooks:
     """The video sessions of the agents joined now and the viewers their faces have."""
 
-    def __init__(self, places: Places, seat_view: Callable[[PeerId], Awaitable[RoomView | NoRoom]]) -> None:
+    def __init__(
+        self, places: Places, seat_view: Callable[[PeerId], Awaitable[RoomView | NoRoom]], watcher: SessionWatcher
+    ) -> None:
         self._places = places
         self._seat_view = seat_view
+        self._watcher = watcher
         self._held: dict[str, _Held] = {}
         # What each seat reported of an agent's face, by the agent's id, from the first session opened in the agent's
         # place until that place ends.
@@ -211,6 +225,7 @@ class VideoLooks:
         wrote it as `ok`. The agent stays on the next look it can show."""
         if (held := self._held.get(agent.agent_id)) is not None and held.attempt is attempt:
             del self._held[agent.agent_id]
+            self._watcher.ended(agent)
             self._tell(agent)
         attempt.refuse(failure.value)
         attempt.end()
@@ -224,6 +239,7 @@ class VideoLooks:
             return
         self._held[agent.agent_id] = _Held(session, attempt)
         self._reports.setdefault(agent.agent_id, {})
+        self._watcher.opened(agent, session)
         self._tell(agent)
 
     def agent_ended(self, agent: DialedAgent) -> None:
@@ -232,6 +248,7 @@ class VideoLooks:
         self._reports.pop(agent.agent_id, None)
         held = self._held.pop(agent.agent_id, None)
         if held is not None:
+            self._watcher.ended(agent)
             held.session.close()
             held.attempt.end()
 

@@ -20,6 +20,7 @@ from agents.member import DeclineInvitationRefusal
 from hopin.participation.agent_speech import AgentSpeech
 from hopin.participation.chat_window import LineKind, WindowRead
 from hopin.participation.ear_marks import EarMarks, capture_report_in
+from hopin.participation.face_sound import FaceSound
 from hopin.participation.figures import Figure, FigureSource, judge_figure
 from hopin.participation.frame_rows import FrameRow, end_report_in, frame_row
 from hopin.participation.frames import AgentLineFrame, AgentRefusedFrame, ParticipationFrame
@@ -39,7 +40,6 @@ from hopin.participation.places import (
     state_of,
 )
 from hopin.participation.seeing import Seeing
-from hopin.participation.sentence_clock import AT_ONCE
 from hopin.participation.shown_figures import ShownFigures
 from hopin.participation.speech_in_windows import SpeechInWindows, line_in
 from hopin.participation.switches import Switches, switch_in
@@ -134,7 +134,7 @@ class Participation(TransitionFeature):
         voices: VoiceStore,
         held_hearing: HeldHearing,
         row_key_of: Callable[[str], str],
-        speech_clock: SentenceClock = AT_ONCE,
+        speech_clock: SentenceClock | None = None,
     ) -> None:
         self._transitions: FeatureTransitions
         self._row_key_of = row_key_of
@@ -152,11 +152,13 @@ class Participation(TransitionFeature):
             self._places, hearing, self._seat_views, self._seat_view, on_window_changed, deadlines
         )
         self.figures = ShownFigures(self._places, deadlines, self._active_agent, self._tell, self._recipients)
+        face_sound = FaceSound(deadlines)
+        self.video_looks = VideoLooks(self._places, self._seat_view, face_sound)
+        clock = speech_clock or face_sound
         self._agent_speech = AgentSpeech(
-            voices, deadlines, speech_clock, self._places, self.speech, self.figures, self._write_line, self._tell_room
+            voices, deadlines, clock, self._places, self.speech, self.figures, self._write_line, self._tell_room
         )
         self._seeing = Seeing(hearing, self._places, deadlines, self._tell, self._recipients)
-        self.video_looks = VideoLooks(self._places, self._seat_view)
         self._ear_marks = EarMarks(self._places, hearing, deadlines)
         self._switches = Switches(self._places, hearing, self.speech, self._seeing, self._ear_marks)
         self._leases = Leases(

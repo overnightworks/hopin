@@ -15,7 +15,6 @@ from agents.member import LEASE_SECONDS
 from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.feature import Participation
 from hopin.participation.hearing import Hearing
-from hopin.participation.sentence_clock import AT_ONCE
 from hopin.participation.video_looks import VideoLooks
 from hopin.signaling.handler import SignalingHandler
 from tests.participation.support import scene_fixtures
@@ -202,8 +201,8 @@ def features_before_participation():
 
 @pytest.fixture
 def sentence_clock():
-    """The clock of the agents' sentences, the one that answers now unless a module names its own."""
-    return AT_ONCE
+    """The clock of the agents' sentences: participation's own unless a module names one."""
+    return
 
 
 @pytest.fixture
