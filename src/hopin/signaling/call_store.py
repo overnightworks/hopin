@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from datetime import timedelta
 
     from redis.asyncio import Redis as AsyncRedis
+    from tandem import WakeChannel
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
@@ -614,11 +615,13 @@ class CallStore:
         self,
         redis: AsyncRedis,
         lease: ProcessLease,
+        wakes: WakeChannel,
         *,
         place_limit: int,
     ) -> None:
         self._redis = redis
         self._lease = lease
+        self.wakes = wakes
         self.place_limit = place_limit
         self._commit = Script(redis, COMMIT_SCRIPT)
         self._actions: dict[asyncio.Task[object] | None, _Action] = {}

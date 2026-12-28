@@ -369,19 +369,22 @@ class TestALeaveWhileAResumesReplyIsOnItsWay:
         self, link, handler, process, monkeypatch
     ):
         host, guest = await host_and_guest(link)
+        # The resume commits between the call's closing commit and the forget, so it needs no turn of the room.
+        closing = CommitGate(process.store, monkeypatch, editing(RoomEnded), answered=True)
+        ending = asyncio.create_task(handler.routing.end_room_unnamed(host.room_id))
+        await closing.until_held(1)
         reply = CommitGate(process.store, monkeypatch, editing(SeatTakenOver), answered=True)
         replay = await resume_holding_the_first_replayed_frame(link, host)
         await reply.until_held(1)
-        # The guest's record is read once by the call's end and then by the forget, which is held there.
         second_read = SeatRecordGate(
             process.redis,
             monkeypatch,
             guest.peer_id,
-            passes=1,
+            passes=0,
             answered=False,
             room_actions=ContextVar("no_read_passes_uncounted", default=False),
         )
-        ending = asyncio.create_task(handler.routing.end_room_unnamed(host.room_id))
+        closing.open()
         await second_read.until_held(1)
 
         reply.open()

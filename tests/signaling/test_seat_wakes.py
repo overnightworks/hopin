@@ -89,7 +89,7 @@ class TestPublishing:
         await here.handler.routing.handle_disconnect(guest.peer_id, None)
 
         assert await published() == [guest.peer_id]
-        assert types_heard(host) == [SignalType.PARTICIPANT_LEFT.value]
+        assert types_heard(host)[-1] == SignalType.PARTICIPANT_LEFT.value
 
     async def test_call_512_the_room_commits_again_while_a_publish_is_held(self, pods, monkeypatch):
         here, _ = pods

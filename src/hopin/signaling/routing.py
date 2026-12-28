@@ -23,7 +23,6 @@ from hopin.signaling.call_store import (
     RoomCreated,
     RoomEnded,
     RoomLockSet,
-    SeatForgotten,
     SeatOpened,
     SeatParked,
     SeatTakenOver,
@@ -264,41 +263,57 @@ class RoomRouting:
         relayed = RELAY_BROADCAST_FRAMES[frame.kind](sdp=frame.sdp, candidate=frame.candidate, from_=peer_id)
         await self._tell(_telling([target_id], relayed.to_json(), acting=peer_id))
 
-    async def park(self, peer_id: PeerId) -> None:
-        """Hold the seat for a resume after its socket dropped."""
+    async def _record_served_by(self, peer_id: PeerId, socket: SeatSocket | None) -> SeatRecord | None:
+        """The seat's record for a decision that acts for that socket, none when this process held no socket for the
+        seat; answered inside the decision, first thing and again on each try. None once another socket serves the seat,
+        or once the store no longer has it, which lets go of the socket."""
+        # The read pins the record's version, so a resume that commits after it makes the commit conflict; the entry
+        # is compared with no await after it.
+        record = await self._store.find_record(peer_id)
+        if self._seats.find(peer_id) is not socket:
+            return None
+        if record is None:
+            self._seats.detach(peer_id, socket)
+        return record
+
+    async def park(self, peer_id: PeerId, socket: SeatSocket) -> None:
+        """Hold the seat for a resume after that socket dropped."""
         room_id = await self._store.room_of(peer_id)
 
-        async def decide() -> tuple[None, None]:
+        async def decide() -> tuple[bool, None]:
+            if await self._record_served_by(peer_id, socket) is None:
+                return False, None
             parking = CoreTransition()
             parking.edit(SeatParked(peer_id, self._deadlines.now()))
             await self._calls.commit_edits(parking)
-            return None, None
+            return True, None
 
-        await self._decide(room_id, decide)
-        await logger.ainfo("seat.parked", peer_id=peer_id)
+        if await self._decide(room_id, decide):
+            await logger.ainfo("seat.parked", peer_id=peer_id)
 
     async def _expire_park(self, peer_id: str) -> None:
-        await self.handle_disconnect(PeerId(peer_id))
+        await self.handle_disconnect(PeerId(peer_id), self._seats.find(PeerId(peer_id)))
 
-    async def handle_disconnect(self, peer_id: PeerId) -> None:
-        await self.announce(await self.leave(peer_id))
+    async def handle_disconnect(self, peer_id: PeerId, socket: SeatSocket | None) -> None:
+        await self.announce(await self.leave(peer_id, socket))
 
-    async def leave(self, peer_id: PeerId, *, lapsed: bool = False) -> Departure | None:
-        """Forgets the seat and its place in the room without suspending the call, so a server's end leaves no seat to
-        park or resume; the departure it returns, which the room keeps until it is told, is announced separately. A seat
-        gone already leaves nothing. The last seat a lapse takes from a room takes the room with it, as no host is
+    async def leave(self, peer_id: PeerId, socket: SeatSocket | None, *, lapsed: bool = False) -> Departure | None:
+        """Forgets the seat served by that socket, none when this process holds no socket for it, and its place in the
+        room without suspending the call, so a server's end leaves no seat to park or resume; the departure it returns,
+        which the room keeps until it is told, is announced separately. A seat gone already, or one another socket
+        serves by now, leaves nothing. The last seat a lapse takes from a room takes the room with it, as no host is
         coming back to a room nobody is in."""
         room_id = await self._store.room_of(peer_id)
 
-        async def decide() -> tuple[Departure | None, None]:
-            record = await self._store.find_record(peer_id)
+        async def decide() -> tuple[Departure | None, Committed | None]:
+            record = await self._record_served_by(peer_id, socket)
             if record is None:
                 return None, None
             # A park is timed on the monotonic clock of the process that dropped it, which no other process reads.
             left_at = self._deadlines.now() if lapsed or record.park is None else record.park.dropped_at
             room = None if record.room_id is None else await self._store.find_room(record.room_id)
             leaving = CoreTransition()
-            leaving.edit(SeatForgotten(peer_id))
+            leaving.forget_seat(peer_id, socket)
             departure = None
             if room is not None and peer_id in room.participant_ids:
                 departure = room.departure_of(peer_id, self._store.generation)
@@ -307,8 +322,7 @@ class RoomRouting:
                     leaving.edit(RoomEnded(room.room_id, ()))
                 elif departure.host_left:
                     leaving.edit(HostGraceStarted(room.room_id, peer_id, left_at + HOST_GRACE_SECONDS))
-            await self._calls.commit_edits(leaving)
-            return departure, None
+            return departure, await self._calls.commit_core(leaving)
 
         return await self._decide(room_id, decide)
 
@@ -366,16 +380,23 @@ class RoomRouting:
         recipients = await self._decide(room_id, decide)
         if recipients is None:
             return
-        sockets = [socket for peer_id in recipients if (socket := self._seats.find(peer_id)) is not None]
-        forgetting = CoreTransition()
-        for peer_id in recipients:
-            forgetting.edit(SeatForgotten(peer_id))
-        await self._store.deciding(None, partial(self._forget, forgetting))
-        for socket in sockets:
+        # The process that holds a seat's socket ends the seat. A socket still replaying is left to its replay, which
+        # writes the end, and to the delivery after the resume, which ends the seat.
+        held = [
+            (peer_id, socket)
+            for peer_id in recipients
+            if (socket := self._seats.find(peer_id)) is not None and not socket.replaying
+        ]
+        await self._store.deciding(None, partial(self._forget, held))
+        for _, socket in held:
             await self._seats.close_socket(socket.websocket)
         await logger.ainfo("room.closed", room_ref=room_reference(room_id), reason=reason.value)
 
-    async def _forget(self, forgetting: CoreTransition) -> None:
+    async def _forget(self, held: Sequence[tuple[PeerId, SeatSocket]]) -> None:
+        forgetting = CoreTransition()
+        for peer_id, socket in held:
+            if await self._record_served_by(peer_id, socket) is not None:
+                forgetting.forget_seat(peer_id, socket)
         await self._calls.commit_edits(forgetting)
 
     def _host_away_frame(self, grace: HostGrace) -> HostAwayFrame:
@@ -395,7 +416,7 @@ class RoomRouting:
             )
         except ResumeRefusedError as refusal:
             if refusal.cause in {ResumeRefusalCause.SERVER_LOG_TOO_SHORT, ResumeRefusalCause.BROWSER_LOG_TOO_SHORT}:
-                await self._release_unresumable_seat(peer_id)
+                await self._release_unresumable_seat(peer_id, self._seats.find(peer_id))
             await logger.ainfo("resume.refused", peer_id=connection.peer_id, reason=refusal.cause.value)
             await self._seats.write(connection.websocket, error_frame(refusal))
             return
@@ -405,7 +426,7 @@ class RoomRouting:
             await self._seats.close_socket(superseded.websocket)
         await self._seats.write(connection.websocket, ResumedFrame(resume_token=token, last_seq=last_seq).to_json())
         if not await self._seats.replay(peer_id, socket, claim.last_seq):
-            await self._release_unresumable_seat(peer_id)
+            await self._release_unresumable_seat(peer_id, socket)
         await logger.ainfo("seat.resumed", peer_id=peer_id)
 
     async def _take_over_seat(
@@ -420,7 +441,7 @@ class RoomRouting:
         token = mint_resume_token()
         socket = SeatSocket(connection.websocket, replaying=True)
         taking_over = CoreTransition()
-        taking_over.edit(SeatForgotten(connection.peer_id))
+        taking_over.forget_seat(connection.peer_id, self._seats.find(connection.peer_id))
         taking_over.edit(SeatTakenOver(peer_id, hash_token(token)))
         taking_over.attach_socket(peer_id, socket)
         committed = await self._calls.commit_core(taking_over)
@@ -437,9 +458,8 @@ class RoomRouting:
             raise ResumeRefusedError(ResumeRefusalCause.WRONG_ACCOUNT)
         return record
 
-    async def _release_unresumable_seat(self, peer_id: PeerId) -> None:
-        socket = self._seats.find(peer_id)
-        await self.handle_disconnect(peer_id)
+    async def _release_unresumable_seat(self, peer_id: PeerId, socket: SeatSocket | None) -> None:
+        await self.handle_disconnect(peer_id, socket)
         if socket is not None:
             await self._seats.close_socket(socket.websocket)
 
