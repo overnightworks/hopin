@@ -1,0 +1,8 @@
+claim_id = "1ae8d2b0dba041048affe0a95a3551a2"
+agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
+role = "builder"
+base = "6ac2e5ab979563f4da18806802e3f07700ef938c"
+branch = "claude/issue-1718-svelte-forms"
+scope = ["frontend/src/lib/ui/HearingMarks.svelte", "frontend/src/lib/ui/ScreenTiles.svelte", "frontend/src/lib/ui/Tiles.svelte", "frontend/src/lib/ui/Toasts.svelte", "frontend/src/lib/ui/stage-media.fixture.svelte", "frontend/src/lib/ui/stage-media.test.ts", "frontend/src/lib/ui/stage-media.ts", "frontend/src/routes/(call)/+layout.svelte"]
+opened_commit = "ff6223ab5020ecd911a78037f90f1f28f2aa3bf3"
+whole_reason = "One mechanical move to the forms the next Svelte release accepts; half of it leaves the update red."
