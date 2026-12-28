@@ -12,6 +12,7 @@ from fakeredis import FakeAsyncRedis, FakeServer
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from tandem import Hold
+from tandem.testing import FakeWakeBus
 
 from hopin.rooms.models import Account, Room, SeatRecord, TakenPlace, hash_token
 from hopin.signaling.call_format import room_key
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     import pytest
+    from tandem.testing import FakeWakeChannel
 
 # A test never waits for a lease to lapse; it ends one with `Leases.end`.
 LEASE_LASTS = timedelta(hours=1)
@@ -73,10 +75,15 @@ class Process:
     redis: Redis
 
 
-def process_over(server: FakeServer | str, *, place_limit: int = ROOM_LIMIT) -> Process:
+def process_over(
+    server: FakeServer | str, *, place_limit: int = ROOM_LIMIT, wakes: FakeWakeChannel | None = None
+) -> Process:
+    """One more process over the server, which follows `wakes`, its pod of the test's wake bus; a test that wakes
+    nobody gives none."""
     lease = started_lease(server)
     redis = redis_client(server)
-    return Process(CallStore(redis, lease, place_limit=place_limit), lease, redis)
+    channel = wakes or FakeWakeBus().pod()
+    return Process(CallStore(redis, lease, channel, place_limit=place_limit), lease, redis)
 
 
 @dataclass(frozen=True)

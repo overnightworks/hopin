@@ -10,7 +10,7 @@ from tandem import Hold, Lapse, StoreError
 from tandem.deadlines import Due
 
 from hopin.config.constants import HOST_GRACE_SECONDS, SERVER_ERROR_CLOSE_CODE, SignalType
-from hopin.signaling import call_owner, call_store
+from hopin.signaling import call_owner, call_store, seat_wakes
 from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import (
     Commit,
@@ -20,46 +20,31 @@ from hopin.signaling.call_store import (
     ParticipantRemoved,
     ProcessLease,
 )
-from hopin.signaling.handler import SignalingHandler
-from hopin.signaling.scheduler import InMemoryDeadlines
-from tests.signaling.support.browsers import Link, clear_sent, connect, places_told
+from tests.signaling.support.browsers import clear_sent, connect, note_for, notes_heard, places_told
+from tests.signaling.support.pods import (
+    WAIT_SECONDS,
+    happened,
+    keys_of_generation,
+    pod_pair,
+    pods_over,
+    serving,
+    types_heard,
+    wake_bus,
+)
 from tests.stores.support.call_redis import CALL_KEY_PATTERN
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import (
     agent_ids,
     open_seat,
-    process_over,
     redis_client,
     seat_of,
     strip_agent_accounts,
     take_agent_place,
 )
 from tests.support.manual_scheduler import ManualScheduler
-from tests.support.signaling_fakes import PLACES_TOLD, RecordingFeature, SocketAccountResolver
+from tests.support.signaling_fakes import PLACES_TOLD, RecordingFeature
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, ON_FAKEREDIS_AND_REAL_REDIS]
-
-
-class Pod:
-    """A process of the deployment: its handler, the sockets it serves and its owner of calls."""
-
-    def __init__(self, server, scheduler, *features):
-        self.scheduler = scheduler
-        self.process = process_over(server)
-        self.handler = SignalingHandler(
-            self.process.store, SocketAccountResolver(), scheduler, InMemoryDeadlines(scheduler), features
-        )
-        self.owner = CallOwner(self.handler, self.process.lease)
-        self.link = Link(self.handler)
-
-    @property
-    def generation(self):
-        return self.process.lease.generation
-
-    async def die(self):
-        """The lease ends as a killed process's lapses; its sockets are no more."""
-        leases = self.process.lease.leases
-        await leases.end(self.process.lease.holder, self.generation)
 
 
 class HeldAnnouncement:
@@ -78,17 +63,8 @@ class HeldAnnouncement:
         await self.verdict
 
 
-async def pods_over(redis_server, first_scheduler, second_scheduler, *survivors_features):
-    pair = (Pod(redis_server, first_scheduler), Pod(redis_server, second_scheduler, *survivors_features))
-    yield pair
-    for pod in pair:
-        await pod.link.close_all()
-
-
-@pytest_asyncio.fixture
-async def pods(redis_server, scheduler):
-    async for pair in pods_over(redis_server, scheduler, scheduler):
-        yield pair
+bus = pytest.fixture(wake_bus, name="bus")
+pods = pytest_asyncio.fixture(pod_pair, name="pods")
 
 
 @pytest.fixture
@@ -97,21 +73,20 @@ def survivors_feature():
 
 
 @pytest_asyncio.fixture
-async def pods_with_a_listening_survivor(redis_server, scheduler, survivors_feature):
+async def pods_with_a_listening_survivor(redis_server, scheduler, bus, survivors_feature):
     """Two processes whose second one carries a feature that records what the call core tells it."""
-    async for pair in pods_over(redis_server, scheduler, scheduler, survivors_feature):
+    async for pair in pods_over(redis_server, scheduler, scheduler, bus, survivors_feature):
         yield pair
 
 
 @pytest_asyncio.fixture
-async def pods_on_their_own_clocks(redis_server):
+async def pods_on_their_own_clocks(redis_server, bus):
     """Two processes whose monotonic clocks read different times, as two machines' do."""
-    async for pair in pods_over(redis_server, ManualScheduler(), ManualScheduler()):
+    async for pair in pods_over(redis_server, ManualScheduler(), ManualScheduler(), bus):
         yield pair
 
 
 FAST_SECONDS = 0.01
-WAIT_SECONDS = 20
 
 
 @pytest.fixture
@@ -120,13 +95,8 @@ def quick_loops(monkeypatch):
     not handled comes back as quickly, so a test waits on what they do and not on their spans."""
     for span in ("CALL_LEASE_RENEWAL_SECONDS", "CALL_LAPSE_SWEEP_SECONDS", "CALL_LEASE_START_RETRY_SECONDS"):
         monkeypatch.setattr(call_owner, span, FAST_SECONDS)
+    monkeypatch.setattr(seat_wakes, "CALL_LEASE_START_RETRY_SECONDS", FAST_SECONDS)
     monkeypatch.setattr(call_store, "CALL_LAPSE_CLAIM_SECONDS", FAST_SECONDS)
-
-
-async def happened(event):
-    """Wait for what a loop of a serving owner brings about."""
-    async with asyncio.timeout(WAIT_SECONDS):
-        await event.wait()
 
 
 def after(owner, monkeypatch, name):
@@ -167,14 +137,6 @@ async def served_until_it_waits(owner, lapse, waiting):
     await asyncio.wait({serving, entered}, timeout=WAIT_SECONDS, return_when=asyncio.FIRST_COMPLETED)
     entered.cancel()
     return serving
-
-
-def types_heard(browser):
-    return [frame["type"] for socket in browser.sockets for frame in socket.sent]
-
-
-async def keys_of_generation(server, generation):
-    return [key for key in await redis_client(server).keys(CALL_KEY_PATTERN) if generation.encode() in key]
 
 
 class TestTheLapseOfAGeneration:
@@ -723,3 +685,98 @@ class TestAStopCancelledWhileTheLapseServiceEnds:
             await stopping.process.store.find_record(guest.peer_id),
             [task for task in asyncio.all_tasks() - tasks_before if not task.done()],
         ) == (None, [])
+
+
+@pytest.mark.usefixtures("quick_loops")
+class TestTheFollowingOfTheWakeChannel:
+    async def test_a_following_not_confirmed_at_entry_is_entered_again_and_then_writes_what_was_missed(
+        self, pods, monkeypatch
+    ):
+        pod, other = pods
+        host = await pod.link.join("host")
+        guest = await other.link.join("guest", host.room_id)
+        await guest.say(note_for(host, "missed"))
+        follow = pod.wakes.following
+        attempts = []
+
+        def unconfirmed_once(**following):
+            attempts.append(following)
+            if len(attempts) == 1:
+                raise StoreError("the subscription was not confirmed", outage=True)
+            return follow(**following)
+
+        monkeypatch.setattr(pod.wakes, "following", unconfirmed_once)
+
+        with captured("hopin") as logs:
+            async with serving(pod):
+                await host.socket.wait_until(lambda: notes_heard(host) == ["missed"])
+                alive = pod.owner.alive
+
+        assert alive
+        assert [line["event"] for line in logs.all() if line["event"].startswith("seat_wakes.")] == [
+            "seat_wakes.not_following"
+        ]
+
+    async def test_a_refused_following_is_logged_once_and_the_process_is_no_longer_live(self, pods, monkeypatch):
+        pod, _ = pods
+        pod.wakes.refuse()
+        calls = pod.handler.calls
+        follow = calls.seat_wakes.follow
+        following = asyncio.get_running_loop().create_future()
+
+        async def noting():
+            following.set_result(asyncio.current_task())
+            await follow()
+
+        monkeypatch.setattr(calls.seat_wakes, "follow", noting)
+
+        with captured("hopin") as logs:
+            async with pod.owner.serving():
+                async with asyncio.timeout(WAIT_SECONDS):
+                    await asyncio.wait({await following})
+                alive = pod.owner.alive
+
+        assert not alive
+        assert [line["event"] for line in logs.all() if line["level"] == "error"] == ["seat_wakes.stopped"]
+
+    async def test_it_is_not_entered_before_the_lease_is_held(self, pods, monkeypatch):
+        lost, surviving = pods
+        host = await lost.link.join("host")
+        await surviving.link.join("guest", host.room_id)
+        freed = after(surviving.owner, monkeypatch, "free")
+        followings = []
+        monkeypatch.setattr(surviving.wakes, "following", lambda **following: followings.append(following))
+
+        def kept_refused(holder, *, every):
+            raise StoreError("redis does not answer")
+
+        monkeypatch.setattr(surviving.process.lease.leases, "kept", kept_refused)
+
+        async with surviving.owner.serving():
+            await lost.die()
+            await happened(freed)
+
+        assert followings == []
+
+    async def test_one_that_cannot_enter_holds_back_no_other_work_and_the_stop_leaves_no_task(self, pods, monkeypatch):
+        stopping, lost = pods
+        monkeypatch.setattr(call_owner, "SESSION_RECHECK_SECONDS", FAST_SECONDS)
+        stopping.wakes.withhold_confirmation()
+        host = await lost.link.join("host")
+        await stopping.link.join("guest", host.room_id)
+        freed = after(stopping.owner, monkeypatch, "free")
+        swept = after(stopping.owner, monkeypatch, "sweep")
+        closed = after(stopping.owner, monkeypatch, "close_sockets_of_old_generations")
+        tasks_before = asyncio.all_tasks()
+
+        async with stopping.owner.serving():
+            await lost.die()
+            await happened(freed)
+            await happened(swept)
+            await stopping.die()
+            await happened(closed)
+            newcomer = await stopping.link.join("newcomer")
+
+        assert await stopping.process.store.find_record(newcomer.peer_id) is None
+        running = asyncio.all_tasks() - tasks_before - set(stopping.link.tasks.values())
+        assert [task for task in running if not task.done()] == []

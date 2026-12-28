@@ -15,9 +15,9 @@ from hopin.config.constants import (
     HEALTH_PATH,
     HOST_GRACE_SECONDS,
     MAX_LIVE_SEATS_PER_ACCOUNT,
+    SEAT_CLOSED_BY_SERVER_CODE,
     SERVER_ERROR_CLOSE_CODE,
     SESSION_ENDED_CLOSE_CODE,
-    SESSION_RECHECK_SECONDS,
     ErrorReason,
     ResumeRefusalCause,
     RoomClosedReason,
@@ -26,7 +26,7 @@ from hopin.config.constants import (
 from hopin.people import CALL_KIND, SEAT_KIND
 from hopin.rooms.models import Account
 from hopin.signaling.call_store import Commit, ParticipantRemoved, RoomPlaces, SeatForgotten
-from tests.stores.support.call_client import Browser, candidate_to, lock_round_trip, received
+from tests.stores.support.call_client import Browser, candidate_to, heard, lock_round_trip, received
 from tests.stores.support.call_redis import (
     call_state,
     keys_naming,
@@ -272,7 +272,7 @@ class TestAProcessThatStartsBesideLiveOnes:
         time.sleep(SWEEPS_PASSED_SECONDS)  # the lease's time is real: the new process has had its sweeps
 
         assert call_state(redis) == held
-        guest.reconnect()  # the room's frames reach a seat at its next wake
+        guest.reconnect()  # the replay shows the log holds no departure
         assert received(guest, SignalType.PARTICIPANT_LEFT, "participant_id") == []
 
     def test_it_answers_ready_once_it_holds_its_lease_with_no_lapse_to_wait_for(self, pods, another_pod):
@@ -333,9 +333,7 @@ class TestASeatOfAnotherProcess:
         host, guest = a_call(first, member, second, other_member)
 
         host.say(candidate_to(guest, "across"))
-        lock_round_trip(host)
-        guest.reconnect()  # the frames of another process reach a seat at its next wake
-        assert received(guest, SignalType.ICE_CANDIDATE, "candidate") == ["across"]
+        assert guest.socket.frame_of_type(SignalType.ICE_CANDIDATE.value)["candidate"] == "across"
 
         guest.socket.close()
         wait_for(lambda: seat_record(redis, guest.peer_id) is None)
@@ -344,6 +342,74 @@ class TestASeatOfAnotherProcess:
         host.socket.frame_of_type(SignalType.ROOM_UNLOCKED.value)
         assert seat_record(redis, guest.peer_id) is None
         assert keys_naming(redis, guest.peer_id) == set()
+
+
+class TestACallAcrossProcesses:
+    def test_call_512_a_join_relays_a_media_state_and_a_leave_reach_the_other_process_with_no_reconnect(
+        self, pods, member, other_member, page_on
+    ):
+        """CALL-512."""
+        first, second = pods
+        host, guest = page_on(first, member), page_on(second, other_member)
+        host.join()
+        host.socket.until_quiet()
+
+        existing = guest.join(host.room_id)
+        assert (existing["type"], existing["participants"]) == (
+            SignalType.EXISTING_PARTICIPANTS.value,
+            [host.peer_id],
+        )
+        joined = host.socket.frame_of_type(SignalType.PARTICIPANT_JOINED.value)
+        assert joined["participant_id"] == guest.peer_id
+
+        guest.say({"type": SignalType.OFFER.value, "target": host.peer_id, "sdp": "the offer"})
+        assert host.socket.frame_of_type(SignalType.OFFER.value)["sdp"] == "the offer"
+        host.say({"type": SignalType.ANSWER.value, "target": guest.peer_id, "sdp": "the answer"})
+        assert guest.socket.frame_of_type(SignalType.ANSWER.value)["sdp"] == "the answer"
+        for text in ("one", "two"):
+            guest.say(candidate_to(host, text))
+            host.say(candidate_to(guest, text))
+        assert [frame["candidate"] for frame in heard(host, SignalType.ICE_CANDIDATE, 2)] == ["one", "two"]
+        assert [frame["candidate"] for frame in heard(guest, SignalType.ICE_CANDIDATE, 2)] == ["one", "two"]
+        guest.say({"type": SignalType.MEDIA_STATE.value, "audio": False, "video": True})
+        assert host.socket.frame_of_type(SignalType.MEDIA_STATE.value)["audio"] is False
+
+        guest.socket.close()
+        left = host.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value)
+        assert left["participant_id"] == guest.peer_id
+
+    def test_call_17_call_513_an_end_through_one_process_ends_the_call_for_the_member_on_the_other(
+        self, pods, member, other_member, a_call, redis
+    ):
+        """CALL-17, CALL-513."""
+        first, second = pods
+        host, guest = a_call(first, member, second, other_member)
+
+        host.say({"type": SignalType.END_ROOM.value})
+
+        closed = guest.socket.frame_of_type(SignalType.ROOM_CLOSED.value)
+        assert closed["host_name"] == member.account.username
+        assert guest.socket.close_code() == SEAT_CLOSED_BY_SERVER_CODE
+        wait_for(lambda: seat_record(redis, guest.peer_id) is None)
+        assert seat_record(redis, host.peer_id) is None
+        assert [len(pod.lines_of("room.closed")) for pod in pods] == [1, 0]
+        assert [pod.lines_of("session.expired") for pod in pods] == [[], []]
+
+    def test_call_513_a_stopped_process_lost_at_a_call_s_end_has_its_seat_freed_by_its_lapse(
+        self, pods, member, other_member, a_call, redis
+    ):
+        first, second = pods
+        host, guest = a_call(first, member, second, other_member)
+        generation = generation_of(redis, guest)
+
+        second.signal_server("STOP")
+        host.say({"type": SignalType.END_ROOM.value})
+        host.socket.frame_of_type(SignalType.ROOM_CLOSED.value)
+        second.kill()
+
+        wait_for(lambda: keys_naming(redis, generation) == set(), seconds=LAPSE_WAIT_SECONDS)
+        assert keys_naming(redis, guest.peer_id) == set()
+        assert [len(pod.lines_of("room.closed")) for pod in pods] == [1, 0]
 
 
 class TestAJoinAcrossProcesses:
@@ -452,9 +518,24 @@ class TestPersonDataAcrossProcesses:
 
         erased = people_app.erase(subject)
         assert counted(erased) == (2, 1)
-        assert [seats_held(redis, account) for account in (subject, other_member.account.id)] == [0, 0]
-        assert (room_record(redis, host.room_id), seat_record(redis, guest.peer_id)) == (None, None)
-        # Only the other process's own recheck, which resolves the erased account against the shared stores in real
-        # time, ends this seat; test_handler_recheck proves the tick alone, on a fake scheduler and resolver.
-        assert parked_elsewhere.close_code(timeout=SESSION_RECHECK_SECONDS + STOP_SECONDS) == SESSION_ENDED_CLOSE_CODE
+        assert seats_held(redis, subject) == 0
+        assert room_record(redis, host.room_id) is None
+        assert guest.socket.frame_of_type(SignalType.ROOM_CLOSED.value)
+        wait_for(lambda: seat_record(redis, guest.peer_id) is None)
+        assert seats_held(redis, other_member.account.id) == 0
+        assert parked_elsewhere.close_code() == SESSION_ENDED_CLOSE_CODE
         assert "seats" not in people_app.export(subject)["data"]
+
+    def test_call_514_an_erased_guest_on_the_other_process_closes_as_a_session_end(
+        self, pods, member, other_member, people_app, a_call, redis
+    ):
+        """CALL-514."""
+        first, second = pods
+        host, guest = a_call(first, other_member, second, member)
+
+        people_app.erase(member.account.id)
+
+        assert seat_record(redis, guest.peer_id) is None
+        assert guest.socket.close_code() == SESSION_ENDED_CLOSE_CODE
+        left = host.socket.frame_of_type(SignalType.PARTICIPANT_LEFT.value)
+        assert left["participant_id"] == guest.peer_id

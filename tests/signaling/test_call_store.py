@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 from fakeredis import FakeAsyncRedis
 from tandem import Script, StoreError
+from tandem.testing import FakeWakeBus
 
 from hopin.config.constants import (
     COMMIT_ATTEMPTS,
@@ -242,7 +243,10 @@ class TestTheLeaseFence:
         from hopin.signaling.call_store import CallStore, ProcessLease
 
         store = CallStore(
-            redis_client(redis_server), ProcessLease(call_leases(FakeAsyncRedis()), "unheld"), place_limit=6
+            redis_client(redis_server),
+            ProcessLease(call_leases(FakeAsyncRedis()), "unheld"),
+            FakeWakeBus().pod(),
+            place_limit=6,
         )
 
         with pytest.raises(NotServingError):
