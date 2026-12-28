@@ -117,7 +117,7 @@ class TestSpeaking:
         """CALL-60."""
         assert (spoken.is_error, spoken.outcome) == (False, {"spoken": True})
 
-    def test_call_60_a_sentence_behind_the_playing_one_answers_when_the_clock_has_run_out_its_length(
+    def test_call_60_a_sentence_behind_the_playing_one_is_answered_spoken_after_the_clock_ran_out_its_length(
         self, joined_agent, speaking_behind
     ):
         """CALL-60."""
