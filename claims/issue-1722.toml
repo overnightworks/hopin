@@ -1,8 +1,0 @@
-claim_id = "97191e6d23c64f5085104258860a7318"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "5a6205f249a0933d734dd3af3f4013d0d46dee44"
-branch = "claude/issue-1722-v5a-window-in-resume-wait"
-scope = ["docs/call.md", "src/hopin/participation/agent_speech.py", "src/hopin/participation/speaking.py", "tests/participation/test_feature_speak_clock.py"]
-opened_commit = "f70d3e237a81ccb5a185315e57879221dcdd19bc"
-whole_reason = "One read and the notices that belong to it."
