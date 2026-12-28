@@ -285,6 +285,9 @@ class FakeSocket:
         self.sent.append(json.loads(text))
         self.arrived.set()
 
+    async def until_closed(self) -> None:
+        await self.wait_until(lambda: self.closed_with is not None)
+
     async def wait_until(self, condition) -> None:
         """Wait until the condition holds, checking it again as each frame or the close arrives rather than by time."""
         async with asyncio.timeout(ARRIVAL_CAP_SECONDS):

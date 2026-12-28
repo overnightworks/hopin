@@ -22,8 +22,9 @@ from tests.signaling.support.browsers import (
     notes_heard,
     resume_holding_the_first_replayed_frame,
 )
-from tests.signaling.support.pods import pod_pair, serving, types_heard, wake_bus
+from tests.signaling.support.pods import happened, pod_pair, serving, types_heard, wake_bus
 from tests.support.call_state import editing, forgetting_only
+from tests.support.log_fields import events_of
 from tests.support.signaling_fakes import CommitGate, RoomGate, text_frame
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -52,16 +53,8 @@ async def read(browser, signal_type):
     return browser.frames(signal_type)[-1]
 
 
-async def closed(socket):
-    await socket.wait_until(lambda: socket.closed_with is not None)
-
-
 async def end_call(host):
     await host.say({"type": SignalType.END_ROOM.value})
-
-
-def events_of(logs):
-    return [line["event"] for line in logs.all()]
 
 
 class TestTheFramesOfOneProcessReachTheOther:
@@ -97,7 +90,7 @@ class TestAnEndOfACall:
             host, guest = await a_call(here, there)
 
             await end_call(host)
-            await closed(guest.socket)
+            await guest.socket.until_closed()
 
         assert (await read(guest, SignalType.ROOM_CLOSED))["host_name"] == "host"
         assert guest.socket.closed_with == SEAT_CLOSED_BY_SERVER_CODE
@@ -113,7 +106,7 @@ class TestAnEndOfACall:
 
         await end_call(host)
         await guest.resume()
-        await closed(guest.socket)
+        await guest.socket.until_closed()
 
         assert len(guest.frames(SignalType.ROOM_CLOSED)) == 1
         assert guest.socket.closed_with == SEAT_CLOSED_BY_SERVER_CODE
@@ -145,7 +138,7 @@ class TestAnEndOfACall:
 
         leave.open()
         replay.release.set()
-        await closed(guest.socket)
+        await guest.socket.until_closed()
 
         assert len(guest.frames(SignalType.ROOM_CLOSED)) == 1
         assert guest.socket.closed_with == SEAT_CLOSED_BY_SERVER_CODE
@@ -185,12 +178,35 @@ class TestASeatTheOtherProcessRemoves:
         arrange(there, guest.socket, monkeypatch)
 
         await remove_from(here, guest.peer_id)
-        await closed(guest.socket)
+        await guest.socket.until_closed()
         clear_sent(host)
         await guest.say(note_for(host, "too late"))
 
         assert guest.socket.closed_with == code
         assert types_heard(host) == []
+
+    async def test_call_514_a_parked_one_is_let_go_at_once_with_no_check_of_its_sign_in(
+        self, both_serving, monkeypatch
+    ):
+        here, there = both_serving
+        _, guest = await a_call(here, there)
+        await guest.drop()
+        the_session_check_fails(there, guest.socket, monkeypatch)
+        let_go = asyncio.Event()
+        detach = there.seats.detach
+
+        def noting(peer_id, socket):
+            detach(peer_id, socket)
+            let_go.set()
+
+        monkeypatch.setattr(there.seats, "detach", noting)
+
+        with captured("hopin") as logs:
+            await remove_from(here, guest.peer_id)
+            await happened(let_go)
+
+        assert there.seats.find(guest.peer_id) is None
+        assert "session.check_failed" not in events_of(logs)
 
     async def test_call_515_a_parked_one_whose_wake_was_lost_is_let_go_at_its_window_s_end(self, pods, scheduler):
         here, there = pods
@@ -224,6 +240,6 @@ class TestASeatTheOtherProcessRemoves:
         open_before_the_wake = guest.socket.closed_with
         wake.release()
         await removing
-        await closed(guest.socket)
+        await guest.socket.until_closed()
 
         assert (open_before_the_wake, guest.socket.closed_with) == (None, SERVER_ERROR_CLOSE_CODE)

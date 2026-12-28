@@ -361,6 +361,7 @@ class TestACallAcrossProcesses:
         )
         joined = host.socket.frame_of_type(SignalType.PARTICIPANT_JOINED.value)
         assert joined["participant_id"] == guest.peer_id
+        guest.socket.until_quiet()  # a seat's join goes on after its reply
 
         guest.say({"type": SignalType.OFFER.value, "target": host.peer_id, "sdp": "the offer"})
         assert host.socket.frame_of_type(SignalType.OFFER.value)["sdp"] == "the offer"
@@ -390,9 +391,8 @@ class TestACallAcrossProcesses:
         closed = guest.socket.frame_of_type(SignalType.ROOM_CLOSED.value)
         assert closed["host_name"] == member.account.username
         assert guest.socket.close_code() == SEAT_CLOSED_BY_SERVER_CODE
-        wait_for(lambda: seat_record(redis, guest.peer_id) is None)
-        assert seat_record(redis, host.peer_id) is None
-        assert [len(pod.lines_of("room.closed")) for pod in pods] == [1, 0]
+        wait_for(lambda: seat_record(redis, guest.peer_id) is None and seat_record(redis, host.peer_id) is None)
+        wait_for(lambda: [len(pod.lines_of("room.closed")) for pod in pods] == [1, 0])
         assert [pod.lines_of("session.expired") for pod in pods] == [[], []]
 
     def test_call_513_a_stopped_process_lost_at_a_call_s_end_has_its_seat_freed_by_its_lapse(
@@ -409,7 +409,7 @@ class TestACallAcrossProcesses:
 
         wait_for(lambda: keys_naming(redis, generation) == set(), seconds=LAPSE_WAIT_SECONDS)
         assert keys_naming(redis, guest.peer_id) == set()
-        assert [len(pod.lines_of("room.closed")) for pod in pods] == [1, 0]
+        wait_for(lambda: [len(pod.lines_of("room.closed")) for pod in pods] == [1, 0])
 
 
 class TestAJoinAcrossProcesses:

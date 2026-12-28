@@ -326,12 +326,6 @@ class TestOtherEnds:
         assert host.frames(SignalType.PARTICIPANT_LEFT) == []
 
 
-@pytest.fixture
-def another_process(redis_server):
-    """The call store of a second process over the same Redis, which wakes nobody."""
-    return call_store_over(redis_server)
-
-
 def note_logged_for(peer_id, text):
     return Commit(frames=(Outbound(peer_id, {"type": SignalType.ICE_CANDIDATE.value, "candidate": text}),))
 
@@ -341,7 +335,11 @@ def seat_removed(room_id, peer_id):
 
 
 class TestTheTickCatchesUpALostWake:
-    async def test_call_515_it_writes_the_frame_another_process_logged(self, link, scheduler, another_process):
+    """Another process over the same Redis commits here and wakes nobody."""
+
+    async def test_call_515_it_writes_the_frame_redis_server_logged(self, link, scheduler, redis_server):
+        """CALL-515."""
+        another_process = call_store_over(redis_server)
         _, guest = await host_and_guest(link)
         await another_process.commit(note_logged_for(guest.peer_id, "missed"))
 
@@ -349,7 +347,8 @@ class TestTheTickCatchesUpALostWake:
 
         assert (notes_heard(guest), guest.socket.closed_with) == (["missed"], None)
 
-    async def test_call_515_it_closes_a_seat_another_process_removed(self, link, scheduler, another_process):
+    async def test_call_515_it_closes_a_seat_redis_server_removed(self, link, scheduler, redis_server):
+        another_process = call_store_over(redis_server)
         host, guest = await host_and_guest(link)
         await another_process.commit(seat_removed(host.room_id, guest.peer_id))
 
@@ -357,9 +356,10 @@ class TestTheTickCatchesUpALostWake:
 
         assert guest.socket.closed_with == SERVER_ERROR_CLOSE_CODE
 
-    async def test_call_515_it_ends_the_seat_whose_call_another_process_ended(
-        self, link, scheduler, call_store, another_process
+    async def test_call_515_it_ends_the_seat_whose_call_redis_server_ended(
+        self, link, scheduler, call_store, redis_server
     ):
+        another_process = call_store_over(redis_server)
         host, guest = await host_and_guest(link)
         closed = RoomClosedFrame(reason=RoomClosedReason.ENDED, host_name="host", grace_seconds=None).to_json()
         await another_process.commit(
@@ -376,8 +376,9 @@ class TestTheTickCatchesUpALostWake:
         assert await call_store.find_record(guest.peer_id) is None
 
     async def test_call_513_a_socket_that_read_the_end_closes_as_one_although_its_seat_is_forgotten(
-        self, link, scheduler, call_store, another_process, monkeypatch
+        self, link, scheduler, call_store, redis_server, monkeypatch
     ):
+        another_process = call_store_over(redis_server)
         host, guest = await host_and_guest(link)
         fail_next_commit(call_store, monkeypatch, when=forgetting_only)
         await host.say({"type": SignalType.END_ROOM.value})
@@ -388,9 +389,27 @@ class TestTheTickCatchesUpALostWake:
 
         assert guest.socket.closed_with == SEAT_CLOSED_BY_SERVER_CODE
 
-    async def test_call_515_a_tick_whose_delivery_fails_logs_it_and_the_next_one_writes_the_frame(
-        self, link, scheduler, call_store, another_process, monkeypatch
+    async def test_call_515_a_delivery_a_resume_overtook_leaves_the_seat_to_the_resumed_socket(
+        self, link, scheduler, call_store, redis_server
     ):
+        another_process = call_store_over(redis_server)
+        _, guest = await host_and_guest(link)
+        await another_process.commit(note_logged_for(guest.peer_id, "missed"))
+        write = HeldWrite(guest.socket)
+        ticking = asyncio.create_task(scheduler.advance(SESSION_RECHECK_SECONDS))
+        await write.reached()
+
+        await guest.resume()
+        write.release.set()
+        await ticking
+
+        assert guest.socket.closed_with is None
+        assert await call_store.find_record(guest.peer_id) is not None
+
+    async def test_call_515_a_tick_whose_delivery_fails_logs_it_and_the_next_one_writes_the_frame(
+        self, link, scheduler, call_store, redis_server, monkeypatch
+    ):
+        another_process = call_store_over(redis_server)
         _, guest = await host_and_guest(link)
         await another_process.commit(note_logged_for(guest.peer_id, "missed"))
         read_log = call_store.read_log

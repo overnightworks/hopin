@@ -28,6 +28,7 @@ from hopin.signaling.call_store import (
 from hopin.signaling.frames import RoomClosedFrame
 from tests.signaling.support.browsers import clear_sent, host_and_guest, resume_holding_the_first_replayed_frame
 from tests.support.call_state import call_store_over, editing, forgetting_only, process_over
+from tests.support.log_fields import events_of
 from tests.support.signaling_fakes import (
     CommitGate,
     EmptyLogReadGate,
@@ -153,19 +154,9 @@ def call_store(process):
 
 
 @pytest.fixture
-def another_process(redis_server):
-    """The call store of a second process over the same Redis, which removes seats and ends rooms."""
-    return call_store_over(redis_server)
-
-
-@pytest.fixture
 def logs():
     with captured("hopin") as stream:
         yield stream
-
-
-def events_of(logs):
-    return [line["event"] for line in logs.all()]
 
 
 def sdps_heard(socket):
@@ -174,10 +165,6 @@ def sdps_heard(socket):
 
 def types_read(socket):
     return [frame["type"] for frame in socket.sent]
-
-
-async def closed(socket):
-    await socket.wait_until(lambda: socket.closed_with is not None)
 
 
 async def removed_by(store, room_id, peer_id):
@@ -229,8 +216,9 @@ class TestAnActForASocketAResumeReplaced:
         assert "seat.parked" not in events_of(logs)
 
     async def test_a_park_that_met_a_room_ended_elsewhere_leaves_the_resumed_seat_unparked(
-        self, link, call_store, another_process, monkeypatch, logs
+        self, link, call_store, redis_server, monkeypatch, logs
     ):
+        another_process = call_store_over(redis_server)
         host, guest = await host_and_guest(link)
         dropped = guest.socket
         gate = CommitGate(call_store, monkeypatch, editing(SeatParked))
@@ -262,7 +250,7 @@ class TestAnActForASocketAResumeReplaced:
         await guest.resume(last_seq=before_the_end)
         gate.open()
         await link.settle(host.socket)
-        await closed(guest.socket)
+        await guest.socket.until_closed()
 
         assert SignalType.ROOM_CLOSED.value in types_read(guest.socket)
         assert guest.socket.closed_with == SEAT_CLOSED_BY_SERVER_CODE
@@ -278,7 +266,7 @@ class TestAnActForASocketAResumeReplaced:
 
         await host.say({"type": SignalType.END_ROOM.value})
         replay.release.set()
-        await closed(guest.socket)
+        await guest.socket.until_closed()
 
         assert SignalType.ROOM_CLOSED.value in types_read(guest.socket)
         assert guest.socket.closed_with == SEAT_CLOSED_BY_SERVER_CODE
@@ -287,8 +275,9 @@ class TestAnActForASocketAResumeReplaced:
 
 class TestASeatThatEndsWhileItsResumeReplays:
     async def test_call_514_a_seat_removed_before_the_replay_s_last_read_closes_as_a_server_error(
-        self, link, another_process
+        self, link, redis_server
     ):
+        another_process = call_store_over(redis_server)
         host, guest = await host_and_guest(link)
         clear_sent(guest)
         replay = await resume_holding_the_first_replayed_frame(link, guest)
@@ -296,13 +285,14 @@ class TestASeatThatEndsWhileItsResumeReplays:
 
         await removed_by(another_process, host.room_id, guest.peer_id)
         replay.release.set()
-        await closed(guest.socket)
+        await guest.socket.until_closed()
 
         assert guest.socket.closed_with == SERVER_ERROR_CLOSE_CODE
 
     async def test_call_514_a_seat_removed_after_the_replay_s_last_read_closes_as_a_server_error(
-        self, link, call_store, another_process, monkeypatch
+        self, link, call_store, redis_server, monkeypatch
     ):
+        another_process = call_store_over(redis_server)
         host, guest = await host_and_guest(link)
         gate = EmptyLogReadGate(call_store, monkeypatch, guest.peer_id)
         resumed = await link.open(account_named(guest.name))
@@ -311,7 +301,7 @@ class TestASeatThatEndsWhileItsResumeReplays:
 
         await removed_by(another_process, host.room_id, guest.peer_id)
         gate.open()
-        await closed(resumed)
+        await resumed.until_closed()
 
         assert resumed.closed_with == SERVER_ERROR_CLOSE_CODE
 
@@ -340,7 +330,7 @@ class TestASeatThatEndsWhileItsResumeReplays:
         await gate.until_held(1)
 
         replay.release.set()
-        await closed(guest.socket)
+        await guest.socket.until_closed()
         gate.open()
         await erasing
 
@@ -349,8 +339,9 @@ class TestASeatThatEndsWhileItsResumeReplays:
 
 class TestALeaveWhileAResumesReplyIsOnItsWay:
     async def test_call_513_a_window_that_ends_on_an_ended_room_closes_the_resumed_socket(
-        self, link, scheduler, call_store, another_process, monkeypatch
+        self, link, scheduler, call_store, redis_server, monkeypatch
     ):
+        another_process = call_store_over(redis_server)
         host, guest = await host_and_guest(link)
         await guest.drop(ABNORMAL_CLOSE_CODE)
         await another_process.commit(Commit(edits=(RoomEnded(host.room_id, (host.peer_id, guest.peer_id)),)))
@@ -361,7 +352,7 @@ class TestALeaveWhileAResumesReplyIsOnItsWay:
 
         await scheduler.advance(RESUME_WINDOW_SECONDS)
         gate.open()
-        await closed(resumed)
+        await resumed.until_closed()
 
         assert resumed.closed_with == SERVER_ERROR_CLOSE_CODE
 
@@ -392,7 +383,7 @@ class TestALeaveWhileAResumesReplyIsOnItsWay:
         second_read.open()
         await ending
         replay.release.set()
-        await closed(host.socket)
+        await host.socket.until_closed()
 
         assert SignalType.ROOM_CLOSED.value in types_read(host.socket)
         assert host.socket.closed_with == SEAT_CLOSED_BY_SERVER_CODE

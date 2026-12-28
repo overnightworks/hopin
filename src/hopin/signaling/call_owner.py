@@ -97,7 +97,12 @@ class CallOwner:
             if holding.done():
                 holding.result()  # a failure other than an unanswering Redis ends the start
             lapses = asyncio.create_task(self._serve_lapses())
-            lapses.add_done_callback(partial(self._note_service_end, "call_lapse_service.stopped"))
+            lapses.add_done_callback(
+                partial(
+                    self._note_service_end,
+                    lambda error: logger.error("call_lapse_service.stopped", exc_info=error),
+                )
+            )
             yield
         finally:
             try:
@@ -113,7 +118,9 @@ class CallOwner:
             hold = await self._acquire(kept, first_try)
             self._lease.held_as(hold)
             following = asyncio.create_task(self._handler.calls.seat_wakes.follow())
-            following.add_done_callback(partial(self._note_service_end, "seat_wakes.stopped"))
+            following.add_done_callback(
+                partial(self._note_service_end, lambda error: logger.error("seat_wakes.stopped", exc_info=error))
+            )
             background = [
                 asyncio.create_task(self._every(CALL_LEASE_RENEWAL_SECONDS, self._watch(hold))),
                 asyncio.create_task(self._every(SESSION_RECHECK_SECONDS, self.sweep)),
@@ -163,12 +170,12 @@ class CallOwner:
             await self._lease.moved_past(lapse.generation)
         await self.free(lapse.generation)
 
-    def _note_service_end(self, event: str, service: asyncio.Task[None]) -> None:
+    def _note_service_end(self, log_end: Callable[[BaseException | None], None], service: asyncio.Task[None]) -> None:
         """A service runs until its stop; it ending otherwise is loud, and the process stops being live."""
         if service.cancelled():
             return
         self._service_stopped = True
-        logger.error(event, exc_info=service.exception())
+        log_end(service.exception())
 
     @staticmethod
     async def _every(seconds: float, step: Callable[[], Awaitable[None]]) -> None:
