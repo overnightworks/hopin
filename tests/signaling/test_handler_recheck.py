@@ -61,8 +61,10 @@ def resolver():
 
 
 @pytest_asyncio.fixture
-async def link(call_store, scheduler, deadlines, resolver):
-    link = Link(SignalingHandler(call_store, resolver, scheduler, deadlines))
+async def link(call_store, scheduler, deadlines, resolver, redis_clock):
+    handler = SignalingHandler(call_store, resolver, scheduler, deadlines)
+    redis_clock.take_part(handler)
+    link = Link(handler)
     yield link
     await link.close_all()
 

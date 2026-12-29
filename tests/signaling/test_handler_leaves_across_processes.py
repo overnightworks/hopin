@@ -11,12 +11,11 @@ from hopin.signaling.call_store import (
     CommitRefusedError,
     DepartureTold,
     ParticipantRemoved,
-    RoomEnded,
     VersionConflictError,
     seat_key,
 )
-from tests.signaling.support.browsers import clear_sent, commit_places
-from tests.signaling.support.pods import pods_over, types_heard, wake_bus
+from tests.signaling.support.browsers import commit_places
+from tests.signaling.support.pods import frames_of, heard, pods_over, seated_apart, types_heard, wake_bus
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import agent_ids, carrying, editing, fail_next_commit, redis_client
 from tests.support.log_fields import captured_logs, fields_of
@@ -25,7 +24,6 @@ from tests.support.signaling_fakes import (
     CommitGate,
     PlacingFeature,
     RecordingFeature,
-    RoomGate,
     SeatReadGate,
     StagingFeature,
 )
@@ -55,9 +53,15 @@ def first_features(placing):
 
 
 @pytest_asyncio.fixture
-async def pods(redis_server, scheduler, bus, first_features):
+async def pods(redis_server, scheduler, redis_clock, bus, first_features):
     async for pair in pods_over(
-        redis_server, scheduler, scheduler, bus, first=first_features, second=(PlacingFeature(),)
+        redis_server,
+        scheduler,
+        scheduler,
+        bus,
+        first=first_features,
+        second=(PlacingFeature(),),
+        redis_clock=redis_clock,
     ):
         yield pair
 
@@ -65,34 +69,11 @@ async def pods(redis_server, scheduler, bus, first_features):
 @pytest_asyncio.fixture
 async def call(pods):
     """The host and a first guest on the first process, a second guest on the second."""
-    here, there = pods
-    host = await here.link.join("host")
-    first = await here.link.join("first", host.room_id)
-    second = await there.link.join("second", host.room_id)
-    clear_sent(host, first, second)
-    return host, first, second
-
-
-async def seated_apart(pods):
-    """The host on the first process and a guest on the second."""
-    here, there = pods
-    host = await here.link.join("host")
-    guest = await there.link.join("guest", host.room_id)
-    clear_sent(host, guest)
-    return host, guest
+    return await seated_apart(pods, "first", guest="second")
 
 
 def errors(logs):
     return [line["event"] for line in logs.all() if line["level"] == "error"]
-
-
-async def heard(pod, browser):
-    """Write the browser everything logged for its seat, as the wake of its process does."""
-    await pod.handler.calls.seat_wakes.deliver(browser.peer_id)
-
-
-def frames_of(browser, frame_type):
-    return [frame for socket in browser.sockets for frame in socket.sent if frame["type"] == frame_type]
 
 
 def leaves_told(browser):
@@ -102,7 +83,7 @@ def leaves_told(browser):
 async def assert_nothing_stays(pod, *accounts):
     store = pod.process.store
     assert [await store.held_by(account) for account in accounts] == [()] * len(accounts)
-    assert await store.graces_of_generation(pod.generation) == ()
+    assert await store.graces.claim_due(limit=1) == []
     assert await store.departures_of_generation(pod.generation) == ()
 
 
@@ -353,61 +334,3 @@ async def test_a_listed_seat_that_stays_without_a_record_fails_loud(redis_server
 
     with pytest.raises(CommitRefusedError):
         await here.handler.calls.load(host.room_id)
-
-
-async def the_return_before_the_end_takes_the_rooms_turn(pods, room_id, monkeypatch):
-    here, there = pods
-    return RoomGate(here.process.store, monkeypatch, room_id, parks=1), there.link.join("host", room_id)
-
-
-async def the_return_before_the_end_commits(pods, room_id, monkeypatch):
-    here, there = pods
-    return CommitGate(here.process.store, monkeypatch, editing(RoomEnded)), there.link.join("host", room_id)
-
-
-@pytest.mark.parametrize("arrange", [the_return_before_the_end_takes_the_rooms_turn, the_return_before_the_end_commits])
-async def test_call_01_a_host_back_as_the_grace_runs_out_keeps_the_call(pods, scheduler, monkeypatch, arrange):
-    here, there = pods
-    host, guest = await seated_apart(pods)
-    await host.drop(1000)
-    gate, returning = await arrange(pods, host.room_id, monkeypatch)
-    ending = asyncio.create_task(scheduler.advance(HOST_GRACE_SECONDS))
-    await gate.until_held(1)
-
-    await returning
-    gate.open()
-    await ending
-
-    await heard(there, guest)
-    assert await here.process.store.find_room(host.room_id) is not None
-    assert frames_of(guest, SignalType.ROOM_CLOSED.value) == []
-
-
-async def test_call_01_a_newer_grace_of_another_process_keeps_the_call(pods, scheduler, monkeypatch):
-    here, there = pods
-    host, _ = await seated_apart(pods)
-    await host.drop(1000)
-    gate = RoomGate(here.process.store, monkeypatch, host.room_id, parks=1)
-    ending = asyncio.create_task(scheduler.advance(HOST_GRACE_SECONDS))
-    await gate.until_held(1)
-    back = await there.link.join("host", host.room_id)
-    await back.drop(1000)
-
-    gate.open()
-    await ending
-
-    standing = await here.process.store.find_room(host.room_id) is not None
-    await scheduler.advance(HOST_GRACE_SECONDS)
-    assert (standing, await here.process.store.find_room(host.room_id)) == (True, None)
-
-
-async def test_call_01_a_process_that_stops_within_a_grace_ends_the_room_at_once(pods):
-    here, there = pods
-    host, guest = await seated_apart(pods)
-    await host.drop(1000)
-
-    await here.owner.free(here.generation)
-
-    await heard(there, guest)
-    assert await there.process.store.find_room(host.room_id) is None
-    assert SignalType.ROOM_CLOSED.value in types_heard(guest)

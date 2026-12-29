@@ -22,12 +22,11 @@ class Participant:
 
 @dataclass(frozen=True)
 class HostGrace:
-    """The wait for a host who left: which of the host's seats left, when the room ends if no host is back and the
-    process generation that times it."""
+    """The wait for a host who left: which of the host's seats left, and the Redis time in milliseconds at which the
+    room ends if no host is back."""
 
     host_peer_id: str
-    deadline: float
-    generation: str
+    deadline_ms: int
 
 
 @dataclass(frozen=True)
@@ -66,7 +65,9 @@ def hash_token(token: str) -> bytes:
 
 @dataclass(frozen=True)
 class Park:
-    dropped_at: float
+    """A seat waiting for a resume since its connection dropped, at the Redis time in milliseconds."""
+
+    dropped_at_ms: int
 
 
 @dataclass(frozen=True)

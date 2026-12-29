@@ -25,7 +25,6 @@ from hopin.config.constants import (
 from hopin.config.web_policy import SIGN_IN_PATHS
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls
-from tests.support.manual_scheduler import ManualScheduler
 from tests.support.page_build import fixture_page_build
 from tests.support.people_export import exported, people_token, withheld_counts
 from tests.support.sign_in_settings import TEST_PEOPLE_REALM, TEST_PUBLIC_ORIGIN
@@ -46,17 +45,14 @@ def stores(request):
 
 
 @pytest.fixture
-def scheduler():
-    return ManualScheduler()
-
-
-@pytest.fixture
 def issuer(sign_in_settings):
     return build_issuer(sign_in_settings())
 
 
 @pytest.fixture
-def app(sign_in_settings, issuer, stores, scheduler):
+def app(sign_in_settings, issuer, stores, scheduler, redis_clock):
+    # The app's own serving loop ends a due grace here, so the clock only moves its Redis time.
+    redis_clock.steer()
     return create_app(
         sign_in_settings().settings,
         TEST_PEOPLE_REALM,

@@ -213,6 +213,9 @@ CALL_LEASE_START_RETRY_SECONDS = 1
 SEAT_WAKE_READY_SECONDS = 5
 CALL_LAPSE_SWEEP_SECONDS = 5
 CALL_LAPSE_CLAIM_SECONDS = 10
+# How often a process looks for a host grace that is due, and how long its claim of one holds.
+HOST_GRACE_SWEEP_SECONDS = 1
+HOST_GRACE_CLAIM_SECONDS = 10
 # How often the async client retries a connection before it gives up.
 REDIS_RETRY_ATTEMPTS = 3
 

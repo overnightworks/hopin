@@ -2,10 +2,10 @@
 
 A fresh holder id per start keeps the lease of a process that restarts distinct from its last one. While the process
 runs, its lease is renewed, and every process serves the lapses of the others: a lapse frees the calls its generation
-held (seats, agent places, departures nobody told, rooms in grace that generation timed). A process whose lease lapsed
-while it stalled and lives on holds a new generation, and the sockets of its old one are closed. A seat opened by a
-commit whose reply never came, which no socket holds, is swept. While it holds its lease, the process also follows the
-wake channel for the seats it serves (`seat_wakes.py`).
+held (seats, agent places, departures nobody told). A process whose lease lapsed while it stalled and lives on holds a
+new generation, and the sockets of its old one are closed. A seat opened by a commit whose reply never came, which no
+socket holds, is swept. While it holds its lease, the process also follows the wake channel for the seats it serves
+(`seat_wakes.py`) and serves the host graces that come due, whichever process saw the host leave.
 """
 
 import asyncio
@@ -21,6 +21,7 @@ from hopin.config.constants import (
     CALL_LAPSE_SWEEP_SECONDS,
     CALL_LEASE_RENEWAL_SECONDS,
     CALL_LEASE_START_RETRY_SECONDS,
+    HOST_GRACE_SWEEP_SECONDS,
     SERVER_ERROR_CLOSE_CODE,
     SESSION_RECHECK_SECONDS,
 )
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
 
     from tandem import Hold, Lapse
+    from tandem.deadlines import Due
 
     from hopin.rooms.models import Departure
     from hopin.signaling.call_store import ProcessLease
@@ -43,7 +45,7 @@ logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
 class CallRouting(Protocol):
     """What the owner asks of the room routing above it: the leave, the announcement of a departure and the end of a
-    room in grace."""
+    room whose host grace is due."""
 
     async def leave(self, peer_id: PeerId, socket: SeatSocket | None, *, lapsed: bool = False) -> Departure | None:
         """Free the seat served by that socket, none when this process holds no socket for it, and answer the departure
@@ -52,8 +54,11 @@ class CallRouting(Protocol):
     async def announce(self, departure: Departure | None) -> None:
         """Tell the room of the departure, once."""
 
-    async def end_graced_room(self, room_id: str, generation: str) -> None:
-        """End the room whose host grace the generation timed."""
+    async def end_due_grace(self, due: Due) -> None:
+        """End the room of a due grace, unless a host is back; returns once the end is committed."""
+
+    async def finish_grace_ends(self) -> None:
+        """Return once every end of a grace has told and closed its seats."""
 
 
 class CallServices(Protocol):
@@ -77,16 +82,17 @@ class CallOwner:
 
     @property
     def alive(self) -> bool:
-        """False once the lapse service or the following of the wake channel ended on its own; both run until the stop.
-        Without the one this process frees no lost process's calls, without the other no other process's frames reach
-        its seats at once."""
+        """False once the lapse service, the following of the wake channel or the serving of the due graces ended on its
+        own; all run until the stop. Without the first this process frees no lost process's calls, without the second
+        no other process's frames reach its seats at once, without the third it ends no call whose host has gone."""
         return not self._service_stopped
 
     @contextlib.asynccontextmanager
     async def serving(self) -> AsyncIterator[None]:
         """Hold the lease and watch the process, and serve the lapses from the first try at the lease to the stop, apart
-        from the hold. A graceful stop frees its own generation's calls before the lease ends, so a stop and a lapse
-        free by one path: the lapse service stops first, because the end of the lease queues this process's own lapse.
+        from the hold. A graceful stop starts no new end of a grace, waits for the running ones and then frees its own
+        generation's calls before the lease ends, so a stop and a lapse free by one path: the lapse service stops
+        first, because the end of the lease queues this process's own lapse.
         The block starts after the first try at the lease; a Redis that does not answer then keeps the process running,
         and it is not ready until the lease is held."""
         first_try = asyncio.Event()
@@ -121,10 +127,22 @@ class CallOwner:
             following.add_done_callback(
                 partial(self._note_service_end, lambda error: logger.error("seat_wakes.stopped", exc_info=error))
             )
+            ending_graces = asyncio.create_task(
+                self._handler.calls.store.graces.serve_due(
+                    self._handler.routing.end_due_grace, every=timedelta(seconds=HOST_GRACE_SWEEP_SECONDS)
+                )
+            )
+            ending_graces.add_done_callback(
+                partial(
+                    self._note_service_end,
+                    lambda error: logger.error("host_grace_service.stopped", exc_info=error),
+                )
+            )
             background = [
                 asyncio.create_task(self._every(CALL_LEASE_RENEWAL_SECONDS, self._watch(hold))),
                 asyncio.create_task(self._every(SESSION_RECHECK_SECONDS, self.sweep)),
                 following,
+                ending_graces,
             ]
             try:
                 await asyncio.Event().wait()
@@ -132,6 +150,7 @@ class CallOwner:
                 for task in background:
                     task.cancel()
                 await asyncio.gather(*background, return_exceptions=True)
+                await self._handler.routing.finish_grace_ends()
                 await self.free(hold.generation)
 
     async def _acquire(self, kept: contextlib.AsyncExitStack, first_try: asyncio.Event) -> Hold:
@@ -187,8 +206,8 @@ class CallOwner:
                 logger.exception("call_owner.step_failed")
 
     async def free(self, generation: str) -> None:
-        """Free what a generation held: its agent places, its seats (each told to its room), the departures it left
-        untold and the rooms in grace that it timed."""
+        """Free what a generation held: its agent places, its seats (each told to its room) and the departures it left
+        untold."""
         store = self._handler.calls.store
         routing = self._handler.routing
         for room_id, agent_id in await store.places_of_generation(generation):
@@ -199,8 +218,6 @@ class CallOwner:
             for departure in () if room is None else room.departures:
                 if departure.generation == generation:
                     await routing.announce(departure)
-        for room_id in await store.graces_of_generation(generation):
-            await routing.end_graced_room(room_id, generation)
 
     async def _leave_seats_by_lapse(self, generation: str) -> None:
         """Free every seat of a lapsed generation. A refused leave does not detach its seat, so one that raised would
