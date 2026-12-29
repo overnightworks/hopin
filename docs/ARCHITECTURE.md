@@ -122,7 +122,7 @@ sequenceDiagram
     SP-->>H: sound, chunk by chunk, then the marks of its words and sounds (kept in memory)
     H-->>B: agent_voice frame over /ws
     H-->>G: answers when the sentence starts
-    H->>VS: the sentence's samples, while the agent has an open video session
+    H->>VS: the sentence's samples, while the agent has an open video session and a seat shows the face
     B->>H: GET /api/game/voice/id
     H-->>B: the sound, unchanged
     B->>H: GET /api/game/voice/id/sounds, where the agent shows a figure
