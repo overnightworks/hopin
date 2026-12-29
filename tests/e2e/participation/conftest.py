@@ -205,7 +205,8 @@ def video_server(
     speech_service: FakeSpeechService,
     face_service: FakeVideo,
 ) -> Iterator[RunningServer]:
-    """A `figure_hopin` with video on: its agents' video sessions open on `face_service`, with TURN switched on."""
+    """A `figure_hopin` with video on and hearing: its agents' video sessions open on `face_service`, with TURN switched
+    on, and a person's voice holds them."""
     with figure_hopin(
         tmp_path_factory,
         "video",
@@ -214,6 +215,7 @@ def video_server(
         sign_in_settings=turn_on(tmp_path_factory.mktemp("video-turn")),
         video=VideoService(face_service.origin, VIDEO_SCOPE),
         turn_transport=FakeTransport(),
+        hears=True,
     ) as server:
         yield server
 
