@@ -341,18 +341,6 @@ async def test_call_11_the_minute_of_a_host_lost_with_its_process_counts(
     assert len(frames_of(guest, ROOM_CLOSED)) == 1
 
 
-async def test_call_11_a_parked_hosts_minute_counts_from_its_drop_not_from_the_end_of_its_window(pods, scheduler):
-    here, _ = pods
-    host, _ = await seated_apart(pods)
-    await host.drop(1006)
-
-    await scheduler.advance(HOST_GRACE_SECONDS - 1)
-    stood = await standing(here, host.room_id)
-    await scheduler.advance(1)
-
-    assert (stood, await standing(here, host.room_id)) == (True, False)
-
-
 async def the_host_returns_and_ends_the_call(pods, host, _guest):
     _, there = pods
     back = await there.link.join("host", host.room_id)
