@@ -3,9 +3,9 @@
 import contextlib
 import http.client
 import os
-import socket
 import subprocess
 import sys
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -13,7 +13,9 @@ from urllib.parse import urlsplit
 
 from logline.testing import parse_lines
 
+from tests.stores.support.held_port import held_port
 from tests.support.game_environment import GAME_ENVIRONMENT
+from tests.support.loopback_origin import LOCALHOST
 from tests.support.page_build import FIXTURE_DIRECTORY
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 from tests.support.waiting import wait_for
@@ -23,7 +25,6 @@ if TYPE_CHECKING:
 
     from logline.testing import LogLine
 
-LOCALHOST = "127.0.0.1"
 LAUNCHER = Path(__file__).parent / "serve_hopin.py"
 SOURCE_DIRECTORY = Path(__file__).parents[3] / "src"
 # The cap ends a pod that outlives its test, even when pytest dies without its teardown.
@@ -32,12 +33,6 @@ RUN_CAP_SECONDS = 300
 START_WAIT_SECONDS = 60
 REQUEST_WAIT_SECONDS = 10
 DIE_WITH_PYTEST = ["setpriv", "--pdeathsig", "TERM", "timeout", "-k", str(KILL_AFTER_SECONDS), str(RUN_CAP_SECONDS)]
-
-
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind((LOCALHOST, 0))
-        return probe.getsockname()[1]
 
 
 @dataclass(frozen=True)
@@ -92,18 +87,6 @@ class Pod:
         return self.log.read_text()[-2000:]
 
 
-def _start_pod(environment: dict[str, str], directory: Path, name: str, launcher_options: Sequence[str] = ()) -> Pod:
-    port = _free_port()
-    log = directory / f"{name}.log"
-    process = subprocess.Popen(
-        [*DIE_WITH_PYTEST, sys.executable, str(LAUNCHER), str(FIXTURE_DIRECTORY), *launcher_options],
-        env={**environment, "HOPIN_HOST": LOCALHOST, "HOPIN_PORT": str(port)},
-        stdout=log.open("wb"),
-        stderr=subprocess.STDOUT,
-    )
-    return Pod(port, process, log)
-
-
 def _stop(pod: Pod) -> None:
     pod.process.terminate()
     try:
@@ -111,6 +94,26 @@ def _stop(pod: Pod) -> None:
     except subprocess.TimeoutExpired:
         pod.process.kill()
         pod.process.wait()
+
+
+@contextlib.contextmanager
+def _running_pod(
+    environment: dict[str, str], directory: Path, name: str, launcher_options: Sequence[str] = ()
+) -> Iterator[Pod]:
+    """`hopin serve` on a port that is held until the server has ended."""
+    with held_port() as port:
+        log = directory / f"{name}.log"
+        process = subprocess.Popen(
+            [*DIE_WITH_PYTEST, sys.executable, str(LAUNCHER), str(FIXTURE_DIRECTORY), *launcher_options],
+            env={**environment, "HOPIN_HOST": LOCALHOST, "HOPIN_PORT": str(port)},
+            stdout=log.open("wb"),
+            stderr=subprocess.STDOUT,
+        )
+        pod = Pod(port, process, log)
+        try:
+            yield pod
+        finally:
+            _stop(pod)
 
 
 def _pod_environment(sign_in_environment: dict[str, str], redis_url: str) -> dict[str, str]:
@@ -136,11 +139,8 @@ def starting_pod(
     `subscription_wait_seconds` replaces production's wait for the first subscription of agents' wakes.
     """
     options = () if subscription_wait_seconds is None else (str(subscription_wait_seconds),)
-    pod = _start_pod(_pod_environment(sign_in_environment, redis_url), directory, name, options)
-    try:
+    with _running_pod(_pod_environment(sign_in_environment, redis_url), directory, name, options) as pod:
         yield pod
-    finally:
-        _stop(pod)
 
 
 @contextlib.contextmanager
@@ -149,14 +149,10 @@ def serving_pod_pair(
 ) -> Iterator[tuple[Pod, Pod]]:
     """Both pods answer `health_path` on entry; both are stopped on exit, whatever happens inside."""
     environment = _pod_environment(sign_in_environment, redis_url)
-    pods: list[Pod] = []
-    try:
-        for name in ("first", "second"):
-            pods.append(_start_pod(environment, directory, name))
-        for pod in pods:
+    with ExitStack() as started:
+        first, second = (
+            started.enter_context(_running_pod(environment, directory, name)) for name in ("first", "second")
+        )
+        for pod in (first, second):
             pod.wait_until_serving(health_path)
-        first, second = pods
         yield first, second
-    finally:
-        for pod in pods:
-            _stop(pod)
