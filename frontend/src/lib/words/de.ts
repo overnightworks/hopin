@@ -177,6 +177,28 @@ export type Words = {
     readonly "stage.removeButton": string;
     readonly "agent.badge": string;
     readonly "chat.closeGlyph": string;
+    readonly "allAgents.heading": (gaps: { readonly n: string }) => string;
+    readonly "allAgents.hearingTitle": string;
+    readonly "allAgents.seeingTitle": string;
+    readonly "allAgents.listeningTitle": string;
+    readonly "allAgents.onButton": string;
+    readonly "allAgents.offButton": string;
+    readonly "allAgents.newcomerNote": string;
+    readonly "allAgents.allOnLine": (gaps: { readonly n: string }) => string;
+    readonly "allAgents.allOffLine": (gaps: { readonly n: string }) => string;
+    readonly "allAgents.oneOnLine": (gaps: { readonly name: string }) => string;
+    readonly "allAgents.oneOffLine": (gaps: { readonly name: string }) => string;
+    readonly "allAgents.someOnLine": (gaps: { readonly n: string; readonly names: string; readonly on: string }) => string;
+    readonly "allAgents.someOffLine": (gaps: { readonly n: string; readonly names: string; readonly on: string }) => string;
+    readonly "allAgents.sponsoredLine": (gaps: { readonly n: string; readonly names: string; readonly standing: string }) => string;
+    readonly "allAgents.sponsoredOneLine": (gaps: { readonly name: string; readonly standing: string }) => string;
+    readonly "allAgents.on": string;
+    readonly "allAgents.off": string;
+    readonly "allAgents.bothOn": string;
+    readonly "allAgents.bothOff": string;
+    readonly "allAgents.everyOn": string;
+    readonly "allAgents.everyOff": string;
+    readonly "allAgents.notHeardLine": (gaps: { readonly reason: string; readonly standing: string }) => string;
 };
 // prettier-ignore
 export const words: Words = {
@@ -366,5 +388,27 @@ export const words: Words = {
     "stage.removeButton": "Tisch entfernen",
     "agent.badge": "AI",
     "chat.closeGlyph": "x",
+    "allAgents.heading": (gaps: { readonly n: string }) => "Alle " + gaps.n + " Agenten",
+    "allAgents.hearingTitle": "Agenten dürfen mich hören",
+    "allAgents.seeingTitle": "Agenten dürfen mich sehen",
+    "allAgents.listeningTitle": "Ich will die Agenten hören",
+    "allAgents.onButton": "An",
+    "allAgents.offButton": "Aus",
+    "allAgents.newcomerNote": "Gilt für alle, die jetzt da sind. Wer später kommt, startet wie immer.",
+    "allAgents.allOnLine": (gaps: { readonly n: string }) => "Alle " + gaps.n + " an",
+    "allAgents.allOffLine": (gaps: { readonly n: string }) => "Alle " + gaps.n + " aus",
+    "allAgents.oneOnLine": (gaps: { readonly name: string }) => gaps.name + " an",
+    "allAgents.oneOffLine": (gaps: { readonly name: string }) => gaps.name + " aus",
+    "allAgents.someOnLine": (gaps: { readonly n: string; readonly names: string; readonly on: string }) => gaps.on + " von " + gaps.n + " an · an: " + gaps.names,
+    "allAgents.someOffLine": (gaps: { readonly n: string; readonly names: string; readonly on: string }) => gaps.on + " von " + gaps.n + " an · aus: " + gaps.names,
+    "allAgents.sponsoredLine": (gaps: { readonly n: string; readonly names: string; readonly standing: string }) => "Nur deine " + gaps.n + ": " + gaps.names + " · " + gaps.standing,
+    "allAgents.sponsoredOneLine": (gaps: { readonly name: string; readonly standing: string }) => "Nur deiner: " + gaps.name + " · " + gaps.standing,
+    "allAgents.on": "an",
+    "allAgents.off": "aus",
+    "allAgents.bothOn": "beide an",
+    "allAgents.bothOff": "beide aus",
+    "allAgents.everyOn": "alle an",
+    "allAgents.everyOff": "alle aus",
+    "allAgents.notHeardLine": (gaps: { readonly reason: string; readonly standing: string }) => gaps.standing + " · Die Agenten hören dich gerade nicht: " + gaps.reason,
 };
 export type Key = keyof Words;

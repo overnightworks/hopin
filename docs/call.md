@@ -511,6 +511,13 @@ Ruled by the operator:
   - CALL-355: A press sends `agent_remove` with the agent's id, clears a standing refusal and leaves More open.
   - CALL-356: The list follows host and membership changes only when an offers frame goes, so a holder dropped from the group keeps the row until the next frame and is refused at the press.
   - CALL-357: `agent_remove` names an agent id and the server decides from the account, the host's seat and a fresh read at the press, never the page's list or a cached read; a failed read grants no group's right.
+- CALL-535: While at least two agents are joined, "Mehr" shows every seat a block for all agents, also a seat that may send none of them away: one row each for hearing, seeing and their voices.
+  - CALL-536: Each row's „An“ and „Aus“ take one press from any state, without a question, and "Mehr" stays open.
+  - CALL-537: A press sets this seat's own switch for every agent the row covers, also for one that already reads so, because its record may still wait for an answer. The last press wins. No other seat's switch changes.
+  - CALL-538: A part shows pressed only when the records of all covered agents agree. When they differ neither is pressed, and the line gives the count and names the smaller group, at a tie those that are off.
+  - CALL-539: The seeing row covers the agents this seat sponsors, names them when they are not all, and is absent when there are none. The hearing row is absent while this seat holds no hearing record (CALL-294).
+  - CALL-540: A step covers the agents whose switch this seat holds at the press. One that joins later starts as CALL-284, CALL-62 and CALL-79 say, and the rows show it.
+  - CALL-541: While an agent's hearing switch is on and this seat is not heard, the hearing row says so with the reason the tiles give.
 - CALL-233: A tile at a chair of a stage app's table (ST-24) shows no name pill; it keeps the mute mark of CALL-23 in a top corner, the ear mark of CALL-366 in the other, and the camera-off state.
 - CALL-512: Every seat reads the call's frames at once, whichever HopIn process its connection reaches: a join, a leave, a relayed description or candidate and a media state through one process reach seats on another with no reconnect.
 - CALL-513: A call ended through one process ends as CALL-17 says for its members on another: each reads the end at once, or at its resume if its connection dropped; then the connection closes and that process frees the seat.

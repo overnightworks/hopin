@@ -6,6 +6,7 @@ import { featureView } from "#lib/ui/chat.svelte.ts";
 import { language } from "#lib/words.ts";
 import { SIGNAL_TYPE, type ServerFrameByType } from "#lib/wire.ts";
 import "./participation.css";
+import { installAllAgents } from "./allAgents.svelte.ts";
 import AgentLine from "./AgentLine.svelte";
 import AgentOffers from "./AgentOffers.svelte";
 import { installEarMarks } from "./earMarks.ts";
@@ -130,8 +131,13 @@ function seatCapture(core: FeatureCore, seatId: () => string): HearingCapture {
     return createHearingCapture((number) => hearingUrlOf(seatId(), number), startCapture, captureClosedReporter(core));
 }
 
-/** The capture follows the person's microphone and is told each time the session turns live; a lost seat takes with it who hears it, in `shown` and in the capture. */
-function followCore(core: FeatureCore, capture: HearingCapture, shown: Map<string, ShownAgent>) {
+/** The capture follows the person's microphone and is told each time the session turns live; a lost seat takes with it who hears it, in `shown` and in the capture, and `recordsLost` hears of it. */
+function followCore(
+    core: FeatureCore,
+    capture: HearingCapture,
+    shown: Map<string, ShownAgent>,
+    recordsLost: () => void,
+) {
     core.onMicrophone((stream) => {
         capture.setStream(stream);
     });
@@ -142,6 +148,7 @@ function followCore(core: FeatureCore, capture: HearingCapture, shown: Map<strin
     core.onSessionLost(() => {
         for (const [agentId, agent] of shown) shown.set(agentId, { ...agent, hearing: undefined });
         capture.seatLost();
+        recordsLost();
     });
 }
 
@@ -230,6 +237,7 @@ export async function installWith(
     const thinking = new Set<string>();
     const presses = createSwitchPresses(core, capture, voices, shown, draw);
     let notHearingReason: string | undefined; // why the agents do not hear this seat's person now, if they do not
+    const allAgents = installAllAgents({ shown, voices }, () => notHearingReason, presses);
 
     function showOwnReason(reason: string | undefined) {
         notHearingReason = reason;
@@ -270,6 +278,7 @@ export async function installWith(
             },
             tileKey(frame.agent_id),
         );
+        allAgents.redraw();
     }
 
     // The chat sends its lines to the agents shown now, and only then; the server holds them for the agents still joined.
@@ -355,7 +364,7 @@ export async function installWith(
             },
         },
     });
-    core.addMoreItems(offers);
+    core.addMoreItems(allAgents.element, offers);
     // A refusal leaves with the next offers frame (the server sends an add's own offers frame before its refusal) and
     // when the person closes More, for the server sends no frame when the person only lost the right.
     offers.closest("dialog")?.addEventListener("close", clearRefusal);
@@ -401,6 +410,7 @@ export async function installWith(
         core.showAgentTile(null, tileKey(agentId));
         redrawKeepingFocus(offers, drawOffers);
         presses.forget(agentId);
+        allAgents.redraw();
         readLines();
     }
 
@@ -463,7 +473,7 @@ export async function installWith(
         offersView.refusal = frame.reason;
     });
     reportFigureEnds(core, shown);
-    followCore(core, capture, shown);
+    followCore(core, capture, shown, allAgents.redraw);
     core.onCallEnded(() => {
         looks.end();
         for (const agentId of shown.keys()) hide(agentId);

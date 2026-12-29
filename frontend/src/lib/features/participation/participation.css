@@ -344,3 +344,98 @@
         transform: rotate(360deg);
     }
 }
+/* The block for all agents in More: a heading, a row per switch with its two parts, and the note for who comes later. */
+.all-agents {
+    margin-block: 4px;
+    padding: 8px 4px 8px 14px;
+    border-block: 1px solid var(--border);
+}
+.all-agents h3 {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text-muted);
+}
+.all-agents-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-block: 4px;
+}
+.all-agents-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+.all-agents-text small {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 1px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+}
+/* The dot says by its fill how the row stands: full for all on, a ring for all off, half for mixed. */
+.all-agents-dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border: 1.5px solid var(--text);
+    border-radius: 50%;
+}
+.all-agents-dot[data-state="on"] {
+    background: var(--text);
+}
+.all-agents-dot[data-state="mixed"] {
+    background: linear-gradient(90deg, var(--text) 50%, transparent 50%);
+}
+.all-agents-parts {
+    flex: none;
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+}
+.all-agents-part {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 56px;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+}
+.all-agents-part svg {
+    display: none;
+}
+.all-agents-part[aria-pressed="true"] svg {
+    display: block;
+}
+.all-agents-part.on[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+.all-agents-part.off[aria-pressed="true"] {
+    background: var(--text);
+    color: var(--surface);
+}
+.all-agents p {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--text-muted);
+}
+/* While the block shows, the desktop More is as wide as the invite popover, for its rows' two parts. */
+@media (min-width: 601px) {
+    #moreMenu:has(.all-agents) {
+        width: var(--overlay-wide);
+    }
+}

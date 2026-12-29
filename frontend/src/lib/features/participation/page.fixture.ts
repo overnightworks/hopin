@@ -24,11 +24,12 @@ export const hereRowsOf = (...agentIds: string[]) =>
 export const tileActivities = (page: { tiles: Map<string, AgentTile> }) =>
     [...page.tiles.values()].map(({ activity }) => activity);
 
-/** What the page's More dialog shows, read after the flush that draws what the page's state changed. */
+/** What the page's More dialog shows of the agent control and the block for all agents, read after the flush that draws
+ * what the page's state changed. */
 function moreReaders(moreItems: Element[]) {
-    const onThePage = () => {
+    const onThePage = (id = "agentOffers") => {
         flushSync();
-        return moreItems;
+        return moreItems.filter((item) => item.id === id);
     };
     return {
         offers: () => onThePage().flatMap((item) => [...item.querySelectorAll("li")]),
@@ -43,6 +44,7 @@ function moreReaders(moreItems: Element[]) {
                 .flatMap((item) => [...item.querySelectorAll("p")])
                 .at(0)?.textContent,
         focused: () => moreItems.find((item) => item.contains(document.activeElement)),
+        allAgents: () => onThePage("allAgents")[0] as Element,
     };
 }
 

@@ -698,3 +698,91 @@ msgstr "AI"
 msgctxt "chat.closeGlyph"
 msgid "x"
 msgstr "x"
+
+msgctxt "allAgents.heading"
+msgid "Alle {n} Agenten"
+msgstr "All {n} agents"
+
+msgctxt "allAgents.hearingTitle"
+msgid "Agenten dürfen mich hören"
+msgstr "Agents may hear me"
+
+msgctxt "allAgents.seeingTitle"
+msgid "Agenten dürfen mich sehen"
+msgstr "Agents may see me"
+
+msgctxt "allAgents.listeningTitle"
+msgid "Ich will die Agenten hören"
+msgstr "I want to hear the agents"
+
+msgctxt "allAgents.onButton"
+msgid "An"
+msgstr "On"
+
+msgctxt "allAgents.offButton"
+msgid "Aus"
+msgstr "Off"
+
+msgctxt "allAgents.newcomerNote"
+msgid "Gilt für alle, die jetzt da sind. Wer später kommt, startet wie immer."
+msgstr "Applies to everyone here now. Whoever comes later starts as usual."
+
+msgctxt "allAgents.allOnLine"
+msgid "Alle {n} an"
+msgstr "All {n} on"
+
+msgctxt "allAgents.allOffLine"
+msgid "Alle {n} aus"
+msgstr "All {n} off"
+
+msgctxt "allAgents.oneOnLine"
+msgid "{name} an"
+msgstr "{name} on"
+
+msgctxt "allAgents.oneOffLine"
+msgid "{name} aus"
+msgstr "{name} off"
+
+msgctxt "allAgents.someOnLine"
+msgid "{on} von {n} an · an: {names}"
+msgstr "{on} of {n} on · on: {names}"
+
+msgctxt "allAgents.someOffLine"
+msgid "{on} von {n} an · aus: {names}"
+msgstr "{on} of {n} on · off: {names}"
+
+msgctxt "allAgents.sponsoredLine"
+msgid "Nur deine {n}: {names} · {standing}"
+msgstr "Only your {n}: {names} · {standing}"
+
+msgctxt "allAgents.sponsoredOneLine"
+msgid "Nur deiner: {name} · {standing}"
+msgstr "Only yours: {name} · {standing}"
+
+msgctxt "allAgents.on"
+msgid "an"
+msgstr "on"
+
+msgctxt "allAgents.off"
+msgid "aus"
+msgstr "off"
+
+msgctxt "allAgents.bothOn"
+msgid "beide an"
+msgstr "both on"
+
+msgctxt "allAgents.bothOff"
+msgid "beide aus"
+msgstr "both off"
+
+msgctxt "allAgents.everyOn"
+msgid "alle an"
+msgstr "all on"
+
+msgctxt "allAgents.everyOff"
+msgid "alle aus"
+msgstr "all off"
+
+msgctxt "allAgents.notHeardLine"
+msgid "{standing} · Die Agenten hören dich gerade nicht: {reason}"
+msgstr "{standing} · The agents are not hearing you right now: {reason}"

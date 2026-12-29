@@ -698,3 +698,91 @@ msgstr ""
 msgctxt "chat.closeGlyph"
 msgid "x"
 msgstr ""
+
+msgctxt "allAgents.heading"
+msgid "Alle {n} Agenten"
+msgstr ""
+
+msgctxt "allAgents.hearingTitle"
+msgid "Agenten dürfen mich hören"
+msgstr ""
+
+msgctxt "allAgents.seeingTitle"
+msgid "Agenten dürfen mich sehen"
+msgstr ""
+
+msgctxt "allAgents.listeningTitle"
+msgid "Ich will die Agenten hören"
+msgstr ""
+
+msgctxt "allAgents.onButton"
+msgid "An"
+msgstr ""
+
+msgctxt "allAgents.offButton"
+msgid "Aus"
+msgstr ""
+
+msgctxt "allAgents.newcomerNote"
+msgid "Gilt für alle, die jetzt da sind. Wer später kommt, startet wie immer."
+msgstr ""
+
+msgctxt "allAgents.allOnLine"
+msgid "Alle {n} an"
+msgstr ""
+
+msgctxt "allAgents.allOffLine"
+msgid "Alle {n} aus"
+msgstr ""
+
+msgctxt "allAgents.oneOnLine"
+msgid "{name} an"
+msgstr ""
+
+msgctxt "allAgents.oneOffLine"
+msgid "{name} aus"
+msgstr ""
+
+msgctxt "allAgents.someOnLine"
+msgid "{on} von {n} an · an: {names}"
+msgstr ""
+
+msgctxt "allAgents.someOffLine"
+msgid "{on} von {n} an · aus: {names}"
+msgstr ""
+
+msgctxt "allAgents.sponsoredLine"
+msgid "Nur deine {n}: {names} · {standing}"
+msgstr ""
+
+msgctxt "allAgents.sponsoredOneLine"
+msgid "Nur deiner: {name} · {standing}"
+msgstr ""
+
+msgctxt "allAgents.on"
+msgid "an"
+msgstr ""
+
+msgctxt "allAgents.off"
+msgid "aus"
+msgstr ""
+
+msgctxt "allAgents.bothOn"
+msgid "beide an"
+msgstr ""
+
+msgctxt "allAgents.bothOff"
+msgid "beide aus"
+msgstr ""
+
+msgctxt "allAgents.everyOn"
+msgid "alle an"
+msgstr ""
+
+msgctxt "allAgents.everyOff"
+msgid "alle aus"
+msgstr ""
+
+msgctxt "allAgents.notHeardLine"
+msgid "{standing} · Die Agenten hören dich gerade nicht: {reason}"
+msgstr ""

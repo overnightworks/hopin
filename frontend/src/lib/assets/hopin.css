@@ -2,6 +2,7 @@
    design owns the neutrals, the states and color-scheme; the shell's fonts come from the kit (--font-body); `.sign-in` is the scroll container of the sign-in pages. */
 :root {
     --mono: ui-monospace, "SFMono-Regular", "Consolas", monospace;
+    --overlay-wide: 340px;
     --motion-snap: 0.28s;
     --motion-fade: 0.2s;
     --motion-quick: 0.15s;
@@ -1202,7 +1203,8 @@ textarea {
     width: auto;
     height: auto;
     max-width: none;
-    max-height: none;
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
     margin: 0;
     padding: 8px 10px 24px;
     border: 1px solid var(--border);
@@ -1337,13 +1339,14 @@ textarea {
         bottom: 88px;
         left: 50%;
         width: 280px;
+        max-height: calc(100% - 96px);
         padding: 6px;
         border-radius: 18px;
         translate: -50% 0;
         animation: overlay-pop var(--motion-fade) ease-out;
     }
     .invite {
-        width: 340px;
+        width: var(--overlay-wide);
     }
     .overlay .sheet-head {
         padding: 8px 6px 8px 12px;
