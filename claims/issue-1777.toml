@@ -1,0 +1,8 @@
+claim_id = "314fef7b2f554386bafb7a76266a83b1"
+agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
+role = "builder"
+base = "0e0f02a5e7546fe201b05879f1da6637e28b6bda"
+branch = "claude/issue-1777-v7a-the-server-says-which-sentence-the-f"
+scope = [".aco/ahead-of-caller.toml", "docs/agent-endpoint.md", "docs/call.md", "frontend/src/lib/features/participation", "src/hopin/agent", "src/hopin/participation", "tests/agent", "tests/participation"]
+opened_commit = "4619b7b7fcbe2dbd463de944ee68a3b3ac7c0d71"
+whole_reason = "The server's half of one behaviour: what it says about an open video session to the seats, the agent and the viewer route."
