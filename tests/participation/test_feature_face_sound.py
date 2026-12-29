@@ -1229,7 +1229,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_510_a_hold_in_the_wait_clears_and_going_on_waits_anew_for_the_new_first_frame(
         self, participation, scheduler, hops, call, room, agent, open_face
     ):
-        """CALL-510, CALL-520."""
+        """CALL-510, CALL-520, CALL-523, CALL-524."""
         face = await open_face(agent)
         with captured("hopin", level="info") as lines:
             answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
@@ -1255,7 +1255,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_519_a_hold_in_the_wait_gives_way_to_another_agent_and_the_late_word_changes_nothing(
         self, participation, scheduler, hops, call, room, agent, open_face
     ):
-        """CALL-519, CALL-433."""
+        """CALL-519, CALL-433, CALL-523, CALL-524."""
         guest = call[1]
         face = await open_face(agent)
         with captured("hopin", level="info") as lines:
@@ -1287,7 +1287,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_511_the_end_of_the_agents_place_in_the_wait_leaves_no_bound_task_or_error(
         self, participation, scheduler, call, room, agent, open_face, end
     ):
-        """CALL-511, CALL-520."""
+        """CALL-511, CALL-520, CALL-523, CALL-524."""
         host, guest, *_ = call
         running = asyncio.all_tasks()
         face = await open_face(agent)
