@@ -1,8 +1,0 @@
-claim_id = "ba8e7bf84eb9476c80893a47bc54dcac"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "ce7cd147cf5f762e272991fe6a16faa6c147dbdf"
-branch = "claude/issue-1736-v5b-only-a-watched-sentence-is-fed"
-scope = ["docs/ARCHITECTURE.md", "docs/call.md", "docs/person-data.md", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/src/lib/call/feature-port.ts", "frontend/src/lib/features/figure", "frontend/src/lib/features/inert-slots.fixture.ts", "frontend/src/lib/features/participation", "frontend/src/lib/features/stage/index.test.ts", "frontend/src/lib/ui", "frontend/src/routes/(call)/start-up.ts", "src/hopin/participation/face_sound.py", "src/hopin/participation/feature.py", "src/hopin/participation/frame_rows.py", "src/hopin/participation/sentence_clock.py", "src/hopin/participation/video_looks.py", "src/hopin/participation/vocabulary.py", "tests/e2e", "tests/participation", "tests/support"]
-opened_commit = "91124ba9b653ea1a752b2443763581fb33ebe668"
-whole_reason = "The page's report, who watches and the feeding's condition are one behaviour: the report has no reader without the condition, and the condition no source without the report."
