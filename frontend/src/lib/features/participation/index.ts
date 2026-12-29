@@ -145,6 +145,55 @@ function followCore(core: FeatureCore, capture: HearingCapture, shown: Map<strin
     });
 }
 
+/** What a press of one of this seat's switches for an agent does, from the agent's tile and from the block for all
+ * agents alike, and how many agents the capture may reach. A hearing press counts until the server answers it: while an
+ * agent's last press is off and one of its presses still waits, no sound may reach any agent, and a last press on holds
+ * nothing closed. */
+function createSwitchPresses(
+    core: FeatureCore,
+    capture: HearingCapture,
+    voices: AgentVoices,
+    shown: ReadonlyMap<string, ShownAgent>,
+    redraw: (agent: ShownAgent) => void,
+) {
+    // Per agent the hearing value pressed last and how many presses of that switch the server has yet to answer.
+    const unanswered = new Map<string, { readonly on: boolean; readonly waiting: number }>();
+
+    function setHearers() {
+        const isHeld = [...unanswered.values()].some(({ on }) => !on);
+        capture.setHearers(isHeld ? 0 : [...shown.values()].filter((agent) => agent.hearing === true).length);
+    }
+
+    return {
+        setHearers,
+        hearing(agentId: string, on: boolean) {
+            unanswered.set(agentId, { on, waiting: (unanswered.get(agentId)?.waiting ?? 0) + 1 });
+            setHearers();
+            core.send({ type: PARTICIPATION_SIGNAL.AGENT_HEARING, agent_id: agentId, on });
+        },
+        listening(agentId: string, on: boolean) {
+            voices.setMuted(agentId, !on);
+            redraw(shown.get(agentId) as ShownAgent);
+        },
+        seeing(agentId: string, on: boolean) {
+            core.send({ type: PARTICIPATION_SIGNAL.AGENT_SEEING, agent_id: agentId, on });
+        },
+        /** The server's record of the agent's hearing switch came, the answer to a press if one waits. */
+        answered(agentId: string) {
+            const press = unanswered.get(agentId);
+            if (press !== undefined && press.waiting > 1) {
+                unanswered.set(agentId, { ...press, waiting: press.waiting - 1 });
+            } else unanswered.delete(agentId);
+            setHearers();
+        },
+        /** The agent is gone, and with it what of its presses waits. */
+        forget(agentId: string) {
+            unanswered.delete(agentId);
+            setHearers();
+        },
+    };
+}
+
 export function install(core: FeatureCore<ParticipationFrameByType>): Promise<void> {
     return installWith(core, createSpeechPlayer);
 }
@@ -179,19 +228,12 @@ export async function installWith(
     });
     // Agents that stated that a turn of theirs runs: their tile is named as thinking while none of their sound plays.
     const thinking = new Set<string>();
-    // Agents whose switch the person pressed off and whose record has not answered yet: until it does, the capture
-    // stays closed, for no sound sent after the press may reach them, whichever other agents still hear the person.
-    const pressedOff = new Set<string>();
+    const presses = createSwitchPresses(core, capture, voices, shown, draw);
     let notHearingReason: string | undefined; // why the agents do not hear this seat's person now, if they do not
 
     function showOwnReason(reason: string | undefined) {
         notHearingReason = reason;
         shown.forEach(draw);
-    }
-
-    function hearingAgents() {
-        if (pressedOff.size > 0) return 0;
-        return [...shown.values()].filter((agent) => agent.hearing === true).length;
     }
 
     function activityOf(agentId: string) {
@@ -212,21 +254,16 @@ export async function installWith(
                 room: frame.room,
                 framing: framing ?? frame.framing,
                 hearing: hearingSwitch(hearing, notHearingReason, (on: boolean) => {
-                    if (!on) {
-                        pressedOff.add(frame.agent_id);
-                        capture.setHearers(hearingAgents());
-                    }
-                    core.send({ type: PARTICIPATION_SIGNAL.AGENT_HEARING, agent_id: frame.agent_id, on });
+                    presses.hearing(frame.agent_id, on);
                 }),
                 listening: {
                     on: !voices.isMuted(frame.agent_id),
                     onChange: (on: boolean) => {
-                        voices.setMuted(frame.agent_id, !on);
-                        draw(shown.get(frame.agent_id) as ShownAgent);
+                        presses.listening(frame.agent_id, on);
                     },
                 },
                 seeing: seeingSwitch(seeing, (on: boolean) => {
-                    core.send({ type: PARTICIPATION_SIGNAL.AGENT_SEEING, agent_id: frame.agent_id, on });
+                    presses.seeing(frame.agent_id, on);
                 }),
                 looking,
                 turnState: turnStateOf(turnOutcome),
@@ -267,9 +304,7 @@ export async function installWith(
     }
 
     function showHearing(frame: ParticipationFrameByType[PARTICIPATION_SIGNAL.AGENT_HEARING]) {
-        if (!record(frame.agent_id, { hearing: frame.on })) return;
-        pressedOff.delete(frame.agent_id);
-        capture.setHearers(hearingAgents());
+        if (record(frame.agent_id, { hearing: frame.on })) presses.answered(frame.agent_id);
     }
 
     function showSeeing(frame: ParticipationFrameByType[PARTICIPATION_SIGNAL.AGENT_SEEING]) {
@@ -358,7 +393,6 @@ export async function installWith(
 
     function hide(agentId: string) {
         shown.delete(agentId);
-        pressedOff.delete(agentId);
         speaking.delete(agentId);
         thinking.delete(agentId);
         clearTimeout(markTimers.get(agentId));
@@ -366,7 +400,7 @@ export async function installWith(
         voices.close(agentId);
         core.showAgentTile(null, tileKey(agentId));
         redrawKeepingFocus(offers, drawOffers);
-        capture.setHearers(hearingAgents());
+        presses.forget(agentId);
         readLines();
     }
 

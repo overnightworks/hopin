@@ -242,7 +242,7 @@ Ruled by the operator:
   - CALL-417: The capture is speech's browser package, one capture per hop, with no loudness gate; a microphone track that ends by itself ends it, and the core does not handle that.
   - CALL-418: Its worklet is served by the page build as a file of its own under `/_app` and the hop is at `/ws/hearing/<seat>` of the page's origin, both inside the page's Content-Security-Policy as it stands.
   - CALL-419: The capture stops when the person presses a switch off, without waiting for the server's answer, which a refusal may leave on; the stop still sends the last partial frame, at most 0.1 s, and nothing spoken after the press.
-  - CALL-420: Once the server answers, the capture runs again if an agent still hears the person, any other agent included, and a later record of on starts it again.
+  - CALL-420: After a press off the capture stays closed until the server has answered the last press of that switch or the person presses it on again; then it runs whenever the server's record has an agent hearing the person.
   - CALL-421: The capture also stops when the microphone goes away or its stream is replaced, when the hearing agent leaves, when a new seat is announced and when the call ends.
   - CALL-422: The capture runs until the last agent that hears the person is off.
   - CALL-423: A hop that ends over the server's hold of sound (`over_cap`, CALL-58), or in order while an agent still hears the person (the end of the hop's serving agent, CALL-58), is opened once more.
