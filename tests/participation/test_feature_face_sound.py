@@ -2184,15 +2184,15 @@ class TestTheContinueWaitsForTheFace:
         await face.play_started(4)
         assert await behind[0] is SpeakStarted.SPOKEN
 
-    @pytest.mark.parametrize("enters", ["in_the_wait", "while_the_rest_plays"])
-    @pytest.mark.parametrize("taken", [True, False], ids=["the_rest_taken", "the_rest_passed_over_for_its_rate"])
+    @pytest.mark.parametrize("rest", ["in_the_wait", "while_it_plays", "passed_over_for_its_rate"])
     async def test_call_525_507_a_sentence_entering_behind_the_rest_is_sent_behind_it(
-        self, participation, hops, call, room, agent, open_face, enters, taken
+        self, participation, hops, call, room, agent, open_face, rest
     ):
         """CALL-525, CALL-507, CALL-523."""
         face = await open_face(agent)
         sound = counted(2.0)
         render = voiced(sound, WORD_END_MARKS)
+        taken = rest != "passed_over_for_its_rate"
         first = await waiting_to_speak(
             participation, "Guten Tag", render if taken else at_rate(UNKNOWN_RATE, render), room_id=room
         )
@@ -2203,13 +2203,13 @@ class TestTheContinueWaitsForTheFace:
 
         answer = await continues(participation, face, room)
 
-        if taken and enters == "while_the_rest_plays":
+        if rest == "while_it_plays":
             await face.play_started(1)
             assert await answer is None
-        assert answer.done() is not (taken and enters == "in_the_wait")
+        assert answer.done() is (rest != "in_the_wait")
         third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
-        rest = [whole(sound[HEARD_BYTES:])] if taken else []
-        assert await face.fed() == [*([whole(sound)] if taken else []), CLEAR, *rest, whole(pcm("c"))]
+        fed_of_the_first = [whole(sound), CLEAR, whole(sound[HEARD_BYTES:])] if taken else [CLEAR]
+        assert await face.fed() == [*fed_of_the_first, whole(pcm("c"))]
         third.cancel()
         answer.cancel()
 

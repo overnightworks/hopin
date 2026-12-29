@@ -48,10 +48,10 @@ FEEDING_TASK: Final = "face_sound"
 RATE_NOT_TAKEN: Final = "rate_not_taken"
 """The reason of the line of a sentence whose sound has a rate the session does not take."""
 FACE_START_BOUND_SECONDS: Final = 1.5
-"""How long a watched sentence waits at most for the word that its first frame left, from the later of its start and
-its first sample."""
+"""How long a watched start or resume waits at most for the word that the first frame left, from the later of the start
+or resume and the first sample to be sent."""
 BOUNDING_TASK: Final = "face_start"
-"""The name of the task of a waiting start, which sets its bound once a sample of the sentence is held."""
+"""The name of the task of a waiting start or resume, which sets its bound once the first sample to be sent is held."""
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 _STEPS: Final = logging.getLogger(__name__)
