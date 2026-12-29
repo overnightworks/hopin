@@ -1,10 +1,15 @@
 from dataclasses import dataclass
+from typing import ClassVar, Final
 
 from pydantic import model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
 from video_client.origin import check_base_url
 
+from hopin.agent.fleet_keys import FleetKeyedSettings
 from hopin.agent.speech_settings import ScopeToken, check_origin_names_its_scope
+
+# The fleet's key for the video service's audience scope, the same name in every app.
+VIDEO_SCOPE_KEY: Final = "REALM_VIDEO_SCOPE"
 
 
 @dataclass(frozen=True)
@@ -15,11 +20,13 @@ class VideoService:
     audience_scope: str
 
 
-class VideoSettings(BaseSettings):
+class VideoSettings(FleetKeyedSettings):
     """The video service HopIn opens an agent's video session on; without an origin no video code runs."""
 
     # Read like the server's own settings, and a refusal never echoes an input.
     model_config = SettingsConfigDict(env_prefix="HOPIN_VIDEO__", hide_input_in_errors=True)
+
+    environment_keys: ClassVar = {("audience_scope",): VIDEO_SCOPE_KEY}
 
     origin: str | None = None
     audience_scope: ScopeToken | None = None
@@ -33,8 +40,7 @@ class VideoSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _origin_is_plain_http_and_names_its_scope(self) -> VideoSettings:
-        prefix = self.model_config["env_prefix"]
         check_origin_names_its_scope(
-            prefix, self.origin, check_base_url, f"{prefix}AUDIENCE_SCOPE", self.audience_scope
+            self.model_config["env_prefix"], self.origin, check_base_url, VIDEO_SCOPE_KEY, self.audience_scope
         )
         return self
