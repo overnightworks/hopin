@@ -931,7 +931,9 @@ class TestWhoWatches:
 
         assert await face.fed() == []
 
-    async def test_call_517_two_seats_watch_and_one_stops(self, participation, room, call, agent, open_face, seat_at):
+    async def test_call_517_feeding_goes_on_while_one_of_two_seats_still_watches(
+        self, participation, room, call, agent, open_face, seat_at
+    ):
         """CALL-517."""
         face = await open_face(agent)
         other = seat_at(call[0], agent)
