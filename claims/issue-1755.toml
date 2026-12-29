@@ -1,8 +1,0 @@
-claim_id = "76a4254e00f74ce2bedc7a6d50554909"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "7097d9c7c77b8d3a29b6cf0f7f4538f12bc20e2b"
-branch = "claude/issue-1755-coverage-pilot"
-scope = [".github/workflows/ci.yml", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/scripts", "frontend/src/lib", "frontend/vite.config.ts", "tests/e2e/conftest.py", "tests/e2e/support/browser_coverage.py"]
-opened_commit = "37a2eb12fcffa128edf92796899244ad425febe8"
-whole_reason = "One measurement: build, collection and join only give a number together."
