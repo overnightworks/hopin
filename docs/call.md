@@ -289,8 +289,8 @@ Ruled by the operator:
   - CALL-127: The sound is fetched at `GET /api/game/voice/<id>` by a signed-in account that holds a seat in the sound's room, answered `no-store` and streamed.
   - CALL-128: Every reader gets the sound from its first chunk, then each chunk as it arrives, and the response ends where the sound ends.
   - CALL-129: A sound whose stream failed ends the response where it broke without a clean end, so a player reports it broken; one that a stop or an end dropped ends it where it stands.
-  - CALL-130: Any other account, a sound already played and an id nobody was told get 404.
-  - CALL-131: The sound grows in memory only, within the size cap of the speech client's call (`cap_bytes`), and stays until the sentence has ended or been cut.
+  - CALL-130: Any other account, a sound released and an id nobody was told get 404.
+  - CALL-131: The sound grows in memory only, within the size cap of the speech client's call (`cap_bytes`). Cut, or at its agent's or call's end, it goes at once; played to its end, after 2 more seconds.
   - CALL-132: A sentence holds 1 to 600 characters (`too_long` above), counted after line breaks and runs of spaces became one space.
   - CALL-133: A sentence with only blank text, no token held for the agent, no speech service or speaking off, or already 10 waiting is `unavailable`, never written as a line (CALL-61).
   - CALL-134: A refused sentence writes one `speak.ended` line that is `refused` with a closed `reason` (`no_text`, `speaking_off` or `queue_full`; `no_voice` when no token is held for the agent) and no text, sound or token.

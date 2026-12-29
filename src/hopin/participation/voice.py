@@ -19,6 +19,9 @@ if TYPE_CHECKING:
 ID_BYTES: Final = 16
 WAV_MEDIA_TYPE: Final = "audio/wav"
 NDJSON_MEDIA_TYPE: Final = "application/x-ndjson"
+# A seat may learn of a sentence later than the sentence is long, over a slow network or from a busy server, so a
+# sound that played to its end stays fetchable this long: too short for a seat back from a drop to hear an old sentence.
+PLAYED_VOICE_KEPT_SECONDS: Final = 2
 
 
 class VoiceBrokenError(Exception):
@@ -114,8 +117,8 @@ class _Stored:
 
 
 class VoiceStore:
-    """The sounds of a room's speakers, in memory only, fetched by an unguessable id until they are released or their
-    speaker or room ends."""
+    """The sounds of a room's speakers, in memory only, fetched by an unguessable id until they are released, which
+    their writer decides, or their speaker or room ends."""
 
     def __init__(self) -> None:
         self._by_id: dict[str, _Stored] = {}
@@ -142,6 +145,10 @@ class VoiceStore:
     def room_of(self, voice_id: str) -> str | None:
         stored = self._by_id.get(voice_id)
         return None if stored is None else stored.room_id
+
+    def ids_of(self, room_id: str, speaker: str) -> tuple[str, ...]:
+        """The ids of the sounds kept for the speaker in the room."""
+        return tuple(self._ids_of_speaker.get((room_id, speaker), ()))
 
     def release(self, voice_id: str) -> None:
         """Drop the sound: no one fetches it again, and a reader of it ends where the sound stands."""
