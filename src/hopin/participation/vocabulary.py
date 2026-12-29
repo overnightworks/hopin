@@ -277,6 +277,7 @@ class VideoFailure(StrEnum):
     TOKEN_LAPSED = auto()
     GONE = "gone"
     VIEWER_UNDELIVERED = "viewer_undelivered"
+    START_LATE = "start_late"
 
 
 class ViewerRelayFailure(StrEnum):

@@ -8,9 +8,9 @@ from functools import partial
 
 import pytest
 import pytest_asyncio
+from agents.member import SpeakRefusal
 from logline import current_traceparent, unit_trace
 from logline.testing import captured
-from agents.member import SpeakRefusal
 from video_client.wire import RefusalCode
 from websockets.frames import CloseCode
 
@@ -322,17 +322,19 @@ class TestFeeding:
         assert await face.fed() == [whole(sound)]
 
     async def test_call_508_nothing_more_than_half_the_limit_goes_before_the_first_frame_left(
-        self, participation, scheduler, room, agent, open_face
+        self, participation, scheduler, room, agent, open_face, fake_video
     ):
         """CALL-508."""
+        fake_video.says_started = False
         face = await open_face(agent, 0.4)
-        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a", 1.0)))
+        answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a", 1.0)), room_id=room)
         await face.settled()
 
         await scheduler.advance(0.6)
 
         await face.settled()
         assert face.seconds_fed() == pytest.approx(0.2)
+        answer.cancel()
 
     async def test_call_508_the_word_that_a_later_sentences_first_frame_left_does_not_start_the_playout_anew(
         self, participation, scheduler, room, agent, open_face
@@ -355,9 +357,10 @@ class TestFeeding:
         """CALL-508."""
         face = await open_face(agent, 0.4)
         stream = StreamedSentence(HEADER)
-        await speak(participation, "Eins", room_id=room, render=stream.render)
+        first = await waiting_to_speak(participation, "Eins", stream.render, room_id=room)
         await stream.chunk(pcm("a", 0.1))
         await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
         await played(scheduler, face, 1.0)
 
         await stream.chunk(pcm("b", 0.6))
@@ -375,7 +378,7 @@ class TestFeeding:
         face = await open_face(agent)
         sound = pcm("a")
         stream = StreamedSentence(HEADER[:20])
-        await speak(participation, "Eins", room_id=room, render=stream.render)
+        answer = await waiting_to_speak(participation, "Eins", stream.render, room_id=room)
 
         await stream.chunk(HEADER[20:])
         assert await face.fed() == []
@@ -383,6 +386,7 @@ class TestFeeding:
         await stream.chunk(sound[3:])
         await stream.ends_after(200)
 
+        assert await answer is SpeakStarted.SPOKEN
         assert await face.fed() == [whole(sound)]
 
     async def test_call_506_a_voice_with_no_sample_opens_no_sentence_and_the_one_behind_it_is_fed(
@@ -721,9 +725,10 @@ class TestClears:
         """CALL-509."""
         face = await open_face(agent)
         stream = StreamedSentence(HEADER)
-        await speak(participation, "Eins", room_id=room, render=stream.render)
+        first = await waiting_to_speak(participation, "Eins", stream.render, room_id=room)
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
         await stream.chunk(pcm("a"))
+        assert await first is SpeakStarted.SPOKEN
         await face.settled()
 
         await stream.breaks_off()
@@ -778,11 +783,12 @@ class TestTheSessionsEnd:
         running = asyncio.all_tasks()
         face = await open_face(agent, 0.4)
         stream = StreamedSentence(HEADER)
-        await speak(participation, "Eins", room_id=room, render=stream.render)
+        first = await waiting_to_speak(participation, "Eins", stream.render, room_id=room)
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
         # More than half the limit: the feeding waits for room on a deadline when the session ends.
         await stream.chunk(pcm("a", 1.0))
         await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
 
         await end(face)
         await asyncio.to_thread(face.service.wait_until_closed)
@@ -816,10 +822,10 @@ class TestTheSessionsEnd:
             assert await left_running(running) == []
         assert errors.all() == []
 
-    async def test_call_511_a_service_that_stops_reading_holds_up_neither_the_speaking_nor_the_end(
+    async def test_call_511_a_service_that_stops_reading_holds_one_start_to_its_bound_and_never_the_end(
         self, participation, scheduler, room, agent, open_face, monkeypatch
     ):
-        """CALL-511."""
+        """CALL-511, CALL-520."""
         monkeypatch.setattr(video_session, "VIDEO_SESSION_CLOSE_SECONDS", 0.2)
         running = asyncio.all_tasks()
         face = await open_face(agent, 10_000)
@@ -827,11 +833,15 @@ class TestTheSessionsEnd:
         # More than the kernel buffers of a loopback connection take, so the send of it waits for a reader.
         unread = bytes(32 * 1024 * 1024)
 
-        first = await speak(participation, "Eins", room_id=room, render=voiced(unread))
+        first = await waiting_to_speak(participation, "Eins", voiced(unread), room_id=room)
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+        await until_every_other_task_is_blocked()
+        assert not first.done()
+        await scheduler.advance(1.5)
+        assert await first is SpeakStarted.SPOKEN
         await scheduler.advance(seconds_of(unread) + 0.1)
 
-        assert (first, await second) == (SpeakStarted.SPOKEN, SpeakStarted.SPOKEN)
+        assert await second is SpeakStarted.SPOKEN
         await participation.leave(GUEST, room)
         async with asyncio.timeout(5):
             await asyncio.gather(*await left_running(running), return_exceptions=True)
@@ -882,6 +892,10 @@ async def breaks_with_no_sample(stream):
 
 
 class TestTheStartWaitsForTheFace:
+    @pytest.fixture(autouse=True)
+    def a_service_that_says_nothing_on_its_own(self, fake_video):
+        fake_video.says_started = False
+
     async def test_call_519_a_watched_sentence_starts_at_the_word_that_its_first_frame_left_and_not_before(
         self, participation, call, room, agent, open_face
     ):

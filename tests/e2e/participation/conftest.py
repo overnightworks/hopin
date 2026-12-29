@@ -192,6 +192,7 @@ def figure_server(
 def face_service() -> Iterator[FakeVideo]:
     """The video service of the server whose agents show a video face, with the look `ESTABLISHED` ready."""
     service = FakeVideo({ESTABLISHED: True})
+    service.says_started = True
     service.start()
     yield service
     service.stop()
