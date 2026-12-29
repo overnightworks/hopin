@@ -76,9 +76,7 @@ class MalformedVerdictsError(Exception):
     """The game master's verdicts are not the tool's input; the message holds no provider output."""
 
 
-async def _acknowledge_verdicts(  # NOSONAR(S7503) HandTool awaits its handler
-    _principal: Principal, _arguments: JsonObject
-) -> ToolOutcome:
+async def _acknowledge_verdicts(_principal: Principal, _arguments: JsonObject) -> ToolOutcome:
     return ToolOutcome(content="Urteile erhalten.", is_error=False)
 
 
@@ -136,13 +134,13 @@ class ThrowawayStarter:
         self._person = TurnPerson(Principal(iss=self._IDENTITY, sub=self._IDENTITY), "user", self._groups)
         self._api_group = api_group
 
-    async def _groups(self) -> frozenset[str]:  # NOSONAR(S7503) TurnPerson awaits its groups
+    async def _groups(self) -> frozenset[str]:
         return frozenset({self._api_group})
 
-    async def language_of(self, _starter: HTTPConnection) -> str:  # NOSONAR(S7503) QuizStarter is async
+    async def language_of(self, _starter: HTTPConnection) -> str:
         return self._LANGUAGE
 
-    async def person_of(self, _starter: HTTPConnection) -> TurnPerson:  # NOSONAR(S7503) QuizStarter is async
+    async def person_of(self, _starter: HTTPConnection) -> TurnPerson:
         return self._person
 
 

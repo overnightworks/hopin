@@ -250,9 +250,7 @@ class _BuiltParticipation:
     async def shut_down(self) -> None:
         await self._tasks.wait()
 
-    async def offered_tools(  # NOSONAR(S7503) OfferedTools is async
-        self, declared: Collection[str], caller: FrontCaller
-    ) -> Collection[str]:
+    async def offered_tools(self, declared: Collection[str], caller: FrontCaller) -> Collection[str]:
         """Every declared tool, and the gesture and framing tools only while the caller's agent shows a figure in
         some call."""
         shown = self.participation.figures.shown_by(Person(caller.principal.iss, caller.principal.sub))
@@ -432,14 +430,12 @@ class MemberResources:
 
     participation: Callable[[], Participation]
 
-    async def current(self, caller: FrontCaller) -> Collection[str]:  # NOSONAR(S7503) MemberResources is async
+    async def current(self, caller: FrontCaller) -> Collection[str]:
         person = Person(caller.principal.iss, caller.principal.sub)
         windows = tuple(_call_window_uri(room_id) for room_id in self.participation().window_rooms_of(person))
         return (STANDING_URI, *windows) if self.participation().is_live_agent(person) else windows
 
-    async def read(  # NOSONAR(S7503) MemberResources is async
-        self, caller: FrontCaller, uri: str
-    ) -> MemberStanding | PlaceWindow | None:
+    async def read(self, caller: FrontCaller, uri: str) -> MemberStanding | PlaceWindow | None:
         person = Person(caller.principal.iss, caller.principal.sub)
         if uri == STANDING_URI:
             if not self.participation().is_live_agent(person):

@@ -499,11 +499,11 @@ class Game(TransitionFeature):
         if not live.stopped and table.is_live(key) and quiz.starter in view.members:
             self._run(table, quiz, transition)
 
-    async def _expire_run(self, key: str) -> None:  # NOSONAR(S7503) the deadlines await it
+    async def _expire_run(self, key: str) -> None:
         # A run cancels its deadline before its work ends, so a due deadline finds its call.
         held(self._live[key].ask, "the ask a run's deadline was set with").cancel()
 
-    async def _expire_voice(self, key: str) -> None:  # NOSONAR(S7503) the deadlines await it
+    async def _expire_voice(self, key: str) -> None:
         self._live[key].voice_cut.set()
 
 
