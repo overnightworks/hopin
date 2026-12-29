@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Protocol
 
 import structlog
 from fastapi import APIRouter, FastAPI
+from tandem import WakeChannel
 from webauth import dependencies
 from webauth.config import WebAuthSettingError
 from webauth.page_shell import PageShell, SignInPageAddresses
@@ -34,6 +35,7 @@ from hopin.config.constants import (
     LOGIN_PATH,
     NO_ACCESS_PATH,
     PERMISSIONS_POLICY,
+    REDIS_FAMILY_PREFIX,
     SESSION_SWEEP_SECONDS,
 )
 from hopin.config.secret_files import StartRefusedError
@@ -282,7 +284,12 @@ def _new_app(
     redis = shared_stores.async_redis
     lease = ProcessLease(call_leases(redis), holder=secrets.token_hex(HOLDER_ID_BYTES))
     signaling_handler = SignalingHandler(
-        CallStore(redis, lease, place_limit=settings.max_participants_per_room),
+        CallStore(
+            redis,
+            lease,
+            WakeChannel(redis, key_prefix=REDIS_FAMILY_PREFIX),
+            place_limit=settings.max_participants_per_room,
+        ),
         SessionIdentityResolver(),
         timers,
         deadlines,

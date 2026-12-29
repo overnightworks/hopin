@@ -6,7 +6,6 @@ from uuid import uuid4
 import pytest
 from agents.member import ACCEPT_INVITATION_TOOL, LEASE_SECONDS, STANDING_URI
 from logline.testing import captured
-from redis import Redis
 
 from hopin.agent.mcp import PLACE_SIGNAL_FAILED_EVENT
 from hopin.config.constants import HEALTH_PATH
@@ -64,17 +63,6 @@ def join_the_agent(call, token):
     call.call(token, ACCEPT_INVITATION_TOOL, accept_arguments(standing))
 
 
-def kill_subscriptions(redis_url: str) -> int:
-    """Close every pub/sub connection to this test's database, which is the subscription going down while Redis stays
-    up."""
-    database = int(urlsplit(redis_url).path.removeprefix("/"))
-    with Redis.from_url(redis_url) as admin:
-        subscriptions = [client for client in admin.client_list(_type="pubsub") if int(client["db"]) == database]
-        for client in subscriptions:
-            admin.client_kill_filter(_id=client["id"])
-    return len(subscriptions)
-
-
 class TestAgentPlaceSignals:
     def test_a_change_wakes_a_listen_open_on_the_same_process(self, agent_call, agent_subject):
         call, token = agent_call
@@ -84,11 +72,11 @@ class TestAgentPlaceSignals:
 
             assert stream.wait_for(RESOURCE_UPDATED, SIGNAL_WAIT_SECONDS)
 
-    def test_a_listen_whose_subscription_was_killed_gets_the_resync_pulse(self, agent_call, redis_url):
+    def test_a_listen_whose_subscription_was_killed_gets_the_resync_pulse(self, agent_call, redis_gate):
         call, token = agent_call
 
         with call.open_listen(token, [STANDING_URI]) as stream:
-            assert kill_subscriptions(redis_url) == 1
+            assert redis_gate.drop_subscriptions() == 1
 
             assert stream.wait_for(RESOURCE_UPDATED, SIGNAL_WAIT_SECONDS)
 

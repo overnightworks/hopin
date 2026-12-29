@@ -16,7 +16,7 @@ store commits state, places and frames in one script, and a hook that raises com
 The effects (`after_commit`) run in the order they were registered once the store holds the change, before any work,
 in-room change or follower. A room's transitions run one at a time within a process, and a hook runs once: a commit
 that meets another process's change to what the hook read fails loud. Only then are the seats it sent to woken, each
-writing its logged frames in the order of their seq.
+writing its logged frames in the order of their seq; a seat another process serves is woken there (`seat_wakes.py`).
 
 - A transition may follow itself with another hook, which reads the room as the first one left it and its effects
   made it; a hook that must show the room what its own writes left does so in a follower. The seats of both are woken
@@ -60,6 +60,7 @@ from hopin.signaling.call_store import (
 from hopin.signaling.frames import PeerId
 from hopin.signaling.own_turns import OwnTurns
 from hopin.signaling.scheduler import DeadlineKind
+from hopin.signaling.seat_wakes import SeatWakes
 from hopin.signaling.seats import Seats
 
 if TYPE_CHECKING:
@@ -276,9 +277,17 @@ class CoreTransition(SendingChange):
 
     edits: list[Edit] = field(default_factory=list)
     sockets: dict[PeerId, SeatSocket] = field(default_factory=dict)
+    forgotten: dict[PeerId, SeatSocket | None] = field(default_factory=dict)
 
     def edit(self, edit: Edit) -> None:
         self.edits.append(edit)
+
+    def forget_seat(self, peer_id: PeerId, socket: SeatSocket | None) -> None:
+        """Forget the seat and, once the store has, let go of the socket the decision was checked against, none when
+        this process held no socket for the seat: then the seat is woken, for the process that does. The socket is
+        never looked up again, so one a resume bound meanwhile stays."""
+        self.edit(SeatForgotten(peer_id))
+        self.forgotten[peer_id] = socket
 
     def attach_socket(self, peer_id: PeerId, socket: SeatSocket) -> None:
         """Make the socket the one that serves the seat, once the edits have committed."""
@@ -330,6 +339,7 @@ class Calls:
         on_room_ended: Callable[[str], None],
         on_seat_changed: Callable[[PeerId], Awaitable[None]],
         on_places_changed: Callable[[str], None],
+        on_seat_woken: Callable[[PeerId], Coroutine[None, None, None]],
     ) -> None:
         self._store = store
         self._deadlines = deadlines
@@ -337,12 +347,17 @@ class Calls:
         self._on_seat_changed = on_seat_changed
         self._on_places_changed = on_places_changed
         self._seats = Seats(store)
+        self._seat_wakes = SeatWakes(store.wakes, self._seats, on_seat_woken, failure_fields)
         self._sections: dict[str, dict[str, object]] = {}
         self._unwritten_seqs: dict[PeerId, tuple[int, asyncio.Task[object] | None]] = {}
 
     @property
     def seats(self) -> Seats:
         return self._seats
+
+    @property
+    def seat_wakes(self) -> SeatWakes:
+        return self._seat_wakes
 
     @property
     def store(self) -> CallStore:
@@ -453,8 +468,9 @@ class Calls:
             socket.generation = self._store.generation
             self._seats.attach(peer_id, socket)
         for edit in edits:
-            await self._follow(edit, resumed_from_park)
-        return woken
+            await self._follow(edit, resumed_from_park, transition.forgotten)
+        unheld = (peer_id for peer_id, socket in transition.forgotten.items() if socket is None)
+        return (*woken, *unheld)
 
     async def _parked_before_takeover(self, edits: Sequence[Edit]) -> dict[PeerId, bool]:
         return {
@@ -475,12 +491,14 @@ class Calls:
         """Commit a transition of the call core, leaving the seats it sent to to be woken."""
         return Committed(await self._commit_edits(transition), transition.log_broken_write)
 
-    async def _follow(self, edit: Edit, resumed_from_park: Mapping[PeerId, bool]) -> None:
+    async def _follow(
+        self, edit: Edit, resumed_from_park: Mapping[PeerId, bool], forgotten: Mapping[PeerId, SeatSocket | None]
+    ) -> None:
         """What this process does once the store holds the edit: its deadlines, and the features' callbacks."""
         match edit:
             case SeatForgotten(peer_id):
                 self._unwritten_seqs.pop(peer_id, None)
-                self._seats.detach(peer_id)
+                self._seats.detach(peer_id, forgotten[peer_id])
                 self._deadlines.cancel(DeadlineKind.RESUME_WINDOW, peer_id)
             case SeatParked(peer_id, _):
                 self._deadlines.set(DeadlineKind.RESUME_WINDOW, peer_id, RESUME_WINDOW_SECONDS)
@@ -515,7 +533,10 @@ class Calls:
             first(error)
 
     async def wake(self, peer_ids: tuple[PeerId, ...]) -> list[Exception]:
-        """Write the woken seats' logged frames to their sockets, and name the writes that broke."""
+        """Wake the seats other processes serve, then write the logged frames of those served here to their sockets,
+        and name the writes that broke. The publishes come first: the Redis client bounds their time, and nothing bounds
+        a write to a browser that stalls."""
+        unpublished = await self._seat_wakes.publish([each for each in peer_ids if self._seats.find(each) is None])
         broken_writes: list[Exception] = []
         for peer_id in peer_ids:
             delivered = False
@@ -525,6 +546,8 @@ class Calls:
                     delivered = True
                 except Exception as error:  # A broken write has used up its frame, so the next try writes the next one.
                     broken_writes.append(error)
+        if unpublished is not None:
+            raise unpublished
         return broken_writes
 
     def rooms_with_sections(self) -> tuple[str, ...]:

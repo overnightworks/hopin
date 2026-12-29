@@ -34,7 +34,7 @@ from hopin.signaling.frames import (
     error_frame,
 )
 from hopin.signaling.routing import RoomRouting
-from hopin.signaling.seats import Connection, SeatSnapshot
+from hopin.signaling.seats import Connection, SeatSnapshot, is_connected
 from hopin.signaling.transition import Calls, Committed, CoreTransition, failure_fields
 
 if TYPE_CHECKING:
@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from hopin.signaling.frames import JsonObject
     from hopin.signaling.identity import IdentityResolver
     from hopin.signaling.scheduler import Deadlines, Scheduler, TimerHandle
+    from hopin.signaling.seats import SeatSocket
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
@@ -72,13 +73,52 @@ class SignalingHandler:
         self._identity_resolver = identity_resolver
         self._scheduler = scheduler
         self._store = call_store
-        self._calls = Calls(call_store, deadlines, self._room_ended, self._seat_changed, self._agent_places_changed)
+        self._calls = Calls(
+            call_store,
+            deadlines,
+            self._room_ended,
+            self._seat_changed,
+            self._agent_places_changed,
+            self._deliver_woken,
+        )
         self._routing = RoomRouting(self._calls, deadlines, self._seat_left)
         self._seats = self._calls.seats
         self._features = build_features(features, self._calls, self._seats)
         self._feature_of_type = {
             signal_type: feature for feature in self._features for signal_type in feature.signal_types.values()
         }
+
+    async def _deliver_woken(self, peer_id: PeerId) -> None:
+        """Write the seat's log to its socket, then end the seat that needs it, for the socket the delivery read for and
+        only while it still serves the seat. Run for a wake, a tick and a resume, never for a commit of this
+        process."""
+        socket = self._seats.find(peer_id)
+        if socket is None:
+            return
+        stored = await self._seats.deliver(peer_id)
+        if self._seats.find(peer_id) is not socket:
+            return
+        # An ended call first: the process that ended it may have forgotten the seat already.
+        if socket.call_ended:
+            await self._routing.handle_disconnect(peer_id, socket)
+            await self._seats.close_socket(socket.websocket)
+        elif not stored:
+            await self._close_gone_seat(peer_id, socket)
+
+    async def _close_gone_seat(self, peer_id: PeerId, socket: SeatSocket) -> None:
+        """Another process removed the seat. The socket is let go first, so nothing more of it is served and its close
+        parks nothing; a parked seat's dropped socket needs no more than that."""
+        self._seats.detach(peer_id, socket)
+        if not is_connected(socket.websocket):
+            return
+        try:
+            account = await self._identity_resolver.resolve(socket.websocket)
+        except Exception:
+            await logger.aexception("session.check_failed", peer_id=peer_id)
+            code = SERVER_ERROR_CLOSE_CODE
+        else:
+            code = SESSION_ENDED_CLOSE_CODE if account is None else SERVER_ERROR_CLOSE_CODE
+        await self._seats.close_socket(socket.websocket, code)
 
     @property
     def features(self) -> tuple[TransitionHost, ...]:
@@ -147,16 +187,15 @@ class SignalingHandler:
         """Takes the account out of the call side and answers what was there when it began: first out of the features'
         rooms, then the calls it hosts end at once for everyone, unnamed, then every seat it still holds closes as a
         session end does, a parked one included. A seat whose socket another process holds is gone from the store,
-        and that process closes its socket at its next commit or minute check. Last, each feature forgets what it holds
-        of the account beside any room."""
+        and that process is woken to close the socket at once. Last, each feature forgets what it holds of the account
+        beside any room."""
         holdings = await self._holdings(account_id, TransitionHost.take_out)
         # Each pass reads again, because a call or a seat can end on its own while an earlier one is being closed.
         while hosted := await self._store.hosted_by(account_id):
             await self._routing.end_room_unnamed(hosted[0].room_id)
         while held := await self._store.held_by(account_id):
             peer_id, _ = held[0]
-            socket = self._seats.find(peer_id)
-            await self._end_seat(peer_id, None if socket is None else socket.websocket, SESSION_ENDED_CLOSE_CODE)
+            await self._end_seat(peer_id, self._seats.find(peer_id), SESSION_ENDED_CLOSE_CODE)
         for feature in self._features:
             await feature.forget(account_id)
         return holdings
@@ -258,7 +297,9 @@ class SignalingHandler:
         if account is None:
             await self._end_session(connection, SESSION_ENDED_CLOSE_CODE)
         elif self._serves_seat(connection):
+            # Scheduled before the delivery, which a stalled browser can hold, so no write puts off a session check.
             connection.recheck = self._schedule_recheck(connection)
+            await self._calls.seat_wakes.deliver(connection.peer_id)
 
     async def _park_after_store_error(self, connection: Connection) -> None:
         """A session store that cannot answer parks the seat as a drop does; the page reconnects and resumes it."""
@@ -270,41 +311,47 @@ class SignalingHandler:
         connection.ended = True
         await self._seats.close_socket(connection.websocket, SERVER_ERROR_CLOSE_CODE)
 
-    def _holds_seat(self, connection: Connection) -> bool:
+    def _holds_seat(self, connection: Connection) -> SeatSocket | None:
+        """The seat's socket while it is the connection's own."""
         socket = self._seats.find(connection.peer_id)
-        return socket is not None and socket.websocket is connection.websocket
+        return socket if socket is not None and socket.websocket is connection.websocket else None
 
     def _serves_seat(self, connection: Connection) -> bool:
-        return not connection.ended and self._holds_seat(connection)
+        return not connection.ended and self._holds_seat(connection) is not None
 
     async def _end_session(self, connection: Connection, close_code: int) -> None:
         # A check can be suspended across a drop or a takeover; the seat then belongs to someone else.
-        if not self._serves_seat(connection):
+        socket = self._holds_seat(connection)
+        if connection.ended or socket is None:
             return
         connection.ended = True
-        await self._end_seat(connection.peer_id, connection.websocket, close_code)
+        await self._end_seat(connection.peer_id, socket, close_code)
 
-    async def _end_seat(self, peer_id: PeerId, websocket: WebSocket | None, close_code: int) -> None:
-        # The seat leaves before anything suspends, so a drop or a resume read meanwhile finds no seat; the room
-        # hears of it only after the close, so another participant's slow socket cannot hold this one open.
-        departure = await self._routing.leave(peer_id)
-        if websocket is not None:
-            await self._seats.close_socket(websocket, close_code)
+    async def _end_seat(self, peer_id: PeerId, socket: SeatSocket | None, close_code: int) -> None:
+        # The room hears of the leave only after the close, so another participant's slow socket cannot hold this one
+        # open.
+        departure = await self._routing.leave(peer_id, socket)
+        # A resume that overtook the leave keeps the seat, so nothing has ended.
+        ended = self._seats.find(peer_id) is None
+        if socket is not None:
+            await self._seats.close_socket(socket.websocket, close_code)
         await self._routing.announce(departure)
-        await logger.ainfo("session.expired", peer_id=peer_id)
+        if ended:
+            await logger.ainfo("session.expired", peer_id=peer_id)
 
     async def _end_connection(self, connection: Connection) -> None:
         connection.ended = True
         connection.recheck.cancel()
-        if not self._holds_seat(connection):
+        socket = self._holds_seat(connection)
+        if socket is None:
             return
         # Outside the socket's session trace, like a frame: the line a leaver cuts wakes another agent's turn.
         with unit_trace(None):
             try:
                 if connection.dropped and await self._routing.room_of(connection.peer_id) is not None:
-                    await self._routing.park(connection.peer_id)
+                    await self._routing.park(connection.peer_id, socket)
                 else:
-                    await self._routing.handle_disconnect(connection.peer_id)
+                    await self._routing.handle_disconnect(connection.peer_id, socket)
             except COMMIT_FAILURES as failure:
                 # The seat stays in the store for the lapse or the sweep of this process to free.
                 await logger.aerror("call_end.failed", peer_id=connection.peer_id, **failure_fields(failure))
@@ -322,6 +369,8 @@ class SignalingHandler:
 
         if isinstance(incoming.frame, ResumeFrame):
             await self._routing.resume(connection, incoming.frame, is_first_frame=is_first_frame)
+            # The seat's call may have ended, or the seat been removed, while the resume replayed.
+            await self._calls.seat_wakes.deliver(connection.peer_id)
             return
 
         if not is_first_frame:

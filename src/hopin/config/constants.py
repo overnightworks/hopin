@@ -209,6 +209,8 @@ HOLDER_ID_BYTES = 16
 CALL_LEASE_LASTS_SECONDS = 15
 CALL_LEASE_RENEWAL_SECONDS = 5
 CALL_LEASE_START_RETRY_SECONDS = 1
+# Above the Redis client's own four tries of a second, so a subscription it still retries is not given up on.
+SEAT_WAKE_READY_SECONDS = 5
 CALL_LAPSE_SWEEP_SECONDS = 5
 CALL_LAPSE_CLAIM_SECONDS = 10
 # How often the async client retries a connection before it gives up.

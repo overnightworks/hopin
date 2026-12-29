@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from datetime import timedelta
 
     from redis.asyncio import Redis as AsyncRedis
+    from tandem import WakeChannel
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
 
@@ -175,7 +176,7 @@ class SeatOpened:
 
 @dataclass(frozen=True)
 class SeatForgotten:
-    """The seat ends, its record and its log with it; a seat already gone is left as it is."""
+    """The seat ends, its record and its log with it."""
 
     peer_id: PeerId
 
@@ -460,10 +461,9 @@ class _Draft:
         await self.bump_account(edit.record.account.id)
 
     async def _forget_seat(self, edit: SeatForgotten) -> None:
-        forgotten = await self.seat(edit.peer_id)
-        if forgotten is not None:
-            self.seats[edit.peer_id] = None
-            await self.bump_account(forgotten.account.id)
+        forgotten = await self.required_seat(edit.peer_id)
+        self.seats[edit.peer_id] = None
+        await self.bump_account(forgotten.account.id)
 
     async def _park_seat(self, edit: SeatParked) -> None:
         seat = await self.required_seat(edit.peer_id)
@@ -614,11 +614,13 @@ class CallStore:
         self,
         redis: AsyncRedis,
         lease: ProcessLease,
+        wakes: WakeChannel,
         *,
         place_limit: int,
     ) -> None:
         self._redis = redis
         self._lease = lease
+        self.wakes = wakes
         self.place_limit = place_limit
         self._commit = Script(redis, COMMIT_SCRIPT)
         self._actions: dict[asyncio.Task[object] | None, _Action] = {}
