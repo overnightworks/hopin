@@ -625,6 +625,7 @@ def test_person_whose_reconnect_meets_the_maximum_of_calls_sees_the_refusal_and_
     guest.clock.install()
     join_by_link(guest, hosted_call.invite_link)
     expect(guest.locator("#status")).to_have_text(IN_CALL, timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
+    hold_the_page_clock(guest)
     other_device = open_person(same_account_as=guest, **DESKTOP)
     other_device.goto(f"{hosted_call.base_url}/")
 
