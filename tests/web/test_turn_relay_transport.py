@@ -1,6 +1,5 @@
 import json
 import secrets
-import socket
 import time
 import traceback
 from typing import TYPE_CHECKING
@@ -11,6 +10,7 @@ from pydantic import SecretStr
 
 from hopin.web.ice_servers import TurnRelayFailure, TurnRelayUnavailableError
 from hopin.web.turn_relay import CloudflareTurnRelay, TurnAnswer, post_over_https
+from tests.support.held_port import held_port
 from tests.support.loopback_origin import (
     ARRIVAL_CAP_SECONDS,
     LOCALHOST,
@@ -127,10 +127,9 @@ class TestTransport:
         assert time.monotonic() - started < ARRIVAL_CAP_SECONDS
 
     def test_nothing_listening_is_unreachable_after_one_attempt(self):
-        with socket.socket() as unused:
-            unused.bind((LOCALHOST, 0))
-            port = unused.getsockname()[1]
-        assert failure_of(lambda: post(f"http://{LOCALHOST}:{port}/x", "token")).reason is TurnRelayFailure.UNREACHABLE
+        with held_port() as port:
+            url = f"http://{LOCALHOST}:{port}/x"
+            assert failure_of(lambda: post(url, "token")).reason is TurnRelayFailure.UNREACHABLE
 
     def test_an_origin_that_closes_mid_body_is_a_failure(self, origin):
         url = origin.serve("/cut", http_response("200 OK", b"short", declared_length=100))

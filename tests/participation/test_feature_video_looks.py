@@ -56,8 +56,10 @@ from tests.support.fake_turn import (
     provider_answer,
 )
 from tests.support.fake_video import PICTURE, WAIT_SECONDS, Refusal, refused_with
+from tests.support.held_port import held_port
 from tests.support.issuer import TOKEN_EXCHANGE_GRANT, hold_grants, next_token
 from tests.support.log_fields import is_logged
+from tests.support.loopback_origin import LOCALHOST
 from tests.support.manual_scheduler import ManualScheduler
 from tests.support.sign_in_settings import TEST_REALM
 
@@ -432,11 +434,9 @@ class TestASessionThatDoesNotOpen:
 
     def test_call_82_a_service_that_nothing_listens_on_ends_the_open_as_unreachable(self):
         """CALL-82."""
-        with socket.socket() as unused:
-            unused.bind(("127.0.0.1", 0))
-            origin = f"http://127.0.0.1:{unused.getsockname()[1]}"
-
-        opened = asyncio.run(video_session.open_connection(origin, ESTABLISHED, {}, []))
+        with held_port() as port:
+            origin = f"http://{LOCALHOST}:{port}"
+            opened = asyncio.run(video_session.open_connection(origin, ESTABLISHED, {}, []))
 
         assert opened is VideoFailure.UNREACHABLE
 

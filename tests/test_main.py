@@ -1,7 +1,6 @@
 import importlib
 import pkgutil
 import shutil
-import socket
 from typing import TYPE_CHECKING
 
 import pytest
@@ -19,8 +18,10 @@ from hopin.main import SETTINGS_CLASSES, UvicornOptions, build_application, main
 from hopin.participation.vocabulary import HEARING_PATH
 from hopin.words import SOURCE_LANGUAGE
 from tests.support.dialed_call import METADATA_PATH
+from tests.support.held_port import held_port
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.issuer import build_issuer, issuer_calls, issuer_calls_at, issuer_calls_serving
+from tests.support.loopback_origin import LOCALHOST
 from tests.support.page_build import FIXTURE_DIRECTORY, fixture_page_build
 from tests.support.sign_in_settings import TEST_DATABASE_URL, TEST_ISSUER, TEST_PUBLIC_ORIGIN, TEST_REALM
 from tests.support.stores import single_process_stores
@@ -239,14 +240,13 @@ class TestMain:
     def test_ends_a_start_on_a_database_that_does_not_answer_in_one_line_naming_the_setting(
         self, sign_in_settings, monkeypatch, capsys
     ):
-        with socket.socket() as closed:
-            closed.bind(("127.0.0.1", 0))
-            url = f"postgresql://hopin@127.0.0.1:{closed.getsockname()[1]}/hopin"
-        for name, value in sign_in_settings(database_url=url).environment.items():
-            monkeypatch.setenv(name, value)
+        with held_port() as port:
+            url = f"postgresql://hopin@{LOCALHOST}:{port}/hopin"
+            for name, value in sign_in_settings(database_url=url).environment.items():
+                monkeypatch.setenv(name, value)
 
-        with pytest.raises(SystemExit) as refusal:
-            main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=issuer_calls_at(ServerSettings()))
+            with pytest.raises(SystemExit) as refusal:
+                main(["serve"], build_directory=FIXTURE_DIRECTORY, issuer_calls=issuer_calls_at(ServerSettings()))
 
         assert refusal.value.code == 1
         (line,) = capsys.readouterr().err.splitlines()
