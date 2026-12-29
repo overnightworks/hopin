@@ -1,0 +1,8 @@
+claim_id = "d0ff596e6edb4ab88e4be7b1d1715be1"
+agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
+role = "builder"
+base = "9f8181842e624d22e2c12306cd0634364e210533"
+branch = "claude/issue-1768-one-step-for-all-agents"
+scope = ["docs/call.md", "frontend/src/lib/assets/hopin.css", "frontend/src/lib/catalogs", "frontend/src/lib/features/participation", "frontend/src/lib/words", "src/hopin/words.py", "tests/e2e/participation/test_all_agents.py"]
+opened_commit = "d43588dca896bb310c36e53a94f58af47f395b41"
+whole_reason = "One block on the page with its words, its rules and their proofs, which only mean something together."
