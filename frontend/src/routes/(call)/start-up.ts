@@ -90,6 +90,7 @@ const FEATURE_CORE: FeatureCore<never> = Object.freeze({
     showAgentTile: stageModule.showAgentTile,
     drawAgentFigures: stageModule.drawAgentFigures,
     onAgentFigureEnded: stageModule.onAgentFigureEnded,
+    onAgentVideoShown: stageModule.onAgentVideoShown,
     onAgentVideoEnded: stageModule.onAgentVideoEnded,
     gestureAgentFigure: stageFigures.gestureAgentFigure,
     frameAgentFigure: stageFigures.frameAgentFigure,

@@ -52,6 +52,11 @@ export function installAgentVideos(
         faces.clear();
         for (const agentId of lost) redraw(agentId);
     });
+    core.onAgentVideoShown((key) => {
+        const agentId = agentOfTile(shown, tileKey, key);
+        if (agentId === undefined) return;
+        core.send({ type: PARTICIPATION_SIGNAL.AGENT_VIDEO_SHOWN, agent_id: agentId });
+    });
     core.onAgentVideoEnded((key, code) => {
         const agentId = agentOfTile(shown, tileKey, key);
         if (agentId === undefined) return;

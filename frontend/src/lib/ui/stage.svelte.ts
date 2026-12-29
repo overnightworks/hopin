@@ -202,6 +202,12 @@ export function onAgentFigureEnded(hook: (key: string, reason: string) => void) 
     figureEndedHook = hook;
 }
 
+let videoShownHook: ((key: string) => void) | null = null;
+
+export function onAgentVideoShown(hook: (key: string) => void) {
+    videoShownHook = hook;
+}
+
 let videoEndedHook: ((key: string, reason: string) => void) | null = null;
 
 export function onAgentVideoEnded(hook: (key: string, reason: string) => void) {
@@ -268,6 +274,9 @@ function drawLooks(drawer: AgentFigureDrawer, host: HTMLElement, spot: AgentFigu
                 if (reason === undefined) return;
                 host.dataset.figureEnd = reason;
                 figureEndedHook?.(key, reason);
+            },
+            videoShown: () => {
+                videoShownHook?.(key);
             },
             videoEnded: (code) => {
                 videoEndedHook?.(key, code);

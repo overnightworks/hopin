@@ -22,7 +22,7 @@ from hopin.participation.chat_window import LineKind, WindowRead
 from hopin.participation.ear_marks import EarMarks, capture_report_in
 from hopin.participation.face_sound import FaceSound
 from hopin.participation.figures import Figure, TileLooks, judge_figure
-from hopin.participation.frame_rows import FrameRow, end_report_in, frame_row
+from hopin.participation.frame_rows import FrameRow, end_report_in, frame_row, shown_report_in
 from hopin.participation.frames import AgentLineFrame, AgentRefusedFrame, ParticipationFrame
 from hopin.participation.group_reads import Adding, SendingAway
 from hopin.participation.hold_reports import report_in
@@ -188,6 +188,7 @@ class Participation(TransitionFeature):
             ParticipationSignal.AGENT_SEEING: switch,
             ParticipationSignal.AGENT_FIGURE_ENDED: frame_row(partial(end_report_in, FigureEnd), self.figures.ended),
             ParticipationSignal.AGENT_VIDEO_ENDED: frame_row(partial(end_report_in, VideoEnd), self.video_looks.ended),
+            ParticipationSignal.AGENT_VIDEO_SHOWN: frame_row(shown_report_in, self.video_looks.shown),
             ParticipationSignal.AGENT_HOLD_PLAYED: frame_row(report_in, self._agent_speech.hold_reported),
             ParticipationSignal.AGENT_LOOK_PART: frame_row(partial(answer_in, part=True), self._on_look_answer),
             ParticipationSignal.AGENT_LOOK_NONE: frame_row(partial(answer_in, part=False), self._on_look_answer),

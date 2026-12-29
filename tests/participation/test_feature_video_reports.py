@@ -22,6 +22,7 @@ from tests.participation.support.video_scene import (
     dialed_with_an_open_video,
     held_back,
     posts_offer,
+    report,
     resumes,
     watcher,
 )
@@ -68,10 +69,6 @@ def opening_in_background(scene):
     opening = threading.Thread(target=accepted, args=(scene, [FIRST]))
     opening.start()
     return opening
-
-
-def report(agent_id, code=VideoEnd.CLOSED.value):
-    return {"type": ParticipationSignal.AGENT_VIDEO_ENDED.value, "agent_id": agent_id, "code": code}
 
 
 def reports(seat, agent_id, code=VideoEnd.CLOSED.value):
@@ -517,6 +514,9 @@ class TestADroppedReport(AtThePeopleRoutesWithVideo):
             pytest.param(
                 lambda agent_id: {key: value for key, value in report(agent_id).items() if key != "agent_id"},
                 id="no-agent-id",
+            ),
+            pytest.param(
+                lambda agent_id: {"type": ParticipationSignal.AGENT_VIDEO_SHOWN.value}, id="shown-no-agent-id"
             ),
         ],
     )

@@ -51,3 +51,11 @@ def end_report_in[EndCode: StrEnum](codes: type[EndCode], frame: ForeignFrame) -
     if not isinstance(agent_id, str) or not isinstance(code, str) or code not in codes:
         raise InvalidMessageError("An end report needs the agent's id and one of the closed codes")
     return EndReported(agent_id, codes(code))
+
+
+def shown_report_in(frame: ForeignFrame) -> str:
+    """The id of the agent whose face the frame says is drawn; an invalid message without one."""
+    agent_id = frame.data.get("agent_id")
+    if not isinstance(agent_id, str):
+        raise InvalidMessageError("A shown report needs the agent's id")
+    return agent_id

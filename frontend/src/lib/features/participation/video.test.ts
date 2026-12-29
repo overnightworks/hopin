@@ -90,4 +90,17 @@ describe("an agent's video face", () => {
             ),
         ).toHaveLength(1);
     });
+
+    it("CALL-517: tells the server that a face is drawn, with the id of its agent", async () => {
+        const { page } = await seatedWithFace();
+
+        page.showVideo(AGENT_TILE);
+        page.showVideo("agent-gone");
+
+        expect(
+            page.sent.filter(
+                (frame) => (frame as { type: PARTICIPATION_SIGNAL }).type === PARTICIPATION_SIGNAL.AGENT_VIDEO_SHOWN,
+            ),
+        ).toEqual([{ type: PARTICIPATION_SIGNAL.AGENT_VIDEO_SHOWN, agent_id: "a1" }]);
+    });
 });

@@ -40,7 +40,7 @@ const VIDEO_ENDING: Record<LookEnd, VIDEO_END> = {
     slow: VIDEO_END.CLOSED,
 };
 
-/** The looks of one tile as figure's step takes them, and what its reports say of the tile. A face's end is told for the face the step was last handed alone. */
+/** The looks of one tile as figure's step takes them, and what its reports say of the tile. That a face is drawn and that it ended are told for the face the step was last handed alone. */
 function tileLooks({ figure, video }: AgentLooks, reports: AgentLooksReports) {
     const figureLook: Look | undefined = figure && { kind: "figure", ...figure };
     let videoLook: Look | undefined;
@@ -54,8 +54,10 @@ function tileLooks({ figure, video }: AgentLooks, reports: AgentLooksReports) {
         return [videoLook, figureLook].filter((look) => look !== undefined);
     };
     const onReport = (told: LookReport) => {
-        if (told.state === "shown") state(AGENT_FIGURE.DRAWN);
-        else if (told.state === "none") {
+        if (told.state === "shown") {
+            state(AGENT_FIGURE.DRAWN);
+            if (told.look === videoLook) reports.videoShown();
+        } else if (told.state === "none") {
             if (stated !== AGENT_FIGURE.ENDED) state(AGENT_FIGURE.ENDED);
         } else if (told.look.kind === "figure") {
             state(AGENT_FIGURE.ENDED, ENDING[told.reason]);

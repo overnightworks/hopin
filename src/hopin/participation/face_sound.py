@@ -2,10 +2,12 @@
 and a hold. This is the sentence clock: it answers every start and resume at once, and keeps, for each agent with an
 open session, its chain, its one feeding task and one playout number.
 
-A start begins a chain, the sentences handed to the session in the floor's order; a sentence that enters behind a handed
-one joins it, and a clear ends it. The feeding task is the session's only writer: it reads each sentence's stored sound
-from its first byte, skips its header and sends the samples no further ahead of the playout than half the session's
-limit. A clear cancels the task and starts one that sends the clear before anything handed since."""
+A start begins a chain, the sentences handed to the session in the floor's order, while a seat watches the face; a
+sentence that enters behind a handed one joins it while a seat watches, and a clear ends it. A start while nobody
+watches hands over nothing: the chain goes on with what it holds if that sentence was handed over, and is cleared if
+not. The feeding task is the session's only writer: it reads each sentence's stored sound from its first byte, skips
+its header and sends the samples no further ahead of the playout than half the session's limit. A clear cancels the
+task and starts one that sends the clear before anything handed since."""
 
 import asyncio
 import secrets
@@ -23,6 +25,8 @@ from hopin.rooms.reference import room_reference
 from hopin.signaling.scheduler import DeadlineKind
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from hopin.participation.participants import DialedAgent
     from hopin.participation.speaking_queue import QueuedSentence
     from hopin.participation.video_looks import SentencePlayback, VideoSession
@@ -92,9 +96,12 @@ class _Chain:
 class _Feed:
     """What one agent's open session is fed."""
 
-    def __init__(self, agent: DialedAgent, session: VideoSession, deadlines: Deadlines) -> None:
+    def __init__(
+        self, agent: DialedAgent, session: VideoSession, watched: Callable[[], bool], deadlines: Deadlines
+    ) -> None:
         self._agent = agent
         self._session = session
+        self._watched = watched
         self._deadlines = deadlines
         self._chain: _Chain | None = None
         self._clear_due = False
@@ -105,9 +112,14 @@ class _Feed:
 
     def start(self, waiting: tuple[QueuedSentence, ...]) -> None:
         self.clear_if_owed()
-        if self._chain is None:
-            self._chain = _Chain()
-        chain = self._chain
+        watched = self._watched()
+        if (chain := self._chain) is None:
+            if not watched:
+                return
+            chain = self._chain = _Chain()
+        elif not watched and waiting[0].voice.id not in chain.handed:
+            self.clear()
+            return
         still_waits = {sentence.voice.id for sentence in waiting}
         # One that played at both ends, or had nothing to send, is heard of no more.
         chain.handed = {
@@ -116,11 +128,17 @@ class _Feed:
             if voice_id in still_waits or not (handed.stopped or handed.passed_over)
         }
         chain.asked = waiting[0].voice.id
-        self._hand(chain, waiting)
+        if watched:
+            self._hand(chain, waiting)
 
-    def entered(self, waiting: tuple[QueuedSentence, ...]) -> None:
-        if self._chain is not None and self._chain.clear_at is None:
-            self._hand(self._chain, waiting)
+    def entered(self, waiting: tuple[QueuedSentence, ...], sentence: QueuedSentence) -> None:
+        chain = self._chain
+        if chain is None or chain.clear_at is not None or not self._watched():
+            return
+        # Ahead of the first waiting one is the sentence the last start asked for, which the chain holds.
+        before = waiting.index(sentence)
+        if before == 0 or waiting[before - 1].voice.id in chain.handed:
+            self._hand(chain, (sentence,))
 
     def hold(self, seconds_until_stop: float | None) -> None:
         if (chain := self._chain) is None:
@@ -257,8 +275,8 @@ class FaceSound:
         deadlines.register(DeadlineKind.FACE_CLEAR, self._clear_due)
         deadlines.register(DeadlineKind.FACE_ROOM, self._room_due)
 
-    def opened(self, agent: DialedAgent, session: VideoSession) -> None:
-        self._feeds[agent.agent_id] = _Feed(agent, session, self._deadlines)
+    def opened(self, agent: DialedAgent, session: VideoSession, watched: Callable[[], bool]) -> None:
+        self._feeds[agent.agent_id] = _Feed(agent, session, watched, self._deadlines)
 
     def ended(self, agent: DialedAgent) -> None:
         """The agent's session ended: nothing more is kept for it and nothing is left running."""
@@ -268,9 +286,9 @@ class FaceSound:
         if (feed := self._feeds.get(agent.agent_id)) is not None:
             feed.start(waiting)
 
-    def entered(self, agent: DialedAgent, waiting: tuple[QueuedSentence, ...]) -> None:
+    def entered(self, agent: DialedAgent, waiting: tuple[QueuedSentence, ...], sentence: QueuedSentence) -> None:
         if (feed := self._feeds.get(agent.agent_id)) is not None:
-            feed.entered(waiting)
+            feed.entered(waiting, sentence)
 
     def resume(self, agent: DialedAgent, sentence: QueuedSentence) -> None:
         del sentence
