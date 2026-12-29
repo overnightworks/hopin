@@ -1,8 +1,0 @@
-claim_id = "23467c5be0ba4a54a5e06fd9704d6073"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "ce7cd147cf5f762e272991fe6a16faa6c147dbdf"
-branch = "claude/issue-1737-a-short-sentence-is-still-heard"
-scope = ["docs/call.md", "src/hopin/participation/speaking.py", "src/hopin/participation/voice.py", "src/hopin/signaling/scheduler.py", "tests/participation"]
-opened_commit = "8188b7492d2a4dc90925cf123dbdde3e04fcc04c"
-whole_reason = "One behaviour in one owner; the participation tests share the scene."
