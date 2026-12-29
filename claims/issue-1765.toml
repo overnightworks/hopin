@@ -1,8 +1,0 @@
-claim_id = "5dfaf9c50ed149c38a21741443fc3b36"
-agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
-role = "builder"
-base = "82266d79d58e7e3f60e6e0d7c5a7306dddab324d"
-branch = "claude/issue-1765-back-to-an-ended-call"
-scope = ["docs/call.md", "frontend/src/lib/call/signaling.test.ts", "frontend/src/lib/call/signaling.ts", "frontend/src/lib/catalogs", "frontend/src/lib/ui/end.svelte.test.ts", "frontend/src/lib/ui/end.svelte.ts", "frontend/src/lib/words", "frontend/src/routes/(call)/start-up.ts", "src/hopin/words.py", "tests/e2e"]
-opened_commit = "668d9a3b59d8bf1dd0955c4f0d648a680e758a96"
-whole_reason = "One end path of the page with its texts, generated words, rules and browser proof."
