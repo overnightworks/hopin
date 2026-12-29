@@ -13,8 +13,9 @@ from tests.e2e.support.calls import open_more
 from tests.e2e.support.client_manifest import LOADED_FILES, url_of_the_video_chunk
 from tests.e2e.support.dialed_agent import AGENT_TILE, send_away_button
 from tests.e2e.support.drawn_figure import DRAWABLE, DRAWABLE_URL, WAIT_FOR_THE_FIGURE_MILLISECONDS
-from tests.e2e.support.mesh_pair import SignalingTap, cut_signaling
+from tests.e2e.support.mesh_pair import SignalingTap, cut_signaling, pump_until
 from tests.e2e.support.people import DESKTOP
+from tests.e2e.support.signaling import RECORD_SOCKET_FRAMES
 from tests.e2e.support.speaker import Speaker
 from tests.participation.support.figure_scene import figure_look
 from tests.participation.support.figures import FigureOrigin, ok
@@ -40,6 +41,9 @@ REPORT_EVENT = "video_viewer.ended"
 FACE = ".figure-host > video"
 FIGURE = ".figure-host > canvas"
 CLOSE_THE_FACES_PEERS = "() => window.facePeers.forEach((peer) => peer.close())"
+REPORTED_THE_FACE_SHOWN = """
+() => window.socketFrames.some((frame) => JSON.parse(frame).type === "agent_video_shown")
+"""
 FACE_IS_PLAYING = """
 (video) => video.videoWidth > 0 && !video.paused && video.muted
 """
@@ -119,6 +123,7 @@ def open_person(open_person: Callable[..., Page]) -> Callable[..., Page]:
     def open_answering(**options: Any) -> Page:
         page = open_person(**options)
         page.add_init_script(ANSWERING_PEER)
+        page.add_init_script(RECORD_SOCKET_FRAMES)
         page.route(f"**{ICE_SERVERS_PATH}", lambda route: route.fulfill(json={"iceServers": []}))
         return page
 
@@ -274,18 +279,14 @@ def test_the_video_service_gets_no_sentence_before_a_seat_shows_the_face_and_eac
         speaker.speak(0.3, "Eins", rate=SOUND_FORMAT.sample_rate)
     finally:
         face_service.add_reply = None
-    scene.host.wait_for_timeout(500)
-    assert sentences_taken(session) == []
 
     late = scene.person_joins_late()
     expect_face(late.locator(AGENT_TILE))
-    # The page's report of the drawn face reaches the server.
-    late.wait_for_timeout(500)
+    late.wait_for_function(REPORTED_THE_FACE_SHOWN)
     speaker.speak(0.3, "Zwei", rate=SOUND_FORMAT.sample_rate)
-    late.wait_for_timeout(500)
-    speaker.speak(0.3, "Drei", rate=SOUND_FORMAT.sample_rate)
+    drei = speaker.speak_behind(0.3, "Drei", rate=SOUND_FORMAT.sample_rate)
 
-    late.wait_for_timeout(1000)
+    pump_until(scene.host, lambda: drei.done() and len(sentences_taken(session)) >= 4)
     assert sentences_taken(session) == ["sentence.start", "sentence.end"] * 2
 
 
