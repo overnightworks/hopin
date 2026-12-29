@@ -1,8 +1,0 @@
-claim_id = "5128947827b44cfb8491e0aef9d93a16"
-agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
-role = "builder"
-base = "7097d9c7c77b8d3a29b6cf0f7f4538f12bc20e2b"
-branch = "claude/issue-1759-v6-rest-follows-the-face"
-scope = [".aco/ahead-of-caller.toml", "docs/ARCHITECTURE.md", "docs/call.md", "src/hopin/participation", "tests/e2e", "tests/participation", "tests/support"]
-opened_commit = "9e0592e6c0864c83eb077aadd5d695488aeccde1"
-whole_reason = "One behaviour, a continue that waits for the face, across the port, the module that feeds the face and their tests."
