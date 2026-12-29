@@ -5,7 +5,6 @@ import asyncio
 
 import pytest
 import pytest_asyncio
-from logline.testing import captured
 
 from hopin.config.constants import COMMIT_ATTEMPTS, HOST_GRACE_SECONDS, SignalType
 from hopin.signaling.call_store import (
@@ -20,7 +19,7 @@ from tests.signaling.support.browsers import clear_sent, commit_places
 from tests.signaling.support.pods import pods_over, types_heard, wake_bus
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import agent_ids, carrying, editing, fail_next_commit, redis_client
-from tests.support.log_fields import fields_of
+from tests.support.log_fields import captured_logs, fields_of
 from tests.support.signaling_fakes import (
     AGENT_LEFT,
     CommitGate,
@@ -34,6 +33,7 @@ from tests.support.signaling_fakes import (
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, ON_FAKEREDIS_AND_REAL_REDIS]
 
 bus = pytest.fixture(wake_bus, name="bus")
+logs = pytest.fixture(captured_logs, name="logs")
 
 
 class FailingFeature(RecordingFeature):
@@ -60,12 +60,6 @@ async def pods(redis_server, scheduler, bus, first_features):
         redis_server, scheduler, scheduler, bus, first=first_features, second=(PlacingFeature(),)
     ):
         yield pair
-
-
-@pytest.fixture
-def logs():
-    with captured("hopin") as stream:
-        yield stream
 
 
 @pytest_asyncio.fixture
