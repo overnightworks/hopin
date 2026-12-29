@@ -1,7 +1,0 @@
-claim_id = "5c3bdf4f20ed4887afff5207c1244385"
-agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
-role = "builder"
-base = "9ef99b958ad2e1e725f898e8eec7c330a5f6c8da"
-branch = "claude/issue-1771-realm-video-scope"
-scope = ["docs/configuration.md", "src/hopin/agent/video_settings.py", "tests/agent/test_video_settings.py"]
-opened_commit = "dc5911529eb62bc46f2ac92fd4831587a78b3a8b"
