@@ -40,4 +40,5 @@ class OwnTurns:
     async def drain(self) -> None:
         """Return once no step runs, those started while waiting included."""
         while self._running:
-            await self.wait()
+            # Not `gather`: over steps that have all ended it answers without yielding, so no done callback runs.
+            await asyncio.wait(self._running)

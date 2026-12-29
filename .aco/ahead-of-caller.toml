@@ -2,8 +2,3 @@
 path = "src/hopin/stage/frames.py"
 item = "#1280"
 reason = "KeysFrame.agents reaches the page, which reads no agent's key until #1280's lane 2 places the agent's tile."
-
-[[code]]
-path = "src/hopin/participation/speaking.py"
-item = "#1602"
-reason = "The wait for a later resume has no production clock that answers later until #1602's V6 waits for the face after a hold."
