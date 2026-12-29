@@ -10,7 +10,8 @@ gone once the session ended. A seat reports why its face ended, which is written
 start of a viewer of that agent and once per start.
 
 A seat watches an agent's face from its report that the face is drawn, taken while it holds a viewer, until it reports
-the face's end or its viewer ends or is replaced, which its leaving, removal, park and the session's end do.
+the face's end or that its page is hidden, or its viewer ends or is replaced, which its leaving, removal, park and the
+session's end do. A hidden page reports the face drawn again once it is visible.
 
 A seat holds one viewer per agent. A start is taken before the service is asked, and a newer start of the seat, the
 seat's leaving, removal or park and the session's end each void it; only a start that still stands, of a seat that is
@@ -163,7 +164,7 @@ class _SeatWatch:
     viewer: SeatViewer | None = None
     ending: Awaitable[None] | None = None
     watching: bool = False
-    """Whether the seat's page said that it draws the face of the viewer it holds."""
+    """Whether the seat's page said that it draws the face of the viewer it holds, and not since that it is hidden."""
 
 
 @dataclass
@@ -330,6 +331,13 @@ class VideoLooks:
         joined in the seat's room, is dropped without an answer."""
         if self._places.joined_agent(view.room_id, agent_id) is not None and self._viewing(agent_id, peer_id):
             transition.after_commit(partial(self._watch, agent_id, peer_id, watching=True))
+
+    def hidden(self, peer_id: PeerId, agent_id: str, view: RoomView, transition: Transition) -> None:
+        """Take a seat's report that its page is hidden, so nobody sees the agent's face there: once the transition has
+        committed, the seat stops watching and keeps its viewer. A report from a seat without one, or for an agent not
+        joined in the seat's room, is dropped without an answer."""
+        if self._places.joined_agent(view.room_id, agent_id) is not None:
+            transition.after_commit(partial(self._watch, agent_id, peer_id, watching=False))
 
     def ended(self, peer_id: PeerId, reported: EndReported[VideoEnd], view: RoomView, transition: Transition) -> None:
         """Once the transition has committed, stop the seat's watch of the agent's face and write down the closed code

@@ -28,6 +28,7 @@ export enum PARTICIPATION_SIGNAL {
     AGENT_VIDEO = "agent_video",
     AGENT_VIDEO_ENDED = "agent_video_ended",
     AGENT_VIDEO_SHOWN = "agent_video_shown",
+    AGENT_VIDEO_HIDDEN = "agent_video_hidden",
     AGENT_HOLD_PLAYED = "agent_hold_played",
     HEARING_CAPTURE = "hearing_capture",
 }

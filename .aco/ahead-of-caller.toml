@@ -6,4 +6,4 @@ reason = "KeysFrame.agents reaches the page, which reads no agent's key until #1
 [[code]]
 path = "src/hopin/participation/speaking.py"
 item = "#1602"
-reason = "The waits for a later start or resume have no production clock that answers later until #1602's V5 waits for the face's first frame."
+reason = "The wait for a later resume has no production clock that answers later until #1602's V6 waits for the face after a hold."

@@ -58,6 +58,7 @@ class DeadlineKind(StrEnum):
     VOICE_RELEASE = "voice_release"
     FACE_CLEAR = "face_clear"
     FACE_ROOM = "face_room"
+    FACE_START = "face_start"
     LOOK_ANSWER = "look_answer"
     THINKING = "thinking"
     WINDOW_RECOVERY = "window_recovery"

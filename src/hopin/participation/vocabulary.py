@@ -74,6 +74,7 @@ class ParticipationSignal(StrEnum):
     AGENT_VIDEO = "agent_video"
     AGENT_VIDEO_ENDED = "agent_video_ended"
     AGENT_VIDEO_SHOWN = "agent_video_shown"
+    AGENT_VIDEO_HIDDEN = "agent_video_hidden"
     AGENT_HOLD_PLAYED = "agent_hold_played"
     HEARING_CAPTURE = "hearing_capture"
 
@@ -277,6 +278,7 @@ class VideoFailure(StrEnum):
     TOKEN_LAPSED = auto()
     GONE = "gone"
     VIEWER_UNDELIVERED = "viewer_undelivered"
+    START_LATE = "start_late"
 
 
 class ViewerRelayFailure(StrEnum):
