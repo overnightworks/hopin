@@ -275,7 +275,7 @@ class SpeechInWindows:
             self._recovery_offers[WINDOW_RECOVERY_KEY] = offered
             self._deadlines.set(DeadlineKind.WINDOW_RECOVERY, WINDOW_RECOVERY_KEY, VOICE_RECOVERY_SECONDS)
 
-    async def _ask_whether_voices_are_back(self, key: str) -> None:  # NOSONAR(S7503) the deadlines await it
+    async def _ask_whether_voices_are_back(self, key: str) -> None:
         offered = self._recovery_offers.pop(key)
         for agent in self._places.joined():
             window = self._places.window_of(agent.person, agent.room_id)
