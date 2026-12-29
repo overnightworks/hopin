@@ -448,6 +448,34 @@ describe("a person's microphone capture", () => {
         expect(live()).toHaveLength(1);
     });
 
+    const press = (page: Page, on: boolean) => page.tiles.get("agent-a1")?.hearing?.onChange(on);
+
+    it("CALL-420: keeps the capture closed when the answer to a press on arrives while a later press off still waits", async () => {
+        const page = await joinedAgent();
+        record(page, false);
+        page.hear(MICROPHONE);
+        press(page, true);
+        press(page, false);
+
+        record(page, true);
+        const afterTheAnswerToOn = live().length;
+        record(page, false);
+
+        expect([afterTheAnswerToOn, captures.started.length]).toEqual([0, 0]);
+    });
+
+    it("CALL-420: opens the capture once a record says on after a press on, though the press off before it was never answered", async () => {
+        const page = await joinedAgent();
+        record(page, true);
+        page.hear(MICROPHONE);
+        press(page, false);
+        press(page, true);
+
+        record(page, true);
+
+        expect(live()).toHaveLength(1);
+    });
+
     it("CALL-59: starts no capture on the person's own press of the switch on, only when the server's record says on", async () => {
         const page = await joinedAgent();
         record(page, false);
