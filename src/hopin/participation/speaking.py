@@ -1,19 +1,19 @@
 """An agent's spoken sentences: one floor of the agents library (`agents.floor`) per joined agent, in memory only, which
 orders them and holds them. Only one agent of a room speaks at a time, which the library's `begin_sentence` decides over
 the floors of the room's agents. A sentence starts when the previous one has ended, its speaker is answered then, and
-its sound is kept only while it waits or plays. A sentence's sound grows as its renderer streams it, so a sentence plays
-while it is rendered; it ends when its length has run out on the scheduler's clock, counted from its start without the
-time its sound had run dry before a chunk, or when its stream fails, which cuts it. A sentence whose voice failed before
-any sound takes its turn in the same order and is written as a chat line instead. A stop cuts the playing sentence and
-drops every other one of the agent, those still being rendered included. A hold keeps the playing sentence, if one
-plays, and the ones behind it from going on: no end
-is timed and no sentence starts until a continue lets them go on, or a stop or a sentence that names the hold's id drops
-them. While a sentence plays the hold arises Stopping and is placed once the seats report that their sound stopped or
-their report bound passed, which is when the floor holds the agent and states where. The queue keeps the time its
-playing sentence has played, which a continue counts the rest of its length from; a continue over a held sentence nobody
-heard a word of plays it again from its start and counts its whole length. The sentence clock decides the moment a
-sentence starts or resumes; what follows a later answer hangs on that answer, not on the call that asked, and an answer
-to a question a hold, a stop or an end made void is ignored."""
+its sound is kept while it waits or plays and, once it played to its end, for a moment more. A sentence's sound grows as
+its renderer streams it, so a sentence plays while it is rendered; it ends when its length has run out on the
+scheduler's clock, counted from its start without the time its sound had run dry before a chunk, or when its stream
+fails, which cuts it. A sentence whose voice failed before any sound takes its turn in the same order and is written as
+a chat line instead. A stop cuts the playing sentence and drops every other one of the agent, those still being rendered
+included. A hold keeps the playing sentence, if one plays, and the ones behind it from going on: no end is timed and no
+sentence starts until a continue lets them go on, or a stop or a sentence that names the hold's id drops them. While a
+sentence plays the hold arises Stopping and is placed once the seats report that their sound stopped or their report
+bound passed, which is when the floor holds the agent and states where. The queue keeps the time its playing sentence
+has played, which a continue counts the rest of its length from; a continue over a held sentence nobody heard a word of
+plays it again from its start and counts its whole length. The sentence clock decides the moment a sentence starts or
+resumes; what follows a later answer hangs on that answer, not on the call that asked, and an answer to a question a
+hold, a stop or an end made void is ignored."""
 
 import asyncio
 import logging
@@ -79,6 +79,7 @@ from hopin.participation.vocabulary import (
     SpeakStarted,
     VoiceFailure,
 )
+from hopin.participation.voice import PLAYED_VOICE_KEPT_SECONDS
 from hopin.rooms.reference import room_reference
 from hopin.signaling.scheduler import DeadlineKind
 from hopin.utf8 import utf8_length
@@ -230,6 +231,7 @@ class Speaking:
         self._stopping = Stopping(deadlines, StoppingCallbacks(self._sized, ended, hold_placed))
         deadlines.register(DeadlineKind.SENTENCE_END, self._played)
         deadlines.register(DeadlineKind.HOLD_REPORTS, self._report_bound_passed)
+        deadlines.register(DeadlineKind.VOICE_RELEASE, self._release_played)
         self._start = start
         self._ended = ended
         self._write = write
@@ -551,7 +553,7 @@ class Speaking:
         (`Stopping.place`)."""
         self._stopping.place(self._queues[agent.agent_id], hold_id, heard)
 
-    async def _report_bound_passed(self, agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
+    async def _report_bound_passed(self, agent_id: str) -> None:
         self._stopping.report_bound_passed(self._queues[agent_id])
 
     async def continue_speaking(
@@ -733,6 +735,8 @@ class Speaking:
             self._hold_over(agent, queue, hold_id, HoldEnd.ENDED, started=started is not None or entered)
             # Only now, so that the other agents still read `taken` when the drop first calls the floor.
             del self._queues[agent.agent_id]
+        for voice_id in self._voices.ids_of(agent.room_id, agent.agent_id):
+            self._deadlines.cancel(DeadlineKind.VOICE_RELEASE, voice_id)
         self._voices.forget_speaker(agent.room_id, agent.agent_id)
         return sound_stands
 
@@ -815,10 +819,11 @@ class Speaking:
         await self._finish(queue.agent, queue, sentence, SentenceEnd.CONTINUED if continues else SentenceEnd.PLAYED)
 
     def _played_out(self, queue: SpeakingQueue, play_out: PlayOut) -> None:
-        """The sentence a stopping hold lets play to its end ended: its sound is released and the floor is told."""
+        """The sentence a stopping hold lets play to its end ended: its sound is due to be released and the floor is
+        told."""
         queue.played = play_out.whole_seconds
         queue.resumed_at = None
-        self._voices.release(play_out.sentence.voice.id)
+        self._release_later(play_out.sentence)
         queue.floor.sentence_ended()
         self._stopping.sentence_played_out(queue)
 
@@ -832,11 +837,21 @@ class Speaking:
     async def _finish(
         self, agent: DialedAgent, queue: SpeakingQueue, sentence: QueuedSentence, end: SentenceEnd
     ) -> None:
-        self._voices.release(sentence.voice.id)
+        if end is SentenceEnd.CUT:
+            self._voices.release(sentence.voice.id)
+        else:
+            self._release_later(sentence)
         queue.floor.sentence_ended()
         _start_silence(queue)
         self._ended(agent, sentence.text, end)
         await self._advance(agent, queue, at_once=end is SentenceEnd.CONTINUED)
+
+    def _release_later(self, sentence: QueuedSentence) -> None:
+        """The sentence played to its end, so a seat that learns of it late still fetches its sound for a moment."""
+        self._deadlines.set(DeadlineKind.VOICE_RELEASE, sentence.voice.id, PLAYED_VOICE_KEPT_SECONDS)
+
+    async def _release_played(self, voice_id: str) -> None:
+        self._voices.release(voice_id)
 
     def _drop(self, agent: DialedAgent, sentence: WaitingSentence, refusal: SpeakResult) -> None:
         """Drop the sentence's sound and answer its speaker `refusal`."""
