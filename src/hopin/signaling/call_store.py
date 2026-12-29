@@ -21,7 +21,8 @@ import contextlib
 import json
 import secrets
 import string
-from dataclasses import dataclass, field, replace
+from copy import replace
+from dataclasses import dataclass, field
 from enum import StrEnum
 from functools import partial
 from typing import TYPE_CHECKING, Final
@@ -385,7 +386,7 @@ def _one_version_on[Versioned: (Room, SeatRecord)](
     if record is None:
         return None
     version = 1 if before is None else before.version + 1
-    return replace(record, version=version)  # NOSONAR(S5886) replace returns the record's own type
+    return replace(record, version=version)
 
 
 def _changed[Versioned: (Room, SeatRecord)](
