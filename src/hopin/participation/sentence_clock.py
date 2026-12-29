@@ -19,8 +19,9 @@ class SentenceClock(Protocol):
     def start(self, agent: DialedAgent, waiting: tuple[QueuedSentence, ...]) -> asyncio.Future[None] | None:
         """The turn of the first of `waiting` came: when it may be heard."""
 
-    def entered(self, agent: DialedAgent, waiting: tuple[QueuedSentence, ...]) -> None:
-        """A sentence entered the agent's line or queue, after which `waiting` wait."""
+    def entered(self, agent: DialedAgent, waiting: tuple[QueuedSentence, ...], sentence: QueuedSentence) -> None:
+        """The spoken sentence entered the agent's line or queue, after which `waiting`, the sentence among them,
+        wait."""
 
     def resume(self, agent: DialedAgent, sentence: QueuedSentence) -> asyncio.Future[None] | None:
         """A hold ended over the started sentence: when it may go on."""

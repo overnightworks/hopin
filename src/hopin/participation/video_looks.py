@@ -9,13 +9,16 @@ Every seat of the call is told the agent's video look, a path of HopIn's own, wh
 gone once the session ended. A seat reports why its face ended, which is written at most once before the seat's first
 start of a viewer of that agent and once per start.
 
+A seat watches an agent's face from its report that the face is drawn, taken while it holds a viewer, until it reports
+the face's end or its viewer ends or is replaced, which its leaving, removal, park and the session's end do.
+
 A seat holds one viewer per agent. A start is taken before the service is asked, and a newer start of the seat, the
 seat's leaving, removal or park and the session's end each void it; only a start that still stands, of a seat that is
 still admitted, keeps the viewer it was granted.
 
 `VideoSession` is the port of an open session: its viewers and its end, which this module drives, and the sentences sent
 to it with what the service says of their playback. Picture and sound of a session are not this module's: its
-`SessionWatcher` is told each session that opens and ends, and feeds it."""
+`SessionWatcher` is told each session that opens, with whether any seat watches it, and each that ends, and feeds it."""
 
 import logging
 from dataclasses import dataclass, field
@@ -119,8 +122,8 @@ class VideoSession(Protocol):
 class SessionWatcher(Protocol):
     """Hears which agents have an open session."""
 
-    def opened(self, agent: DialedAgent, session: VideoSession) -> None:
-        """The agent's session is open."""
+    def opened(self, agent: DialedAgent, session: VideoSession, watched: Callable[[], bool]) -> None:
+        """The agent's session is open; `watched` says whether a seat watches its face at the moment it is asked."""
 
     def ended(self, agent: DialedAgent) -> None:
         """The agent's open session is over, for whatever reason."""
@@ -159,6 +162,8 @@ class _SeatWatch:
     start: ViewerStart | None = None
     viewer: SeatViewer | None = None
     ending: Awaitable[None] | None = None
+    watching: bool = False
+    """Whether the seat's page said that it draws the face of the viewer it holds."""
 
 
 @dataclass
@@ -180,6 +185,15 @@ class _Held:
         if watch.viewer is not None:
             watch.ending = self.session.end_viewer(watch.viewer.service_id)
             watch.viewer = None
+            watch.watching = False
+
+    def watched(self) -> bool:
+        return any(watch.watching for watch in self.watches.values())
+
+    def viewing(self, seat: PeerId) -> _SeatWatch | None:
+        """The seat's watch, while it holds a viewer."""
+        watch = self.watches.get(seat)
+        return None if watch is None or watch.viewer is None else watch
 
 
 class VideoLooks:
@@ -237,9 +251,9 @@ class VideoLooks:
             session.close()
             attempt.end()
             return
-        self._held[agent.agent_id] = _Held(session, attempt)
+        held = self._held[agent.agent_id] = _Held(session, attempt)
         self._reports.setdefault(agent.agent_id, {})
-        self._watcher.opened(agent, session)
+        self._watcher.opened(agent, session, held.watched)
         self._tell(agent)
 
     def agent_ended(self, agent: DialedAgent) -> None:
@@ -310,14 +324,23 @@ class VideoLooks:
                 watch.start = None
                 held.end_viewer_of(watch)
 
+    def shown(self, peer_id: PeerId, agent_id: str, view: RoomView, transition: Transition) -> None:
+        """Take a seat's report that it draws the agent's face: once the transition has committed, the seat watches if
+        it still holds a viewer of the agent's open session then. A report from a seat without one, or for an agent not
+        joined in the seat's room, is dropped without an answer."""
+        if self._places.joined_agent(view.room_id, agent_id) is not None and self._viewing(agent_id, peer_id):
+            transition.after_commit(partial(self._watch, agent_id, peer_id, watching=True))
+
     def ended(self, peer_id: PeerId, reported: EndReported[VideoEnd], view: RoomView, transition: Transition) -> None:
-        """Write down, once the transition has committed, the closed code a seat reports for why an agent's video look
-        ended. A report for an agent not joined in the seat's room or with no session opened in its place, or a further
-        one since the seat's last start, is dropped without an answer."""
+        """Once the transition has committed, stop the seat's watch of the agent's face and write down the closed code
+        the seat reports for why the video look ended. A report for an agent not joined in the seat's room or with no
+        session opened in its place is dropped without an answer, and a further one since the seat's last start is not
+        written down."""
         agent = self._places.joined_agent(view.room_id, reported.agent_id)
         seats = self._reports.get(reported.agent_id)
         if agent is None or seats is None:
             return
+        transition.after_commit(partial(self._watch, agent.agent_id, peer_id, watching=False))
         seat = seats.get(peer_id, _SeatReports())
         if seat.written != seat.starts:
             transition.after_commit(partial(self._keep_report, agent, peer_id, seat.starts, reported.code))
@@ -326,6 +349,14 @@ class VideoLooks:
         """Forget what the seat reported and started, so a seat that comes back does not grow what is kept."""
         for seats in self._reports.values():
             seats.pop(peer_id, None)
+
+    def _viewing(self, agent_id: str, seat: PeerId) -> _SeatWatch | None:
+        held = self._held.get(agent_id)
+        return None if held is None else held.viewing(seat)
+
+    def _watch(self, agent_id: str, seat: PeerId, *, watching: bool) -> None:
+        if (watch := self._viewing(agent_id, seat)) is not None:
+            watch.watching = watching
 
     def _keep_report(self, agent: DialedAgent, peer_id: PeerId, starts: int, code: VideoEnd) -> None:
         self._reports[agent.agent_id].setdefault(peer_id, _SeatReports()).written = starts

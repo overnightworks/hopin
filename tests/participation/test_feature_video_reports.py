@@ -518,6 +518,9 @@ class TestADroppedReport(AtThePeopleRoutesWithVideo):
                 lambda agent_id: {key: value for key, value in report(agent_id).items() if key != "agent_id"},
                 id="no-agent-id",
             ),
+            pytest.param(
+                lambda agent_id: {"type": ParticipationSignal.AGENT_VIDEO_SHOWN.value}, id="shown-no-agent-id"
+            ),
         ],
     )
     def test_call_499_a_report_outside_its_form_is_an_invalid_message(self, viewer, server_log, agent_id, broken):

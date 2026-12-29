@@ -13,6 +13,7 @@ from logline.testing import captured
 from video_client.wire import RefusalCode
 
 from hopin.agent import video_session
+from hopin.config.constants import SignalType
 from hopin.participation.sentence_sound import SoundFormat
 from hopin.participation.vocabulary import NamedHold, SpeakStarted, VideoFailure
 from tests.participation.support.ends import (
@@ -38,12 +39,16 @@ from tests.participation.support.speaking import (
     waiting_to_speak,
     word_marks,
 )
-from tests.participation.support.video_scene import opened_on
+from tests.participation.support.video_scene import ViewingSeat, opened_on, shown_report, viewer_routes
+from tests.signaling.support.browsers import connect
+from tests.support.call_state import fail_next_commit
 from tests.support.settling import until_every_other_task_is_blocked
+from tests.support.signaling_fakes import RoomGate
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
 GUEST = person_named("guest")
+HOST = person_named("host")
 CLEAR = "clear"
 HEADER = bytes(SOUND_FORMAT.header_bytes)
 BYTES_PER_SECOND = SOUND_FORMAT.sample_rate * 2
@@ -161,13 +166,22 @@ def agent(call):
     return call[2]
 
 
+@pytest.fixture
+def seat_at(participation, fake_video, monkeypatch):
+    """A browser's seat at an agent's face, at HopIn's real viewer routes."""
+    routes = viewer_routes(participation, fake_video.origin, monkeypatch)
+    return lambda browser, agent: ViewingSeat(routes, browser, agent.agent_id)
+
+
 @pytest_asyncio.fixture
-async def open_face(participation, fake_video):
-    """Opens a video session on the fake for a joined agent, as the connector hands it over."""
+async def open_face(participation, fake_video, seat_at, call):
+    """Opens a video session on the fake for a joined agent, as the connector hands it over, which the `watcher`'s seat,
+    the guest's unless another is named, watches; none watches it with `watcher=None`."""
+    guest = call[1]
     faces = []
     tasks = set()
 
-    async def open_for(agent, limit_seconds=ROOMY_LIMIT_SECONDS):
+    async def open_for(agent, limit_seconds=ROOMY_LIMIT_SECONDS, watcher=guest):
         fake_video.max_queued_audio_seconds = limit_seconds
         looks = participation.video_looks
         attempt = looks.attempt(agent)
@@ -175,8 +189,12 @@ async def open_face(participation, fake_video):
             fake_video, partial(looks.refused, agent, attempt), lambda: None, tasks
         )
         looks.opened(agent, session, attempt)
-        faces.append(Face(looks, agent, session, connection, service))
-        return faces[-1]
+        face = Face(looks, agent, session, connection, service)
+        faces.append(face)
+        if watcher is not None:
+            face.seat = seat_at(watcher, agent)
+            await face.seat.watches()
+        return face
 
     yield open_for
     for face in faces:
@@ -407,7 +425,7 @@ class TestFeeding:
         """CALL-506."""
         other = await link.join("guest")
         elsewhere = await participation.dial_in(GUEST, room_of(other), "Mozart")
-        face, other_face = await open_face(agent), await open_face(elsewhere)
+        face, other_face = await open_face(agent), await open_face(elsewhere, watcher=other)
 
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         await speak(participation, "Zwei", room_id=room_of(other), render=voiced(pcm("b")))
@@ -815,6 +833,336 @@ class TestTheSessionsEnd:
         async with asyncio.timeout(5):
             await asyncio.gather(*await left_running(running), return_exceptions=True)
         face.service.read_again()
+
+
+async def reports_the_end(seat):
+    await seat.reports_the_end()
+
+
+async def ends_its_viewer(seat):
+    await seat.ends_its_viewer()
+
+
+async def starts_another_viewer(seat):
+    await seat.takes_a_viewer()
+
+
+async def leaves(seat):
+    await seat.browser.drop(code=1000)
+
+
+async def parks_itself(seat):
+    await seat.browser.drop()
+
+
+async def is_removed(seat):
+    await seat.browser.link.handler.erase(seat.browser.name)
+
+
+async def without_a_viewer(seat_at, browser, agent, link, participation, open_face, fake_video):
+    await open_face(agent, watcher=None)
+    await seat_at(browser, agent).reports_shown()
+    return browser
+
+
+async def before_its_viewer_was_granted(seat_at, browser, agent, link, participation, open_face, fake_video):
+    await open_face(agent, watcher=None)
+    seat = seat_at(browser, agent)
+    fake_video.adding.clear()
+    taking = asyncio.create_task(seat.takes_a_viewer())
+    await asyncio.to_thread(fake_video.offers.wait_for, 1)
+    await seat.reports_shown()
+    fake_video.adding.set()
+    await taking
+    return browser
+
+
+async def for_an_agent_of_another_room(seat_at, browser, agent, link, participation, open_face, fake_video):
+    other = await link.join("guest")
+    elsewhere = await participation.dial_in(GUEST, room_of(other), "Haydn")
+    await open_face(agent, watcher=None)
+    await open_face(elsewhere, watcher=None)
+    await browser.say(shown_report(elsewhere.agent_id))
+    return browser
+
+
+async def for_an_agent_that_left(seat_at, browser, agent, link, participation, open_face, fake_video):
+    await open_face(agent)
+    await participation.leave(GUEST, browser.room_id)
+    await seat_at(browser, agent).reports_shown()
+    return browser
+
+
+async def for_an_agent_without_an_open_session(seat_at, browser, agent, link, participation, open_face, fake_video):
+    await seat_at(browser, agent).reports_shown()
+    await open_face(agent, watcher=None)
+    return browser
+
+
+async def from_a_seat_in_no_call(seat_at, browser, agent, link, participation, open_face, fake_video):
+    await open_face(agent, watcher=None)
+    stranger = await connect(link, "stranger")
+    await stranger.say(shown_report(agent.agent_id))
+    return stranger
+
+
+async def a_stop(participation, hops, room, call):
+    await participation.stop_speaking(GUEST, room)
+
+
+async def the_sponsors_park(participation, hops, room, call):
+    await park(participation, room, call)
+
+
+async def a_hold(participation, hops, room, call):
+    await talks_over(participation, hops, room, call[1].peer_id)
+
+
+class TestWhoWatches:
+    async def test_call_517_a_seat_with_a_viewer_that_has_not_reported_is_not_watching(
+        self, participation, room, call, agent, open_face, seat_at
+    ):
+        """CALL-517."""
+        face = await open_face(agent, watcher=None)
+        await seat_at(call[1], agent).takes_a_viewer()
+
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        await participation.stop_speaking(GUEST, room)
+
+        assert await face.fed() == []
+
+    async def test_call_517_two_seats_watch_and_one_stops(self, participation, room, call, agent, open_face, seat_at):
+        """CALL-517."""
+        face = await open_face(agent)
+        other = seat_at(call[0], agent)
+        await other.watches()
+
+        await face.seat.reports_the_end()
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+
+        assert await face.fed() == [whole(pcm("a"))]
+
+    @pytest.mark.parametrize(
+        "stops_watching",
+        [reports_the_end, ends_its_viewer, starts_another_viewer, leaves, is_removed, parks_itself],
+    )
+    async def test_call_517_the_only_watching_seat_goes_and_only_the_handed_sentences_are_fed(
+        self, link, participation, scheduler, room, agent, open_face, stops_watching
+    ):
+        """CALL-506, CALL-517."""
+        face = await open_face(agent, watcher=await link.join("watcher", room))
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+        await face.settled()
+
+        await stops_watching(face.seat)
+        third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
+
+        assert await face.fed() == [whole(pcm("a")), whole(pcm("b"))]
+        await played(scheduler, face, 0.25)
+        await played(scheduler, face, 0.25)
+        assert (await second, await third) == (SpeakStarted.SPOKEN, SpeakStarted.SPOKEN)
+        assert await face.fed() == [whole(pcm("a")), whole(pcm("b")), CLEAR]
+
+    async def test_call_517_the_seats_new_viewer_reports_and_the_next_sentence_whose_turn_comes_is_fed(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-517."""
+        face = await open_face(agent)
+        await face.seat.takes_a_viewer()
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+
+        await face.seat.reports_shown()
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+
+        assert await face.fed() == []
+        await played(scheduler, face, 0.25)
+        assert await second is SpeakStarted.SPOKEN
+        assert await face.fed() == [whole(pcm("b"))]
+
+    async def test_call_517_a_second_end_report_for_one_start_stops_the_watch_too(
+        self, participation, room, agent, open_face
+    ):
+        """CALL-517."""
+        face = await open_face(agent)
+        await face.seat.reports_the_end()
+        await face.seat.reports_shown()
+
+        await face.seat.reports_the_end()
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+
+        assert await face.fed() == []
+
+    @pytest.mark.parametrize(
+        "reported",
+        [
+            without_a_viewer,
+            before_its_viewer_was_granted,
+            for_an_agent_of_another_room,
+            for_an_agent_that_left,
+            for_an_agent_without_an_open_session,
+            from_a_seat_in_no_call,
+        ],
+    )
+    async def test_call_517_a_report_that_makes_no_watcher_is_dropped_without_an_error(
+        self, link, participation, room, call, agent, open_face, seat_at, fake_video, reported
+    ):
+        """CALL-517."""
+        reporter = await reported(seat_at, call[1], agent, link, participation, open_face, fake_video)
+
+        if reported is not for_an_agent_that_left:
+            await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+
+        await until_every_other_task_is_blocked()
+        assert reporter.frames(SignalType.ERROR) == []
+        for session in fake_video.sessions:
+            assert list(session.client_messages[1:]) == []
+
+    async def test_call_517_the_seat_does_not_watch_until_the_replay_commits_its_report(
+        self, participation, scheduler, room, call, call_store, monkeypatch, agent, open_face, seat_at
+    ):
+        """CALL-517."""
+        guest = call[1]
+        face = await open_face(agent, watcher=None)
+        seat = seat_at(guest, agent)
+        await seat.takes_a_viewer()
+        fail_next_commit(call_store, monkeypatch, when=lambda commit: commit.acting == guest.peer_id)
+
+        await seat.reports_shown()
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        assert await face.fed() == []
+
+        await guest.resume()
+        await guest.accept_resumption()
+        await guest.send_raw({**shown_report(agent.agent_id), "seq": guest.sent_count})
+        await seat.takes_a_viewer()
+        await seat.reports_shown()
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+        await played(scheduler, face, 0.25)
+        assert await second is SpeakStarted.SPOKEN
+        assert await face.fed() == [whole(pcm("b"))]
+
+    async def test_call_517_a_seat_whose_viewer_ends_while_its_report_commits_does_not_watch(
+        self, participation, room, call, call_store, monkeypatch, agent, open_face, seat_at
+    ):
+        """CALL-517."""
+        face = await open_face(agent, watcher=None)
+        seat = seat_at(call[1], agent)
+        await seat.takes_a_viewer()
+        gate = RoomGate(call_store, monkeypatch, room, parks=1)
+        reporting = asyncio.create_task(seat.reports_shown())
+        await gate.until_held(1)
+
+        await seat.ends_its_viewer()
+        gate.open()
+        await reporting
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+
+        assert await face.fed() == []
+
+    async def test_call_507_a_seat_that_watches_inside_a_sentence_gets_the_waiting_ones_whole_at_the_next_start(
+        self, participation, scheduler, room, call, agent, open_face, seat_at
+    ):
+        """CALL-506, CALL-507."""
+        face = await open_face(agent, watcher=None)
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+        third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
+
+        await seat_at(call[1], agent).watches()
+        assert await face.fed() == []
+
+        await played(scheduler, face, 0.25)
+        assert await second is SpeakStarted.SPOKEN
+        assert await face.fed() == [whole(pcm("b")), whole(pcm("c"))]
+        third.cancel()
+
+    async def test_call_507_a_sentence_entering_behind_one_nobody_watched_enter_waits_for_that_ones_start(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-507."""
+        face = await open_face(agent)
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        await face.seat.reports_the_end()
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+        await face.seat.takes_a_viewer()
+        await face.seat.reports_shown()
+
+        third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
+
+        assert await face.fed() == [whole(pcm("a"))]
+        await played(scheduler, face, 0.25)
+        assert await second is SpeakStarted.SPOKEN
+        assert await face.fed() == [whole(pcm("a")), whole(pcm("b")), whole(pcm("c"))]
+        third.cancel()
+
+    async def test_call_506_a_start_with_nobody_watching_clears_once_and_a_later_watched_start_feeds_again(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-506."""
+        face = await open_face(agent)
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        await face.seat.reports_the_end()
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+
+        await played(scheduler, face, 0.25)
+        assert await second is SpeakStarted.SPOKEN
+        assert await face.fed() == [whole(pcm("a")), CLEAR]
+
+        await face.seat.takes_a_viewer()
+        await face.seat.reports_shown()
+        third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
+        fourth = await waiting_to_speak(participation, "Vier", voiced(pcm("d")), room_id=room)
+        assert await face.fed() == [whole(pcm("a")), CLEAR]
+        await played(scheduler, face, 0.25)
+        assert await third is SpeakStarted.SPOKEN
+        assert await face.fed() == [whole(pcm("a")), CLEAR, whole(pcm("c")), whole(pcm("d"))]
+        fourth.cancel()
+
+    async def test_call_510_the_last_watcher_going_during_a_hold_leaves_the_clear_and_the_continue_sends_nothing(
+        self, participation, scheduler, hops, call, room, agent, open_face
+    ):
+        """CALL-510, CALL-517."""
+        host, guest, *_ = call
+        face = await open_face(agent)
+        sound = pcm("a", 2.0)
+        await speak(participation, "Guten Tag", room_id=room, render=voiced(sound, WORD_END_MARKS))
+        await face.settled()
+        await talks_over(participation, hops, room, guest.peer_id)
+
+        await face.seat.reports_the_end()
+        await played(scheduler, face, 0.45)
+        assert await face.fed() == [whole(sound), CLEAR]
+        await turn_ends(participation, hops, guest.peer_id)
+        await seats_stop(host, guest, played_seconds=0.4)
+        await played(scheduler, face, 2.0)
+
+        assert await face.fed() == [whole(sound), CLEAR]
+
+    @pytest.mark.parametrize("end", [a_stop, the_sponsors_park, a_hold])
+    async def test_call_509_nothing_handed_over_means_nothing_is_sent(
+        self, participation, hops, call, room, agent, open_face, end
+    ):
+        """CALL-506, CALL-509."""
+        face = await open_face(agent, watcher=None)
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+
+        await end(participation, hops, room, call)
+
+        assert await face.fed() == []
+
+    async def test_call_517_only_the_watched_agents_sentences_are_fed(
+        self, participation, scheduler, room, call, agent, open_face
+    ):
+        """CALL-517."""
+        other = call[3]
+        face, other_face = await open_face(agent), await open_face(other, watcher=None)
+
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        await played(scheduler, face, 0.25)
+        await speak(participation, "Zwei", who=HOST, room_id=room, render=voiced(pcm("b")))
+
+        assert (await face.fed(), await other_face.fed()) == ([whole(pcm("a"))], [])
 
 
 class TestWhatIsLogged:
