@@ -70,7 +70,57 @@
     {
       "run": "0a7023ee510c4c25bfc45f9023226762-2",
       "start_tip": "6b208c1f1eadd09ecfc426298919685ad178aefe",
-      "follows": true
+      "follows": true,
+      "end_tip": "d2c227f92bb92edc2195959e74d4b4f62920c194",
+      "ran": [
+        "review",
+        "fix",
+        "gate"
+      ],
+      "record": {
+        "version": 1,
+        "stages": {
+          "build": "none",
+          "fix": "sonnet/high",
+          "review": "opus/medium",
+          "test": "none",
+          "gate": "opus/high",
+          "land": "haiku/low"
+        },
+        "fix_rounds": {
+          "review": 0,
+          "gate": 0,
+          "ci": 1,
+          "test": 0
+        },
+        "blocking": {
+          "review": 0,
+          "gate": 1,
+          "ci": 20,
+          "test": 0
+        },
+        "misses": {
+          "review": 0,
+          "gate": 0,
+          "ci": 0,
+          "test": 0
+        },
+        "verdicts": [
+          {
+            "stage": "review",
+            "verdict": "approve",
+            "sha": "d2c227f92bb92edc2195959e74d4b4f62920c194"
+          },
+          {
+            "stage": "gate",
+            "verdict": "revise",
+            "sha": "d2c227f92bb92edc2195959e74d4b4f62920c194"
+          }
+        ],
+        "risk": "material",
+        "sample": "none",
+        "recut": false
+      }
     }
   ]
 }
