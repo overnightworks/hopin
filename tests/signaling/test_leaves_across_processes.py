@@ -208,6 +208,8 @@ async def test_call_10_a_seat_resumed_while_the_host_leaves_stands_and_hears_the
     await scheduler.advance(HOST_GRACE_SECONDS)
     assert await here.process.store.find_room(host.room_id) is None
     await assert_nothing_stays(here, "host", "guest")
+    # The one line is the guest's own drop with 1006; a feature hook that failed would add to it.
+    assert errors(logs) == ["websocket.failed"]
 
 
 async def test_call_512_an_agents_place_is_freed_and_its_leave_told_once_while_another_guest_leaves(

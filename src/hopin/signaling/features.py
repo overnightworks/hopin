@@ -137,10 +137,10 @@ class TransitionFeature(ABC):
     @abstractmethod
     def seat_left(self, view: RoomView, peer_id: PeerId, transition: Transition) -> None:
         """A seat has left its room for good: its leave, its ended session, its grace run out or its unresumable seat
-        released; the view is of the room the seat left, and the transition commits with the departure that tells the
-        room. A parked or resumed seat has not left, and a room's end drops the feature's sections in it instead. The
-        call core calls it once its own commit holds the told departure, so the hook mirrors the departure at once; what
-        it sends or keeps of its own goes through its transition."""
+        released; the view is of the room the seat left, and the transition commits after the departure is told, its
+        seats woken together with it. A parked or resumed seat has not left, and a room's end drops the feature's
+        sections in it instead. The call core calls it once its own commit holds the told departure, so the hook mirrors
+        the departure at once; what it sends or keeps of its own goes through its transition."""
 
     def seat_changed(self, view: RoomView | NoRoom, peer_id: PeerId, change: Change) -> None:
         """A seat parked, a resume took it over, or it left its room; the view is of the seat's room now, of no room for
