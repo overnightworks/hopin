@@ -7,6 +7,7 @@ advance brings each waiting grace's deadline that much closer instead."""
 import asyncio
 import contextlib
 import time
+from functools import cached_property
 from types import SimpleNamespace
 
 from fakeredis import FakeRedis, FakeServer
@@ -31,18 +32,17 @@ class RedisClock:
         self._server = server
         self._monkeypatch = monkeypatch
         self._now_ms = None
-        self._processes = []
+        # Keyed for leaving, ordered so the first to take part ends a due grace.
+        self._processes = {}
         self._graces = None
-        self._own_store = None
 
     def take_part(self, handler):
         self.steer()
         self._graces = handler.calls.store.graces
-        self._processes.append(handler)
+        self._processes[handler] = None
 
     def leave(self, handler):
-        if handler in self._processes:
-            self._processes.remove(handler)
+        self._processes.pop(handler, None)
 
     def steer(self):
         """Stop fakeredis's TIME where it is; only `pass_seconds` and `step_back` move it from here. A process started
@@ -77,7 +77,7 @@ class RedisClock:
         every end has told and closed its seats. An end that fails keeps its claim until that runs out."""
         async with asyncio.timeout(END_CAP_SECONDS):
             while self._processes and self._is_claimable():
-                handler = self._processes[0]
+                handler = next(iter(self._processes))
                 graces = handler.calls.store.graces
                 for due in await graces.claim_due(limit=CLAIMS_AT_ONCE):
                     # The end logs its own failure.
@@ -95,9 +95,12 @@ class RedisClock:
         keys = self._graces.keys
         return any(peek.zrangebyscore(name, "-inf", now_ms) for name in (keys.due, keys.claimed))
 
+    @cached_property
+    def _own_store(self):
+        """A process of the clock's own, which moves the deadlines of a real Redis."""
+        return call_store_over(self._server)
+
     async def _bring_closer(self, passed_ms):
-        if self._own_store is None:
-            self._own_store = call_store_over(self._server)
         store = self._own_store
         for member in self._peek().zrange(self._graces.keys.due, 0, -1):
             room = await store.find_room(member.decode())
