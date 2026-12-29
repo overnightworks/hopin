@@ -51,6 +51,7 @@ from video_client.wire import (
     viewer_path,
 )
 from websockets.exceptions import ConnectionClosed
+from websockets.frames import CloseCode
 from websockets.protocol import State
 from websockets.sync.server import ServerConnection, serve
 
@@ -185,13 +186,18 @@ class _Queued:
     samples: int = 0
     # The samples whose frames have not left.
     waiting: int = 0
+    # Whether the service said that the first frame left.
+    started: bool = False
 
 
 class _Sentences:
-    """The sentences queued on one session, the open one among them, under the service's rules (WIRE-5, WIRE-6)."""
+    """The sentences queued on one session, the open one among them, under the service's rules (WIRE-5, WIRE-6). With
+    `says_started` it names, as the service does, each sentence whose first frame is due to leave: once sound of it
+    arrived and the sentences before it have played."""
 
-    def __init__(self, limit_seconds: float) -> None:
+    def __init__(self, limit_seconds: float, says_started: bool) -> None:
         self._limit_seconds = limit_seconds
+        self._says_started = says_started
         self._queued: dict[str, _Queued] = {}
         self._open: str | None = None
         self._lock = threading.Lock()
@@ -201,7 +207,7 @@ class _Sentences:
         with self._lock:
             if isinstance(message, bytes):
                 self._sound(message)
-                return []
+                return self._starts_due()
             try:
                 event = parse_client_event(message)
             except ClientEventError:
@@ -215,7 +221,23 @@ class _Sentences:
                     raise _SessionEndedError(RefusalCode.INVALID_REQUEST)
                 case _:
                     return self._clear()
-            return []
+            return self._starts_due()
+
+    def starts_due(self) -> list[OutputAudioBufferStarted]:
+        with self._lock:
+            return self._starts_due()
+
+    def _starts_due(self) -> list[OutputAudioBufferStarted]:
+        due = []
+        for sentence, queued in self._queued.items():
+            if not (self._says_started and queued.samples):
+                break
+            if not queued.started:
+                queued.started = True
+                due.append(OutputAudioBufferStarted(response_id=sentence))
+            if queued.waiting or sentence == self._open:
+                break
+        return due
 
     def stop(self, sentence: str) -> int:
         """The sentence's last frame left: it is queued no longer; its whole audio in milliseconds."""
@@ -276,7 +298,7 @@ class Session:
     refused_as: RefusalCode | None = None
     closed: threading.Event = field(default_factory=threading.Event)
     close_code: int | None = None
-    _outgoing: queue.Queue[ServerEvent | str | bytes | _Settle | None] = field(default_factory=queue.Queue)
+    _outgoing: queue.Queue[ServerEvent | str | bytes | _Settle | CloseCode] = field(default_factory=queue.Queue)
     _arrived: threading.Condition = field(default_factory=threading.Condition)
 
     def say(self, message: ServerEvent | str | bytes) -> None:
@@ -294,6 +316,16 @@ class Session:
     def play_stopped(self, sentence: str) -> None:
         """Say that the sentence's last frame left."""
         self.say(OutputAudioBufferStopped(response_id=sentence, audio_end_ms=self.sentences.stop(sentence)))
+        self._say_starts_due()
+
+    def play(self, seconds: float) -> None:
+        """The frames of `seconds` of the queued audio leave."""
+        self.sentences.play(seconds)
+        self._say_starts_due()
+
+    def _say_starts_due(self) -> None:
+        for started in self.sentences.starts_due():
+            self.say(started)
 
     def settle(self) -> None:
         """Wait until every message the app's connection had sent is in `client_messages`, and every event said before
@@ -313,12 +345,12 @@ class Session:
         """Cut the connection from the service's side, with no closing handshake."""
         self.transport.shutdown(socket.SHUT_RDWR)
 
-    def hang_up(self) -> None:
-        """End the connection from the service's side, in order."""
-        self._outgoing.put(None)
+    def hang_up(self, code: CloseCode = CloseCode.NORMAL_CLOSURE) -> None:
+        """End the connection from the service's side, in order, with `code`."""
+        self._outgoing.put(code)
 
-    def next_outgoing(self) -> ServerEvent | str | bytes | _Settle | None:
-        """The next thing to send the app, `None` for the hang-up; `queue.Empty` when nothing waits."""
+    def next_outgoing(self) -> ServerEvent | str | bytes | _Settle | CloseCode:
+        """The next thing to send the app, the close code for the hang-up; `queue.Empty` when nothing waits."""
         return self._outgoing.get_nowait()
 
     def wait_until_closed(self) -> None:
@@ -373,7 +405,7 @@ class FakeVideo:
     the app's close frame (the answer to its close, or the end of the TCP connection after the service's hang-up), and
     `close_received` says that frame has arrived; with `updates` off the service never answers `session.update`, and
     otherwise it answers with `update_reply`. A session is named `session_id` when that is set and takes
-    `max_queued_audio_seconds` of sound.
+    `max_queued_audio_seconds` of sound. With `says_started` it says on its own that a sentence's first frame left.
 
     `offers` and `ends` fill with the viewer calls. A clear `adding` or `ending` holds the answer to a POST or a DELETE
     back; `add_reply` and `end_reply` replace the service's own answer, which grants the viewer or ends it."""
@@ -398,6 +430,7 @@ class FakeVideo:
         self.close_received = threading.Event()
         self.session_id: str | None = None
         self.max_queued_audio_seconds = 2.0
+        self.says_started = False
         self.offers = Arrivals[ViewerOfferReceived](WAIT_SECONDS)
         self.ends = Arrivals[ViewerEndReceived](WAIT_SECONDS)
         self.adding = threading.Event()
@@ -494,7 +527,7 @@ class FakeVideo:
             dict(connection.request.headers.items()),
             look,
             connection.socket,
-            _Sentences(self.max_queued_audio_seconds),
+            _Sentences(self.max_queued_audio_seconds, self.says_started),
             connection.recv_flow_control,
         )
         self.sessions.arrive(session)
@@ -518,8 +551,8 @@ class FakeVideo:
                 outgoing = session.next_outgoing()
             except queue.Empty:
                 outgoing = ""
-            if outgoing is None:
-                connection.close()
+            if isinstance(outgoing, CloseCode):
+                connection.close(outgoing)
                 return
             if isinstance(outgoing, _Settle):
                 if not self._take_arrived(connection, session):

@@ -10,7 +10,41 @@ export function agentOfTile(
     return [...shown.keys()].find((agentId) => tileKey(agentId) === key);
 }
 
-/** Holds the video face of each agent, the object a tile's viewer goes by: it stays while its path does, and another one starts another viewer. It is kept from the handlers of the feature that draws the tiles of `shown`, which are therefore installed after this; `tileKey` names an agent's tile, `ownSeat` is the seat each path ends in and `redraw` draws the tile of an agent that is still shown anew. */
+/** Tells the server which of the `faces` somebody can see: the page has drawn the face and the document is visible. An agent no longer among `shown` is told of no more. */
+function reportSeenFaces(
+    core: FeatureCore<ParticipationFrameByType>,
+    shown: ReadonlyMap<string, unknown>,
+    faces: ReadonlyMap<string, AgentVideo>,
+) {
+    // The face the page drew of each agent and has not ended: a face that replaces one counts only once it draws itself.
+    const drawn = new Map<string, AgentVideo | undefined>();
+
+    function tellShown(agentId: string) {
+        core.send({ type: PARTICIPATION_SIGNAL.AGENT_VIDEO_SHOWN, agent_id: agentId });
+    }
+
+    document.addEventListener("visibilitychange", () => {
+        // An agent no longer shown, after the call's end or a lost seat, has nothing to be told of.
+        for (const [agentId, face] of faces) {
+            if (!shown.has(agentId) || drawn.get(agentId) !== face) continue;
+            if (document.hidden) core.send({ type: PARTICIPATION_SIGNAL.AGENT_VIDEO_HIDDEN, agent_id: agentId });
+            else tellShown(agentId);
+        }
+    });
+
+    return {
+        drew(agentId: string) {
+            drawn.set(agentId, faces.get(agentId));
+            // A face drawn in a hidden document is told once somebody can see it.
+            if (!document.hidden) tellShown(agentId);
+        },
+        ended(agentId: string) {
+            drawn.delete(agentId);
+        },
+    };
+}
+
+/** Holds the video face of each agent, the object a tile's viewer goes by: it stays while its path does, and another one starts another viewer. It tells the server which drawn faces somebody can see. It is kept from the handlers of the feature that draws the tiles of `shown`, which are therefore installed after this; `tileKey` names an agent's tile, `ownSeat` is the seat each path ends in and `redraw` draws the tile of an agent that is still shown anew. */
 export function installAgentVideos(
     core: FeatureCore<ParticipationFrameByType>,
     shown: ReadonlyMap<string, unknown>,
@@ -19,6 +53,7 @@ export function installAgentVideos(
     redraw: (agentId: string) => void,
 ) {
     const faces = new Map<string, AgentVideo>();
+    const seen = reportSeenFaces(core, shown, faces);
 
     function keep(agentId: string, video: string | null | undefined) {
         if (!video) {
@@ -54,12 +89,12 @@ export function installAgentVideos(
     });
     core.onAgentVideoShown((key) => {
         const agentId = agentOfTile(shown, tileKey, key);
-        if (agentId === undefined) return;
-        core.send({ type: PARTICIPATION_SIGNAL.AGENT_VIDEO_SHOWN, agent_id: agentId });
+        if (agentId !== undefined) seen.drew(agentId);
     });
     core.onAgentVideoEnded((key, code) => {
         const agentId = agentOfTile(shown, tileKey, key);
         if (agentId === undefined) return;
+        seen.ended(agentId);
         core.send({ type: PARTICIPATION_SIGNAL.AGENT_VIDEO_ENDED, agent_id: agentId, code });
     });
 

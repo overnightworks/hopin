@@ -39,7 +39,6 @@ adding_call = scene_fixtures.adding_call
 call_feature = scene_fixtures.call_feature
 fake_speech = scene_fixtures.fake_speech
 fake_speech_hearing = scene_fixtures.fake_speech_hearing
-fake_video = scene_fixtures.fake_video
 figure_origin = scene_fixtures.figure_origin
 figure_sources = scene_fixtures.figure_sources
 figure_transport = scene_fixtures.figure_transport
@@ -191,6 +190,13 @@ def voices():
 def wall_clock(scheduler):
     """The wall clock invitations end by; a test steps it on its own with `step`."""
     return WallClock(scheduler)
+
+
+@pytest.fixture
+def fake_video():
+    """The video service, which says as the real one does that each sentence's first frame left, so no start of a
+    watched agent waits for its test to say so."""
+    yield from scene_fixtures.running_fake_video(says_started=True)
 
 
 @pytest.fixture
