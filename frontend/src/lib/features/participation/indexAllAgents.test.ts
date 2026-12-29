@@ -390,21 +390,23 @@ describe("the block for all agents", () => {
         ]);
     });
 
-    it("CALL-541: says why the agents do not hear this seat, while a hearing switch is on", async () => {
+    it("CALL-541: says why the agents do not hear this seat while a hearing switch is on, for one as for all", async () => {
         const page = await callWith(2, ["hearing"]);
         const heardSeats = {
             seats: [{ seat: ME, agent_ids: idsOf(2), not_hearing: HEARING_FAILURE.FAILED }],
         };
+        const notHeard = (standing: string) =>
+            words["allAgents.notHeardLine"]({ standing, reason: words["tile.notHearingFailed"] });
 
         page.emit(PARTICIPATION_SIGNAL.HEARD_SEATS, heardSeats);
-        const whileOn = lineOf(page, "hearing");
-        record(page, "hearing", false, 0, 1);
+        const onForAll = lineOf(page, "hearing");
+        record(page, "hearing", false, 1);
+        const onForOne = lineOf(page, "hearing");
+        record(page, "hearing", false, 0);
 
-        expect([whileOn, lineOf(page, "hearing")]).toEqual([
-            words["allAgents.notHeardLine"]({
-                standing: words["allAgents.allOnLine"]({ n: "2" }),
-                reason: words["tile.notHearingFailed"],
-            }),
+        expect([onForAll, onForOne, lineOf(page, "hearing")]).toEqual([
+            notHeard(words["allAgents.allOnLine"]({ n: "2" })),
+            notHeard(words["allAgents.someOffLine"]({ on: "1", n: "2", names: "Ada" })),
             words["allAgents.allOffLine"]({ n: "2" }),
         ]);
     });
