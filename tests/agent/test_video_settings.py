@@ -10,7 +10,7 @@ pytestmark = pytest.mark.integration
 
 VIDEO_ENVIRONMENT = {
     "HOPIN_VIDEO__ORIGIN": "http://video.test:8100",
-    "HOPIN_VIDEO__AUDIENCE_SCOPE": "scenario-video-audience",
+    "REALM_VIDEO_SCOPE": "scenario-video-audience",
 }
 SECRET_SHAPED = f"not-a-value-{secrets.token_hex(8)}"
 MALFORMED_SETTINGS = [
@@ -23,8 +23,8 @@ MALFORMED_SETTINGS = [
     pytest.param("HOPIN_VIDEO__ORIGIN", f"http://{SECRET_SHAPED}@video.test:8100", id="an-origin-with-userinfo"),
     pytest.param("HOPIN_VIDEO__ORIGIN", f"http://{SECRET_SHAPED}\n.video.test:8100", id="an-origin-with-a-line-break"),
     pytest.param("HOPIN_VIDEO__ORIGIN", f"http://{SECRET_SHAPED}\t.video.test:8100", id="an-origin-with-a-tab"),
-    pytest.param("HOPIN_VIDEO__AUDIENCE_SCOPE", f"two {SECRET_SHAPED}", id="a-scope-with-a-space"),
-    pytest.param("HOPIN_VIDEO__AUDIENCE_SCOPE", "", id="an-empty-scope"),
+    pytest.param("REALM_VIDEO_SCOPE", f"two {SECRET_SHAPED}", id="a-scope-with-a-space"),
+    pytest.param("REALM_VIDEO_SCOPE", "", id="an-empty-scope"),
 ]
 
 
@@ -42,7 +42,7 @@ def test_the_origin_and_the_audience_scope_load_from_their_environment_into_the_
 
     assert (video.service.origin, video.service.audience_scope) == (
         VIDEO_ENVIRONMENT["HOPIN_VIDEO__ORIGIN"],
-        VIDEO_ENVIRONMENT["HOPIN_VIDEO__AUDIENCE_SCOPE"],
+        VIDEO_ENVIRONMENT["REALM_VIDEO_SCOPE"],
     )
 
 
@@ -55,13 +55,20 @@ def test_without_an_origin_the_video_is_off(video_environment):
     assert (video.origin, video.audience_scope, video.service) == (None, None, None)
 
 
-def test_an_origin_without_an_audience_scope_fails_when_the_settings_load_and_names_the_setting(video_environment):
-    video_environment.delenv("HOPIN_VIDEO__AUDIENCE_SCOPE")
+def test_an_origin_without_an_audience_scope_fails_when_the_settings_load_and_names_the_fleet_key(video_environment):
+    video_environment.delenv("REALM_VIDEO_SCOPE")
 
-    with pytest.raises(ValidationError) as refusal:
+    with pytest.raises(ValidationError, match="REALM_VIDEO_SCOPE"):
         VideoSettings()
 
-    assert "HOPIN_VIDEO__AUDIENCE_SCOPE" in str(refusal.value)
+
+def test_the_audience_scope_is_read_from_no_key_under_the_video_prefix(video_environment):
+    video_environment.delenv("REALM_VIDEO_SCOPE")
+    prefixed_key = f"{VideoSettings.model_config['env_prefix']}AUDIENCE_SCOPE"
+    video_environment.setenv(prefixed_key, "scenario-video-audience")
+
+    with pytest.raises(ValidationError, match="REALM_VIDEO_SCOPE"):
+        VideoSettings()
 
 
 @pytest.mark.parametrize(("name", "value"), MALFORMED_SETTINGS)
