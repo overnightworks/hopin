@@ -1631,6 +1631,9 @@ class TestTheStartWaitsForTheFace:
         assert await second is SpeakStarted.SPOKEN
         # The second sentence plays to its end by the count.
         await scheduler.advance(2.0)
+        await face.settled()
+        # What has gone out of the third by now would count as played here, had the second one's word released it.
+        await scheduler.advance(0.6)
 
         assert await sent_of_the_last_sentence(face) == pytest.approx(1.0)
         third.cancel()
