@@ -1,5 +1,5 @@
 claim_id = "5dfaf9c50ed149c38a21741443fc3b36"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
+agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
 role = "builder"
 base = "82266d79d58e7e3f60e6e0d7c5a7306dddab324d"
 branch = "claude/issue-1765-back-to-an-ended-call"
