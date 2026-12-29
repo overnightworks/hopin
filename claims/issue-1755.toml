@@ -1,0 +1,8 @@
+claim_id = "95d9bed1d9d74fffba89ffb077efff9e"
+agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
+role = "builder"
+base = "2dce32ff206a6ff662ebf3395b14f72d302954c2"
+branch = "claude/issue-1755-coverage-pilot-narrow"
+scope = [".github/workflows/ci.yml", "frontend/package.json", "frontend/pnpm-lock.yaml", "frontend/scripts", "frontend/src/lib", "frontend/vite.config.ts", "tests/e2e/conftest.py", "tests/e2e/support/browser_coverage.py"]
+opened_commit = "71c734ce599cb9844ff05b46acbc273739af57ba"
+whole_reason = "One measurement: build, collection and join only give a number together."
