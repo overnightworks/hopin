@@ -3,11 +3,9 @@ import pytest_asyncio
 
 from hopin.game.table import Game
 from hopin.participation.voice import VoiceStore
-from hopin.signaling.handler import SignalingHandler
 from tests.game.support.fake_game_master import FakeGameMaster
 from tests.game.support.table_world import fixed_topics, shut_down_within_cap
 from tests.signaling.support.browsers import Link
-from tests.support.signaling_fakes import SocketAccountResolver
 
 
 @pytest.fixture
@@ -32,8 +30,8 @@ def game(deadlines, game_master, voice, voices):
 
 
 @pytest.fixture
-def handler(call_store, scheduler, deadlines, game):
-    return SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines, [game])
+def features(game):
+    return (game,)
 
 
 @pytest_asyncio.fixture

@@ -9,24 +9,24 @@ from logline.testing import captured
 from tandem import Hold, Lapse, StoreError
 from tandem.deadlines import Due
 
-from hopin.config.constants import HOST_GRACE_SECONDS, SERVER_ERROR_CLOSE_CODE, SignalType
+from hopin.config.constants import SERVER_ERROR_CLOSE_CODE, SignalType
 from hopin.signaling import call_owner, call_store, seat_wakes
 from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import (
     Commit,
     CommitRefusedError,
-    HostGraceCleared,
-    HostGraceStarted,
     ParticipantRemoved,
     ProcessLease,
 )
 from tests.signaling.support.browsers import clear_sent, connect, note_for, notes_heard, places_told
 from tests.signaling.support.pods import (
     WAIT_SECONDS,
+    after,
     happened,
     keys_of_generation,
     pod_pair,
     pods_over,
+    refuse_lease,
     serving,
     types_heard,
     wake_bus,
@@ -37,11 +37,9 @@ from tests.support.call_state import (
     agent_ids,
     open_seat,
     redis_client,
-    seat_of,
     strip_agent_accounts,
     take_agent_place,
 )
-from tests.support.manual_scheduler import ManualScheduler
 from tests.support.signaling_fakes import PLACES_TOLD, RecordingFeature
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, ON_FAKEREDIS_AND_REAL_REDIS]
@@ -73,16 +71,11 @@ def survivors_feature():
 
 
 @pytest_asyncio.fixture
-async def pods_with_a_listening_survivor(redis_server, scheduler, bus, survivors_feature):
+async def pods_with_a_listening_survivor(redis_server, scheduler, redis_clock, bus, survivors_feature):
     """Two processes whose second one carries a feature that records what the call core tells it."""
-    async for pair in pods_over(redis_server, scheduler, scheduler, bus, second=(survivors_feature,)):
-        yield pair
-
-
-@pytest_asyncio.fixture
-async def pods_on_their_own_clocks(redis_server, bus):
-    """Two processes whose monotonic clocks read different times, as two machines' do."""
-    async for pair in pods_over(redis_server, ManualScheduler(), ManualScheduler(), bus):
+    async for pair in pods_over(
+        redis_server, scheduler, scheduler, bus, second=(survivors_feature,), redis_clock=redis_clock
+    ):
         yield pair
 
 
@@ -97,19 +90,6 @@ def quick_loops(monkeypatch):
         monkeypatch.setattr(call_owner, span, FAST_SECONDS)
     monkeypatch.setattr(seat_wakes, "CALL_LEASE_START_RETRY_SECONDS", FAST_SECONDS)
     monkeypatch.setattr(call_store, "CALL_LAPSE_CLAIM_SECONDS", FAST_SECONDS)
-
-
-def after(owner, monkeypatch, name):
-    """The event that is set whenever the owner's `name` has run, which it does for its loops and for a stop."""
-    ran = asyncio.Event()
-    original = getattr(owner, name)
-
-    async def noting(*arguments):
-        await original(*arguments)
-        ran.set()
-
-    monkeypatch.setattr(owner, name, noting)
-    return ran
 
 
 def lapse_of(holder, generation):
@@ -224,54 +204,6 @@ class TestTheLapseOfAGeneration:
         await host.socket.wait_until(lambda: types_heard(host).count(PLACES_TOLD) == 1)
 
         assert (survivors_feature.placed, places_told(host)) == ([(host.room_id, {})], [[]])
-
-    async def test_a_room_in_grace_timed_by_the_lost_process_ends_at_its_lapse(self, pods):
-        """CALL-01."""
-        lost, surviving = pods
-        host = await lost.link.join("host")
-        guest = await surviving.link.join("guest", host.room_id)
-        leaving = (ParticipantRemoved(host.room_id, host.peer_id), HostGraceStarted(host.room_id, host.peer_id, 1.0))
-        await lost.process.store.commit(Commit(edits=leaving))
-        clear_sent(guest)
-        generation = lost.generation
-        await lost.die()
-
-        await surviving.owner.free(generation)
-
-        assert await surviving.process.store.find_room(host.room_id) is None
-        assert SignalType.ROOM_CLOSED.value in types_heard(guest)
-
-    async def test_a_parked_host_lost_with_its_process_keeps_the_room_the_whole_grace_the_survivor_times(
-        self, pods_on_their_own_clocks
-    ):
-        """CALL-01."""
-        lost, surviving = pods_on_their_own_clocks
-        lost.scheduler.skip(1000)
-        host = await lost.link.join("host")
-        guest = await surviving.link.join("guest", host.room_id)
-        await host.drop(1006)
-        generation = lost.generation
-        await lost.die()
-        await surviving.owner.free(generation)
-
-        await surviving.scheduler.advance(HOST_GRACE_SECONDS - 1)
-        standing = await surviving.process.store.find_room(host.room_id) is not None
-        await surviving.scheduler.advance(1)
-
-        assert standing
-        assert await surviving.process.store.find_room(host.room_id) is None
-        assert SignalType.ROOM_CLOSED.value in types_heard(guest)
-
-    async def test_a_host_back_on_another_process_keeps_the_room_when_the_old_grace_runs_out(self, pods):
-        """CALL-01."""
-        first, second = pods
-        host = await first.link.join("host")
-        await first.process.store.commit(Commit(edits=(HostGraceStarted(host.room_id, seat_of("gone"), 1.0),)))
-        await second.process.store.commit(Commit(edits=(HostGraceCleared(host.room_id),)))
-
-        await first.handler.routing.end_graced_room(host.room_id, first.generation)
-
-        assert await first.process.store.find_room(host.room_id) is not None
 
 
 class TestADepartureThePassedProcessNeverTold:
@@ -490,6 +422,7 @@ class TestAServingProcess:
         async with surviving.owner.serving():
             await lost.die()
             await happened(freed)
+            await guest.socket.wait_until(lambda: SignalType.PARTICIPANT_LEFT.value in types_heard(guest))
 
         assert (
             SignalType.PARTICIPANT_LEFT.value in types_heard(guest),
@@ -571,6 +504,7 @@ class TestAServingProcess:
         async with surviving.owner.serving():
             await lost.die()
             await happened(freed)
+            await guest.socket.wait_until(lambda: SignalType.PARTICIPANT_LEFT.value in types_heard(guest))
 
         assert SignalType.PARTICIPANT_LEFT.value in types_heard(guest)
 
@@ -581,10 +515,7 @@ class TestAServingProcess:
         clear_sent(guest)
         freed = after(surviving.owner, monkeypatch, "free")
 
-        def kept_refused(holder, *, every):
-            raise StoreError("redis does not answer")
-
-        monkeypatch.setattr(surviving.process.lease.leases, "kept", kept_refused)
+        refuse_lease(surviving, monkeypatch)
 
         async with surviving.owner.serving():
             await lost.die()
@@ -747,10 +678,7 @@ class TestTheFollowingOfTheWakeChannel:
         followings = []
         monkeypatch.setattr(surviving.wakes, "following", lambda **following: followings.append(following))
 
-        def kept_refused(holder, *, every):
-            raise StoreError("redis does not answer")
-
-        monkeypatch.setattr(surviving.process.lease.leases, "kept", kept_refused)
+        refuse_lease(surviving, monkeypatch)
 
         async with surviving.owner.serving():
             await lost.die()

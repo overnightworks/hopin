@@ -1,4 +1,4 @@
-"""A scheduler whose clock moves only when a test moves it."""
+"""A scheduler whose clock moves only when a test moves it, and with it, where the test gives one, the Redis clock."""
 
 import threading
 
@@ -6,9 +6,11 @@ ARRIVAL_CAP_SECONDS = 5
 
 
 class ManualScheduler:
-    """Runs timers only when the test advances its clock; cancel leaves a started callback alone."""
+    """Runs timers only when the test advances its clock; cancel leaves a started callback alone. An advance moves the
+    `redis_clock` with it and ends the host graces that fall due, in turn with the timers."""
 
-    def __init__(self):
+    def __init__(self, redis_clock=None):
+        self.redis_clock = redis_clock
         self._now = 0.0
         self._timers = []
         self._timer_set = threading.Condition()
@@ -39,17 +41,33 @@ class ManualScheduler:
         return bool(self.pending_timers())
 
     def skip(self, seconds):
-        """Move the clock without running the timers that fall due."""
+        """Move this process's clock alone, without running the timers that fall due."""
         self._now += seconds
 
     async def advance(self, seconds):
         target = self._now + seconds
-        while due := [timer for timer in self._timers if timer.pending and timer.deadline <= target]:
-            timer = min(due, key=lambda candidate: candidate.deadline)
-            self._now = max(self._now, timer.deadline)
-            timer.pending = False
-            await timer.callback()
-        self._now = target
+        while True:
+            due = [timer for timer in self._timers if timer.pending and timer.deadline <= target]
+            timer = min(due, key=lambda candidate: candidate.deadline, default=None)
+            until = target if timer is None else max(self._now, timer.deadline)
+            await self._pass_until(until)
+            if timer is not None and timer.pending and timer.deadline <= self._now:
+                timer.pending = False
+                await timer.callback()
+            elif timer is None and self._now >= target:
+                return
+
+    async def _pass_until(self, until):
+        """Move the clocks to `until`, or to the next host grace that falls due before, and end what is due."""
+        if self.redis_clock is None:
+            self._now = until
+            return
+        grace_in = self.redis_clock.seconds_to_next_grace()
+        if grace_in is not None:
+            until = min(until, self._now + grace_in)
+        passed, self._now = until - self._now, until
+        await self.redis_clock.pass_seconds(passed)
+        await self.redis_clock.end_due_graces()
 
     async def run_cancelled(self):
         """Run the callbacks cancelled after they had started, as a real loop does when a timer fires before its

@@ -55,8 +55,6 @@ from hopin.signaling.call_store import (
     Commit,
     CommitRefusedError,
     Edit,
-    HostGraceCleared,
-    HostGraceStarted,
     Outbound,
     ParticipantRemoved,
     RoomEnded,
@@ -525,12 +523,7 @@ class Calls:
             case ParticipantRemoved(_, peer_id):
                 return partial(self._on_seat_changed, peer_id)
             case RoomEnded(room_id, _):
-                self._deadlines.cancel(DeadlineKind.HOST_GRACE, room_id)
                 return partial(self._tell_room_ended, room_id)
-            case HostGraceStarted(room_id, _, deadline):
-                self._deadlines.set(DeadlineKind.HOST_GRACE, room_id, deadline - self._deadlines.now())
-            case HostGraceCleared(room_id):
-                self._deadlines.cancel(DeadlineKind.HOST_GRACE, room_id)
         return None
 
     async def _tell_room_ended(self, room_id: str) -> None:

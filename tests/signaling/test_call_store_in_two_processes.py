@@ -59,7 +59,7 @@ OPEN_ATTEMPTS = 5
 SWEEPS_PASSED_SECONDS = CALL_LAPSE_SWEEP_SECONDS * 2 + 1
 # One renewal moves a stalled process to its new generation, and the watcher looks once more each renewal.
 WATCH_SECONDS = CALL_LEASE_RENEWAL_SECONDS * 2 + 2
-# The grace runs out on the clock of the process that timed it.
+# The grace runs out on Redis time, and a serving process looks for a due one every second.
 GRACE_WAIT_SECONDS = HOST_GRACE_SECONDS + 3
 
 
@@ -226,7 +226,7 @@ class TestAProcessThatIsKilled:
         assert old_link["reason"] == ErrorReason.NOT_FOUND.value
         assert keys_naming(redis, generation) == set()
 
-    def test_call_01_the_guests_of_a_lost_host_see_it_gone_and_the_call_ends_after_the_grace_the_survivor_times(
+    def test_call_01_the_guests_of_a_lost_host_see_it_gone_and_the_call_ends_after_its_whole_grace(
         self, pods, member, other_member, a_call
     ):
         """CALL-01."""
@@ -243,7 +243,7 @@ class TestAProcessThatIsKilled:
             SignalType.PARTICIPANT_LEFT.value,
         ]
         assert closed["reason"] == RoomClosedReason.HOST_GONE.value
-        # The lapse is no end: the room waits for the host the whole grace its survivor times.
+        # The lapse is no end: the room waits for the host the whole grace from the leave its survivor commits.
         assert time.monotonic() - told_at >= HOST_GRACE_SECONDS - CALL_LAPSE_SWEEP_SECONDS
 
     def test_a_restarted_process_answers_the_old_link_expired_once_the_old_lapse_is_served_and_starts_a_new_call(
@@ -293,6 +293,23 @@ class TestAStoppedProcess:
         host.reconnect()
         assert received(host, SignalType.PARTICIPANT_LEFT, "participant_id") == [guest.peer_id]
         assert (len(first.lines_of("participant.left")), second.lines_of("participant.left")) == (1, [])
+
+    def test_call_01_the_call_of_a_host_who_left_a_stopped_process_ends_when_the_minute_is_over(
+        self, pods, member, other_member, a_call, redis
+    ):
+        """CALL-01."""
+        first, second = pods
+        host, guest = a_call(first, member, second, other_member)
+
+        left = time.monotonic()
+        host.socket.close()
+        wait_for(lambda: (room := room_record(redis, host.room_id)) is not None and room.grace)
+        first.process.terminate()
+        first.process.wait(STOP_SECONDS)
+        closed = guest.socket.frame_of_type(SignalType.ROOM_CLOSED.value, GRACE_WAIT_SECONDS)
+
+        assert closed["reason"] == RoomClosedReason.HOST_GONE.value
+        assert time.monotonic() - left >= HOST_GRACE_SECONDS
 
 
 class TestAProcessThatStalled:
@@ -423,7 +440,7 @@ class TestAJoinAcrossProcesses:
         for pod in pods:
             assert "feature_work.failed" not in pod.log.read_text()
 
-    def test_call_01_a_host_back_on_the_other_process_keeps_the_call_when_the_grace_its_first_process_timed_ends(
+    def test_call_01_a_host_back_on_the_other_process_keeps_the_call_when_the_minute_of_its_leave_ends(
         self, pods, member, other_member, a_call, redis
     ):
         """CALL-01."""

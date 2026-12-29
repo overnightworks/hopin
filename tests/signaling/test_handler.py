@@ -32,6 +32,7 @@ from tests.support.signaling_fakes import (
     ADMITTED_ACCOUNT,
     ROOM_LIMIT,
     FakeSocket,
+    RecordingFeature,
     SocketAccountResolver,
     account_named,
     disconnect_frame,
@@ -601,9 +602,9 @@ class TestHostGrace:
         """CALL-01: Room survives until the grace runs out then closes for every peer as host gone."""
         room, browsers = await drop_host(link, call_store, "p1", "p2")
 
-        await scheduler.advance(59)
+        await scheduler.advance(59.999)
         await assert_room_exists(call_store, room.room_id)
-        await scheduler.advance(1)
+        await scheduler.advance(0.001)
 
         closed = {
             "type": SignalType.ROOM_CLOSED.value,
@@ -722,6 +723,41 @@ class TestHostGrace:
         assert (await call_store.get_room(room.room_id)).locked is False
 
 
+class TestTheEndOfAGrace:
+    @pytest.fixture
+    def feature(self):
+        return RecordingFeature()
+
+    @pytest.fixture
+    def features(self, feature):
+        return (feature,)
+
+    async def test_the_features_hear_it_before_the_seat_is_told_forgotten_and_closed(
+        self, link, call_store, scheduler, feature, monkeypatch
+    ):
+        room, browsers = await drop_host(link, call_store, "p1")
+        guest = browsers["p1"]
+        send, close = guest.socket.send_text, guest.socket.close
+        done = []
+
+        async def noting_the_write(text):
+            done.append(("write", await call_store.find_record(guest.peer_id) is not None))
+            await send(text)
+
+        async def noting_the_close(code):
+            done.append(("close", await call_store.find_record(guest.peer_id) is not None))
+            await close(code)
+
+        monkeypatch.setattr(guest.socket, "send_text", noting_the_write)
+        monkeypatch.setattr(guest.socket, "close", noting_the_close)
+        monkeypatch.setattr(feature, "room_ended", lambda room_id: done.append(("features", room_id)))
+
+        await scheduler.advance(HOST_GRACE_SECONDS)
+
+        assert done == [("features", room.room_id), ("write", True), ("close", False)]
+        assert await call_store.find_room(room.room_id) is None
+
+
 class TestEndRoom:
     async def test_host_ending_the_room_closes_it_as_ended_for_every_peer_including_the_host(self, link, call_store):
         """CALL-17, CALL-46: The closing frame carries the host's account name to every peer."""
@@ -740,14 +776,15 @@ class TestEndRoom:
 
 
 class TestExpiryRace:
-    async def test_expiry_after_the_host_returned_does_nothing(self, link, call_store, scheduler):
+    async def test_expiry_after_the_host_returned_does_nothing(self, link, handler, call_store, scheduler, redis_clock):
         room, browsers = await seat_in_room(link, call_store, "host1", "p1")
-        await scheduler.advance(10)
         await browsers["host1"].drop(1000)
-        [grace_timer] = [timer for timer in scheduler.pending_timers() if timer.deadline == 10 + HOST_GRACE_SECONDS]
+        redis_clock.leave(handler)
+        await scheduler.advance(HOST_GRACE_SECONDS)
+        [due] = await call_store.graces.claim_due(limit=1)
         await link.join("host1", room.room_id)
 
-        await grace_timer.callback()
+        await handler.routing.end_due_grace(due)
 
         assert frames_of_type(browsers["p1"], SignalType.ROOM_CLOSED) == []
         await assert_room_exists(call_store, room.room_id)
