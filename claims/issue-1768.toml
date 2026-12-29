@@ -1,5 +1,5 @@
 claim_id = "d0ff596e6edb4ab88e4be7b1d1715be1"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
+agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
 role = "builder"
 base = "9f8181842e624d22e2c12306cd0634364e210533"
 branch = "claude/issue-1768-one-step-for-all-agents"
