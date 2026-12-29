@@ -1,0 +1,7 @@
+claim_id = "28c3048b6ad34315945039c1b93323bc"
+agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
+role = "builder"
+base = "2dce32ff206a6ff662ebf3395b14f72d302954c2"
+branch = "claude/issue-1774-drain-never-spins"
+scope = ["src/hopin/signaling/own_turns.py", "tests/signaling/test_own_turns.py"]
+opened_commit = "ee9192c9ae1b584a1c9c69850a7ba18314db3be1"
