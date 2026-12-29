@@ -11,8 +11,11 @@ start of a viewer of that agent and once per start.
 
 A seat holds one viewer per agent. A start is taken before the service is asked, and a newer start of the seat, the
 seat's leaving, removal or park and the session's end each void it; only a start that still stands, of a seat that is
-still admitted, keeps the viewer it was granted. Sound and picture of a session are not this module's: it knows a
-session only as something that has viewers and can be closed."""
+still admitted, keeps the viewer it was granted.
+
+`VideoSession` is the port of an open session: its viewers and its end, which this module drives, and the sentences sent
+to it with what the service says of their playback. Picture and sound of a session are not this module's: its
+`SessionWatcher` is told each session that opens and ends, and feeds it."""
 
 import logging
 from dataclasses import dataclass, field
@@ -43,8 +46,37 @@ if TYPE_CHECKING:
 _STEPS: Final = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class SentenceStarted:
+    """A sentence's first frame left for the viewers."""
+
+    sentence_id: str
+
+
+@dataclass(frozen=True)
+class SentenceStopped:
+    """A sentence's last frame left; `audio_end_ms` is its whole sound."""
+
+    sentence_id: str
+    audio_end_ms: int
+
+
+@dataclass(frozen=True)
+class SentenceCleared:
+    """A clear dropped the sentence; `audio_end_ms` is the part of its sound that had left."""
+
+    sentence_id: str
+    audio_end_ms: int
+
+
+type SentencePlayback = SentenceStarted | SentenceStopped | SentenceCleared
+
+
 class VideoSession(Protocol):
-    """An open session on the video service."""
+    """An open session on the video service.
+
+    One writer awaits the sentence verbs in order. A verb on a session that is closed, or whose connection closes under
+    it, ends quietly: the session reports its end by itself."""
 
     @property
     def session_id(self) -> str:
@@ -60,6 +92,38 @@ class VideoSession(Protocol):
     def end_viewer(self, viewer_id: str) -> Awaitable[None]:
         """Begin ending the service's viewer of that id, without blocking; the awaitable is done once the service has
         ended it, or once the session is closed because HopIn could not."""
+
+    @property
+    def max_queued_audio_seconds(self) -> float:
+        """The seconds of sound the service holds queued at most, more than which end the session."""
+
+    def takes_rate(self, rate: int) -> bool:
+        """Whether a sentence may carry sound of that sample rate."""
+
+    async def start_sentence(self, sentence_id: str, rate: int, traceparent: str | None = None) -> None:
+        """Open a sentence of sound at a rate the session takes; one sentence is open at a time."""
+
+    async def send_sound(self, pcm: bytes) -> None:
+        """Send PCM16 little-endian mono of the open sentence."""
+
+    async def end_sentence(self, sentence_id: str) -> None:
+        """The open sentence has all its sound."""
+
+    async def clear_sentences(self) -> None:
+        """Drop the playing sentence and every queued one, the open one included."""
+
+    def listen(self, listener: Callable[[SentencePlayback], None]) -> None:
+        """Have `listener` hear each playback event of the service from now on."""
+
+
+class SessionWatcher(Protocol):
+    """Hears which agents have an open session."""
+
+    def opened(self, agent: DialedAgent, session: VideoSession) -> None:
+        """The agent's session is open."""
+
+    def ended(self, agent: DialedAgent) -> None:
+        """The agent's open session is over, for whatever reason."""
 
 
 @dataclass(frozen=True)
@@ -121,9 +185,12 @@ class _Held:
 class VideoLooks:
     """The video sessions of the agents joined now and the viewers their faces have."""
 
-    def __init__(self, places: Places, seat_view: Callable[[PeerId], Awaitable[RoomView | NoRoom]]) -> None:
+    def __init__(
+        self, places: Places, seat_view: Callable[[PeerId], Awaitable[RoomView | NoRoom]], watcher: SessionWatcher
+    ) -> None:
         self._places = places
         self._seat_view = seat_view
+        self._watcher = watcher
         self._held: dict[str, _Held] = {}
         # What each seat reported of an agent's face, by the agent's id, from the first session opened in the agent's
         # place until that place ends.
@@ -158,6 +225,7 @@ class VideoLooks:
         wrote it as `ok`. The agent stays on the next look it can show."""
         if (held := self._held.get(agent.agent_id)) is not None and held.attempt is attempt:
             del self._held[agent.agent_id]
+            self._watcher.ended(agent)
             self._tell(agent)
         attempt.refuse(failure.value)
         attempt.end()
@@ -171,6 +239,7 @@ class VideoLooks:
             return
         self._held[agent.agent_id] = _Held(session, attempt)
         self._reports.setdefault(agent.agent_id, {})
+        self._watcher.opened(agent, session)
         self._tell(agent)
 
     def agent_ended(self, agent: DialedAgent) -> None:
@@ -179,6 +248,7 @@ class VideoLooks:
         self._reports.pop(agent.agent_id, None)
         held = self._held.pop(agent.agent_id, None)
         if held is not None:
+            self._watcher.ended(agent)
             held.session.close()
             held.attempt.end()
 

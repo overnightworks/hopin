@@ -7,10 +7,12 @@ from dataclasses import dataclass
 from agents.member import Sense
 
 from hopin.agent.hearing import MemberHearingRecord
+from hopin.participation.face_sound import FEEDING_TASK
 from hopin.participation.hearing import HearingHandle
 from hopin.participation.sentence_sound import (
     RenderedSentence,
     SoundChunk,
+    SoundFormat,
     SoundLength,
     VoiceSentenceMarks,
     WordEnd,
@@ -37,6 +39,7 @@ SENTENCE_SECONDS = SENTENCE_MS / 1000
 LEFT_AT_THE_HOLD_SECONDS = HOLD_STOP_BOUND_SECONDS / 2
 PLAYED_BEFORE_THE_HOLD_SECONDS = SENTENCE_SECONDS - LEFT_AT_THE_HOLD_SECONDS
 LONG_SENTENCE_MS = 4000
+SOUND_FORMAT = SoundFormat(sample_rate=24000, header_bytes=44)
 STOP = ParticipationSignal.AGENT_STOP
 VOICE = ParticipationSignal.AGENT_VOICE
 HELD = ParticipationSignal.AGENT_HELD
@@ -77,7 +80,7 @@ def a_sentence(wav=b"sound", duration_ms=SENTENCE_MS, marks=()):
             yield voice_sentence
         yield SoundLength(duration_ms)
 
-    return RenderedSentence(SoundChunk(wav, duration_ms / 1000), after_the_first_chunk())
+    return RenderedSentence(SoundChunk(wav, duration_ms / 1000), after_the_first_chunk(), SOUND_FORMAT)
 
 
 class StreamedSentence:
@@ -90,7 +93,7 @@ class StreamedSentence:
         self._taken = asyncio.Event()
         self._closed = asyncio.Event()
         self._then = None
-        self._sentence = RenderedSentence(SoundChunk(first, LONG_MS / 1000), self._stream())
+        self._sentence = RenderedSentence(SoundChunk(first, LONG_MS / 1000), self._stream(), SOUND_FORMAT)
 
     @property
     def closed(self):
@@ -192,7 +195,7 @@ class Watch:
         if not isinstance(rendered, RenderedSentence):
             self.settled.set()
             return rendered
-        return RenderedSentence(rendered.first, _NotedStream(rendered.rest, self))
+        return RenderedSentence(rendered.first, _NotedStream(rendered.rest, self), rendered.sound_format)
 
     async def until_settled(self, answer=None):
         """Wait until the queue has read the sentence's stream as far as it goes without another piece, or `answer`
@@ -238,7 +241,9 @@ class _NotedStream:
 
 async def announced_since(known):
     """Wait for the announcements the queue started after the tasks `known` were running."""
-    announcements = asyncio.all_tasks() - known - {asyncio.current_task()}
+    # The feeding of an open video session waits for the playout, so it is no announcement.
+    started = asyncio.all_tasks() - known - {asyncio.current_task()}
+    announcements = {task for task in started if task.get_name() != FEEDING_TASK}
     if announcements:
         await asyncio.wait(announcements)
 
@@ -559,14 +564,16 @@ async def rendering_while_held(participation, hops, host, guest):
     return rendering_one
 
 
-def still_rendering(rendered, entered=None):
-    """A renderer that makes its sentence once the test says so, and says when it began to render."""
+def still_rendering(rendered, entered=None, made_by=None):
+    """A renderer that makes its sentence, that of `made_by` or else a plain one, once the test says so, and says when
+    it began to render."""
+    make = made_by or rendering()
 
     async def render(text, voice):
         if entered is not None:
             entered.set()
         await rendered.wait()
-        return a_sentence()
+        return await make(text, voice)
 
     return render
 

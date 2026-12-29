@@ -43,7 +43,7 @@ from agents.member import (
     StopSpeakingRefusal,
     hold_place,
 )
-from logline import StepTimer
+from logline import StepTimer, current_traceparent
 
 from hopin.participation.place_floor import PlaceFloors
 from hopin.participation.sentence_sound import (
@@ -65,6 +65,7 @@ from hopin.participation.speaking_queue import (
     WaitingSpeak,
     WrittenSentence,
     spoken,
+    spoken_waiting,
 )
 from hopin.participation.stopping import EmptyAudience, Stopping, StoppingCallbacks
 from hopin.participation.vocabulary import (
@@ -279,7 +280,7 @@ class Speaking:
         if interrupted is None:
             sentence = self._sentence(queue, text, mood, rendered, answer)
             starts_at_once = _nothing_stands(floor)
-            floor.enter(sentence, reply=False)
+            self._enter(agent, floor, sentence, reply=False)
             return await self._started_or_waiting(agent, queue, sentence, starts_at_once=starts_at_once)
         ending: HoldChoice = HoldEnding.SAID_THEN_CONTINUED if keeps_queue else HoldEnding.ANSWERED
         steps = floor.end_hold(ending, told_changes=interrupted.told_changes)
@@ -335,10 +336,17 @@ class Speaking:
         floor.answer_goes_on()
         self._sound_ended(agent)
         starts_at_once = _nothing_stands(floor)
-        floor.enter(sentence, reply=True)
+        self._enter(agent, floor, sentence, reply=True)
         if ending is HoldEnding.SAID_THEN_CONTINUED:
             floor.reply_ended()
         return await self._started_or_waiting(agent, queue, sentence, starts_at_once=starts_at_once)
+
+    def _enter(
+        self, agent: DialedAgent, floor: Floor[WaitingSentence], sentence: WaitingSentence, *, reply: bool
+    ) -> None:
+        """Enter the sentence on the floor, as a line or into the queue, and tell the clock."""
+        floor.enter(sentence, reply=reply)
+        self._clock.entered(agent, spoken_waiting(floor))
 
     async def _started_or_waiting(
         self, agent: DialedAgent, queue: SpeakingQueue, sentence: WaitingSentence, *, starts_at_once: bool
@@ -362,7 +370,7 @@ class Speaking:
             return True
         if queue.asked_start is not None:
             return False
-        if (asked := self._clock.start(agent, head)) is None:
+        if (asked := self._clock.start(agent, spoken_waiting(queue.floor))) is None:
             return True
         queue.asked_start = asked
         asked.add_done_callback(partial(self._start_answered, agent, queue, head))
@@ -413,7 +421,9 @@ class Speaking:
                 lambda seconds: queue.sound_arrived(sentence, seconds, self._deadlines.now()),
             )
         )
-        sentence = QueuedSentence(text, mood, voice, sound, marks, ended, filling, answer)
+        sentence = QueuedSentence(
+            text, mood, voice, sound, marks, ended, filling, answer, rendered.sound_format, current_traceparent()
+        )
         return sentence
 
     def stop(self, agent: DialedAgent, interrupted: str | None = None, told_changes: int | None = None) -> StopResult:
@@ -815,6 +825,7 @@ class Speaking:
         queue = self._queues.get(agent.agent_id)
         if queue is None or not queue.plays(sentence):
             return
+        self._clock.drop(agent, sentence)
         await self._finish(agent, queue, sentence, SentenceEnd.CUT)
 
     async def _finish(

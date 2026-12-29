@@ -1,6 +1,7 @@
 """The scene of an agent that accepts with a video look: the audience its session's token is exchanged for, the accept
 that opens the session, the same agent's accept in a second call, and a further seat that watches the agent's face."""
 
+import asyncio
 import secrets
 import threading
 from dataclasses import dataclass
@@ -9,9 +10,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from hopin.agent import video_session
 from hopin.agent.video_settings import VideoService
 from hopin.config.constants import WEBSOCKET_PATH
-from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal
+from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal, VideoFailure
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT
@@ -137,8 +139,21 @@ async def dialed_with_an_open_video(participation, browser):
     looks = participation.video_looks
     agent = looks.joined(person_named(browser.name), room_of(browser))
     attempt = looks.attempt(agent)
-    looks.opened(agent, SimpleNamespace(close=lambda: None), attempt)
+    looks.opened(agent, SimpleNamespace(close=lambda: None, listen=lambda listener: None), attempt)
     return agent, attempt
+
+
+async def opened_on(fake_video, ended, closed, tasks):
+    """A session opened on the fake as the connector opens one, its connection and the fake's side of it."""
+    opened = await video_session.open_connection(fake_video.origin, ESTABLISHED, {}, [])
+    assert not isinstance(opened, VideoFailure), opened
+    session = video_session.OpenSession(opened, ended, closed, tasks, _end_no_viewer)
+    service = await asyncio.to_thread(fake_video.sessions.wait_for, len(fake_video.sessions))
+    return session, opened.connection, service
+
+
+async def _end_no_viewer(_session_id, _viewer_id):
+    return True
 
 
 def exchanges_for(call, scope):

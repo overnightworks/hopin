@@ -55,9 +55,11 @@ from webauth.oidc import OidcRefusal
 from hopin.agent.speech_settings import PAGE_LANGUAGE, SpeechService
 from hopin.agent.workload_token import workload_token
 from hopin.participation.sentence_sound import (
+    BYTES_PER_SAMPLE,
     MILLISECONDS_PER_SECOND,
     RenderedSentence,
     SoundChunk,
+    SoundFormat,
     SoundLength,
     SoundPiece,
     SpokenSound,
@@ -162,10 +164,13 @@ class SpeechRenderer:
             if any(error["loc"] == ("instructions",) for error in refusal.errors()):
                 raise StyleUnavailableError from None
             return VoiceFailure.INPUT_REFUSED
-        pieces = self._pieces(items)
+        formats: list[SoundFormat] = []
+        pieces = self._pieces(items, formats)
         first = await anext(pieces)
+        if isinstance(first, VoiceFailure):
+            return first
         # The client ends a stream with a length only after a chunk.
-        return first if isinstance(first, VoiceFailure) else RenderedSentence(cast("SoundChunk", first), pieces)
+        return RenderedSentence(cast("SoundChunk", first), pieces, formats[0])
 
     @property
     def _bounds(self) -> SpeakingBounds:
@@ -177,9 +182,12 @@ class SpeechRenderer:
             return VoiceFailure.WORKLOAD_TOKEN_REFUSED
         return workload.get_secret_value()
 
-    async def _pieces(self, items: Generator[MarkedPreferenceStreamItem]) -> AsyncGenerator[SoundPiece]:
+    async def _pieces(
+        self, items: Generator[MarkedPreferenceStreamItem], formats: list[SoundFormat]
+    ) -> AsyncGenerator[SoundPiece]:
         """The stream's chunks and the marks that follow them, read in one worker thread as they arrive, and its
-        end: the sound's length, or the failure that broke it off."""
+        end: the sound's length, or the failure that broke it off. The format of the sound, read from its first chunk,
+        is in `formats` before that chunk is yielded."""
         arrived: asyncio.Queue[MarkedPreferenceStreamItem | Exception] = asyncio.Queue()
         stopped = threading.Event()
         loop = asyncio.get_running_loop()
@@ -196,6 +204,8 @@ class SpeechRenderer:
                 if isinstance(item, Exception):
                     raise item
                 if isinstance(item, SpokenChunk):
+                    if not formats:
+                        formats.append(_format_of(item))
                     yield SoundChunk(item.wav, item.seconds)
                 elif isinstance(item, SentenceMarks):
                     yield _voice_sentence_marks(item)
@@ -217,6 +227,12 @@ class SpeechRenderer:
             # A refusal comes before any sound, so only a sentence's first piece raises.
             raise StyleUnavailableError
         return _failure_of(ending)
+
+
+def _format_of(first: SpokenChunk) -> SoundFormat:
+    # The client may hold back the first byte of a split sample, so the header is the even part of what is no sample.
+    header_bytes = len(first.wav) - len(first.pcm)
+    return SoundFormat(first.sample_rate, header_bytes - header_bytes % BYTES_PER_SAMPLE)
 
 
 def _voice_sentence_marks(marks: SentenceMarks) -> VoiceSentenceMarks:

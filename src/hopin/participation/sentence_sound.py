@@ -22,6 +22,8 @@ if TYPE_CHECKING:
     from hopin.participation.voice import StoredVoice
 
 MILLISECONDS_PER_SECOND: Final = 1000
+BYTES_PER_SAMPLE: Final = 2
+"""The bytes of one sample of a sentence's sound, which is PCM16 mono."""
 SOUND_IPA_MAX_CODE_POINTS: Final = 16
 SOUNDS_MAX_PER_SENTENCE: Final = 4096
 
@@ -175,12 +177,21 @@ class ArrivedSound:
 
 
 @dataclass(frozen=True)
+class SoundFormat:
+    """What it takes to read a sentence's sound as samples: their rate, and the bytes of header before the first one."""
+
+    sample_rate: int
+    header_bytes: int
+
+
+@dataclass(frozen=True)
 class RenderedSentence:
-    """A sentence whose sound has begun: its first chunk, and the pieces after it, which end with the sound's length or
-    the failure that broke it off. Closing `rest` ends the rendering."""
+    """A sentence whose sound has begun: its first chunk, the format of the sound, and the pieces after that chunk,
+    which end with the sound's length or the failure that broke it off. Closing `rest` ends the rendering."""
 
     first: SoundChunk
     rest: AsyncGenerator[SoundPiece] = field(repr=False)
+    sound_format: SoundFormat
 
 
 async def fill(

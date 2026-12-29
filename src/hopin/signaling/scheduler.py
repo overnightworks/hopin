@@ -55,6 +55,8 @@ class DeadlineKind(StrEnum):
     INVITATION = "invitation"
     SENTENCE_END = "sentence_end"
     HOLD_REPORTS = "hold_reports"
+    FACE_CLEAR = "face_clear"
+    FACE_ROOM = "face_room"
     LOOK_ANSWER = "look_answer"
     THINKING = "thinking"
     WINDOW_RECOVERY = "window_recovery"

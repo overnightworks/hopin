@@ -1,7 +1,8 @@
 """The video service on a loopback port, and the TURN provider its sessions are handed a credential from, on
-`video_client`'s types: `GET /health`, the session upgrade of WIRE-2 to WIRE-4 and WIRE-7 and the viewer calls of WIRE-9
-and WIRE-20, all on one port. It records each session's headers and client events and each viewer call, says what a test
-scripts, and refuses an upgrade or a viewer call or holds one back when a test asks it to.
+`video_client`'s types: `GET /health`, the session upgrade of WIRE-2 to WIRE-7 and the viewer calls of WIRE-9 and
+WIRE-20, all on one port. It records each session's headers and client messages, text and sound, and each viewer call,
+holds a session's sentences to the service's rules (WIRE-5, WIRE-6), says what a test scripts, and refuses an upgrade or
+a viewer call or holds one back when a test asks it to.
 """
 
 import json
@@ -17,7 +18,21 @@ from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
-from video_client.session_wire import SessionCreated, SessionInfo, SessionUpdated, error_event
+from video_client.session_wire import (
+    BYTES_PER_SAMPLE,
+    ClientEventError,
+    OutputAudioBufferCleared,
+    OutputAudioBufferStarted,
+    OutputAudioBufferStopped,
+    SentenceEnd,
+    SentenceStart,
+    SessionCreated,
+    SessionInfo,
+    SessionUpdate,
+    SessionUpdated,
+    error_event,
+    parse_client_event,
+)
 from video_client.wire import (
     HEALTH_PATH,
     LOCATION_HEADER,
@@ -156,16 +171,112 @@ class _Port(socketserver.ThreadingTCPServer):
         self.websockets = websockets
 
 
+class _SessionEndedError(Exception):
+    """A client message the service ends the session for, with the code of its `error` event."""
+
+    def __init__(self, code: RefusalCode) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass
+class _Queued:
+    rate: int
+    samples: int = 0
+    # The samples whose frames have not left.
+    waiting: int = 0
+
+
+class _Sentences:
+    """The sentences queued on one session, the open one among them, under the service's rules (WIRE-5, WIRE-6)."""
+
+    def __init__(self, limit_seconds: float) -> None:
+        self._limit_seconds = limit_seconds
+        self._queued: dict[str, _Queued] = {}
+        self._open: str | None = None
+        self._lock = threading.Lock()
+
+    def take(self, message: str | bytes) -> list[ServerEvent]:
+        """What the service answers the client's message after `session.update` with."""
+        with self._lock:
+            if isinstance(message, bytes):
+                self._sound(message)
+                return []
+            try:
+                event = parse_client_event(message)
+            except ClientEventError:
+                raise _SessionEndedError(RefusalCode.INVALID_REQUEST) from None
+            match event:
+                case SentenceStart():
+                    self._start(event)
+                case SentenceEnd():
+                    self._end(event)
+                case SessionUpdate():
+                    raise _SessionEndedError(RefusalCode.INVALID_REQUEST)
+                case _:
+                    return self._clear()
+            return []
+
+    def stop(self, sentence: str) -> int:
+        """The sentence's last frame left: it is queued no longer; its whole audio in milliseconds."""
+        with self._lock:
+            queued = self._queued.pop(sentence)
+            return round(queued.samples / queued.rate * 1000)
+
+    def play(self, seconds: float) -> None:
+        """The frames of `seconds` of the queued audio left, in the order the sentences were queued."""
+        with self._lock:
+            for queued in self._queued.values():
+                left = min(queued.waiting, round(seconds * queued.rate))
+                queued.waiting -= left
+                seconds -= left / queued.rate
+
+    def _start(self, event: SentenceStart) -> None:
+        if self._open is not None or event.sentence in self._queued:
+            raise _SessionEndedError(RefusalCode.INVALID_REQUEST)
+        self._queued[event.sentence] = _Queued(event.format.rate)
+        self._open = event.sentence
+
+    def _sound(self, pcm: bytes) -> None:
+        if self._open is None or len(pcm) % BYTES_PER_SAMPLE:
+            raise _SessionEndedError(RefusalCode.INVALID_REQUEST)
+        self._queued[self._open].samples += len(pcm) // BYTES_PER_SAMPLE
+        self._queued[self._open].waiting += len(pcm) // BYTES_PER_SAMPLE
+        if sum(queued.waiting / queued.rate for queued in self._queued.values()) > self._limit_seconds:
+            raise _SessionEndedError(RefusalCode.TOO_LARGE)
+
+    def _end(self, event: SentenceEnd) -> None:
+        if self._open != event.sentence or not self._queued[event.sentence].samples:
+            raise _SessionEndedError(RefusalCode.INVALID_REQUEST)
+        self._open = None
+
+    def _clear(self) -> list[ServerEvent]:
+        dropped, self._queued, self._open = list(self._queued), {}, None
+        return [OutputAudioBufferCleared(response_id=sentence, audio_end_ms=0) for sentence in dropped]
+
+
+@dataclass
+class _Settle:
+    """Take every message that has arrived, then hear from the app that it has what was said to it before."""
+
+    done: threading.Event = field(default_factory=threading.Event)
+
+
 @dataclass
 class Session:
     """One session as the service saw it: what the app sent and when it ended."""
 
     headers: dict[str, str] = field(repr=False)
     look: str
-    client_messages: list[str] = field(default_factory=list)
+    transport: socket.socket = field(repr=False)
+    sentences: _Sentences = field(repr=False)
+    # Held by the connection's reading thread between two reads of the socket.
+    reading: threading.Lock = field(repr=False)
+    client_messages: list[str | bytes] = field(default_factory=list)
+    refused_as: RefusalCode | None = None
     closed: threading.Event = field(default_factory=threading.Event)
     close_code: int | None = None
-    _outgoing: queue.Queue[ServerEvent | str | bytes | None] = field(default_factory=queue.Queue)
+    _outgoing: queue.Queue[ServerEvent | str | bytes | _Settle | None] = field(default_factory=queue.Queue)
     _arrived: threading.Condition = field(default_factory=threading.Condition)
 
     def say(self, message: ServerEvent | str | bytes) -> None:
@@ -176,11 +287,37 @@ class Session:
         """Send the app an `error` event, as the service does before it closes a failed session."""
         self.say(error_event(code))
 
+    def play_started(self, sentence: str) -> None:
+        """Say that the sentence's first frame left."""
+        self.say(OutputAudioBufferStarted(response_id=sentence))
+
+    def play_stopped(self, sentence: str) -> None:
+        """Say that the sentence's last frame left."""
+        self.say(OutputAudioBufferStopped(response_id=sentence, audio_end_ms=self.sentences.stop(sentence)))
+
+    def settle(self) -> None:
+        """Wait until every message the app's connection had sent is in `client_messages`, and every event said before
+        is at the app."""
+        step = _Settle()
+        self._outgoing.put(step)
+        assert step.done.wait(WAIT_SECONDS), "the service did not settle"
+
+    def stop_reading(self) -> None:
+        """Read nothing more from the app until `read_again`, so what it sends fills its buffers."""
+        self.reading.acquire()
+
+    def read_again(self) -> None:
+        self.reading.release()
+
+    def drop(self) -> None:
+        """Cut the connection from the service's side, with no closing handshake."""
+        self.transport.shutdown(socket.SHUT_RDWR)
+
     def hang_up(self) -> None:
         """End the connection from the service's side, in order."""
         self._outgoing.put(None)
 
-    def next_outgoing(self) -> ServerEvent | str | bytes | None:
+    def next_outgoing(self) -> ServerEvent | str | bytes | _Settle | None:
         """The next thing to send the app, `None` for the hang-up; `queue.Empty` when nothing waits."""
         return self._outgoing.get_nowait()
 
@@ -190,10 +327,16 @@ class Session:
     def is_closed(self) -> bool:
         return self.closed.is_set()
 
-    def received(self, message: str) -> None:
+    def received(self, message: str | bytes) -> None:
         with self._arrived:
             self.client_messages.append(message)
             self._arrived.notify_all()
+
+    def wait_for_messages(self, number: int) -> list[str | bytes]:
+        """The app's messages once `number` of them arrived, the `session.update` among them."""
+        with self._arrived:
+            assert self._arrived.wait_for(lambda: len(self.client_messages) >= number, WAIT_SECONDS), "too few came"
+            return list(self.client_messages)
 
     def header(self, name: str) -> str:
         """The header the app upgraded with, however the app cased its name."""
@@ -207,23 +350,30 @@ class Session:
 
 
 class _Connection(ServerConnection):
-    """A connection that sends its close frame only while `closing` is set."""
+    """A connection that sends what follows the app's close frame only while `closing` is set, and sets
+    `close_received` once that frame has arrived."""
 
-    def __init__(self, closing: threading.Event, *arguments: Any, **options: Any) -> None:
+    def __init__(
+        self, closing: threading.Event, close_received: threading.Event, *arguments: Any, **options: Any
+    ) -> None:
         self._closing = closing
+        self._close_received = close_received
         super().__init__(*arguments, **options)
 
     def send_data(self) -> None:
-        if self.protocol.state is State.CLOSING:
+        if self.protocol.state is State.CLOSING and self.protocol.close_rcvd is not None:
+            self._close_received.set()
             assert self._closing.wait(WAIT_SECONDS), "a close was held for good"
         super().send_data()
 
 
 class FakeVideo:
     """The service: `sessions` fills as the app upgrades; `health_status` answers `GET /health`; `refusal` answers the
-    next upgrades over HTTP; a clear `health_open`, `opening` or `closing` holds that answer back, the last one the
-    answer to a close, and with `updates` off the service never answers `session.update`, and otherwise it answers with
-    `update_reply`. A session is named `session_id` when that is set.
+    next upgrades over HTTP; a clear `health_open` or `opening` holds that answer back, a clear `closing` what follows
+    the app's close frame (the answer to its close, or the end of the TCP connection after the service's hang-up), and
+    `close_received` says that frame has arrived; with `updates` off the service never answers `session.update`, and
+    otherwise it answers with `update_reply`. A session is named `session_id` when that is set and takes
+    `max_queued_audio_seconds` of sound.
 
     `offers` and `ends` fill with the viewer calls. A clear `adding` or `ending` holds the answer to a POST or a DELETE
     back; `add_reply` and `end_reply` replace the service's own answer, which grants the viewer or ends it."""
@@ -245,7 +395,9 @@ class FakeVideo:
         self.opening.set()
         self.closing = threading.Event()
         self.closing.set()
+        self.close_received = threading.Event()
         self.session_id: str | None = None
+        self.max_queued_audio_seconds = 2.0
         self.offers = Arrivals[ViewerOfferReceived](WAIT_SECONDS)
         self.ends = Arrivals[ViewerEndReceived](WAIT_SECONDS)
         self.adding = threading.Event()
@@ -269,7 +421,9 @@ class FakeVideo:
             0,
             process_request=self._answer,
             logger=_QUIET,
-            create_connection=partial(_Connection, self.closing),
+            # A session that stops reading has taken the head of a large message, which must not end it.
+            max_size=None,
+            create_connection=partial(_Connection, self.closing, self.close_received),
         )
         self._port = _Port(self, self._server)
         # Connections come in on `_port`; serving its own socket, which nothing dials, is what lets `shutdown` return.
@@ -336,15 +490,20 @@ class FakeVideo:
 
     def _converse(self, connection: ServerConnection) -> None:
         look = parse_qs(urlsplit(connection.request.path).query)[LOOK_PARAM][0]
-        session = Session(dict(connection.request.headers.items()), look)
+        session = Session(
+            dict(connection.request.headers.items()),
+            look,
+            connection.socket,
+            _Sentences(self.max_queued_audio_seconds),
+            connection.recv_flow_control,
+        )
         self.sessions.arrive(session)
         session_id = self.session_id or f"service-session-{len(self.sessions)}"
         try:
-            connection.send(
-                SessionCreated(
-                    session=SessionInfo(id=session_id, look=look, video=PICTURE, max_queued_audio_seconds=2.0)
-                ).model_dump_json()
-            )
+            limit = self.max_queued_audio_seconds
+            info = SessionInfo(id=session_id, look=look, video=PICTURE, max_queued_audio_seconds=limit)
+            # `json.dumps` writes a limit that is not finite, which the model's own dump turns into `null`.
+            connection.send(json.dumps(SessionCreated(session=info).model_dump()))
             self._serve(connection, session)
         except ConnectionClosed:
             pass
@@ -362,13 +521,45 @@ class FakeVideo:
             if outgoing is None:
                 connection.close()
                 return
+            if isinstance(outgoing, _Settle):
+                if not self._take_arrived(connection, session):
+                    return
+                assert connection.ping().wait(WAIT_SECONDS), "the app answered no ping"
+                outgoing.done.set()
+                continue
             if outgoing != "":
                 connection.send(outgoing if isinstance(outgoing, str | bytes) else outgoing.model_dump_json())
             try:
                 message = connection.recv(timeout=POLL_SECONDS)
             except TimeoutError:
                 continue
-            session.received(message if isinstance(message, str) else message.decode())
+            if not self._take(connection, session, message):
+                return
             if self.updates and not answered:
                 answered = True
                 connection.send(self.update_reply.model_dump_json())
+
+    def _take_arrived(self, connection: ServerConnection, session: Session) -> bool:
+        while True:
+            try:
+                message = connection.recv(timeout=0)
+            except TimeoutError:
+                return True
+            if not self._take(connection, session, message):
+                return False
+
+    @staticmethod
+    def _take(connection: ServerConnection, session: Session, message: str | bytes) -> bool:
+        """Record the app's message and answer it under the service's rules; whether the session goes on."""
+        session.received(message)
+        if len(session.client_messages) > 1:
+            try:
+                answers = session.sentences.take(message)
+            except _SessionEndedError as ended:
+                session.refused_as = ended.code
+                connection.send(error_event(ended.code).model_dump_json())
+                connection.close()
+                return False
+            for answer in answers:
+                connection.send(answer.model_dump_json())
+        return True

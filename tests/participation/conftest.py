@@ -16,7 +16,6 @@ from hopin.agent.hearing import MemberHearingRecord
 from hopin.participation.feature import Participation
 from hopin.participation.figures import TileLooks
 from hopin.participation.hearing import Hearing
-from hopin.participation.sentence_clock import AT_ONCE
 from hopin.participation.video_looks import VideoLooks
 from hopin.signaling.handler import SignalingHandler
 from tests.participation.support import scene_fixtures
@@ -25,11 +24,9 @@ from tests.participation.support.figures import figure_url, ok
 from tests.participation.support.own_accounts import OWNER, GroupReadLog, HeldRead, WallClock
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import OpenedHops, RecordedVoices
-from tests.participation.support.video_scene import ESTABLISHED, OTHER
 from tests.signaling.support.browsers import host_and_guest
 from tests.support.agent_speak import speak
 from tests.support.callers import callers_of
-from tests.support.fake_video import FakeVideo
 from tests.support.signaling_fakes import (
     HeldHearingFake,
     RecordingDeadlines,
@@ -42,6 +39,7 @@ adding_call = scene_fixtures.adding_call
 call_feature = scene_fixtures.call_feature
 fake_speech = scene_fixtures.fake_speech
 fake_speech_hearing = scene_fixtures.fake_speech_hearing
+fake_video = scene_fixtures.fake_video
 figure_origin = scene_fixtures.figure_origin
 figure_sources = scene_fixtures.figure_sources
 figure_transport = scene_fixtures.figure_transport
@@ -152,15 +150,6 @@ def hears(request):
 
 
 @pytest.fixture
-def fake_video():
-    """The video service on a loopback port, with two looks ready; a module about video names it as `video_service`."""
-    service = FakeVideo({ESTABLISHED: True, OTHER: True})
-    service.start()
-    yield service
-    service.stop()
-
-
-@pytest.fixture
 def openings_started(monkeypatch):
     """One permit per opening that has passed its health read, after which it asks for its token in the same turn of
     the app's loop."""
@@ -213,8 +202,8 @@ def features_before_participation():
 
 @pytest.fixture
 def sentence_clock():
-    """The clock of the agents' sentences, the one that answers now unless a module names its own."""
-    return AT_ONCE
+    """The clock of the agents' sentences: participation's own unless a module names one."""
+    return
 
 
 @pytest.fixture

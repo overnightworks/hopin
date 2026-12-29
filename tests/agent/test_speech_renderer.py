@@ -18,6 +18,7 @@ from hopin.agent.speaking import SPEECH_STREAM, SpeechRenderer
 from hopin.agent.speech_settings import SpeechService
 from hopin.participation.sentence_sound import (
     SoundChunk,
+    SoundFormat,
     SoundLength,
     SpokenSound,
     VoiceSentenceMarks,
@@ -169,3 +170,27 @@ async def test_call_442_each_chunk_says_how_long_it_plays(fake_speech):
     chunks = [rendered.first] + [piece async for piece in rendered.rest if isinstance(piece, SoundChunk)]
 
     assert [(chunk.audio, chunk.seconds) for chunk in chunks] == list(zip(parts, (0.05, 0.05), strict=True))
+
+
+WAV_HEADER = bytes(44)
+
+
+@pytest.mark.parametrize(
+    ("wav", "pcm"),
+    [
+        pytest.param(WAV_HEADER, b"", id="a-first-chunk-of-the-header-alone"),
+        pytest.param(WAV_HEADER + b"abc", b"ab", id="a-first-chunk-that-splits-a-sample"),
+    ],
+)
+async def test_the_format_of_a_sentences_sound_is_read_from_its_first_chunk(wav, pcm):
+    def stream_of_two_chunks(*_arguments, **_named):
+        yield SpokenChunk(wav, pcm=pcm, sample_rate=22050)
+        yield SpokenChunk(b"later", pcm=b"late", sample_rate=22050)
+        yield PastDeadline()
+
+    renderer = renderer_of(stream_of_two_chunks)
+
+    rendered = await renderer.stream("Guten Tag", "person-token", Language.DE, (VoiceId.THORSTEN,))
+    await rendered.rest.aclose()
+
+    assert rendered.sound_format == SoundFormat(sample_rate=22050, header_bytes=len(WAV_HEADER))

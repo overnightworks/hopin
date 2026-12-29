@@ -608,7 +608,7 @@ class TestAnAcceptWhoseAgentHoldsNoPlace:
     def test_call_81_no_open_starts_for_an_accept_after_which_the_agent_is_no_longer_joined(self):
         """CALL-81."""
         scheduler = ManualScheduler()
-        participation = SimpleNamespace(video_looks=VideoLooks(Places(), None))
+        participation = SimpleNamespace(video_looks=VideoLooks(Places(), None, None))
         tokens = HearingTokens(
             (VIDEO_SCOPE,),
             kind=DeadlineKind.VIDEO_LEASE,
