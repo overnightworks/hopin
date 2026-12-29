@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SIGNAL_TYPE } from "#lib/wire.ts";
 import { ME, installedParticipation, joined } from "./page.fixture.ts";
 import { PARTICIPATION_SIGNAL, VIDEO_END } from "./wire.ts";
@@ -11,6 +11,29 @@ vi.hoisted(() => {
 
 const VIDEO = "/api/participation/video/a1";
 const AGENT_TILE = "agent-a1";
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+/** The document turns hidden, or visible again. */
+function turnsHidden(hidden: boolean) {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+    document.dispatchEvent(new Event("visibilitychange"));
+}
+
+/** What the page has told the server of which faces somebody can see, in order: the signal and the agent. */
+function reportsOfSight(page: { sent: unknown[] }) {
+    return (page.sent as { type: PARTICIPATION_SIGNAL; agent_id: string }[])
+        .filter(
+            ({ type }) =>
+                type === PARTICIPATION_SIGNAL.AGENT_VIDEO_SHOWN || type === PARTICIPATION_SIGNAL.AGENT_VIDEO_HIDDEN,
+        )
+        .map(({ type, agent_id }) => [type, agent_id]);
+}
+
+const shownOf = (agentId: string) => [PARTICIPATION_SIGNAL.AGENT_VIDEO_SHOWN, agentId];
+const hiddenOf = (agentId: string) => [PARTICIPATION_SIGNAL.AGENT_VIDEO_HIDDEN, agentId];
 
 async function seatedWithFace() {
     const page = await installedParticipation();
@@ -102,5 +125,73 @@ describe("an agent's video face", () => {
                 (frame) => (frame as { type: PARTICIPATION_SIGNAL }).type === PARTICIPATION_SIGNAL.AGENT_VIDEO_SHOWN,
             ),
         ).toEqual([{ type: PARTICIPATION_SIGNAL.AGENT_VIDEO_SHOWN, agent_id: "a1" }]);
+    });
+
+    it.each([
+        { name: "no face", agents: [] },
+        { name: "one face", agents: ["a1"] },
+        { name: "two faces", agents: ["a1", "a2"] },
+    ])("CALL-521: reports each drawn face hidden with the tab and shown again with it: $name", async ({ agents }) => {
+        const { page } = await seatedWithFace();
+        page.emit(PARTICIPATION_SIGNAL.AGENT_JOINED, { ...joined("a2"), video: "/api/participation/video/a2" });
+        agents.forEach((agentId) => {
+            page.showVideo(`agent-${agentId}`);
+        });
+        page.sent.length = 0;
+
+        turnsHidden(true);
+        turnsHidden(false);
+
+        expect(reportsOfSight(page)).toEqual([...agents.map(hiddenOf), ...agents.map(shownOf)]);
+    });
+
+    it("CALL-521: reports a face first drawn while the tab is hidden once the tab is visible", async () => {
+        const { page } = await seatedWithFace();
+        turnsHidden(true);
+
+        page.showVideo(AGENT_TILE);
+        const whileHidden = reportsOfSight(page);
+        turnsHidden(false);
+
+        expect([whileHidden, reportsOfSight(page)]).toEqual([[], [shownOf("a1")]]);
+    });
+
+    it("CALL-521: reports no face that ended while the tab was hidden", async () => {
+        const { page } = await seatedWithFace();
+        page.showVideo(AGENT_TILE);
+        turnsHidden(true);
+        page.sent.length = 0;
+
+        page.endVideo(AGENT_TILE, VIDEO_END.CLOSED);
+        turnsHidden(false);
+
+        expect(reportsOfSight(page)).toEqual([]);
+    });
+
+    it("CALL-521: reports a face resumed while the tab was hidden only once it draws itself", async () => {
+        const { page } = await seatedWithFace();
+        page.showVideo(AGENT_TILE);
+        turnsHidden(true);
+        page.turnDown();
+        page.turnLive();
+        page.sent.length = 0;
+
+        turnsHidden(false);
+        const beforeItDraws = reportsOfSight(page);
+        page.showVideo(AGENT_TILE);
+
+        expect([beforeItDraws, reportsOfSight(page)]).toEqual([[], [shownOf("a1")]]);
+    });
+
+    it("CALL-521: reports nothing for the faces of a call that ended", async () => {
+        const { page } = await seatedWithFace();
+        page.showVideo(AGENT_TILE);
+        page.endCall();
+        page.sent.length = 0;
+
+        turnsHidden(true);
+        turnsHidden(false);
+
+        expect(reportsOfSight(page)).toEqual([]);
     });
 });

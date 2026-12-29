@@ -51,7 +51,14 @@ from tests.participation.support.speaking import (
     waiting_to_speak,
     word_marks,
 )
-from tests.participation.support.video_scene import ENDED_EVENT, ViewingSeat, opened_on, shown_report, viewer_routes
+from tests.participation.support.video_scene import (
+    ENDED_EVENT,
+    ViewingSeat,
+    hidden_report,
+    opened_on,
+    shown_report,
+    viewer_routes,
+)
 from tests.signaling.support.browsers import connect
 from tests.support.call_state import fail_next_commit
 from tests.support.settling import until_every_other_task_is_blocked
@@ -893,6 +900,27 @@ async def stops_reading_inside_the_playing_sentence(participation, face, room):
     await stream.ends_after(200)
 
 
+async def hidden_without_a_viewer(call, agent, link, participation, open_face):
+    host = call[0]
+    await host.say(hidden_report(agent.agent_id))
+    return host
+
+
+async def hidden_for_an_agent_of_another_room(call, agent, link, participation, open_face):
+    guest = call[1]
+    other = await link.join("guest")
+    elsewhere = await participation.dial_in(GUEST, room_of(other), "Haydn")
+    await open_face(elsewhere, watcher=None)
+    await guest.say(hidden_report(elsewhere.agent_id))
+    return guest
+
+
+async def hidden_from_no_call(call, agent, link, participation, open_face):
+    stranger = await connect(link, "stranger")
+    await stranger.say(hidden_report(agent.agent_id))
+    return stranger
+
+
 async def attempt_refused(participation, open_face, agent):
     looks = participation.video_looks
     looks.refused(agent, looks.attempt(agent), VideoFailure.BUSY)
@@ -1421,6 +1449,85 @@ class TestTheStartWaitsForTheFace:
 
         assert (answer, start_lines(lines)) == (SpeakStarted.SPOKEN, [])
         assert [task for task in asyncio.all_tasks() if task.get_name() == face_sound.BOUNDING_TASK] == []
+
+    async def test_call_521_a_hidden_seat_does_not_watch_and_watches_again_once_its_page_shows_the_face(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-521."""
+        face = await open_face(agent)
+        first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+        await face.settled()
+
+        await face.seat.reports_hidden()
+
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+        await face.settled()
+        assert not first.done()
+        await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
+        await scheduler.advance(0.25)
+        await face.settled()
+        assert second.done()
+        assert (await second, await face.fed()) == (SpeakStarted.SPOKEN, [whole(pcm("a")), CLEAR])
+        await face.seat.reports_shown()
+        third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
+        await scheduler.advance(0.25)
+        await face.settled()
+        assert not third.done()
+        assert await face.fed() == [whole(pcm("a")), CLEAR, whole(pcm("c"))]
+        third.cancel()
+
+    async def test_call_521_one_of_two_watching_seats_hidden_changes_nothing(
+        self, participation, room, call, agent, open_face, seat_at
+    ):
+        """CALL-521."""
+        face = await open_face(agent)
+        await seat_at(call[0], agent).watches()
+
+        await face.seat.reports_hidden()
+
+        answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+        await face.settled()
+        assert (answer.done(), await face.fed()) == (False, [whole(pcm("a"))])
+        answer.cancel()
+
+    @pytest.mark.parametrize(
+        "reported", [hidden_without_a_viewer, hidden_for_an_agent_of_another_room, hidden_from_no_call]
+    )
+    async def test_call_521_a_hidden_report_that_is_of_no_watcher_is_dropped_without_an_error(
+        self, link, participation, room, call, agent, open_face, reported
+    ):
+        """CALL-521."""
+        face = await open_face(agent)
+
+        reporter = await reported(call, agent, link, participation, open_face)
+
+        answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+        await face.settled()
+        assert (answer.done(), reporter.frames(SignalType.ERROR)) == (False, [])
+        answer.cancel()
+
+    async def test_call_521_a_seat_that_was_hidden_and_resumed_watches_only_from_its_new_viewers_report(
+        self, participation, scheduler, room, call, agent, open_face
+    ):
+        """CALL-521, CALL-517."""
+        host = call[0]
+        face = await open_face(agent, watcher=host)
+        await face.seat.reports_hidden()
+        await host.drop()
+        await host.resume()
+        await host.accept_resumption()
+        await face.seat.reports_shown()
+
+        first = await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+
+        assert (first, await face.fed()) == (SpeakStarted.SPOKEN, [])
+        await face.seat.watches()
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+        await scheduler.advance(0.25)
+        await face.settled()
+        assert not second.done()
+        second.cancel()
 
     async def test_call_508_after_the_playout_ran_dry_no_more_than_half_the_limit_goes_before_the_first_frame_left(
         self, participation, scheduler, room, agent, open_face
