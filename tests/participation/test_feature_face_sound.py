@@ -883,6 +883,12 @@ async def stops_reading_inside_the_playing_sentence(participation, face, room):
     await stream.ends_after(200)
 
 
+async def sent_of_the_last_sentence(face):
+    """The seconds the service took of the last sentence sent to it."""
+    sound, _ended = (await face.fed())[-1]
+    return seconds_of(sound)
+
+
 async def ends_with_no_sample(stream):
     await stream.ends_after(0)
 
@@ -1032,6 +1038,70 @@ class TestTheStartWaitsForTheFace:
         assert await face.fed() == [whole(pcm("a")), CLEAR]
         assert start_lines(lines) == [("cancelled", None, True)]
         assert (face.looks.video_of(agent) is not None, lines.events(ENDED_EVENT)) == (True, [])
+
+    async def test_call_508_after_the_playout_ran_dry_no_more_than_half_the_limit_goes_before_the_first_frame_left(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-508."""
+        face = await open_face(agent, 2.0)
+        first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+        await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
+        await played(scheduler, face, 1.0)
+
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b", 3.0)), room_id=room)
+        await face.settled()
+        await scheduler.advance(1.2)
+
+        assert await sent_of_the_last_sentence(face) == pytest.approx(1.0)
+        await face.play_started(1)
+        assert await second is SpeakStarted.SPOKEN
+        await played(scheduler, face, 0.5)
+        assert await sent_of_the_last_sentence(face) == pytest.approx(1.5)
+
+    async def test_call_508_what_a_sentence_sent_before_the_pause_does_not_count_as_played_until_it_started(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-508."""
+        face = await open_face(agent, 2.0)
+        first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+        await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
+        stream = StreamedSentence(HEADER)
+        second = await waiting_to_speak(participation, "Zwei", stream.render, room_id=room)
+        await stream.chunk(pcm("b", 0.05))
+        await played(scheduler, face, 1.0)
+
+        await stream.chunk(pcm("c", 3.0))
+        await face.settled()
+        await scheduler.advance(1.2)
+
+        assert await sent_of_the_last_sentence(face) == pytest.approx(1.0)
+        second.cancel()
+
+    async def test_call_508_the_first_frame_of_an_earlier_sentence_does_not_count_for_a_later_one(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-508."""
+        face = await open_face(agent, 2.0)
+        first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+        await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b", 0.9)), room_id=room)
+        stream = StreamedSentence(HEADER)
+        third = await waiting_to_speak(participation, "Drei", stream.render, room_id=room)
+        await played(scheduler, face, 0.2)
+        # The face is behind: the second has not started, and by the count all that was sent has played.
+        await scheduler.advance(1.0)
+        await stream.chunk(pcm("c", 3.0))
+        await face.settled()
+
+        await face.play_started(1)
+        assert await second is SpeakStarted.SPOKEN
+        await scheduler.advance(0.6)
+
+        assert await sent_of_the_last_sentence(face) == pytest.approx(1.0)
+        third.cancel()
 
 
 async def reports_the_end(seat):

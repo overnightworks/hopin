@@ -75,10 +75,11 @@ class _Answered(StrEnum):
 @dataclass
 class _Handed:
     """A sentence of a chain: the sentence while sound of it is left to send, the id its sound went out under, none
-    while none did, and whether the service said that its first and its last frame left."""
+    while none did, the seconds of it sent, and whether the service said that its first and its last frame left."""
 
     sentence: QueuedSentence | None
     wire_id: str | None = None
+    sent: float = 0.0
     started: bool = False
     stopped: bool = False
 
@@ -91,27 +92,41 @@ class _Handed:
 @dataclass
 class _Chain:
     """The sentences handed to the session since its last clear, by their voice's id in the floor's order, the one the
-    last start asked for, the clear a hold owes, and the playout: the seconds sent before the service said that a first
-    frame left, then the moment the last sent sample has played."""
+    last start asked for, the clear a hold owes, and the playout: while it waits for the word that the first frame of
+    one of them left, the seconds sent that have not played; after that word, the moment the last sent sample has
+    played."""
 
     handed: dict[str, _Handed] = field(default_factory=dict)
     asked: str = ""
     clear_at: _ClearAt | None = None
+    awaited: _Handed | None = None
     unplayed: float = 0.0
     plays_until: float | None = None
 
-    def ahead(self, now: float) -> float:
-        """The seconds of the sent sound that have not played at `now`; none of them plays before a first frame left."""
+    def ahead(self, handed: _Handed, rate: int, now: float) -> int:
+        """The samples of the sent sound that have not played at `now`, asked before more sound of `handed` goes.
+        Where none is left and the service has not said that `handed` started, its face is behind the count: the
+        playout waits for that word, and what was sent of it counts as not played."""
+        ahead = self._seconds_ahead(now)
+        if not handed.started and not round(ahead * rate):
+            self.awaited, self.unplayed, self.plays_until = handed, handed.sent, None
+            ahead = handed.sent
+        return round(ahead * rate)
+
+    def _seconds_ahead(self, now: float) -> float:
         return self.unplayed if self.plays_until is None else max(self.plays_until - now, 0.0)
 
-    def sent(self, seconds: float, now: float) -> None:
+    def sent(self, handed: _Handed, seconds: float, now: float) -> None:
+        handed.sent += seconds
         if self.plays_until is None:
             self.unplayed += seconds
         else:
             self.plays_until = max(self.plays_until, now) + seconds
 
-    def started(self, now: float) -> None:
-        if self.plays_until is None:
+    def started(self, handed: _Handed, now: float) -> None:
+        """The service said that the first frame of `handed` left."""
+        handed.started = True
+        if handed is self.awaited and self.plays_until is None:
             self.plays_until = now + self.unplayed
 
     def stopped_before(self, voice_id: str) -> bool:
@@ -319,8 +334,7 @@ class _Feed:
         if handed is None:
             return
         if isinstance(playback, SentenceStarted):
-            handed.started = True
-            chain.started(self._deadlines.now())
+            chain.started(handed, self._deadlines.now())
             self._room_changed.set()
             if self._wait is not None and self._wait.head is handed:
                 self._answer(_Answered.STARTED)
@@ -349,24 +363,24 @@ class _Feed:
             async for arrived in _sound_past_header(sentence):
                 sound += arrived
                 while samples := len(sound) // BYTES_PER_SAMPLE:
-                    size = await self._room_for(chain, rate, samples) * BYTES_PER_SAMPLE
+                    size = await self._room_for(chain, handed, rate, samples) * BYTES_PER_SAMPLE
                     piece = bytes(sound[:size])
                     del sound[:size]
                     if handed.wire_id is None:
                         handed.wire_id = secrets.token_urlsafe(WIRE_ID_BYTES)
                         await self._session.start_sentence(handed.wire_id, rate, sentence.traceparent)
-                    chain.sent(size / BYTES_PER_SAMPLE / rate, self._deadlines.now())
+                    chain.sent(handed, size / BYTES_PER_SAMPLE / rate, self._deadlines.now())
                     await self._session.send_sound(piece)
         handed.sentence = None
         if handed.wire_id is not None:
             await self._session.end_sentence(handed.wire_id)
 
-    async def _room_for(self, chain: _Chain, rate: int, samples: int) -> int:
-        """How many of the `samples` may go now, once a good part of them may: the sent sound stays no further ahead of
-        the playout than half the session's limit."""
+    async def _room_for(self, chain: _Chain, handed: _Handed, rate: int, samples: int) -> int:
+        """How many of the `samples` of `handed` may go now, once a good part of them may: the sent sound stays no
+        further ahead of the playout than half the session's limit."""
         half = max(int(self._session.max_queued_audio_seconds / 2 * rate), 1)
         wanted = min(samples, max(half // 2, 1))
-        while (room := half - round(chain.ahead(self._deadlines.now()) * rate)) < wanted:
+        while (room := half - chain.ahead(handed, rate, self._deadlines.now())) < wanted:
             self._room_changed.clear()
             if chain.plays_until is not None:
                 self._deadlines.set(DeadlineKind.FACE_ROOM, self._agent.agent_id, (wanted - room) / rate)
