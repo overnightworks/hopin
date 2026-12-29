@@ -1625,8 +1625,9 @@ class TestTheStartWaitsForTheFace:
         # The face is behind: the second has not started, and by the count all that was sent has played.
         await scheduler.advance(1.0)
         await stream.chunk(pcm("c", 3.0))
-        await face.settled()
 
+        # The second one's unplayed sound leaves the third no room, so the second is still the last the service took.
+        assert await sent_of_the_last_sentence(face) == pytest.approx(0.9)
         await face.play_started(1)
         assert await second is SpeakStarted.SPOKEN
         # The second sentence plays to its end by the count.
