@@ -1,8 +1,0 @@
-claim_id = "87e2fca532cd4fefab7fa32cf9cd2088"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "61374f0adc6e0776358ee613c107958a556ea0e8"
-branch = "claude/issue-1734-a-test-pods-port-is-its-own"
-scope = ["tests/stores"]
-opened_commit = "e58c5e37826965ae9293e2a9cfb9127e45bf3934"
-whole_reason = "The pick and the bind are one hand-over; both copies of the pick share it."
