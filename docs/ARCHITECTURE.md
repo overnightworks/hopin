@@ -134,7 +134,7 @@ sequenceDiagram
     H-->>G: the line in the agent's chat window (MCP resource)
 ```
 
-Caption: from the `agent/` and `participation/` packages. The video service gets the sentences only while a seat shows the face, one already handed over then whole (CALL-506, CALL-517), in the order they play, ahead of the playout by no more than half its session's limit, and a clear at a stop or a hold (CALL-506 to CALL-511).
+Caption: from the `agent/` and `participation/` packages. The video service gets the sentences only while a seat shows the face, one already handed over then whole (CALL-506, CALL-517, CALL-518), in the order they play, ahead of the playout by no more than half its session's limit, and a clear at a stop or a hold (CALL-506 to CALL-511).
 
 The rules of a room (host, lock, resume window, host grace, stage table, quiz run, hearing hop, speaking queue) are in [docs/call.md](call.md). The frames are in `src/hopin/signaling/__init__.py`; the limits are constants in `config/constants.py`.
 

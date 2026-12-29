@@ -951,7 +951,7 @@ class TestWhoWatches:
     async def test_call_517_the_only_watching_seat_goes_and_only_the_handed_sentences_are_fed(
         self, link, participation, scheduler, room, agent, open_face, stops_watching
     ):
-        """CALL-506, CALL-517."""
+        """CALL-506, CALL-517, CALL-518."""
         face = await open_face(agent, watcher=await link.join("watcher", room))
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
@@ -1061,10 +1061,10 @@ class TestWhoWatches:
 
         assert await face.fed() == []
 
-    async def test_call_506_a_sentence_going_out_in_pieces_when_the_last_watcher_goes_is_still_sent_whole(
+    async def test_call_518_a_sentence_going_out_in_pieces_when_the_last_watcher_goes_is_still_sent_whole(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-506."""
+        """CALL-518."""
         face = await open_face(agent, 0.4)
         sound = pcm("a", 1.0)
         await speak(participation, "Eins", room_id=room, render=voiced(sound))
@@ -1112,10 +1112,10 @@ class TestWhoWatches:
         assert await face.fed() == [whole(pcm("a")), whole(pcm("b")), whole(pcm("c"))]
         third.cancel()
 
-    async def test_call_506_a_start_with_nobody_watching_clears_once_and_a_later_watched_start_feeds_again(
+    async def test_call_518_a_start_with_nobody_watching_clears_once_and_a_later_watched_start_feeds_again(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-506."""
+        """CALL-518."""
         face = await open_face(agent)
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         await face.seat.reports_the_end()
