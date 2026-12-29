@@ -45,6 +45,7 @@ import {
     onSessionLive,
     isLive,
     onSessionDown,
+    onConnectionLost,
     onSessionLost,
     sendFeatureFrame,
 } from "#lib/call/signaling.ts";
@@ -253,7 +254,7 @@ function registerSessionHandlers() {
         showEnd(endKindOfClosedRoom(frame.reason), frame);
     });
     on(SIGNAL_TYPE.ERROR, (frame) => {
-        const refusal = endKindOfRefusal(frame.reason);
+        const refusal = endKindOfRefusal(frame.reason, { wasInCall: state.inCall });
         if (refusal === null) {
             console.error("Call error", frame.reason, frame.message);
             setStatus(words["call.unexpectedError"], "error");
@@ -275,6 +276,10 @@ export function startUp() {
     onSessionLost(() => {
         removeAllPeers();
         for (const hook of sessionLostHooks) hook();
+    });
+    onConnectionLost(() => {
+        tearDownCall();
+        showEnd(END_KIND.CONNECTION_LOST);
     });
     onSessionDown(() => {
         for (const hook of sessionDownHooks) hook();

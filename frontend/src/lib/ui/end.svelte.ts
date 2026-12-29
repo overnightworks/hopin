@@ -8,6 +8,8 @@ import { words } from "#lib/words.ts";
 export enum END_KIND {
     HOST_GONE = "host_gone",
     ENDED_BY_HOST = "ended_by_host",
+    ENDED_MEANWHILE = "ended_meanwhile",
+    CONNECTION_LOST = "connection_lost",
     LEFT = "left",
     HOST_LEFT = "host_left",
     EXPIRED = "expired",
@@ -59,6 +61,19 @@ const END_VIEWS: Record<END_KIND, EndView> = {
         text: ({ host_name }) =>
             host_name ? words["end.endedByHostNamedText"]({ name: host_name }) : words["end.endedByHostUnnamedText"],
         actions: [END_ACTION.HOME],
+    },
+    [END_KIND.ENDED_MEANWHILE]: {
+        icon: END_ICON.ENDED,
+        title: words["end.callEndedTitle"],
+        text: () => words["end.endedMeanwhileText"],
+        actions: [END_ACTION.HOME],
+    },
+    [END_KIND.CONNECTION_LOST]: {
+        icon: END_ICON.ENDED,
+        warn: true,
+        title: words["end.lostTitle"],
+        text: () => words["end.lostText"],
+        actions: [END_ACTION.RETRY, END_ACTION.HOME],
     },
     [END_KIND.LEFT]: {
         icon: END_ICON.ENDED,
@@ -114,7 +129,9 @@ const CLOSED_ROOM_KINDS: Record<ROOM_CLOSED_REASON, END_KIND> = {
     [ROOM_CLOSED_REASON.ENDED]: END_KIND.ENDED_BY_HOST,
 };
 
-export function endKindOfRefusal(reason: ERROR_REASON) {
+// Somebody who was in the call and finds it gone was away while it ended.
+export function endKindOfRefusal(reason: ERROR_REASON, { wasInCall }: { wasInCall: boolean }) {
+    if (wasInCall && reason === ERROR_REASON.NOT_FOUND) return END_KIND.ENDED_MEANWHILE;
     return REFUSAL_KINDS[reason] ?? null;
 }
 

@@ -107,10 +107,6 @@ msgctxt "call.statusReconnecting.other"
 msgid "Neu verbinden in {count} Sekunden …"
 msgstr "Reconnecting in {count} seconds …"
 
-msgctxt "call.statusConnectionLost"
-msgid "Verbindung verloren"
-msgstr "Connection lost"
-
 msgctxt "call.statusDisconnected"
 msgid "Getrennt"
 msgstr "Disconnected"
@@ -178,6 +174,18 @@ msgstr "You left the call"
 msgctxt "end.leftText"
 msgid "Die anderen sprechen noch."
 msgstr "The others are still talking."
+
+msgctxt "end.endedMeanwhileText"
+msgid "Er ging zu Ende, während deine Verbindung unterbrochen war."
+msgstr "It ended while your connection was interrupted."
+
+msgctxt "end.lostTitle"
+msgid "Verbindung verloren"
+msgstr "Connection lost"
+
+msgctxt "end.lostText"
+msgid "HopIn ist gerade nicht erreichbar. Versuch es noch einmal, sobald du wieder online bist."
+msgstr "HopIn cannot be reached right now. Try again once you are back online."
 
 msgctxt "end.expiredTitle"
 msgid "Dieser Link ist abgelaufen"

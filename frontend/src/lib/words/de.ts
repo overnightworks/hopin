@@ -30,7 +30,6 @@ export type Words = {
     readonly "call.statusJoining": string;
     readonly "call.statusInCall": string;
     readonly "call.statusReconnecting": (count: number) => string;
-    readonly "call.statusConnectionLost": string;
     readonly "call.statusDisconnected": string;
     readonly "call.statusConnectionError": string;
     readonly "call.statusCameraMissing": (gaps: { readonly errorName: string }) => string;
@@ -48,6 +47,9 @@ export type Words = {
     readonly "end.hostGoneUnnamedText": (gaps: { readonly seconds: string }) => string;
     readonly "end.leftTitle": string;
     readonly "end.leftText": string;
+    readonly "end.endedMeanwhileText": string;
+    readonly "end.lostTitle": string;
+    readonly "end.lostText": string;
     readonly "end.expiredTitle": string;
     readonly "end.expiredText": string;
     readonly "end.lockedTitle": string;
@@ -212,7 +214,6 @@ export const words: Words = {
         many: "Neu verbinden in " + numberFormat.format(count) + " Sekunden …",
         other: "Neu verbinden in " + numberFormat.format(count) + " Sekunden …",
     })[pluralRules.select(count)],
-    "call.statusConnectionLost": "Verbindung verloren",
     "call.statusDisconnected": "Getrennt",
     "call.statusConnectionError": "Verbindungsfehler",
     "call.statusCameraMissing": (gaps: { readonly errorName: string }) => "Keine Kamera gefunden (" + gaps.errorName + ")",
@@ -230,6 +231,9 @@ export const words: Words = {
     "end.hostGoneUnnamedText": (gaps: { readonly seconds: string }) => "Der Host ist nicht innerhalb von " + gaps.seconds + " Sekunden zurückgekommen, deshalb wurde der Anruf für alle beendet.",
     "end.leftTitle": "Du hast den Anruf verlassen",
     "end.leftText": "Die anderen sprechen noch.",
+    "end.endedMeanwhileText": "Er ging zu Ende, während deine Verbindung unterbrochen war.",
+    "end.lostTitle": "Verbindung verloren",
+    "end.lostText": "HopIn ist gerade nicht erreichbar. Versuch es noch einmal, sobald du wieder online bist.",
     "end.expiredTitle": "Dieser Link ist abgelaufen",
     "end.expiredText": "Der Anruf ist vorbei. Bitte um einen neuen Link.",
     "end.lockedTitle": "Der Anruf ist gesperrt",

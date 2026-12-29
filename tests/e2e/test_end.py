@@ -47,9 +47,16 @@ from tests.e2e.support.media import (
     TRACKS_WERE_REQUESTED,
     share_the_screen,
 )
+from tests.e2e.support.mesh_pair import (
+    SignalingTap,
+    cut_signaling,
+    refuse_every_reconnect,
+    run_first_reconnect_delay,
+)
 from tests.e2e.support.page_assertions import expect_both_legal_links_in_the_profile_menu, expect_no_legal_footer
+from tests.e2e.support.page_clock import hold_the_page_clock
 from tests.e2e.support.people import DESKTOP, PHONE
-from tests.e2e.support.signaling import RECONNECT_DELAYS_MS, FrameInjector
+from tests.e2e.support.signaling import RECONNECT_DELAYS_MS, RECORD_SOCKETS, FrameInjector
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -77,6 +84,7 @@ ICE_SERVERS_WERE_READ = "() => window.iceServersRead"
 PRESS_LEAVE = "document.getElementById('leaveBtn').click()"
 LEFTOVERS = f"() => ({{ liveTracks: ({LIVE_TRACK_COUNT})(), socketsOpened: window.socketsOpened }})"
 NOTHING_LEFT = {"liveTracks": 0, "socketsOpened": 0}
+WAITING_CARD = "#waitingCard"
 BACK_TO_START = text("de", "end.homeButton")
 REJOIN = text("de", "end.rejoinButton")
 RETRY = text("de", "end.retryButton")
@@ -100,6 +108,10 @@ FULL = EndScreenText(
     (BACK_TO_START,),
     pill=text("de", "end.fullPill", capacity=str(CAPACITY)),
 )
+ENDED_MEANWHILE = EndScreenText(
+    text("de", "end.callEndedTitle"), text("de", "end.endedMeanwhileText"), (BACK_TO_START,)
+)
+CONNECTION_LOST = EndScreenText(text("de", "end.lostTitle"), text("de", "end.lostText"), (RETRY, BACK_TO_START))
 TOO_MANY_CALLS = EndScreenText(
     text("de", "end.tooManyCallsTitle"),
     text("de", "end.tooManyCallsText", limit=str(MAX_LIVE_SEATS_PER_ACCOUNT)),
@@ -199,6 +211,94 @@ def expect_end_screen(person: Page, expected: EndScreenText) -> None:
     expect(screen.locator(".button-primary")).to_have_text(expected.buttons[0])
     assert person.evaluate(TRACKS_WERE_REQUESTED)
     assert person.evaluate(LIVE_TRACK_COUNT) == 0
+
+
+def open_droppable_person(open_person: Callable[..., Page], form_factor: dict[str, Any]) -> tuple[Page, SignalingTap]:
+    """A person whose signaling connection the test can cut, on a clock the test advances."""
+    person = open_recording_person(open_person, form_factor, [RECORD_SOCKETS])
+    tap = SignalingTap()
+    person.route_web_socket("**/ws", tap.relay)
+    person.clock.install()
+    return person, tap
+
+
+def join_droppably(
+    hosted_call: HostedCall, open_person: Callable[..., Page], form_factor: dict[str, Any]
+) -> tuple[Page, SignalingTap]:
+    guest, tap = open_droppable_person(open_person, form_factor)
+    join_by_link(guest, hosted_call.invite_link)
+    expect(guest.locator("#status")).to_have_text(IN_CALL, timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
+    hold_the_page_clock(guest)
+    return guest, tap
+
+
+def expect_the_connection_given_up(person: Page, tap: SignalingTap) -> None:
+    expect_end_title(person, CONNECTION_LOST)
+    sockets = len(tap.urls)
+    person.clock.run_for(sum(RECONNECT_DELAYS_MS))
+    person.clock.resume()
+    assert len(tap.urls) == sockets
+    expect(person.locator(WAITING_CARD)).to_be_hidden()
+    expect_end_screen(person, CONNECTION_LOST)
+
+
+@pytest.mark.parametrize(
+    ("call_ends_meanwhile", "after_the_retry"),
+    [pytest.param(False, None, id="call_goes_on"), pytest.param(True, EXPIRED, id="call_has_ended")],
+)
+def test_guest_whose_connection_is_given_up_reads_so_and_can_try_the_link_again(
+    hosted_call: HostedCall,
+    open_person: Callable[..., Page],
+    form_factor: dict[str, Any],
+    call_ends_meanwhile: bool,
+    after_the_retry: EndScreenText | None,
+) -> None:
+    """CALL-528, CALL-19, CALL-20: The page gives up, turns camera and microphone off and offers the link again."""
+    guest, tap = join_droppably(hosted_call, open_person, form_factor)
+    refuse_every_reconnect(tap, guest)
+    expect_the_connection_given_up(guest, tap)
+    if call_ends_meanwhile:
+        hosted_call.host_frames.send({"type": SignalType.END_ROOM})
+        expect(end_screen(hosted_call.host)).to_be_visible()
+
+    end_screen(guest).get_by_role("button", name=RETRY).click()
+    press_through_the_prejoin(guest)
+
+    if after_the_retry is None:
+        expect(guest.locator("#status")).to_have_text(IN_CALL, timeout=MEDIA_FLOWING_TIMEOUT_MILLISECONDS)
+    else:
+        expect_end_screen(guest, after_the_retry)
+
+
+def test_host_alone_whose_connection_is_given_up_reads_so_and_the_waiting_card_is_gone(
+    open_person: Callable[..., Page], base_url: str, form_factor: dict[str, Any]
+) -> None:
+    """CALL-528, CALL-20: A host waiting alone reads that the connection is lost; camera and microphone are off."""
+    host, tap = open_droppable_person(open_person, form_factor)
+    start_call(host, base_url)
+    expect(host.locator(WAITING_CARD)).to_be_visible()
+    hold_the_page_clock(host)
+
+    refuse_every_reconnect(tap, host)
+
+    expect_the_connection_given_up(host, tap)
+
+
+def test_guest_who_is_back_after_the_host_ended_the_call_reads_that_it_ended(
+    hosted_call: HostedCall, open_person: Callable[..., Page], form_factor: dict[str, Any]
+) -> None:
+    """CALL-527, CALL-20: A guest whose resume is refused because the call ended reads that it ended meanwhile."""
+    guest, tap = join_droppably(hosted_call, open_person, form_factor)
+    tap.corrupt_resume_token = True
+    cut_signaling(tap, guest)
+    hosted_call.host_frames.send({"type": SignalType.END_ROOM})
+    expect(end_screen(hosted_call.host)).to_be_visible()
+
+    run_first_reconnect_delay(guest)
+
+    expect_end_title(guest, ENDED_MEANWHILE)
+    guest.clock.resume()
+    expect_end_screen(guest, ENDED_MEANWHILE)
 
 
 def guest_leaves(call: Call) -> None:

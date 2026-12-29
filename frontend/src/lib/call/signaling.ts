@@ -40,6 +40,7 @@ let sessionLost = () => {};
 let sessionDown = () => {};
 let sessionLive: (replayed: readonly SentFrame[]) => void = () => {};
 let sessionEnded = () => {};
+let connectionLost = () => {};
 
 function addHandler(type: string, handler: Handler) {
     handlersByType.set(type, [...(handlersByType.get(type) ?? []), handler]);
@@ -73,6 +74,11 @@ export function onSessionDown(callback: () => void) {
 
 export function onSessionEnded(callback: () => void) {
     sessionEnded = callback;
+}
+
+/** The callback runs when a person in a call is given up for good: no socket follows, and the session is already lost. */
+export function onConnectionLost(callback: () => void) {
+    connectionLost = callback;
 }
 
 export function send(message: OutgoingMessage) {
@@ -218,16 +224,15 @@ function handleClose(event: CloseEvent) {
         sessionEnded();
         return;
     }
-    const heldSeat = seat !== null;
     const delay = RECONNECT_DELAYS_MS[state.reconnectAttempt];
-    if (heldSeat && delay !== undefined) {
+    if (seat !== null && delay !== undefined) {
         scheduleReconnect(delay);
         return;
     }
     endSession();
     sessionLost();
-    if (heldSeat) {
-        setStatus(words["call.statusConnectionLost"], "error");
+    if (state.inCall) {
+        connectionLost();
     } else {
         setStatus(words["call.statusDisconnected"], "disconnected");
     }
