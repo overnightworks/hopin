@@ -962,6 +962,7 @@ class TestWhoWatches:
 
         assert await face.fed() == [whole(pcm("a")), whole(pcm("b"))]
         await played(scheduler, face, 0.25)
+        assert await face.fed() == [whole(pcm("a")), whole(pcm("b"))]
         await played(scheduler, face, 0.25)
         assert (await second, await third) == (SpeakStarted.SPOKEN, SpeakStarted.SPOKEN)
         assert await face.fed() == [whole(pcm("a")), whole(pcm("b")), CLEAR]
@@ -1059,6 +1060,22 @@ class TestWhoWatches:
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
 
         assert await face.fed() == []
+
+    async def test_call_506_a_sentence_going_out_in_pieces_when_the_last_watcher_goes_is_still_sent_whole(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-506."""
+        face = await open_face(agent, 0.4)
+        sound = pcm("a", 1.0)
+        await speak(participation, "Eins", room_id=room, render=voiced(sound))
+        await face.play_started()
+        assert await face.fed() == [open_sentence(pcm("a", 0.2))]
+
+        await face.seat.reports_the_end()
+        for _ in range(10):
+            await played(scheduler, face, 0.1)
+
+        assert await face.fed() == [whole(sound)]
 
     async def test_call_507_a_seat_that_watches_inside_a_sentence_gets_the_waiting_ones_whole_at_the_next_start(
         self, participation, scheduler, room, call, agent, open_face, seat_at
