@@ -94,11 +94,16 @@ select = [
 # B027 reads an empty method of an abstract base class as a forgotten abstractmethod; the call features' port
 # (hopin.signaling.features) offers optional hooks that are no-ops on purpose.
 ignore = ["B027"]
-# quality owns S and T20; its noqa lines would read as unused here
-external = ["S", "T20"]
 
 [tool.ruff.lint.flake8-type-checking]
-runtime-evaluated-decorators = ["fastapi.APIRouter.api_route", "fastapi.APIRouter.get"]
+# FastAPI resolves a route function's annotations when the route is registered.
+runtime-evaluated-decorators = ["fastapi.APIRouter.api_route", "fastapi.APIRouter.get", "fastapi.APIRouter.websocket"]
+# pydantic resolves the fields of a settings class, and the wire generator those of a wire record, at runtime.
+runtime-evaluated-base-classes = [
+    "hopin.agent.fleet_keys.FleetKeyedSettings",
+    "hopin.signaling.frames.WireFrame",
+    "hopin.signaling.frames.WireRecord",
+]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = [
@@ -185,7 +190,8 @@ omit = ["src/hopin/words.py"]
 
 [tool.coverage.report]
 exclude_lines = [
-    "pragma: no cover",
+    # The arm that only calls assert_never: the type checker proves the match exhaustive, so no input reaches it.
+    'case _:\n\s+assert_never\(',
     "if TYPE_CHECKING:",
     "if __name__ == .__main__.",
 ]

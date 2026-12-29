@@ -49,7 +49,6 @@ from speech_client.utterances import (
     hear_utterances,
 )
 from speech_client.wire import Language
-from starlette.websockets import WebSocket  # noqa: TC002 - FastAPI resolves the route annotation at runtime
 from webauth.oidc import OidcRefusal
 
 from hopin.agent.workload_token import workload_token
@@ -70,6 +69,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from pydantic import SecretStr
+    from starlette.websockets import WebSocket
     from webauth.oidc import OidcRelyingParty
 
     from hopin.agent.hearing_token import HearingTokens
@@ -363,7 +363,7 @@ def ending_reason(outcome: UtteranceOutcome) -> str | None:
             return "no_token"
         case ReconnectFailed():
             return "reconnect_failed"
-        case _:  # pragma: no cover - the type checker proves the match exhaustive
+        case _:
             assert_never(outcome)
 
 
@@ -380,5 +380,5 @@ def failure_of(outcome: UtteranceOutcome, *, token_held: bool) -> HopFailure | N
             return HearingFailure.FAILED if token_held else HearingFailure.NO_ACCESS
         case Closed() | PastDeadline() | OverCap() | BrowserLeft() | AppEnded():
             return None
-        case _:  # pragma: no cover - the type checker proves the match exhaustive
+        case _:
             assert_never(outcome)
