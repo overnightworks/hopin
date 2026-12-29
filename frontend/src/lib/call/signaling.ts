@@ -36,11 +36,12 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let seat: Seat | null = null;
 let sentLog = new SentLog();
 let lastDispatchedSeq = 0;
-let sessionLost = () => {};
-let sessionDown = () => {};
-let sessionLive: (replayed: readonly SentFrame[]) => void = () => {};
-let sessionEnded = () => {};
-let connectionLost = () => {};
+const unregistered = () => {};
+let sessionLost = unregistered;
+let sessionDown = unregistered;
+let sessionLive: (replayed: readonly SentFrame[]) => void = unregistered;
+let sessionEnded = unregistered;
+let connectionLost = unregistered;
 
 function addHandler(type: string, handler: Handler) {
     handlersByType.set(type, [...(handlersByType.get(type) ?? []), handler]);
