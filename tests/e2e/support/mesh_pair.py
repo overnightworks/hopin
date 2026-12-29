@@ -1,7 +1,6 @@
 import json
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +15,7 @@ from tests.e2e.support.media import (
     inbound_per_connection,
     poll_until,
 )
+from tests.e2e.support.page_clock import hold_the_page_clock
 from tests.e2e.support.signaling import (
     RECONNECT_DELAYS_MS,
     RECORD_SOCKETS,
@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from playwright.sync_api import Page, WebSocketRoute
 
 
-CLOCK_PAUSE_LEAD = timedelta(seconds=5)
 LEAVE_AND_JOIN_NEWS = {SignalType.PARTICIPANT_LEFT, SignalType.PARTICIPANT_JOINED}
 PUMP_DEADLINE_SECONDS = 30
 UNLIMITED_DROPS = 1_000_000
@@ -290,7 +289,7 @@ def pair_connector(open_person: Callable[..., Page], base_url: str) -> Iterator[
         join_by_link(guest, invite_link)
         for person in (host, guest):
             wait_for(person, FIRST_CONNECTION_IS_CONNECTED)
-            person.clock.pause_at(datetime.now(tz=UTC) + CLOCK_PAUSE_LEAD)
+            hold_the_page_clock(person)
         return ConnectedPair(host, guest, host_tap, guest_tap, invite_link, page_errors)
 
     yield connect

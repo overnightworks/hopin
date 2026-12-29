@@ -1,4 +1,3 @@
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -18,7 +17,8 @@ from tests.e2e.support.dialed_agent import (
     room_of_link,
 )
 from tests.e2e.support.hearing_hops import Hops, settle, until
-from tests.e2e.support.mesh_pair import CLOCK_PAUSE_LEAD, SignalingTap, cut_signaling, resume_signaling
+from tests.e2e.support.mesh_pair import SignalingTap, cut_signaling, resume_signaling
+from tests.e2e.support.page_clock import hold_the_page_clock
 from tests.e2e.support.people import DESKTOP, FORM_FACTORS
 from tests.support.hearing_socket import a_sentence, audio_appends, session_number, wait_for_audio
 from tests.support.waiting import wait_for
@@ -250,7 +250,7 @@ def owner_on_a_tapped_socket(
         page.route_web_socket("**/ws", signaling_tap.relay)
 
     owner = Owner(scene_of(DESKTOP, before_owner_joins=tap), member_of, fake_speech)
-    owner.page.clock.pause_at(datetime.now(tz=UTC) + CLOCK_PAUSE_LEAD)
+    hold_the_page_clock(owner.page)
     return owner
 
 
