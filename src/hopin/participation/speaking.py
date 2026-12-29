@@ -552,7 +552,7 @@ class Speaking:
         (`Stopping.place`)."""
         self._stopping.place(self._queues[agent.agent_id], hold_id, heard)
 
-    async def _report_bound_passed(self, agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
+    async def _report_bound_passed(self, agent_id: str) -> None:
         self._stopping.report_bound_passed(self._queues[agent_id])
 
     async def continue_speaking(

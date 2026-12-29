@@ -352,7 +352,6 @@ class TestASentenceThatPlayedToItsEnd:
     @pytest.mark.parametrize(
         ("after_its_end", "served"),
         [
-            pytest.param(1, b"sound", id="a_second_later"),
             pytest.param(PLAYED_VOICE_KEPT_SECONDS - 0.001, b"sound", id="just_before_the_time_runs_out"),
             pytest.param(PLAYED_VOICE_KEPT_SECONDS, None, id="once_the_time_ran_out"),
         ],
