@@ -7,7 +7,7 @@ from weakref import WeakSet
 import structlog
 from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
-from hopin.config.constants import PEER_ID_BYTES, RESUME_TOKEN_BYTES, SEAT_CLOSED_BY_SERVER_CODE
+from hopin.config.constants import PEER_ID_BYTES, RESUME_TOKEN_BYTES, SEAT_CLOSED_BY_SERVER_CODE, SignalType
 from hopin.signaling.frames import RESUME_TOKEN_KEY, TOKEN_BEARING_TYPES, TYPE_KEY, JsonObject, PeerId
 
 if TYPE_CHECKING:
@@ -36,8 +36,9 @@ def mint_resume_token() -> str:
 
 @dataclass
 class SeatSocket:
-    """The part of a seat that belongs to the socket serving it now; a resume replaces it with the new socket's. Its
-    `unsent_token` is the seat's token as long as no frame that carries it has been written."""
+    """The part of a seat that belongs to the socket serving it now; a resume replaces it with the new socket's, so the
+    object itself names the connection an act was started for. Its `unsent_token` is the seat's token as long as no
+    frame that carries it has been written, and `call_ended` says that the socket was written its call's end."""
 
     websocket: WebSocket
     unsent_token: str | None = field(default=None, repr=False)
@@ -46,6 +47,7 @@ class SeatSocket:
     writers_started: int = 0
     outcome_times: tuple[float, ...] = ()
     generation: str = ""
+    call_ended: bool = False
 
 
 @dataclass
@@ -73,8 +75,10 @@ class Seats:
         """Make the socket the one that serves the seat; the call store's commit does it with the seat's record."""
         self._sockets[peer_id] = socket
 
-    def detach(self, peer_id: PeerId) -> None:
-        self._sockets.pop(peer_id, None)
+    def detach(self, peer_id: PeerId, socket: SeatSocket | None) -> None:
+        """Let go of the socket if it still serves the seat; a socket that replaced it stays."""
+        if self._sockets.get(peer_id) is socket:
+            self._sockets.pop(peer_id, None)
 
     def find(self, peer_id: PeerId) -> SeatSocket | None:
         return self._sockets.get(peer_id)
@@ -93,23 +97,28 @@ class Seats:
     def connection_of(self, peer_id: PeerId) -> HTTPConnection:
         return self._sockets[peer_id].websocket
 
-    async def deliver(self, peer_id: PeerId) -> None:
-        """Write the logged frames the seat's socket has not had; held while the seat is parked or replaying."""
+    async def deliver(self, peer_id: PeerId) -> bool:
+        """Write the logged frames the seat's socket has not had; held while the seat is parked or replaying. False
+        once a read finds that the store no longer has the seat."""
         # The browser drops frames at or below the last seq it dispatched, so each write starts in the order of the
         # seq, claimed with no await before it starts; a slow write never holds the next one back, and a writer whose
         # slow write ends leaves the frames after it to the newer writer, so none of them overtakes the newer one's.
         socket = self._sockets.get(peer_id)
         if socket is None:
-            return
+            return True
         socket.writers_started += 1
         writer = socket.writers_started
         while self._is_writer(peer_id, socket, writer):
             read = await self._store.read_log(peer_id, socket.delivered_seq)
-            if not self._is_writer(peer_id, socket, writer) or read is None or read.parked or not read.frames:
-                return
+            if read is None:
+                return False
+            if not self._is_writer(peer_id, socket, writer) or read.parked or not read.frames:
+                break
             pending = read.frames[0]
             socket.delivered_seq = pending.seq
+            _note_call_end(socket, pending.frame)
             await self.write(socket.websocket, _with_unsent_token(socket, pending.frame), peer_id)
+        return True
 
     def _is_writer(self, peer_id: PeerId, socket: SeatSocket, writer: int) -> bool:
         return self._sockets.get(peer_id) is socket and not socket.replaying and socket.writers_started == writer
@@ -127,18 +136,20 @@ class Seats:
 
     async def replay(self, peer_id: PeerId, socket: SeatSocket, last_seq: int) -> bool:
         """Write the seat's logged frames after the seq the browser last dispatched, then open the socket to the frames
-        that follow; false when the log no longer reaches back to that seq."""
+        that follow; false when the log no longer reaches back to that seq. A seat the store no longer has ends the
+        replay as an empty log does, and the delivery after it finds the seat gone."""
         cursor = last_seq
         while self._sockets.get(peer_id) is socket:
             read = await self._store.read_log(peer_id, cursor)
-            if read is None or cursor < read.floor:
+            if read is not None and cursor < read.floor:
                 return False
-            if not read.frames:
+            if read is None or not read.frames:
                 socket.delivered_seq = cursor
                 socket.replaying = False
                 # A frame logged while the log was read found the socket replaying and was held.
                 await self.deliver(peer_id)
                 return True
+            _note_call_end(socket, read.frames[0].frame)
             if not await self.write(socket.websocket, read.frames[0].frame):
                 return True
             cursor = read.frames[0].seq
@@ -161,6 +172,12 @@ class Seats:
             await websocket.close(code=code)
         except WebSocketDisconnect:
             await logger.ainfo("socket_close.refused", reason="socket_gone")
+
+
+def _note_call_end(socket: SeatSocket, frame: JsonObject) -> None:
+    """Marked before the write, so whoever meets the seat while the end is on its way closes it as ended."""
+    if frame[TYPE_KEY] == SignalType.ROOM_CLOSED:
+        socket.call_ended = True
 
 
 def _with_unsent_token(socket: SeatSocket, frame: JsonObject) -> JsonObject:

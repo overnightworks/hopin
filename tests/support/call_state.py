@@ -12,28 +12,35 @@ from fakeredis import FakeAsyncRedis, FakeServer
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from tandem import Hold
+from tandem.testing import FakeWakeBus
 
+from hopin.config.constants import RoomClosedReason
 from hopin.rooms.models import Account, Room, SeatRecord, TakenPlace, hash_token
 from hopin.signaling.call_format import room_key
 from hopin.signaling.call_store import (
     CallStore,
     Commit,
+    Edit,
+    Outbound,
     ParticipantAdded,
+    ParticipantRemoved,
     ProcessLease,
     RoomCreated,
     RoomEnded,
     RoomLockSet,
     RoomPlaces,
+    SeatForgotten,
     SeatOpened,
     call_leases,
 )
-from hopin.signaling.frames import PeerId
+from hopin.signaling.frames import PeerId, RoomClosedFrame
 from tests.support.signaling_fakes import ROOM_LIMIT
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     import pytest
+    from tandem.testing import FakeWakeChannel
 
 # A test never waits for a lease to lapse; it ends one with `Leases.end`.
 LEASE_LASTS = timedelta(hours=1)
@@ -64,15 +71,22 @@ def started_lease(server: FakeServer | str) -> ProcessLease:
 
 @dataclass(frozen=True)
 class Process:
-    """One process over a Redis: its store and the lease it commits under."""
+    """One process over a Redis: its store, the client the store reads with and the lease it commits under."""
 
     store: CallStore
     lease: ProcessLease
+    redis: Redis
 
 
-def process_over(server: FakeServer | str, *, place_limit: int = ROOM_LIMIT) -> Process:
+def process_over(
+    server: FakeServer | str, *, place_limit: int = ROOM_LIMIT, wakes: FakeWakeChannel | None = None
+) -> Process:
+    """One more process over the server, which follows `wakes`, its pod of the test's wake bus; a test that wakes
+    nobody gives none."""
     lease = started_lease(server)
-    return Process(CallStore(redis_client(server), lease, place_limit=place_limit), lease)
+    redis = redis_client(server)
+    channel = wakes or FakeWakeBus().pod()
+    return Process(CallStore(redis, lease, channel, place_limit=place_limit), lease, redis)
 
 
 @dataclass(frozen=True)
@@ -168,9 +182,30 @@ async def strip_agent_accounts(server: FakeServer | str, room_id: str) -> None:
     await redis.hset(room_key(room_id), "d", json.dumps(stored))
 
 
+def seat_removed(room_id: str, peer_id: PeerId) -> Commit:
+    """The commit that removes a seat from its room and the store."""
+    return Commit(edits=(SeatForgotten(peer_id), ParticipantRemoved(room_id, peer_id)))
+
+
+def room_closed_for(*peer_ids: PeerId) -> tuple[Outbound, ...]:
+    """The end of the call that the host named "host" ended, as a commit logs it for those seats."""
+    frame = RoomClosedFrame(reason=RoomClosedReason.ENDED, host_name="host", grace_seconds=None).to_json()
+    return tuple(Outbound(peer_id, frame) for peer_id in peer_ids)
+
+
 def carrying(frame_type: str) -> Callable[[Commit], bool]:
     """Whether a commit logs a frame of that type."""
     return lambda commit: any(outbound.frame["type"] == frame_type for outbound in commit.frames)
+
+
+def forgetting_only(commit: Commit) -> bool:
+    """Whether a commit only forgets seats, as the one that follows a call's end does."""
+    return bool(commit.edits) and all(isinstance(edit, SeatForgotten) for edit in commit.edits)
+
+
+def editing(edit_type: type[Edit]) -> Callable[[Commit], bool]:
+    """Whether a commit makes an edit of that type."""
+    return lambda commit: any(isinstance(edit, edit_type) for edit in commit.edits)
 
 
 def fail_next_commit(

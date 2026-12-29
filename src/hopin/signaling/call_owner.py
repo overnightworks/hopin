@@ -4,7 +4,8 @@ A fresh holder id per start keeps the lease of a process that restarts distinct 
 runs, its lease is renewed, and every process serves the lapses of the others: a lapse frees the calls its generation
 held (seats, agent places, departures nobody told, rooms in grace that generation timed). A process whose lease lapsed
 while it stalled and lives on holds a new generation, and the sockets of its old one are closed. A seat opened by a
-commit whose reply never came, which no socket holds, is swept.
+commit whose reply never came, which no socket holds, is swept. While it holds its lease, the process also follows the
+wake channel for the seats it serves (`seat_wakes.py`).
 """
 
 import asyncio
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
     from hopin.rooms.models import Departure
     from hopin.signaling.call_store import ProcessLease
     from hopin.signaling.frames import PeerId
+    from hopin.signaling.seats import SeatSocket
     from hopin.signaling.transition import Calls
 
 logger: structlog.stdlib.BoundLogger = structlog.get_logger()
@@ -43,8 +45,9 @@ class CallRouting(Protocol):
     """What the owner asks of the room routing above it: the leave, the announcement of a departure and the end of a
     room in grace."""
 
-    async def leave(self, peer_id: PeerId, *, lapsed: bool = False) -> Departure | None:
-        """Free the seat, and answer the departure the room has not heard of."""
+    async def leave(self, peer_id: PeerId, socket: SeatSocket | None, *, lapsed: bool = False) -> Departure | None:
+        """Free the seat served by that socket, none when this process holds no socket for it, and answer the departure
+        the room has not heard of."""
 
     async def announce(self, departure: Departure | None) -> None:
         """Tell the room of the departure, once."""
@@ -70,13 +73,14 @@ class CallOwner:
         self._handler = handler
         self._lease = lease
         self._previous_round: set[PeerId] = set()
-        self._lapse_service_stopped = False
+        self._service_stopped = False
 
     @property
     def alive(self) -> bool:
-        """False once the lapse service ended on its own; it runs until the stop, and without it this process frees no
-        lost process's calls."""
-        return not self._lapse_service_stopped
+        """False once the lapse service or the following of the wake channel ended on its own; both run until the stop.
+        Without the one this process frees no lost process's calls, without the other no other process's frames reach
+        its seats at once."""
+        return not self._service_stopped
 
     @contextlib.asynccontextmanager
     async def serving(self) -> AsyncIterator[None]:
@@ -93,7 +97,12 @@ class CallOwner:
             if holding.done():
                 holding.result()  # a failure other than an unanswering Redis ends the start
             lapses = asyncio.create_task(self._serve_lapses())
-            lapses.add_done_callback(self._note_lapse_service_end)
+            lapses.add_done_callback(
+                partial(
+                    self._note_service_end,
+                    lambda error: logger.error("call_lapse_service.stopped", exc_info=error),
+                )
+            )
             yield
         finally:
             try:
@@ -108,9 +117,14 @@ class CallOwner:
         async with contextlib.AsyncExitStack() as kept:
             hold = await self._acquire(kept, first_try)
             self._lease.held_as(hold)
+            following = asyncio.create_task(self._handler.calls.seat_wakes.follow())
+            following.add_done_callback(
+                partial(self._note_service_end, lambda error: logger.error("seat_wakes.stopped", exc_info=error))
+            )
             background = [
                 asyncio.create_task(self._every(CALL_LEASE_RENEWAL_SECONDS, self._watch(hold))),
                 asyncio.create_task(self._every(SESSION_RECHECK_SECONDS, self.sweep)),
+                following,
             ]
             try:
                 await asyncio.Event().wait()
@@ -156,12 +170,12 @@ class CallOwner:
             await self._lease.moved_past(lapse.generation)
         await self.free(lapse.generation)
 
-    def _note_lapse_service_end(self, lapse_service: asyncio.Task[None]) -> None:
-        """The lapse service runs until its stop; it ending otherwise is loud, and the process stops being live."""
-        if lapse_service.cancelled():
+    def _note_service_end(self, log_end: Callable[[BaseException | None], None], service: asyncio.Task[None]) -> None:
+        """A service runs until its stop; it ending otherwise is loud, and the process stops being live."""
+        if service.cancelled():
             return
-        self._lapse_service_stopped = True
-        logger.error("call_lapse_service.stopped", exc_info=lapse_service.exception())
+        self._service_stopped = True
+        log_end(service.exception())
 
     @staticmethod
     async def _every(seconds: float, step: Callable[[], Awaitable[None]]) -> None:
@@ -206,7 +220,7 @@ class CallOwner:
         routing = self._handler.routing
         socket = self._handler.calls.seats.find(peer_id)
         try:
-            await routing.announce(await routing.leave(peer_id, lapsed=True))
+            await routing.announce(await routing.leave(peer_id, socket, lapsed=True))
         finally:
             if socket is not None:
                 await self._handler.calls.seats.close_socket(socket.websocket, SERVER_ERROR_CLOSE_CODE)
@@ -239,4 +253,4 @@ class CallOwner:
         self._previous_round = unheld - swept
         routing = self._handler.routing
         for peer_id in swept:
-            await routing.announce(await routing.leave(peer_id))
+            await routing.announce(await routing.leave(peer_id, None))

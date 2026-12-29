@@ -85,6 +85,15 @@ class ServiceGate:
             self._forwards = [forward for forward in self._forwards if forward.subscribing]
         _drop(refused)
 
+    def drop_subscriptions(self) -> int:
+        """Every subscription through this gate goes down while Redis stays up: the gate drops the connections that
+        subscribed and keeps listening. Answers how many it dropped."""
+        with self._lock:
+            dropped = [forward for forward in self._forwards if forward.subscribing]
+            self._forwards = [forward for forward in self._forwards if not forward.subscribing]
+        _drop(dropped)
+        return len(dropped)
+
     def _stop_listening(self) -> None:
         # A listener that another thread is blocked in accept() on keeps listening after close() until it is shut down.
         with contextlib.suppress(OSError):

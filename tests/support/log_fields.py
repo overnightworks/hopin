@@ -16,3 +16,8 @@ def fields_of(lines: list[LogLine], *left_out: str) -> list[LogLine]:
 def is_logged(stream: LogStream, needle: str) -> bool:
     """Whether the needle sits in any field value of a line the stream holds, in the value's own characters."""
     return any(needle in str(value) for line in stream.all() for value in line.values())
+
+
+def events_of(logs):
+    """The events of the captured lines, in the order they were written."""
+    return [line["event"] for line in logs.all()]

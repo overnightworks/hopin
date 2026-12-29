@@ -3,6 +3,7 @@ import asyncio
 import pytest
 import pytest_asyncio
 from logline.testing import captured
+from redis.exceptions import RedisError
 
 from hopin.config.constants import (
     HOST_GRACE_SECONDS,
@@ -14,8 +15,16 @@ from hopin.config.constants import (
     ErrorReason,
     SignalType,
 )
+from hopin.signaling.call_store import Commit, Outbound, RoomEnded, SeatForgotten
 from hopin.signaling.handler import SignalingHandler
 from tests.signaling.support.browsers import HeldClose, HeldWrite, Link, host_and_guest, note_for, notes_heard
+from tests.support.call_state import (
+    call_store_over,
+    fail_next_commit,
+    forgetting_only,
+    room_closed_for,
+    seat_removed,
+)
 from tests.support.signaling_fakes import account_named, disconnect_frame
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
@@ -319,3 +328,103 @@ class TestOtherEnds:
         assert guest.socket.closed_with == closed_with
         assert logs.events("session.expired") == []
         assert host.frames(SignalType.PARTICIPANT_LEFT) == []
+
+
+def note_logged_for(peer_id, text):
+    return Commit(frames=(Outbound(peer_id, {"type": SignalType.ICE_CANDIDATE.value, "candidate": text}),))
+
+
+class TestTheTickCatchesUpALostWake:
+    """Another process over the same Redis commits here and wakes nobody."""
+
+    async def test_call_515_it_writes_the_frame_another_process_logged(self, link, scheduler, redis_server):
+        """CALL-515."""
+        another_process = call_store_over(redis_server)
+        _, guest = await host_and_guest(link)
+        await another_process.commit(note_logged_for(guest.peer_id, "missed"))
+
+        await scheduler.advance(SESSION_RECHECK_SECONDS)
+
+        assert (notes_heard(guest), guest.socket.closed_with) == (["missed"], None)
+
+    async def test_call_515_it_closes_a_seat_another_process_removed(self, link, scheduler, redis_server):
+        another_process = call_store_over(redis_server)
+        host, guest = await host_and_guest(link)
+        await another_process.commit(seat_removed(host.room_id, guest.peer_id))
+
+        await scheduler.advance(SESSION_RECHECK_SECONDS)
+
+        assert guest.socket.closed_with == SERVER_ERROR_CLOSE_CODE
+
+    async def test_call_515_it_ends_the_seat_whose_call_another_process_ended(
+        self, link, scheduler, call_store, redis_server
+    ):
+        another_process = call_store_over(redis_server)
+        host, guest = await host_and_guest(link)
+        await another_process.commit(
+            Commit(
+                edits=(RoomEnded(host.room_id, (host.peer_id, guest.peer_id)),),
+                frames=room_closed_for(guest.peer_id),
+            )
+        )
+
+        await scheduler.advance(SESSION_RECHECK_SECONDS)
+
+        assert len(guest.frames(SignalType.ROOM_CLOSED)) == 1
+        assert guest.socket.closed_with == SEAT_CLOSED_BY_SERVER_CODE
+        assert await call_store.find_record(guest.peer_id) is None
+
+    async def test_call_513_a_socket_that_read_the_end_closes_as_one_although_its_seat_is_forgotten(
+        self, link, scheduler, call_store, redis_server, monkeypatch
+    ):
+        another_process = call_store_over(redis_server)
+        host, guest = await host_and_guest(link)
+        fail_next_commit(call_store, monkeypatch, when=forgetting_only)
+        await host.say({"type": SignalType.END_ROOM.value})
+        assert (len(guest.frames(SignalType.ROOM_CLOSED)), guest.socket.closed_with) == (1, None)
+        await another_process.commit(Commit(edits=(SeatForgotten(guest.peer_id),)))
+
+        await scheduler.advance(SESSION_RECHECK_SECONDS)
+
+        assert guest.socket.closed_with == SEAT_CLOSED_BY_SERVER_CODE
+
+    async def test_call_515_a_delivery_a_resume_overtook_leaves_the_seat_to_the_resumed_socket(
+        self, link, scheduler, call_store, redis_server
+    ):
+        another_process = call_store_over(redis_server)
+        _, guest = await host_and_guest(link)
+        await another_process.commit(note_logged_for(guest.peer_id, "missed"))
+        write = HeldWrite(guest.socket)
+        ticking = asyncio.create_task(scheduler.advance(SESSION_RECHECK_SECONDS))
+        await write.reached()
+
+        await guest.resume()
+        write.release.set()
+        await ticking
+
+        assert guest.socket.closed_with is None
+        assert await call_store.find_record(guest.peer_id) is not None
+
+    async def test_call_515_a_tick_whose_delivery_fails_logs_it_and_the_next_one_writes_the_frame(
+        self, link, scheduler, call_store, redis_server, monkeypatch
+    ):
+        another_process = call_store_over(redis_server)
+        _, guest = await host_and_guest(link)
+        await another_process.commit(note_logged_for(guest.peer_id, "missed"))
+        read_log = call_store.read_log
+        failures = [RedisError()]
+
+        async def failing_once(peer_id, after_seq):
+            if peer_id == guest.peer_id and failures:
+                raise failures.pop()
+            return await read_log(peer_id, after_seq)
+
+        monkeypatch.setattr(call_store, "read_log", failing_once)
+
+        with captured("hopin") as logs:
+            await scheduler.advance(SESSION_RECHECK_SECONDS)
+            after_the_failed_tick = notes_heard(guest)
+            await scheduler.advance(SESSION_RECHECK_SECONDS)
+
+        assert (after_the_failed_tick, notes_heard(guest)) == ([], ["missed"])
+        assert [line["event"] for line in logs.all() if line["level"] == "error"] == ["seat_wake.delivery_failed"]

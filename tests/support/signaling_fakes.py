@@ -179,6 +179,40 @@ class SeatRecordGate(_Held):
         monkeypatch.setattr(redis, "hgetall", gated)
 
 
+class CommitGate(_Held):
+    """Holds the next commit that matches, at the entry of `CallStore.commit`, before its draft reads a record, or
+    `answered`, right after the store replied, so the committer has not yet acted on what it wrote."""
+
+    def __init__(self, call_store, monkeypatch, matches, *, answered=False):
+        super().__init__(True, parks=1)
+        original = call_store.commit
+
+        async def gated(commit):
+            if not answered:
+                await self._holds(matches(commit))
+            woken = await original(commit)
+            if answered:
+                await self._holds(matches(commit))
+            return woken
+
+        monkeypatch.setattr(call_store, "commit", gated)
+
+
+class EmptyLogReadGate(_Held):
+    """Holds the first read of one seat's log that finds no frame left, once it is answered."""
+
+    def __init__(self, call_store, monkeypatch, peer_id):
+        super().__init__((peer_id, ()), parks=1)
+        original = call_store.read_log
+
+        async def gated(peer_id, after_seq):
+            read = await original(peer_id, after_seq)
+            await self._holds((peer_id, None if read is None else read.frames))
+            return read
+
+        monkeypatch.setattr(call_store, "read_log", gated)
+
+
 def make_ws_mock():
     ws = AsyncMock()
     ws.client_state = WebSocketState.CONNECTED
@@ -230,6 +264,7 @@ class FakeSocket:
     async def close(self, code: int) -> None:
         self.closed_with = code
         self.application_state = WebSocketState.DISCONNECTED
+        self.arrived.set()
 
     async def receive(self) -> dict:
         if self.inbox.empty():
@@ -250,8 +285,11 @@ class FakeSocket:
         self.sent.append(json.loads(text))
         self.arrived.set()
 
+    async def until_closed(self) -> None:
+        await self.wait_until(lambda: self.closed_with is not None)
+
     async def wait_until(self, condition) -> None:
-        """Wait until the condition holds, checking it again as each frame arrives rather than by time."""
+        """Wait until the condition holds, checking it again as each frame or the close arrives rather than by time."""
         async with asyncio.timeout(ARRIVAL_CAP_SECONDS):
             while not condition():
                 self.arrived.clear()
