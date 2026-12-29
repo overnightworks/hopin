@@ -631,7 +631,7 @@ class Participation(TransitionFeature):
         for seat in self._seat_views.room_ended(room_id):
             self._ear_marks.stop_wait(seat)
 
-    async def shut_down(self) -> None:  # NOSONAR(S7503) the call core awaits a feature's shutdown
+    async def shut_down(self) -> None:
         for room_id in {agent.room_id for agent in self._places.joined()}:
             self._hearing.room_ended(room_id)
         ended = self._places.joined()

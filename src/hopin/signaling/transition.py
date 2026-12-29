@@ -41,7 +41,8 @@ is awaited; then the features hear of it, in the order of its edits and in the s
 
 import asyncio
 import contextlib
-from dataclasses import dataclass, field, replace
+from copy import replace
+from dataclasses import dataclass, field
 from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Protocol, cast
@@ -149,8 +150,8 @@ class RoomView(_View):
     def naming(self, peer_id: PeerId, name: str) -> RoomView:
         """This view with the name of a seat it no longer holds, for the transition that hears that seat's leave."""
         names = MappingProxyType({**self.names, peer_id: name})
-        # A field-by-field copy drops each field it leaves out; `replace` keeps all and returns its argument type.
-        return replace(self, names=names)  # NOSONAR(S5886) replace returns a RoomView here
+        # A field-by-field copy drops each field it leaves out; `copy.replace` keeps all and returns its argument type.
+        return replace(self, names=names)
 
 
 @dataclass(frozen=True)

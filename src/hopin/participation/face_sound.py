@@ -447,5 +447,5 @@ class FaceSound:
         if (feed := self._feeds.get(agent.agent_id)) is not None:
             feed.drop(sentence)
 
-    async def _due(self, act: Callable[[_Feed], None], agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
+    async def _due(self, act: Callable[[_Feed], None], agent_id: str) -> None:
         act(self._feeds[agent_id])
