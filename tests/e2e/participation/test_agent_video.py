@@ -11,7 +11,7 @@ from hopin.config.constants import ICE_SERVERS_PATH
 from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, VideoEnd
 from tests.e2e.support.calls import open_more
 from tests.e2e.support.client_manifest import LOADED_FILES, url_of_the_video_chunk
-from tests.e2e.support.dialed_agent import AGENT_TILE, send_away_button
+from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS, send_away_button
 from tests.e2e.support.drawn_figure import DRAWABLE, DRAWABLE_URL, WAIT_FOR_THE_FIGURE_MILLISECONDS
 from tests.e2e.support.mesh_pair import SignalingTap, cut_signaling, pump_until
 from tests.e2e.support.people import DESKTOP
@@ -43,6 +43,9 @@ FIGURE = ".figure-host > canvas"
 CLOSE_THE_FACES_PEERS = "() => window.facePeers.forEach((peer) => peer.close())"
 REPORTED_THE_FACE_SHOWN = """
 () => window.socketFrames.some((frame) => JSON.parse(frame).type === "agent_video_shown")
+"""
+TOLD_OF_THE_VOICE = """
+() => window.socketFrames.some((frame) => JSON.parse(frame).type === "agent_voice")
 """
 FACE_IS_PLAYING = """
 (video) => video.videoWidth > 0 && !video.paused && video.muted
@@ -255,11 +258,22 @@ def test_a_seat_that_parks_and_resumes_starts_a_new_viewer(
     assert reports() == []
 
 
+def sentence_messages(session: Session) -> list[str]:
+    """The sentence events the fake video service has taken, in order."""
+    session.settle()
+    texts = [message for message in session.client_messages[1:] if isinstance(message, str)]
+    return [text for text in texts if json.loads(text)["type"].startswith("sentence.")]
+
+
 def sentences_taken(session: Session) -> list[str]:
     """The types of the sentence events the fake video service has taken, in order."""
-    session.settle()
-    types = [json.loads(message)["type"] for message in session.client_messages[1:] if isinstance(message, str)]
-    return [event for event in types if event.startswith("sentence.")]
+    return [json.loads(message)["type"] for message in sentence_messages(session)]
+
+
+def first_sentence_taken(session: Session) -> str:
+    """The id of the first sentence the fake video service has taken."""
+    events = map(json.loads, sentence_messages(session))
+    return next(event["sentence"] for event in events if event["type"] == "sentence.start")
 
 
 def test_the_video_service_gets_no_sentence_before_a_seat_shows_the_face_and_each_one_after(
@@ -284,10 +298,39 @@ def test_the_video_service_gets_no_sentence_before_a_seat_shows_the_face_and_eac
     expect_face(late.locator(AGENT_TILE))
     late.wait_for_function(REPORTED_THE_FACE_SHOWN)
     speaker.speak(0.3, "Zwei", rate=SOUND_FORMAT.sample_rate)
+    pump_until(scene.host, lambda: "sentence.end" in sentences_taken(session))
+    # The fake plays only what it is told to: once Zwei has played, it says that Drei's first frame leaves.
+    session.play_stopped(first_sentence_taken(session))
     drei = speaker.speak_behind(0.3, "Drei", rate=SOUND_FORMAT.sample_rate)
 
     pump_until(scene.host, lambda: drei.done() and len(sentences_taken(session)) >= 4)
     assert sentences_taken(session) == ["sentence.start", "sentence.end"] * 2
+
+
+def test_a_sentence_of_a_watched_agent_starts_when_the_video_service_says_its_first_frame_left(
+    scene_of: Callable[[dict[str, Any]], Scene], speech_service: FakeSpeechService, face_service: FakeVideo
+) -> None:
+    """CALL-519: While a seat shows the face, the agent's speak answers, and the seats are told of its voice, only once
+    the service said that the sentence's first frame left."""
+    opened_before = len(face_service.sessions)
+    face_service.says_started = False
+    try:
+        speaker = Speaker(scene_of(DESKTOP), speech_service, looks=LOOKS)
+        session = face_service.sessions.wait_for(opened_before + 1)
+    finally:
+        face_service.says_started = True
+    owner = speaker.scene.owner
+    expect_face(owner.locator(AGENT_TILE))
+    owner.wait_for_function(REPORTED_THE_FACE_SHOWN)
+
+    answer = speaker.speak_behind(0.3, "Eins", rate=SOUND_FORMAT.sample_rate)
+    pump_until(owner, lambda: "sentence.start" in sentences_taken(session))
+    owner.wait_for_timeout(200)
+
+    assert (answer.done(), owner.evaluate(TOLD_OF_THE_VOICE)) == (False, False)
+    session.play_started(first_sentence_taken(session))
+    answer.result(REQUEST_SECONDS)
+    owner.wait_for_function(TOLD_OF_THE_VOICE)
 
 
 @pytest.mark.parametrize("video_on", [False])

@@ -120,9 +120,10 @@ sequenceDiagram
     G->>H: POST /mcp, speak(text)
     H->>SP: the text, the agent's exchanged token, HopIn's workload token
     SP-->>H: sound, chunk by chunk, then the marks of its words and sounds (kept in memory)
+    H->>VS: the sentence's samples, while the agent has an open video session and a seat shows the face
+    VS-->>H: the sentence's first frame left, which a watched sentence's start waits for
     H-->>B: agent_voice frame over /ws
     H-->>G: answers when the sentence starts
-    H->>VS: the sentence's samples, while the agent has an open video session and a seat shows the face
     B->>H: GET /api/game/voice/id
     H-->>B: the sound, unchanged
     B->>H: GET /api/game/voice/id/sounds, where the agent shows a figure
@@ -134,7 +135,7 @@ sequenceDiagram
     H-->>G: the line in the agent's chat window (MCP resource)
 ```
 
-Caption: from the `agent/` and `participation/` packages. The video service gets the sentences only while a seat shows the face, one already handed over then whole (CALL-506, CALL-517, CALL-518), in the order they play, ahead of the playout by no more than half its session's limit, and a clear at a stop or a hold (CALL-506 to CALL-511).
+Caption: from the `agent/` and `participation/` packages. The video service gets the sentences only while a seat shows the face, one already handed over then whole (CALL-506, CALL-517, CALL-518), in the order they play, ahead of the playout by no more than half its session's limit, and a clear at a stop or a hold (CALL-506 to CALL-511). A watched sentence's start waits for its face within a bound (CALL-519, CALL-520); a hidden page does not watch (CALL-521).
 
 The rules of a room (host, lock, resume window, host grace, stage table, quiz run, hearing hop, speaking queue) are in [docs/call.md](call.md). The frames are in `src/hopin/signaling/__init__.py`; the limits are constants in `config/constants.py`.
 
