@@ -4,6 +4,7 @@ Redis."""
 import asyncio
 import contextlib
 
+from tandem import StoreError
 from tandem.testing import FakeWakeBus
 
 from hopin.signaling.call_owner import CallOwner
@@ -110,6 +111,15 @@ def frames_of(browser, frame_type):
 async def heard(pod, browser):
     """Write the browser everything logged for its seat, as the wake of its process does."""
     await pod.handler.calls.seat_wakes.deliver(browser.peer_id)
+
+
+def refuse_lease(pod, monkeypatch):
+    """From here on Redis answers no hold of the pod's lease."""
+
+    def kept_refused(holder, *, every):
+        raise StoreError("redis does not answer")
+
+    monkeypatch.setattr(pod.process.lease.leases, "kept", kept_refused)
 
 
 def after(owner, monkeypatch, name):

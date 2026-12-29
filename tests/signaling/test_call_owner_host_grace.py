@@ -8,7 +8,6 @@ import pytest
 import pytest_asyncio
 from logline.testing import captured
 from redis.exceptions import RedisError
-from tandem import StoreError
 
 from hopin.config.constants import (
     COMMIT_ATTEMPTS,
@@ -26,6 +25,7 @@ from tests.signaling.support.pods import (
     heard,
     pod_pair,
     pods_over,
+    refuse_lease,
     seated_apart,
     serving,
     types_heard,
@@ -420,10 +420,7 @@ async def test_call_01_no_grace_ends_without_a_lease_and_the_next_process_ends_w
     there.leave_the_clock()
     lapse_served = after(there.owner, monkeypatch, "free")
 
-    def kept_refused(holder, *, every):
-        raise StoreError("redis does not answer")
-
-    monkeypatch.setattr(there.process.lease.leases, "kept", kept_refused)
+    refuse_lease(there, monkeypatch)
     monkeypatch.setattr(call_owner, "CALL_LEASE_START_RETRY_SECONDS", FAST_SECONDS)
     await scheduler.advance(HOST_GRACE_SECONDS)
     async with there.owner.serving():

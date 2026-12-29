@@ -26,6 +26,7 @@ from tests.signaling.support.pods import (
     keys_of_generation,
     pod_pair,
     pods_over,
+    refuse_lease,
     serving,
     types_heard,
     wake_bus,
@@ -512,10 +513,7 @@ class TestAServingProcess:
         clear_sent(guest)
         freed = after(surviving.owner, monkeypatch, "free")
 
-        def kept_refused(holder, *, every):
-            raise StoreError("redis does not answer")
-
-        monkeypatch.setattr(surviving.process.lease.leases, "kept", kept_refused)
+        refuse_lease(surviving, monkeypatch)
 
         async with surviving.owner.serving():
             await lost.die()
@@ -678,10 +676,7 @@ class TestTheFollowingOfTheWakeChannel:
         followings = []
         monkeypatch.setattr(surviving.wakes, "following", lambda **following: followings.append(following))
 
-        def kept_refused(holder, *, every):
-            raise StoreError("redis does not answer")
-
-        monkeypatch.setattr(surviving.process.lease.leases, "kept", kept_refused)
+        refuse_lease(surviving, monkeypatch)
 
         async with surviving.owner.serving():
             await lost.die()
