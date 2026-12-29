@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING
 
 from logline.standard import BASE_KEYS
+from logline.testing import captured
 
 if TYPE_CHECKING:
     from logline.testing import LogLine, LogStream
@@ -11,6 +12,12 @@ def fields_of(lines: list[LogLine], *left_out: str) -> list[LogLine]:
     named fields whose values the test does not pin, are dropped."""
     dropped = BASE_KEYS - {"event", "level"} | set(left_out)
     return [{key: value for key, value in line.items() if key not in dropped} for line in lines]
+
+
+def captured_logs():
+    """The lines the application logs while the test runs, for a module to offer as its `logs` fixture."""
+    with captured("hopin") as stream:
+        yield stream
 
 
 def is_logged(stream: LogStream, needle: str) -> bool:

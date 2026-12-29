@@ -693,6 +693,14 @@ class CallStore:
     async def find_room(self, room_id: str) -> Room | None:
         return await self._read(_rooms_read, room_id, partial(self._load_room, room_id))
 
+    async def find_room_again(self, room_id: str) -> Room | None:
+        """The room as the store holds it now, not as the action has read it; it becomes the action's room, so the
+        commit that follows writes against it."""
+        action = self._actions.get(asyncio.current_task())
+        if action is not None:
+            action.scope.rooms.pop(room_id, None)
+        return await self.find_room(room_id)
+
     async def get_room(self, room_id: str) -> Room:
         room = await self.find_room(room_id)
         if room is None:
