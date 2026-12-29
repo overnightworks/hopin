@@ -1,8 +1,0 @@
-claim_id = "9535cafbcdfa4e3890aea6b122b8e4e4"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "ae9db7082abbd668c74ce5dd7cd433df7ffb3fea"
-branch = "claude/issue-1601-wake-between-processes"
-scope = ["docs/ARCHITECTURE.md", "docs/call.md", "docs/person-data.md", "pyproject.toml", "src/hopin/app.py", "src/hopin/config/constants.py", "src/hopin/signaling/call_owner.py", "src/hopin/signaling/call_store.py", "src/hopin/signaling/handler.py", "src/hopin/signaling/routing.py", "src/hopin/signaling/seat_wakes.py", "src/hopin/signaling/seats.py", "src/hopin/signaling/transition.py", "tests/signaling/support/pods.py", "tests/signaling/test_call_owner.py", "tests/signaling/test_call_store.py", "tests/signaling/test_call_store_in_two_processes.py", "tests/signaling/test_calls_across_processes.py", "tests/signaling/test_handler_recheck.py", "tests/signaling/test_seat_wakes.py", "tests/signaling/test_seats_close_intent.py", "tests/support/call_state.py", "tests/support/signaling_fakes.py"]
-opened_commit = "f28419c95066b86b2d99ae9b029bc98a77eeac05"
-whole_reason = "The publish, the following and the holder's end-of-seat rule are one behaviour: a publish without the rule leaves a remote member's seat and socket behind at a call's end, and the rule without the publish closes nothing before the minute check. The entry check (D8) belongs to it, because the rule's leave and the detach without a record would otherwise add two more ways to strand a resumed socket."
