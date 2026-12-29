@@ -3,7 +3,6 @@ certificate and name checked."""
 
 import gzip
 import secrets
-import socket
 import time
 import traceback
 
@@ -14,9 +13,9 @@ from urllib3.connection import HTTPSConnection
 from hopin.participation.figure_transport import get_figure_over_https
 from hopin.participation.figures import FigureFetchError
 from hopin.participation.vocabulary import FigureRefusal
+from tests.support.held_port import held_port
 from tests.support.loopback_origin import (
     ARRIVAL_CAP_SECONDS,
-    LOCALHOST,
     LOCALHOST_NAME,
     Origin,
     http_response,
@@ -117,11 +116,8 @@ class TestOneGet:
         assert failure_of(url) is FigureRefusal.MALFORMED_URL
 
     def test_nothing_listening_is_unreachable(self):
-        with socket.socket() as unused:
-            unused.bind((LOCALHOST, 0))
-            port = unused.getsockname()[1]
-
-        assert failure_of(f"https://{LOCALHOST_NAME}:{port}/mozart.glb") is FigureRefusal.UNREACHABLE
+        with held_port() as port:
+            assert failure_of(f"https://{LOCALHOST_NAME}:{port}/mozart.glb") is FigureRefusal.UNREACHABLE
 
     def test_an_address_urllib3_cannot_parse_is_malformed(self):
         assert failure_of(f"https://{LOCALHOST_NAME} x/mozart.glb") is FigureRefusal.MALFORMED_URL

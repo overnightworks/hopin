@@ -9,8 +9,8 @@ from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import ClientConnection, connect
 
 from hopin.config.constants import WEBSOCKET_PATH, SignalType
-from tests.stores.support.pod_pair import LOCALHOST
 from tests.support.browser_sockets import Sockets
+from tests.support.loopback_origin import LOCALHOST
 from tests.support.signed_in import handshake_headers
 
 if TYPE_CHECKING:

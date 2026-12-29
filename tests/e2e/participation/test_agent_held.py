@@ -116,6 +116,15 @@ class HeldAgent:
         for person in self.everyone:
             expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
 
+    def wait_until_every_seat_played_past(self, seconds: float) -> None:
+        """Returns once every browser's own audio clock is more than `seconds` into the agent's first sound."""
+        for person in self.everyone:
+            person.wait_for_function(
+                "(seconds) => window.firstSound.context.currentTime - window.firstSound.start > seconds",
+                arg=seconds,
+                timeout=PLAYBACK_WAIT_MILLISECONDS,
+            )
+
     def sponsor_voice_lasts_in_the_last_second(self) -> None:
         """The sponsor's voice lasts when about half the stop bound of the first sentence is left on the server's clock,
         timed from the answer of its `speak`, which the server gives as the sentence starts."""
@@ -507,8 +516,10 @@ HEARD_TWO_WORDS = marked_words(0.01, 2.5, SENTENCE_SECONDS - 0.1)
 def held_after_two_words(
     scene_of: Callable[..., Scene], speech_service: FakeSpeechService, form_factor: dict[str, Any]
 ) -> HeldAgent:
-    """The held agent whose first sentence is marked so that the seats hold at the end of its second word."""
+    """The held agent whose first sentence is marked so that the seats hold at the end of its second word, which a
+    seat does only once it has played past the first word's end."""
     held_agent = HeldAgent(scene_of, speech_service, form_factor, words=HEARD_TWO_WORDS)
+    held_agent.wait_until_every_seat_played_past(HEARD_TWO_WORDS[0].end)
     held_agent.sponsor_voice_lasts(heard_to=TWO_WORDS_HEARD)
     return held_agent
 

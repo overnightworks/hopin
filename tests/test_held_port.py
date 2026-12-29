@@ -3,7 +3,7 @@ import struct
 
 import pytest
 
-from tests.stores.support.held_port import held_port
+from tests.support.held_port import held_port
 from tests.support.loopback_origin import LOCALHOST
 
 pytestmark = pytest.mark.integration
@@ -17,7 +17,7 @@ def pick_only(picker: socket.socket, port: int) -> None:
     picker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 
 
-def test_no_other_pick_of_a_free_port_gets_a_pods_port_before_its_server_binds_it():
+def test_no_other_pick_of_a_free_port_gets_a_held_port_before_its_server_binds_it():
     with held_port() as port, socket.socket() as other:
         pick_only(other, port)
 
