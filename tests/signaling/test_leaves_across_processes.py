@@ -19,7 +19,7 @@ from hopin.signaling.call_store import (
 from tests.signaling.support.browsers import clear_sent, commit_places
 from tests.signaling.support.pods import pods_over, types_heard, wake_bus
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
-from tests.support.call_state import agent_ids, editing, fail_next_commit, redis_client
+from tests.support.call_state import agent_ids, carrying, editing, fail_next_commit, redis_client
 from tests.support.log_fields import fields_of
 from tests.support.signaling_fakes import (
     AGENT_LEFT,
@@ -28,6 +28,7 @@ from tests.support.signaling_fakes import (
     RecordingFeature,
     RoomGate,
     SeatReadGate,
+    StagingFeature,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, ON_FAKEREDIS_AND_REAL_REDIS]
@@ -261,6 +262,27 @@ async def test_call_512_a_call_that_ends_while_a_leave_is_told_is_no_error(pods,
 
     await heard(here, host)
     assert (types_heard(host), errors(logs)) == ([SignalType.ROOM_CLOSED.value], [])
+
+
+class TestAHookThatFollowsInARoomThatEndedMeanwhile:
+    @pytest.fixture
+    def first_features(self):
+        return (StagingFeature(),)
+
+    async def test_call_512_it_is_skipped_with_no_error(self, pods, logs, monkeypatch):
+        here, there = pods
+        host, guest = await seated_apart(pods)
+        gate = CommitGate(here.process.store, monkeypatch, carrying("staged"), answered=True)
+        chaining = asyncio.create_task(host.say({"type": "chain", "line": "kept"}))
+        await gate.until_held(1)
+
+        await there.handler.routing.end_room_unnamed(host.room_id)
+        gate.open()
+        await chaining
+
+        await heard(there, guest)
+        assert (frames_of(host, "chained"), frames_of(guest, "chained")) == ([], [])
+        assert (host.socket.closed_with, errors(logs)) == (None, [])
 
 
 async def test_call_512_a_departure_no_try_could_tell_is_told_when_its_process_is_lost(pods, call, logs, monkeypatch):
