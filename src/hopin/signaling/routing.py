@@ -338,12 +338,15 @@ class RoomRouting:
                 if lapsed and not departure.remaining:
                     leaving.edit(RoomEnded(room.room_id, ()))
                 elif departure.host_left:
-                    # A parked seat left when it dropped, whoever commits its leave.
-                    left_ms = await self._store.now_ms() if record.park is None else record.park.dropped_at_ms
-                    leaving.edit(HostGraceStarted(room.room_id, peer_id, left_ms + HOST_GRACE_SECONDS * 1000))
+                    leaving.edit(await self._host_grace_of(room.room_id, peer_id, record))
             return departure, await self._calls.commit_core(leaving)
 
         return await self._decide(room_id, decide)
+
+    async def _host_grace_of(self, room_id: str, peer_id: PeerId, host: SeatRecord) -> HostGraceStarted:
+        # A parked seat left when it dropped, whoever commits its leave.
+        left_ms = await self._store.now_ms() if host.park is None else host.park.dropped_at_ms
+        return HostGraceStarted(room_id, peer_id, left_ms + HOST_GRACE_SECONDS * 1000)
 
     async def announce(self, departure: Departure | None) -> None:
         """Tells the room of a departure it has not heard of: the leave and a lapse both call it, and whichever comes
