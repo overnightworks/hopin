@@ -287,14 +287,17 @@ describe("receiving", () => {
 
 describe("losing the connection", () => {
     it("ends a session that never held a seat", async () => {
-        const { connect, isConnected, onSessionLost, statusLine } = await freshSignaling();
+        const { connect, isConnected, onConnectionLost, onSessionLost, statusLine } = await freshSignaling();
         const lost = vi.fn();
+        const connectionLost = vi.fn();
         onSessionLost(lost);
+        onConnectionLost(connectionLost);
         connect();
 
         latestSocket().closeWith(1006);
 
         expect(lost).toHaveBeenCalledOnce();
+        expect(connectionLost).not.toHaveBeenCalled();
         expect(isConnected()).toBe(false);
         expect(statusLine).toEqual({ text: words["call.statusDisconnected"], type: "disconnected" });
     });
@@ -340,17 +343,33 @@ describe("losing the connection", () => {
         expect(isConnected()).toBe(false);
     });
 
-    it("gives up with a lost connection once the delays are used up", async () => {
+    it.each([
+        { case: "a held seat", isRefusedFirst: false },
+        { case: "a seat lost to a refused resume", isRefusedFirst: true },
+    ])("CALL-528: gives up $case in a call and tells the page its connection is lost", async ({ isRefusedFirst }) => {
         const signaling = await freshSignaling();
         const lost = vi.fn();
+        const connectionLost = vi.fn();
         signaling.onSessionLost(lost);
-        const socket = seatedSocket(signaling);
+        signaling.onConnectionLost(connectionLost);
+        let socket = seatedSocket(signaling);
+        signaling.state.inCall = true;
+        if (isRefusedFirst) {
+            socket.closeWith(1006);
+            vi.advanceTimersByTime(1000);
+            socket = latestSocket();
+            socket.open();
+            socket.receive({ type: SIGNAL_TYPE.ERROR, reason: ERROR_REASON.RESUME_REFUSED });
+            expect(connectionLost).not.toHaveBeenCalled();
+            lost.mockClear();
+        }
         signaling.state.reconnectAttempt = signaling.RECONNECT_DELAYS_MS.length;
 
         socket.closeWith(1006);
 
         expect(lost).toHaveBeenCalledOnce();
-        expect(signaling.statusLine).toEqual({ text: words["call.statusConnectionLost"], type: "error" });
+        expect(connectionLost).toHaveBeenCalledOnce();
+        expect(signaling.isConnected()).toBe(false);
     });
 
     it.each([

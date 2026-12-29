@@ -28,14 +28,13 @@ from tests.e2e.support.mesh_pair import (
     _reconnecting_status,
     _restart_offers,
     pump_until,
+    refuse_every_reconnect,
     wait_for,
     wait_for_status,
 )
 from tests.e2e.support.signaling import (
     LATE_EVENTS_OF_THE_FIRST_SOCKET,
-    NEW_SOCKET_IS_CLOSED,
     RECONNECT_DELAYS_MS,
-    SOCKETS_OPENED,
 )
 
 if TYPE_CHECKING:
@@ -307,22 +306,14 @@ def test_lines_pending_at_a_refused_resume_turn_undelivered_and_the_rejoined_pag
 def test_reconnects_that_are_all_refused_end_in_connection_lost_after_the_whole_window(
     connected_pair: ConnectedPair,
 ) -> None:
+    """CALL-528: The page gives up only after the whole window, then shows the end screen and connects no more."""
     guest, tap = connected_pair.guest, connected_pair.guest_tap
-    tap.refused_connections = len(RECONNECT_DELAYS_MS)
-    connected_pair.cut(guest)
 
-    for attempt, delay in enumerate(RECONNECT_DELAYS_MS, start=1):
-        sockets_before = guest.evaluate(SOCKETS_OPENED)
-        guest.clock.run_for(delay)
-        wait_for(guest, NEW_SOCKET_IS_CLOSED, sockets_before)
-        if attempt < len(RECONNECT_DELAYS_MS):
-            wait_for_status(guest, _reconnecting_status(RECONNECT_DELAYS_MS[attempt]))
-    wait_for_status(guest, text("de", "call.statusConnectionLost"))
-    upstream_before = len(tap.upstream)
-    say_in_chat(guest, "typed with the connection lost")
+    refuse_every_reconnect(tap, guest)
 
+    expect(guest.get_by_role("heading", name=text("de", "end.lostTitle"))).to_be_visible()
+    guest.clock.run_for(sum(RECONNECT_DELAYS_MS))
     assert len(tap.urls) == len(RECONNECT_DELAYS_MS) + 1
-    assert len(tap.upstream) == upstream_before
     window_ms = RESUME_WINDOW_SECONDS * 1000
     assert window_ms - RECONNECT_DELAYS_MS[-1] <= sum(RECONNECT_DELAYS_MS) < window_ms
 

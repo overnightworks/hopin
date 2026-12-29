@@ -17,7 +17,7 @@ import {
 import { END_KIND, endKindOfClosedRoom, endKindOfRefusal, showEnd } from "#lib/ui/end.svelte.ts";
 import { closeOpenMenu } from "#lib/ui/menus.ts";
 import { hideWaitingCard, setCallLink, showWaitingCard } from "#lib/ui/invite.svelte.ts";
-import { installLeaveConfirmed, leaveOnPagehide, showLeaveDialog } from "#lib/ui/leave-dialog.svelte.ts";
+import { cancelLeave, installLeaveConfirmed, leaveOnPagehide, showLeaveDialog } from "#lib/ui/leave-dialog.svelte.ts";
 import { stopLocalMedia } from "#lib/call/media.ts";
 import { registerMediaStateHandlers } from "#lib/call/media-state.ts";
 import { microphoneChanged, onMicrophone } from "#lib/call/microphone.ts";
@@ -45,6 +45,7 @@ import {
     onSessionLive,
     isLive,
     onSessionDown,
+    onConnectionLost,
     onSessionLost,
     sendFeatureFrame,
 } from "#lib/call/signaling.ts";
@@ -253,7 +254,7 @@ function registerSessionHandlers() {
         showEnd(endKindOfClosedRoom(frame.reason), frame);
     });
     on(SIGNAL_TYPE.ERROR, (frame) => {
-        const refusal = endKindOfRefusal(frame.reason);
+        const refusal = endKindOfRefusal(frame.reason, { wasInCall: state.inCall });
         if (refusal === null) {
             console.error("Call error", frame.reason, frame.message);
             setStatus(words["call.unexpectedError"], "error");
@@ -275,6 +276,11 @@ export function startUp() {
     onSessionLost(() => {
         removeAllPeers();
         for (const hook of sessionLostHooks) hook();
+    });
+    onConnectionLost(() => {
+        cancelLeave();
+        tearDownCall();
+        showEnd(END_KIND.CONNECTION_LOST);
     });
     onSessionDown(() => {
         for (const hook of sessionDownHooks) hook();

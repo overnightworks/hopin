@@ -17,8 +17,10 @@ from tests.e2e.support.media import (
 )
 from tests.e2e.support.page_clock import hold_the_page_clock
 from tests.e2e.support.signaling import (
+    NEW_SOCKET_IS_CLOSED,
     RECONNECT_DELAYS_MS,
     RECORD_SOCKETS,
+    SOCKETS_OPENED,
 )
 
 if TYPE_CHECKING:
@@ -213,6 +215,18 @@ def cut_signaling(tap: SignalingTap, person: Page) -> None:
     """Cut the person's signaling connection and wait until their page says that it reconnects."""
     tap.cut()
     wait_for_status(person, _reconnecting_status(RECONNECT_DELAYS_MS[0]))
+
+
+def refuse_every_reconnect(tap: SignalingTap, person: Page) -> None:
+    """Cut the person's connection, refuse every try to get it back and let the page use them all up."""
+    tap.refused_connections = len(RECONNECT_DELAYS_MS)
+    cut_signaling(tap, person)
+    for attempt, delay in enumerate(RECONNECT_DELAYS_MS, start=1):
+        sockets_before = person.evaluate(SOCKETS_OPENED)
+        person.clock.run_for(delay)
+        wait_for(person, NEW_SOCKET_IS_CLOSED, sockets_before)
+        if attempt < len(RECONNECT_DELAYS_MS):
+            wait_for_status(person, _reconnecting_status(RECONNECT_DELAYS_MS[attempt]))
 
 
 def run_first_reconnect_delay(person: Page) -> None:

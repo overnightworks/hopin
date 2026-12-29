@@ -34,10 +34,12 @@ Ruled by the operator:
 - CALL-11: For a host whose connection drops, the 60 seconds count from the drop.
 - CALL-12: People in a call see each other's Keycloak username on the tiles and in chat (not on a strip tile, CALL-55).
 - CALL-13: The same account in one call twice (phone and laptop) joins as two people, and stays host while any of its connections is in the call.
-- CALL-14: A call link whose call has ended, or an address that never had a call, shows "Dieser Link ist abgelaufen" when someone joins; HopIn keeps no store of ended calls, so both are the same case.
+- CALL-14: A call link whose call has ended, or an address that never had a call, shows "Dieser Link ist abgelaufen" when someone joins (except CALL-527); HopIn keeps no store of ended calls, so both are the same case.
 - CALL-15: The start page is `/` and a call is `/c/{id}`; the old addresses `/call` and `/join/{id}` answer not found.
 - CALL-16: "Zurück zum Start" opens the start page as a new page; the browser's back button then returns to the call link, which shows the call as it is now.
 - CALL-17: When the host ends the call, everyone else sees "Der Anruf ist beendet" and that the host, by name, ended the call for everyone.
+- CALL-527: Someone who was in a call and, back after a dropped connection, finds it ended and their place already freed sees "Der Anruf ist beendet" and that it ended while their connection was interrupted.
+- CALL-528: When the page of someone in a call gives up reconnecting, it connects no more and shows "Verbindung verloren", with "Erneut versuchen" and "Zurück zum Start".
 - CALL-18: A host who leaves sees "Du hast den Anruf verlassen" with only "Zurück zum Start"; the call goes on for the others for up to 60 seconds.
 - CALL-19: "Wieder beitreten" and "Erneut versuchen" open the call link again, as tapping it in a message does; if the call is over, the person sees "Dieser Link ist abgelaufen".
 - CALL-20: When a call ends for me, or HopIn refuses to let me in, my camera and microphone turn off at once.
@@ -515,6 +517,6 @@ Ruled by the operator:
   - CALL-357: `agent_remove` names an agent id and the server decides from the account, the host's seat and a fresh read at the press, never the page's list or a cached read; a failed read grants no group's right.
 - CALL-233: A tile at a chair of a stage app's table (ST-24) shows no name pill; it keeps the mute mark of CALL-23 in a top corner, the ear mark of CALL-366 in the other, and the camera-off state.
 - CALL-512: Every seat reads the call's frames at once, whichever HopIn process its connection reaches: a join, a leave, a relayed description or candidate and a media state through one process reach seats on another with no reconnect.
-- CALL-513: A call ended through one process ends as CALL-17 says for its members on another: each reads the end at once, or at its resume if its connection dropped; then the connection closes and that process frees the seat.
+- CALL-513: A call ended through one process ends as CALL-17 says on another: members read the end at once, or at resume after a drop (CALL-527 if their place is freed); then the connection closes and that process frees the seat.
 - CALL-514: A connection whose seat another process removed closes at once, unless it has read its call's end (CALL-513): as a session end (4002) when its sign-in has ended, otherwise as a server error (1011).
 - CALL-515: A frame whose wake was lost reaches its seat when that process subscribes again, or at the connection's next minute check, which also closes a removed seat or one whose call ended.

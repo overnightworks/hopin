@@ -120,6 +120,30 @@ describe("showEnd", () => {
                 actions: [END_ACTION.HOME],
             },
         },
+        {
+            kind: END_KIND.ENDED_MEANWHILE,
+            frame: {},
+            expected: {
+                icon: END_ICON.ENDED,
+                isWarning: false,
+                title: words["end.callEndedTitle"],
+                text: words["end.endedMeanwhileText"],
+                pill: null,
+                actions: [END_ACTION.HOME],
+            },
+        },
+        {
+            kind: END_KIND.CONNECTION_LOST,
+            frame: {},
+            expected: {
+                icon: END_ICON.ENDED,
+                isWarning: true,
+                title: words["end.lostTitle"],
+                text: words["end.lostText"],
+                pill: null,
+                actions: [END_ACTION.RETRY, END_ACTION.HOME],
+            },
+        },
     ])("CALL-46: shows the $kind end", ({ kind, frame, expected }) => {
         showEnd(kind, frame);
 
@@ -173,8 +197,18 @@ describe("end kinds", () => {
         [ERROR_REASON.FULL, END_KIND.FULL],
         [ERROR_REASON.TOO_MANY_CALLS, END_KIND.TOO_MANY_CALLS],
         [ERROR_REASON.NOT_HOST, null],
-    ])("maps the refusal %s to %s", (reason, kind) => {
-        expect(endKindOfRefusal(reason)).toBe(kind);
+    ])("maps the refusal %s of somebody who was never in to %s", (reason, kind) => {
+        expect(endKindOfRefusal(reason, { wasInCall: false })).toBe(kind);
+    });
+
+    it.each([
+        [ERROR_REASON.NOT_FOUND, END_KIND.ENDED_MEANWHILE],
+        [ERROR_REASON.LOCKED, END_KIND.LOCKED],
+        [ERROR_REASON.FULL, END_KIND.FULL],
+        [ERROR_REASON.TOO_MANY_CALLS, END_KIND.TOO_MANY_CALLS],
+        [ERROR_REASON.NOT_HOST, null],
+    ])("CALL-527: maps the refusal %s of somebody who was in the call to %s", (reason, kind) => {
+        expect(endKindOfRefusal(reason, { wasInCall: true })).toBe(kind);
     });
 
     it.each([
