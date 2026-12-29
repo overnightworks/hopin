@@ -1,7 +1,8 @@
 """A quiz's rules: its rounds, its transcript and who may reveal or end. Pure; the table runs it."""
 
 import json
-from dataclasses import dataclass, field, replace
+from copy import replace
+from dataclasses import dataclass, field
 from enum import Enum, StrEnum, auto
 from typing import TYPE_CHECKING, Final
 
@@ -149,7 +150,7 @@ class Quiz:
         return peer_id == self.starter or hosts_call
 
     def ended(self) -> Quiz:
-        return replace(  # NOSONAR(S5886) replace returns a Quiz here
+        return replace(
             self,
             step=QuizStep.OVER,
             transcript=(),
@@ -177,7 +178,7 @@ class Quiz:
         """The quiz once the player's answer is in; it replaces the player's earlier one."""
         kept = (answer for answer in self.answers if answer.player != player)
         answers = (*kept, PlayerAnswer(player, account, name, text))
-        return replace(self, answers=answers)  # NOSONAR(S5886) replace returns a Quiz here
+        return replace(self, answers=answers)
 
     def counts_leave_of(self, peer_id: PeerId) -> bool:
         """Whether a player's leave changes what the seats are shown: only once the open question has an answer."""
@@ -185,7 +186,7 @@ class Quiz:
 
     def without_player(self, peer_id: PeerId) -> Quiz:
         """The quiz once the player has left for good; the player's given answer stays for the reveal request."""
-        return replace(self, players=self.players - {peer_id})  # NOSONAR(S5886) replace returns a Quiz here
+        return replace(self, players=self.players - {peer_id})
 
     def counted_players(self, present: frozenset[PeerId]) -> frozenset[PeerId]:
         """The present players whose answer the count holds."""
@@ -200,7 +201,7 @@ class Quiz:
 
     def revealing(self) -> Quiz:
         transcript = (*self.transcript, Turn(Speaker.HOPIN, self._reveal_request()))
-        return replace(  # NOSONAR(S5886) replace returns a Quiz here
+        return replace(
             self,
             step=QuizStep.REVEALING,
             transcript=transcript,
@@ -227,7 +228,7 @@ class Quiz:
         transcript = (*self.transcript, Turn(Speaker.GAME_MASTER, line))
         match self.step:
             case QuizStep.ASKING:
-                return replace(  # NOSONAR(S5886) replace returns a Quiz here
+                return replace(
                     self,
                     step=QuizStep.ANSWERING,
                     transcript=transcript,
@@ -237,7 +238,7 @@ class Quiz:
             case QuizStep.REVEALING if self.round < QUIZ_ROUNDS:
                 scored = self._scored(verdicts)
                 transcript = (*transcript, Turn(Speaker.HOPIN, question_request(self.topics[self.round])))
-                return replace(  # NOSONAR(S5886) replace returns a Quiz here
+                return replace(
                     scored,
                     step=QuizStep.ASKING,
                     round=self.round + 1,
@@ -248,11 +249,11 @@ class Quiz:
             case QuizStep.REVEALING:
                 scored = self._scored(verdicts)
                 request = Turn(Speaker.HOPIN, final_score_request(scored.scores))
-                return replace(  # NOSONAR(S5886) replace returns a Quiz here
+                return replace(
                     scored, step=QuizStep.SCORING, transcript=(*transcript, request), players=frozenset(), answers=()
                 )
             case _:
-                return replace(  # NOSONAR(S5886) replace returns a Quiz here
+                return replace(
                     self,
                     step=QuizStep.OVER,
                     transcript=transcript,
@@ -267,4 +268,4 @@ class Quiz:
             current = points.get(answer.player, Score(answer.player, answer.account, answer.name, 0))
             correct = any(verdict.nr == number and verdict.judgement is Judgement.CORRECT for verdict in verdicts)
             points[answer.player] = replace(current, correct=current.correct + int(correct))
-        return replace(self, scores=tuple(points.values()))  # NOSONAR(S5886) replace returns a Quiz here
+        return replace(self, scores=tuple(points.values()))
