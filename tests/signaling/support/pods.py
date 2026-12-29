@@ -49,10 +49,11 @@ def wake_bus():
     return FakeWakeBus()
 
 
-async def pods_over(redis_server, first_scheduler, second_scheduler, bus, *survivors_features):
+async def pods_over(redis_server, first_scheduler, second_scheduler, bus, *, first=(), second=()):
+    """Two processes over the server, each carrying the call features given for it."""
     pair = (
-        Pod(redis_server, first_scheduler, bus),
-        Pod(redis_server, second_scheduler, bus, *survivors_features),
+        Pod(redis_server, first_scheduler, bus, *first),
+        Pod(redis_server, second_scheduler, bus, *second),
     )
     yield pair
     for pod in pair:

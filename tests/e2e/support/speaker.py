@@ -43,6 +43,8 @@ SPEAKING_TILE = re.compile(r"\bspeaking\b")
 # A player starts a sound as the chunks of its body arrive, each chunk beginning where the one before it ends on its
 # own context's clock, so the chunks of one context that join up are one sound,
 # whichever other player starts between them.
+# `window.firstSound` is the first source's context and the start it was given: a sound's position is that context's
+# clock past that start.
 RECORD_PLAYBACK = """
 () => {
     window.soundsStarted = [];
@@ -55,6 +57,7 @@ RECORD_PLAYBACK = """
     const lastSoundOf = new WeakMap();
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (when, ...args) {
+        window.firstSound ??= { context: this.context, start: when };
         const last = lastSoundOf.get(this.context);
         let index = last?.index;
         if (last?.joinsAt === when) window.soundsStarted[index] += this.buffer.duration;

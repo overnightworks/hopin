@@ -244,7 +244,7 @@ class SpeakFallback(StrEnum):
 class VoiceFailure(StrEnum):
     """Why the speech service made no sound for a sentence, a failure of its voice; the code its log carries."""
 
-    WORKLOAD_TOKEN_REFUSED = "workload_token_refused"  # noqa: S105 - name of a failure kind and no credential
+    WORKLOAD_TOKEN_REFUSED = "workload_token_refused"
     INPUT_REFUSED = "input_refused"
     REFUSED = "refused"
     BUSY = "busy"
@@ -261,8 +261,8 @@ class VideoFailure(StrEnum):
     `video_session.ended` line carries. The refusals of the upgrade carry the video service's own codes."""
 
     HEALTH_UNREAD = "health_unread"
-    TOKEN_EXCHANGE_REFUSED = "token_exchange_refused"  # noqa: S105 - name of a failure kind and no credential
-    WORKLOAD_TOKEN_REFUSED = "workload_token_refused"  # noqa: S105 - name of a failure kind and no credential
+    TOKEN_EXCHANGE_REFUSED = "token_exchange_refused"
+    WORKLOAD_TOKEN_REFUSED = "workload_token_refused"
     TURN_CREDENTIAL_UNAVAILABLE = "turn_credential_unavailable"
     UNAUTHORIZED = "unauthorized"
     FORBIDDEN = "forbidden"
@@ -291,8 +291,8 @@ class ViewerRelayFailure(StrEnum):
     OVER_CAP = "over_cap"
     UNEXPECTED_STATUS = "unexpected_status"
     UNREACHABLE = "unreachable"
-    TOKEN_MISSING = "token_missing"  # noqa: S105 - name of a failure kind and no credential
-    WORKLOAD_TOKEN_REFUSED = "workload_token_refused"  # noqa: S105 - name of a failure kind and no credential
+    TOKEN_MISSING = "token_missing"
+    WORKLOAD_TOKEN_REFUSED = "workload_token_refused"
 
 
 class VoiceRefusedError(Exception):

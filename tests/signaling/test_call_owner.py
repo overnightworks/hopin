@@ -75,7 +75,7 @@ def survivors_feature():
 @pytest_asyncio.fixture
 async def pods_with_a_listening_survivor(redis_server, scheduler, bus, survivors_feature):
     """Two processes whose second one carries a feature that records what the call core tells it."""
-    async for pair in pods_over(redis_server, scheduler, scheduler, bus, survivors_feature):
+    async for pair in pods_over(redis_server, scheduler, scheduler, bus, second=(survivors_feature,)):
         yield pair
 
 

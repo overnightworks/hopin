@@ -1,4 +1,4 @@
-"""The one pick of a free port in the stores' tests, which holds the port until its caller has done with it."""
+"""A held port that nothing answers on until a caller that names it listens there."""
 
 import contextlib
 import socket

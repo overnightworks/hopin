@@ -1,12 +1,12 @@
 """An agent's drawn figure on a person's page: the figure every file of it serves and the page clock held over it."""
 
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from playwright.sync_api import expect
 
 from tests.e2e.support.dialed_agent import AGENT_TILE
+from tests.e2e.support.page_clock import hold_the_page_clock
 from tests.participation.support.figures import figure_url
 
 if TYPE_CHECKING:
@@ -19,12 +19,6 @@ DRAWABLE_URL = figure_url("drawable.vrm")
 WAIT_FOR_THE_FIGURE_MILLISECONDS = 30_000
 # The held page clock advances by a step to each picture.
 STEP_MILLISECONDS = 100
-CLOCK_LEAD_MILLISECONDS = 5_000
-
-
-def hold_the_page_clock(person: Page) -> None:
-    """The page's clock, and with it the figure's animation, stands until the test advances it."""
-    person.clock.pause_at(timedelta(milliseconds=CLOCK_LEAD_MILLISECONDS) + datetime.now(tz=UTC))
 
 
 def held_once_drawn(person: Page) -> None:

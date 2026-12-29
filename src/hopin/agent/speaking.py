@@ -264,7 +264,7 @@ def _failure_of(outcome: StreamFailure) -> VoiceFailure:
             return VoiceFailure.MALFORMED
         case Unreachable():
             return VoiceFailure.UNREACHABLE
-        case _:  # pragma: no cover - the type checker proves the match exhaustive
+        case _:
             assert_never(outcome)
 
 
@@ -282,7 +282,7 @@ def _health_refusal(outcome: HealthRefusal) -> str:
             return VoiceFailure.CUT.value
         case Unreachable():
             return VoiceFailure.UNREACHABLE.value
-        case _:  # pragma: no cover - the type checker proves the match exhaustive
+        case _:
             assert_never(outcome)
 
 

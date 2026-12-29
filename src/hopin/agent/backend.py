@@ -278,7 +278,7 @@ def _outcome_of_event(event: TurnEvent, step: StepTimer, verdicts: tuple[Verdict
             step.refuse("tool_event")
         case ToolResultEvent() | AssistantTextEvent():
             return None
-        case _:  # pragma: no cover - the type checker proves the match exhaustive
+        case _:
             assert_never(event)
     return UNAVAILABLE
 
@@ -295,7 +295,7 @@ def _refusal_of_stop(stopped: TurnStopped, step: StepTimer) -> Refused | BusyRef
             return Refused(GameRefusal.BUDGET_SPENT)
         case StopOutcome.UNAVAILABLE:
             return UNAVAILABLE
-        case _:  # pragma: no cover - the type checker proves the match exhaustive
+        case _:
             assert_never(outcome)
 
 
@@ -317,5 +317,5 @@ def _refusal_of_grant(refusal: AccessTokenRefusal) -> OtherRefusal:
             return GameRefusal.SIGN_IN_AGAIN
         case AccessTokenRefusalReason.ISSUER_UNAVAILABLE:
             return GameRefusal.UNAVAILABLE
-        case _:  # pragma: no cover - the type checker proves the match exhaustive
+        case _:
             assert_never(refusal.reason)

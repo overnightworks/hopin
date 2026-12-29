@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, get_args
 
-from agents.calling import ControlOutcome, ControlRefusal, ControlRowState  # noqa: TC002 - the wire generator reads the field's type at runtime
+from agents.calling import ControlOutcome, ControlRefusal, ControlRowState
 
 from hopin.participation.figures import CLIP_FILES, FIGURE_FILES, PERSONA_ROOM_FILES
 from hopin.participation.vocabulary import (

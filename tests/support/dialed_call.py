@@ -1,6 +1,7 @@
 """HopIn's real composition around participation: sockets on `/ws`, the MCP endpoint, and a fake issuer that signs
 the agents' tokens."""
 
+import inspect
 import json
 import secrets
 import threading
@@ -524,9 +525,9 @@ class DialedCall:
         return self.unanswered[tool]
 
     def _signaling_handler(self):
-        """The app's signaling handler, whose bound method serves the call's socket."""
+        """The app's signaling handler, which the call's socket route hands its sockets."""
         [route] = [route for route in _routes_of(self.client.app.router) if route.path == WEBSOCKET_PATH]
-        return route.endpoint.__self__
+        return inspect.getclosurevars(route.endpoint).nonlocals["signaling_handler"]
 
     def pass_time(self, seconds):
         """Move the app's clock on its own loop, running the timers that fall due."""

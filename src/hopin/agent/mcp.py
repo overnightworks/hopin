@@ -51,6 +51,7 @@ from agents.tools import JsonObject, Principal, ToolOutcome
 from fastapi import APIRouter, HTTPException, Response
 from starlette.requests import HTTPConnection
 from starlette.routing import Route
+from starlette.websockets import WebSocket
 from webauth.middleware import ProtectedResource, resource_person
 from webauth.oidc_login import AccessTokenRefusal
 from webauth.policies import AuthorizedParties
@@ -575,7 +576,7 @@ class ParticipationFeature:
         router.routes.append(Route(MCP_ENDPOINT_PATH, endpoint=front))
         _add_file_routes(router, stores, built.current)
         self._add_voice_route(router, built.current)
-        self._add_hearing_route(router, built.current, relying_party, scheduler, hearing_tokens)
+        router.routes.extend(self._hearing_router(built.current, relying_party, scheduler, hearing_tokens).routes)
         self._add_viewer_routes(router, built.current, opening)
         return BuiltParticipationFeature(built.participation, router, self._resource(), lambda: not built.changes.dead)
 
@@ -587,17 +588,17 @@ class ParticipationFeature:
             step=kind.fetch_step,
         )
 
-    def _add_hearing_route(
+    def _hearing_router(
         self,
-        router: APIRouter,
         participation: Callable[[], Participation],
         relying_party: OidcRelyingParty,
         scheduler: Scheduler,
         hearing_tokens: HearingTokens,
-    ) -> None:
-        """Serve the hearing socket when a hearing service is wired."""
+    ) -> APIRouter:
+        """The hearing socket's route when a hearing service is wired, else none."""
+        router = APIRouter()
         if self.hearing is None:
-            return
+            return router
         hearing_route = HearingRoute(
             service=self.hearing,
             issuer=relying_party.issuer,
@@ -607,7 +608,12 @@ class ParticipationFeature:
             relying_party=relying_party,
             scheduler=scheduler,
         )
-        router.add_api_websocket_route(f"{HEARING_PATH}/{{seat}}", hearing_route.serve)
+
+        @router.websocket(f"{HEARING_PATH}/{{seat}}")
+        async def serve(websocket: WebSocket, seat: str) -> None:
+            await hearing_route.serve(websocket, seat)
+
+        return router
 
     def _add_viewer_routes(
         self, router: APIRouter, participation: Callable[[], Participation], opening: VideoOpening | None

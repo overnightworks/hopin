@@ -7,8 +7,8 @@ from logline.testing import captured
 from hopin.agent.mcp import PLACE_SUBSCRIPTION_TIMED_OUT_EVENT, ParticipationFeature
 from hopin.config.constants import HEALTH_PATH, LOGIN_PATH
 from hopin.stores.redis import connect_shared_stores
-from tests.stores.support.held_port import held_port
 from tests.support.app_client import app_client
+from tests.support.held_port import held_port
 from tests.support.in_thread_stores import in_thread_stores
 from tests.support.loopback_origin import LOCALHOST
 from tests.support.sign_in_settings import TEST_REALM

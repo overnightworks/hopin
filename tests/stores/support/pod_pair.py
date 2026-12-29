@@ -13,8 +13,8 @@ from urllib.parse import urlsplit
 
 from logline.testing import parse_lines
 
-from tests.stores.support.held_port import held_port
 from tests.support.game_environment import GAME_ENVIRONMENT
+from tests.support.held_port import held_port
 from tests.support.loopback_origin import LOCALHOST
 from tests.support.page_build import FIXTURE_DIRECTORY
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
