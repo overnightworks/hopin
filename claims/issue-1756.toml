@@ -1,7 +1,0 @@
-claim_id = "902ff631976c4218be7f11d6bf4bfa38"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "7097d9c7c77b8d3a29b6cf0f7f4538f12bc20e2b"
-branch = "claude/issue-1756-last-nosonar-comments"
-scope = ["src/hopin/participation/face_sound.py", "src/hopin/participation/feature.py", "src/hopin/signaling/transition.py"]
-opened_commit = "dd4f24ebca7714b3769dcd5c8cda888f718716d6"
