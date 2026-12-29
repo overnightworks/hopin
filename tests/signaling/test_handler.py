@@ -729,10 +729,8 @@ class TestTheEndOfAGrace:
         return RecordingFeature()
 
     @pytest.fixture
-    def handler(self, call_store, scheduler, deadlines, redis_clock, feature):
-        handler = SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines, [feature])
-        redis_clock.take_part(handler)
-        return handler
+    def features(self, feature):
+        return (feature,)
 
     async def test_the_features_hear_it_before_the_seat_is_told_forgotten_and_closed(
         self, link, call_store, scheduler, feature, monkeypatch

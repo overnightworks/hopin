@@ -180,8 +180,14 @@ def deadlines(scheduler):
 
 
 @pytest.fixture
-def handler(call_store, scheduler, deadlines, redis_clock):
-    handler = SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines)
+def features():
+    """The call features the `handler` carries; a test module names its own."""
+    return ()
+
+
+@pytest.fixture
+def handler(call_store, scheduler, deadlines, redis_clock, features):
+    handler = SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines, features)
     redis_clock.take_part(handler)
     return handler
 
