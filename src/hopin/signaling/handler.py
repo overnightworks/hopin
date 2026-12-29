@@ -15,7 +15,7 @@ from hopin.config.constants import (
     WEBSOCKET_DISCONNECT_EVENT,
 )
 from hopin.errors import HopInError, InvalidMessageError, TooManyCallsError
-from hopin.signaling.call_store import COMMIT_FAILURES, DepartureTold
+from hopin.signaling.call_store import COMMIT_FAILURES
 from hopin.signaling.every_step import run_every_step
 from hopin.signaling.features import PersonPart, TransitionHost, build_features
 from hopin.signaling.frames import (
@@ -35,7 +35,7 @@ from hopin.signaling.frames import (
 )
 from hopin.signaling.routing import RoomRouting
 from hopin.signaling.seats import Connection, SeatSnapshot, is_connected
-from hopin.signaling.transition import Calls, Committed, CoreTransition, failure_fields
+from hopin.signaling.transition import Calls, Committed, failure_fields
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Sequence
@@ -43,7 +43,6 @@ if TYPE_CHECKING:
     from hopin.rooms.models import Departure, SeatRecord
     from hopin.signaling.call_store import CallStore
     from hopin.signaling.features import TransitionFeature
-    from hopin.signaling.frames import JsonObject
     from hopin.signaling.identity import IdentityResolver
     from hopin.signaling.scheduler import Deadlines, Scheduler, TimerHandle
     from hopin.signaling.seats import SeatSocket
@@ -141,20 +140,19 @@ class SignalingHandler:
             feature.agent_places_changed(room_id)
 
     async def _seat_changed(self, peer_id: PeerId) -> None:
-        await self._every_feature(partial(feature.seat_changed, peer_id) for feature in self._features)
+        """The seat's change is committed, so a feature that fails to follow it is logged and holds back neither the
+        features after it nor what the call core does next."""
+        for feature in self._features:
+            try:
+                await feature.seat_changed(peer_id)
+            except Exception as failure:
+                await logger.aerror("feature_hook.failed", feature=feature.feature.name, **failure_fields(failure))
 
-    async def _seat_left(
-        self, departure: Departure, told_frames: Sequence[tuple[PeerId, JsonObject]], committed: list[Committed]
-    ) -> None:
-        """The room is told of the departure in one commit with each feature's answer to it, so a feature's frame
-        supersedes its own outdated ones before any reaches a seat. The room hears of a departure once: the commit
-        that tells it also takes the departure from the room. Every commit lands in `committed` as it is made, so the
-        caller wakes the seats of those that landed when a feature's answer fails."""
-        told = CoreTransition()
-        told.edit(DepartureTold(departure.room_id, PeerId(departure.peer_id)))
-        for peer_id, frame in told_frames:
-            told.send(peer_id, frame)
-        committed.append(await self._calls.commit_core(told))
+    async def _seat_left(self, departure: Departure, committed: list[Committed]) -> None:
+        """Each feature's answer to a departure the room has just been told of. No seat is woken before the last
+        answer has committed, so a feature's frame supersedes its own outdated ones before any reaches a seat. Every
+        commit lands in `committed` as it is made, so the caller wakes the seats of those that landed when a feature's
+        answer fails."""
         await self._every_feature(
             partial(
                 feature.commit_seat_left,

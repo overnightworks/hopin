@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import pytest
@@ -31,7 +32,9 @@ from tests.signaling.support.browsers import (
 from tests.signaling.support.flow import without_seq
 from tests.support.call_state import call_store_over, carrying, fail_next_commit
 from tests.support.signaling_fakes import (
+    CommitGate,
     RecordingFeature,
+    RoomGate,
     SocketAccountResolver,
     StagingFeature,
     WorkingFeature,
@@ -45,6 +48,8 @@ pytestmark = pytest.mark.integration
 
 FOREIGN_TYPE = "quiz_start"
 DECLARES_FOREIGN_TYPE = {"signal_types": {"QUIZ_START": FOREIGN_TYPE}}
+# Turns of the event loop in which a frame that nothing holds back is handled, over fakeredis.
+LOOP_TURNS_FOR_A_FRAME = 200
 
 
 def unknown_type_refusals(browser):
@@ -642,3 +647,63 @@ class TestTransitions:
             await working_link.handler.shut_down()
 
         assert working_feature.steps_cancelled == ["waiting"]
+
+
+FRAME_TYPE_WAITING = "ping"
+
+
+@dataclass(eq=False)
+class HeardInOrder(RecordingFeature):
+    """A feature that notes, in a list it shares with the others, each seat change and frame it hears."""
+
+    heard: list = field(default_factory=list)
+
+    def seat_changed(self, view, peer_id, change):
+        self.heard.append((self.name, "seat_changed"))
+
+    def on_frame(self, view, peer_id, frame, transition):
+        self.heard.append((self.name, "on_frame"))
+        return True
+
+
+async def a_leave(link, host, guest):
+    return guest.drop(1000)
+
+
+async def a_park(link, host, guest):
+    return guest.drop(1006)
+
+
+async def a_resume(link, host, guest):
+    await guest.drop(1006)
+    return guest.resume()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("arrange", [a_leave, a_park, a_resume])
+async def test_a_frame_waiting_for_the_rooms_turn_is_heard_after_every_feature_heard_the_seats_change(
+    call_store, scheduler, monkeypatch, arrange
+):
+    heard = []
+    first = HeardInOrder(name="first", heard=heard, signal_types={"PING": FRAME_TYPE_WAITING})
+    link = Link(handler_with(call_store, scheduler, first, HeardInOrder(name="second", heard=heard)))
+    host, guest = await host_and_guest(link)
+    changing = await arrange(link, host, guest)
+    heard.clear()
+    gate = CommitGate(call_store, monkeypatch, lambda commit: not commit.edits and not commit.frames)
+    changed = asyncio.create_task(changing)
+    await gate.until_held(1)
+    turn = RoomGate(call_store, monkeypatch, host.room_id, parks=1)
+    host.sent_count += 1
+    host.socket.push(text_frame({"type": FRAME_TYPE_WAITING}, host.sent_count))
+    await turn.until_held(1)
+
+    turn.open()
+    for _ in range(LOOP_TURNS_FOR_A_FRAME):
+        await asyncio.sleep(0)
+    gate.open()
+    await changed
+    await link.settle(host.socket)
+    await link.close_all()
+
+    assert heard[:3] == [("first", "seat_changed"), ("second", "seat_changed"), ("first", "on_frame")]
