@@ -284,6 +284,22 @@ def test_host_alone_whose_connection_is_given_up_reads_so_and_the_waiting_card_i
     expect_the_connection_given_up(host, tap)
 
 
+def test_leave_confirmation_open_when_the_connection_is_given_up_is_closed(
+    open_person: Callable[..., Page], base_url: str, form_factor: dict[str, Any]
+) -> None:
+    """CALL-528: The end screen of a lost connection is not left under an open leave confirmation."""
+    host, tap = open_droppable_person(open_person, form_factor)
+    start_call(host, base_url)
+    hold_the_page_clock(host)
+    host.click("#leaveBtn")
+    expect(host.locator("#leaveConfirm")).to_be_visible()
+
+    refuse_every_reconnect(tap, host)
+
+    expect_end_title(host, CONNECTION_LOST)
+    expect(host.locator("#leaveConfirm")).to_be_hidden()
+
+
 def test_guest_who_is_back_after_the_host_ended_the_call_reads_that_it_ended(
     hosted_call: HostedCall, open_person: Callable[..., Page], form_factor: dict[str, Any]
 ) -> None:
