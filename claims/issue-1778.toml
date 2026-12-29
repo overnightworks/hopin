@@ -1,0 +1,8 @@
+claim_id = "e601f706d0124b08bc7e8c30de828b17"
+agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
+role = "builder"
+base = "aa0cd387fe6866bb92fee64833699ae57dd3215f"
+branch = "claude/issue-1778-t3a-a-dropped-seat-s-window-and-the-host"
+scope = ["docs/ARCHITECTURE.md", "src/hopin/config/constants.py", "src/hopin/rooms/models.py", "src/hopin/signaling", "tests/agent", "tests/auth", "tests/game", "tests/participation", "tests/signaling", "tests/support"]
+opened_commit = "d61e240966340b6e0e566e3908c3738f2a8c4cd0"
+whole_reason = "One stored deadline replaces a timer that many tests drive by the clock; the host's minute reads the same leave."
