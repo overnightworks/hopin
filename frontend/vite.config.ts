@@ -6,6 +6,8 @@ export default defineConfig(({ mode }) => ({
     build: {
         // The maps feed the browser coverage report; the bundle carries no pointer to them and the image ships none.
         sourcemap: "hidden",
+        // Pilot: an unminified page build keeps the constructs and ranges of the source for the V8 join.
+        minify: false,
     },
     // Svelte's mount needs its browser build under Vitest; the page build resolves as before.
     resolve: mode === "test" ? { conditions: ["browser"] } : undefined,
