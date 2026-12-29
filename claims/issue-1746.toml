@@ -1,8 +1,0 @@
-claim_id = "5f38f483849540b3b01e48328ab6279b"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "ecb7487581af9e6a70bcf3d1d157adf816d54421"
-branch = "claude/issue-1746-no-silencing-comments"
-scope = ["frontend/eslint.config.js", "frontend/src/routes/(call)/+layout.svelte", "frontend/vite.config.ts", "pyproject.toml", "src/hopin"]
-opened_commit = "f257a2212986e4f68df9e5fd2a4bcf5cf554de57"
-whole_reason = "One rule, no comment silences a tool, applied to 23 one-line places."
