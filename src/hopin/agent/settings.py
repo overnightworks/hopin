@@ -1,6 +1,6 @@
 from typing import ClassVar, Final
 
-from agents.config import AgentConfig  # noqa: TC002 - pydantic resolves the annotation at runtime
+from agents.config import AgentConfig
 from pydantic_settings import SettingsConfigDict
 
 from hopin.agent.fleet_keys import FleetKeyedSettings

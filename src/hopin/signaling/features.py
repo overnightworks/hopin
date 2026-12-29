@@ -153,17 +153,19 @@ class TransitionFeature(ABC):
         lapse, a lease end or an erasure. The view is of the room after the commit that did it; a room that has ended
         since runs no hook, and the transition commits as any other, its seats woken once the room is released."""
 
-    def person_part(self, view: RoomView | NoRoom, account: str, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - optional and an empty part for a feature without one
+    def person_part(self, view: RoomView | NoRoom, account: str, *, call_ends: bool) -> PersonPart:
         """What the feature holds of the account in the room, a read that changes nothing. The view of no room is asked
         once per run and carries what the feature holds beside any room, and it lists the feature's kinds at zero.
         `call_ends` is true when an erasure of the account ends the room's call, so an activity that ends with the
         call counts nothing for others of its own."""
+        del view, account, call_ends
         return PersonPart()
 
-    def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:  # noqa: ARG002 - optional and an empty part for a feature without one
+    def take_out(self, view: RoomView, account: str, transition: Transition, *, call_ends: bool) -> PersonPart:
         """Take what the feature holds of the account out of the room as the account's erasure begins, in the
         transition, and answer what `person_part` read before it. It is asked for a room that stands, never for the
         view of no room."""
+        del view, account, transition, call_ends
         return PersonPart()
 
     async def forget(self, account: str) -> None:

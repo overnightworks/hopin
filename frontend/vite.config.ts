@@ -36,6 +36,11 @@ export default defineConfig(({ mode }) => ({
             paths: { relative: false },
             // The crawler would follow the card's /auth/start link and fail the build on a route that is not a page.
             prerender: { crawl: false },
+            compilerOptions: {
+                // A video somebody sends in the chat: HopIn has no captions of it, and an empty track would claim some.
+                warningFilter: ({ code, filename }) =>
+                    !(code === "a11y_media_has_caption" && filename?.endsWith("src/routes/(call)/+layout.svelte")),
+            },
             dynamicCompileOptions: ({ filename }) => (filename.includes("node_modules") ? undefined : { runes: true }),
         }),
     ],

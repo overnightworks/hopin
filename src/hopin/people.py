@@ -41,7 +41,7 @@ ACCOUNT_KIND = "account"
 SEAT_KIND = "seat"
 CALL_KIND = "call"
 # The names label withheld kinds; none is a credential.
-RESUME_TOKEN_KIND = "resume_token"  # noqa: S105 - label of a withheld kind and no credential
+RESUME_TOKEN_KIND = "resume_token"
 CALL_REPLAY_FRAME_KIND = "call_replay_frame"
 
 

@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING, assert_never
 
 import structlog
 from logline import unit_trace
-from starlette.websockets import WebSocket  # noqa: TC002 - FastAPI resolves the route annotation at runtime
 
 from hopin.config.constants import (
     NORMAL_CLOSE_CODES,
@@ -39,6 +38,8 @@ from hopin.signaling.transition import Calls, Committed, CoreTransition, failure
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Sequence
+
+    from starlette.websockets import WebSocket
 
     from hopin.rooms.models import Departure, SeatRecord
     from hopin.signaling.call_store import CallStore
@@ -409,7 +410,7 @@ class SignalingHandler:
                 await self._routing.handle_end_room(peer_id)
             case ForeignFrame():
                 await self._offer_to_feature(peer_id, frame)
-            case _:  # pragma: no cover - the type checker proves the match exhaustive
+            case _:
                 assert_never(frame)
 
     async def _offer_to_feature(self, peer_id: PeerId, frame: ForeignFrame) -> None:
