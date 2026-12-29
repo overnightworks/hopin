@@ -14,7 +14,7 @@ from hopin.signaling.call_store import (
     VersionConflictError,
     seat_key,
 )
-from tests.signaling.support.browsers import clear_sent, commit_places
+from tests.signaling.support.browsers import commit_places
 from tests.signaling.support.pods import frames_of, heard, pods_over, seated_apart, types_heard, wake_bus
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import agent_ids, carrying, editing, fail_next_commit, redis_client
@@ -69,12 +69,7 @@ async def pods(redis_server, scheduler, redis_clock, bus, first_features):
 @pytest_asyncio.fixture
 async def call(pods):
     """The host and a first guest on the first process, a second guest on the second."""
-    here, there = pods
-    host = await here.link.join("host")
-    first = await here.link.join("first", host.room_id)
-    second = await there.link.join("second", host.room_id)
-    clear_sent(host, first, second)
-    return host, first, second
+    return await seated_apart(pods, "first", guest="second")
 
 
 def errors(logs):

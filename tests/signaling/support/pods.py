@@ -135,13 +135,14 @@ def after(owner, monkeypatch, name):
     return ran
 
 
-async def seated_apart(pods):
-    """The host on the first process and a guest on the second."""
+async def seated_apart(pods, *beside_the_host, guest="guest"):
+    """The host and the guests named beside it on the first process, and one guest on the second."""
     here, there = pods
     host = await here.link.join("host")
-    guest = await there.link.join("guest", host.room_id)
-    clear_sent(host, guest)
-    return host, guest
+    guests = [await here.link.join(name, host.room_id) for name in beside_the_host]
+    guests.append(await there.link.join(guest, host.room_id))
+    clear_sent(host, *guests)
+    return host, *guests
 
 
 async def keys_of_generation(server, generation):
