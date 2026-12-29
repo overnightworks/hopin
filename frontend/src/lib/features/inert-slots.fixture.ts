@@ -10,6 +10,7 @@ export const INERT_SLOTS: Pick<
     | "onSessionDown"
     | "onSessionLost"
     | "isSessionLive"
+    | "onAgentVideoShown"
     | "onAgentVideoEnded"
 > = {
     showHearingMarks: () => undefined,
@@ -19,5 +20,6 @@ export const INERT_SLOTS: Pick<
     onSessionDown: () => undefined,
     onSessionLost: () => undefined,
     isSessionLive: () => true,
+    onAgentVideoShown: () => undefined,
     onAgentVideoEnded: () => undefined,
 };

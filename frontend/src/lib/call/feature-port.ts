@@ -82,9 +82,10 @@ export interface AgentLooks {
     readonly framing?: string;
 }
 
-/** How a tile's looks tell the stage what it shows: `figure` says how the tile stands, `LOADING`, `DRAWN` or `ENDED`, an end of the figure with the `reason` it ended for; `videoEnded` gives the code the face ended with. */
+/** How a tile's looks tell the stage what it shows: `figure` says how the tile stands, `LOADING`, `DRAWN` or `ENDED`, an end of the figure with the `reason` it ended for; `videoShown` says that the face is drawn, `videoEnded` gives the code it ended with. */
 export interface AgentLooksReports {
     readonly figure: (figure: AgentFigure, reason?: string) => void;
+    readonly videoShown: () => void;
     readonly videoEnded: (code: string) => void;
 }
 
@@ -202,6 +203,8 @@ export interface FeatureCore<Frames extends object = object> {
     drawAgentFigures(drawer: AgentFigureDrawer): void;
     /** Register a handler told, with the key of the agent tile and the reason, each time that tile's figure ends; the tile keeps the reason as `data-figure-end`. */
     onAgentFigureEnded(hook: (key: string, reason: string) => void): void;
+    /** Register a handler told, with the key of the agent tile, each time that tile's video face is drawn. */
+    onAgentVideoShown(hook: (key: string) => void): void;
     /** Register a handler told, with the key of the agent tile and the reason, each time that tile's video face ends. */
     onAgentVideoEnded(hook: (key: string, reason: string) => void): void;
     /** Play the gesture on the figure of the agent tile shown under `key`; dropped when that tile has no drawn figure. */

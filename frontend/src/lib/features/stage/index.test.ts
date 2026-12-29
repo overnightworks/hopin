@@ -53,6 +53,7 @@ function recordingCore(recorded: Recorded, startLink: StartLink | null): Feature
         },
         drawAgentFigures: () => undefined,
         onAgentFigureEnded: () => undefined,
+        onAgentVideoShown: () => undefined,
         onAgentVideoEnded: () => undefined,
         gestureAgentFigure: () => undefined,
         frameAgentFigure: () => undefined,
