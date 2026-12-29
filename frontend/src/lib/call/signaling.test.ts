@@ -287,14 +287,17 @@ describe("receiving", () => {
 
 describe("losing the connection", () => {
     it("ends a session that never held a seat", async () => {
-        const { connect, isConnected, onSessionLost, statusLine } = await freshSignaling();
+        const { connect, isConnected, onConnectionLost, onSessionLost, statusLine } = await freshSignaling();
         const lost = vi.fn();
+        const connectionLost = vi.fn();
         onSessionLost(lost);
+        onConnectionLost(connectionLost);
         connect();
 
         latestSocket().closeWith(1006);
 
         expect(lost).toHaveBeenCalledOnce();
+        expect(connectionLost).not.toHaveBeenCalled();
         expect(isConnected()).toBe(false);
         expect(statusLine).toEqual({ text: words["call.statusDisconnected"], type: "disconnected" });
     });
@@ -367,18 +370,6 @@ describe("losing the connection", () => {
         expect(lost).toHaveBeenCalledOnce();
         expect(connectionLost).toHaveBeenCalledOnce();
         expect(signaling.isConnected()).toBe(false);
-    });
-
-    it("says a socket that closed before any admission is disconnected, and reports no lost connection", async () => {
-        const signaling = await freshSignaling();
-        const connectionLost = vi.fn();
-        signaling.onConnectionLost(connectionLost);
-        signaling.connect();
-
-        latestSocket().closeWith(1006);
-
-        expect(connectionLost).not.toHaveBeenCalled();
-        expect(signaling.statusLine).toEqual({ text: words["call.statusDisconnected"], type: "disconnected" });
     });
 
     it.each([
