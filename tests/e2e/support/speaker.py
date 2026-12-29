@@ -35,8 +35,6 @@ if TYPE_CHECKING:
 
     from tests.e2e.support.participation_scene import Scene
 
-SILENCE_RATE = 8000
-
 SPEAKING_TILE = re.compile(r"\bspeaking\b")
 
 # Each page records the length of every sound its players start, how many sources it stopped and how often a player
@@ -135,7 +133,7 @@ class Speaker:
         agent: OwnAccountAgent | None = None,
         words: tuple[Word, ...] | None = None,
         sounds: tuple[Sound, ...] | None = None,
-        rate: int = SILENCE_RATE,
+        rate: int | None = None,
     ) -> None:
         """Say a sentence of an agent that is silent and return once it started; behind a playing sentence the wait
         would hold the page routes, so `speak_behind` serves that."""
@@ -148,11 +146,11 @@ class Speaker:
         agent: OwnAccountAgent | None = None,
         words: tuple[Word, ...] | None = None,
         sounds: tuple[Sound, ...] | None = None,
-        rate: int = SILENCE_RATE,
+        rate: int | None = None,
     ) -> Future[SpeakAnswer | SpeakRefusal]:
         """Say a sentence, whose sound speech marks with `words` and `sounds`, and return at once with its answer to
         come when it starts, behind the ones before it."""
-        sound = silent_wav(seconds, rate)
+        sound = silent_wav(seconds) if rate is None else silent_wav(seconds, rate)
         self._answers_next(AudioAnswer(Sentence((sound,), SentenceMarks(words=words, sounds=sounds))))
         return (self.scene.agent if agent is None else agent).speak_unawaited(self.room, text)
 

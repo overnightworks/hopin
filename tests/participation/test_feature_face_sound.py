@@ -1036,8 +1036,7 @@ class TestWhoWatches:
 
         await guest.resume()
         await guest.accept_resumption()
-        await seat.takes_a_viewer()
-        await seat.reports_shown()
+        await seat.watches()
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
         await played(scheduler, face, 0.25)
         assert await second is SpeakStarted.SPOKEN
@@ -1086,8 +1085,7 @@ class TestWhoWatches:
         await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
         await face.seat.reports_the_end()
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
-        await face.seat.takes_a_viewer()
-        await face.seat.reports_shown()
+        await face.seat.watches()
 
         third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
 
@@ -1110,8 +1108,7 @@ class TestWhoWatches:
         assert await second is SpeakStarted.SPOKEN
         assert await face.fed() == [whole(pcm("a")), CLEAR]
 
-        await face.seat.takes_a_viewer()
-        await face.seat.reports_shown()
+        await face.seat.watches()
         third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
         fourth = await waiting_to_speak(participation, "Vier", voiced(pcm("d")), room_id=room)
         assert await face.fed() == [whole(pcm("a")), CLEAR]
