@@ -3,7 +3,8 @@ import struct
 
 import pytest
 
-from tests.stores.support.pod_pair import LOCALHOST, held_port
+from tests.stores.support.held_port import held_port
+from tests.support.loopback_origin import LOCALHOST
 
 pytestmark = pytest.mark.integration
 

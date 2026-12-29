@@ -11,10 +11,12 @@ from redis import Redis
 from hopin.agent.mcp import PLACE_SIGNAL_FAILED_EVENT
 from hopin.config.constants import HEALTH_PATH
 from hopin.stores.redis import connect_shared_stores
-from tests.stores.support.pod_pair import LOCALHOST, held_port, starting_pod
+from tests.stores.support.held_port import held_port
+from tests.stores.support.pod_pair import starting_pod
 from tests.stores.support.service_gate import ServiceGate
 from tests.support.dialed_call import RESOURCE_UPDATED, accept_arguments, serving_dialed_call
 from tests.support.issuer import build_issuer
+from tests.support.loopback_origin import LOCALHOST
 
 pytestmark = [pytest.mark.shared_stores, pytest.mark.integration]
 

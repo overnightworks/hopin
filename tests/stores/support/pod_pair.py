@@ -3,7 +3,6 @@
 import contextlib
 import http.client
 import os
-import socket
 import subprocess
 import sys
 from contextlib import ExitStack
@@ -14,7 +13,9 @@ from urllib.parse import urlsplit
 
 from logline.testing import parse_lines
 
+from tests.stores.support.held_port import held_port
 from tests.support.game_environment import GAME_ENVIRONMENT
+from tests.support.loopback_origin import LOCALHOST
 from tests.support.page_build import FIXTURE_DIRECTORY
 from tests.support.sign_in_settings import TEST_PUBLIC_ORIGIN
 from tests.support.waiting import wait_for
@@ -24,7 +25,6 @@ if TYPE_CHECKING:
 
     from logline.testing import LogLine
 
-LOCALHOST = "127.0.0.1"
 LAUNCHER = Path(__file__).parent / "serve_hopin.py"
 SOURCE_DIRECTORY = Path(__file__).parents[3] / "src"
 # The cap ends a pod that outlives its test, even when pytest dies without its teardown.
@@ -33,17 +33,6 @@ RUN_CAP_SECONDS = 300
 START_WAIT_SECONDS = 60
 REQUEST_WAIT_SECONDS = 10
 DIE_WITH_PYTEST = ["setpriv", "--pdeathsig", "TERM", "timeout", "-k", str(KILL_AFTER_SECONDS), str(RUN_CAP_SECONDS)]
-
-
-@contextlib.contextmanager
-def held_port() -> Iterator[int]:
-    """A port that no other pick of a free port gets until the exit. Nothing answers on it until a caller that names
-    it listens there with `SO_REUSEADDR` set, as asyncio's servers and `socket.create_server` do."""
-    # Linux lets such a listener bind beside a bound socket that never listens, and never picks that socket's port.
-    with socket.socket() as holder:
-        holder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        holder.bind((LOCALHOST, 0))
-        yield holder.getsockname()[1]
 
 
 @dataclass(frozen=True)
