@@ -284,12 +284,15 @@ class ViewingSeat:
         await self.browser.say(shown_report(self.agent_id))
 
     async def reports_the_end(self):
-        report = {"type": ParticipationSignal.AGENT_VIDEO_ENDED.value, "code": VideoEnd.CLOSED.value}
-        await self.browser.say({**report, "agent_id": self.agent_id})
+        await self.browser.say(report(self.agent_id))
 
     async def watches(self):
         await self.takes_a_viewer()
         await self.reports_shown()
+
+
+def report(agent_id, code=VideoEnd.CLOSED.value):
+    return {"type": ParticipationSignal.AGENT_VIDEO_ENDED.value, "agent_id": agent_id, "code": code}
 
 
 def shown_report(agent_id):
