@@ -6,7 +6,7 @@ pytestmark = [pytest.mark.asyncio]
 
 KEY = "room"
 OTHER_KIND = DeadlineKind.RESUME_WINDOW
-KIND = DeadlineKind.HOST_GRACE
+KIND = DeadlineKind.HEARING_LEASE
 
 
 @pytest.fixture

@@ -68,6 +68,11 @@ def relay(sender: PeerId, text: str, **fields: object) -> dict[str, object]:
     return {"type": SignalType.MEDIA_STATE.value, SENDER_KEY: sender, "text": text, **fields}
 
 
+async def due_at(server, store, room_id) -> float | None:
+    """When the room's grace is stored as waiting to come due."""
+    return await redis_client(server).zscore(store.graces.keys.due, room_id)
+
+
 async def keys_of(server) -> set[bytes]:
     return set(await redis_client(server).keys(CALL_KEYS))
 
@@ -511,12 +516,41 @@ class TestADepartureTold:
 
 
 class TestARoomInGrace:
-    async def test_a_room_in_grace_is_listed_under_the_generation_that_times_it(self, call_store):
+    @pytest.mark.parametrize("deadlines", [(123_000,), (123_000, 456_000)], ids=["that_starts", "that_differs"])
+    async def test_a_grace_comes_due_at_its_deadline(self, redis_server, call_store, deadlines):
         """CALL-01, CALL-11."""
         room = await host_room(call_store, "host")
-        await call_store.commit(Commit(edits=(HostGraceStarted(room.room_id, seat_of("host"), 123.0),)))
 
-        assert await call_store.graces_of_generation(call_store.generation) == (room.room_id,)
+        for deadline_ms in deadlines:
+            await call_store.commit(Commit(edits=(HostGraceStarted(room.room_id, seat_of("host"), deadline_ms),)))
+
+        assert await due_at(redis_server, call_store, room.room_id) == deadlines[-1]
+        assert (await call_store.get_room(room.room_id)).grace.deadline_ms == deadlines[-1]
+
+    async def test_a_write_that_leaves_the_grace_alone_leaves_its_due_time(self, redis_server, call_store):
+        room = await host_room(call_store, "host")
+        await call_store.commit(Commit(edits=(HostGraceStarted(room.room_id, seat_of("host"), 123_000),)))
+        [due] = await call_store.graces.claim_due(limit=1)
+
+        await seat_in(call_store, room.room_id, "guest")
+
+        assert await due_at(redis_server, call_store, room.room_id) is None
+        assert await call_store.graces.done(due)
+
+    @pytest.mark.parametrize(
+        "ending",
+        [
+            pytest.param(lambda room_id: HostGraceCleared(room_id), id="a_grace_that_is_cleared"),
+            pytest.param(lambda room_id: RoomEnded(room_id, ()), id="a_room_that_ends"),
+        ],
+    )
+    async def test_a_grace_that_is_gone_is_never_due(self, call_store, ending):
+        room = await host_room(call_store, "host")
+        await call_store.commit(Commit(edits=(HostGraceStarted(room.room_id, seat_of("host"), 123_000),)))
+
+        await call_store.commit(Commit(edits=(ending(room.room_id),)))
+
+        assert await call_store.graces.claim_due(limit=1) == []
 
 
 class TestEditsMeetingWhatIsGone:

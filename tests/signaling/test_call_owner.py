@@ -6,32 +6,22 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 from logline.testing import captured
-from redis.exceptions import RedisError
 from tandem import Hold, Lapse, StoreError
 from tandem.deadlines import Due
 
-from hopin.config.constants import (
-    COMMIT_ATTEMPTS,
-    HOST_GRACE_CLAIM_SECONDS,
-    HOST_GRACE_SECONDS,
-    SERVER_ERROR_CLOSE_CODE,
-    SignalType,
-)
+from hopin.config.constants import SERVER_ERROR_CLOSE_CODE, SignalType
 from hopin.signaling import call_owner, call_store, seat_wakes
 from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import (
     Commit,
     CommitRefusedError,
-    HostGraceCleared,
-    HostGraceStarted,
     ParticipantRemoved,
     ProcessLease,
-    RoomEnded,
-    VersionConflictError,
 )
 from tests.signaling.support.browsers import clear_sent, connect, note_for, notes_heard, places_told
 from tests.signaling.support.pods import (
     WAIT_SECONDS,
+    after,
     happened,
     keys_of_generation,
     pod_pair,
@@ -44,15 +34,11 @@ from tests.stores.support.call_redis import CALL_KEY_PATTERN
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import (
     agent_ids,
-    editing,
-    fail_next_commit,
     open_seat,
     redis_client,
-    seat_of,
     strip_agent_accounts,
     take_agent_place,
 )
-from tests.support.manual_scheduler import ManualScheduler
 from tests.support.signaling_fakes import PLACES_TOLD, RecordingFeature
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, ON_FAKEREDIS_AND_REAL_REDIS]
@@ -84,16 +70,11 @@ def survivors_feature():
 
 
 @pytest_asyncio.fixture
-async def pods_with_a_listening_survivor(redis_server, scheduler, bus, survivors_feature):
+async def pods_with_a_listening_survivor(redis_server, scheduler, redis_clock, bus, survivors_feature):
     """Two processes whose second one carries a feature that records what the call core tells it."""
-    async for pair in pods_over(redis_server, scheduler, scheduler, bus, second=(survivors_feature,)):
-        yield pair
-
-
-@pytest_asyncio.fixture
-async def pods_on_their_own_clocks(redis_server, bus):
-    """Two processes whose monotonic clocks read different times, as two machines' do."""
-    async for pair in pods_over(redis_server, ManualScheduler(), ManualScheduler(), bus):
+    async for pair in pods_over(
+        redis_server, scheduler, scheduler, bus, second=(survivors_feature,), redis_clock=redis_clock
+    ):
         yield pair
 
 
@@ -108,19 +89,6 @@ def quick_loops(monkeypatch):
         monkeypatch.setattr(call_owner, span, FAST_SECONDS)
     monkeypatch.setattr(seat_wakes, "CALL_LEASE_START_RETRY_SECONDS", FAST_SECONDS)
     monkeypatch.setattr(call_store, "CALL_LAPSE_CLAIM_SECONDS", FAST_SECONDS)
-
-
-def after(owner, monkeypatch, name):
-    """The event that is set whenever the owner's `name` has run, which it does for its loops and for a stop."""
-    ran = asyncio.Event()
-    original = getattr(owner, name)
-
-    async def noting(*arguments):
-        await original(*arguments)
-        ran.set()
-
-    monkeypatch.setattr(owner, name, noting)
-    return ran
 
 
 def lapse_of(holder, generation):
@@ -235,93 +203,6 @@ class TestTheLapseOfAGeneration:
         await host.socket.wait_until(lambda: types_heard(host).count(PLACES_TOLD) == 1)
 
         assert (survivors_feature.placed, places_told(host)) == ([(host.room_id, {})], [[]])
-
-    async def test_a_room_in_grace_timed_by_the_lost_process_ends_at_its_lapse(self, pods):
-        """CALL-01."""
-        lost, surviving = pods
-        host = await lost.link.join("host")
-        guest = await surviving.link.join("guest", host.room_id)
-        leaving = (ParticipantRemoved(host.room_id, host.peer_id), HostGraceStarted(host.room_id, host.peer_id, 1.0))
-        await lost.process.store.commit(Commit(edits=leaving))
-        clear_sent(guest)
-        generation = lost.generation
-        await lost.die()
-
-        await surviving.owner.free(generation)
-
-        assert await surviving.process.store.find_room(host.room_id) is None
-        assert SignalType.ROOM_CLOSED.value in types_heard(guest)
-
-    async def test_a_parked_host_lost_with_its_process_keeps_the_room_the_whole_grace_the_survivor_times(
-        self, pods_on_their_own_clocks
-    ):
-        """CALL-01."""
-        lost, surviving = pods_on_their_own_clocks
-        lost.scheduler.skip(1000)
-        host = await lost.link.join("host")
-        guest = await surviving.link.join("guest", host.room_id)
-        await host.drop(1006)
-        generation = lost.generation
-        await lost.die()
-        await surviving.owner.free(generation)
-
-        await surviving.scheduler.advance(HOST_GRACE_SECONDS - 1)
-        standing = await surviving.process.store.find_room(host.room_id) is not None
-        await surviving.scheduler.advance(1)
-
-        assert standing
-        assert await surviving.process.store.find_room(host.room_id) is None
-        assert SignalType.ROOM_CLOSED.value in types_heard(guest)
-
-    async def test_a_host_back_on_another_process_keeps_the_room_when_the_old_grace_runs_out(self, pods):
-        """CALL-01."""
-        first, second = pods
-        host = await first.link.join("host")
-        await first.process.store.commit(Commit(edits=(HostGraceStarted(host.room_id, seat_of("gone"), 1.0),)))
-        await second.process.store.commit(Commit(edits=(HostGraceCleared(host.room_id),)))
-
-        await first.handler.routing.end_graced_room(host.room_id, first.generation)
-
-        assert await first.process.store.find_room(host.room_id) is not None
-
-
-class TestTheEndOfAGrace:
-    @pytest.mark.parametrize(
-        ("refusal", "times"),
-        [
-            pytest.param(RedisError(), 1, id="redis_fails"),
-            pytest.param(VersionConflictError(), COMMIT_ATTEMPTS, id="conflicts_use_up_the_tries"),
-        ],
-    )
-    async def test_call_01_an_end_whose_commit_failed_is_claimed_again_and_happens_once(
-        self, pods, scheduler, monkeypatch, refusal, times
-    ):
-        first, second = pods
-        host = await first.link.join("host")
-        guest = await second.link.join("guest", host.room_id)
-        await host.drop(1000)
-        fail_next_commit(first.process.store, monkeypatch, when=editing(RoomEnded), error=refusal, times=times)
-
-        await scheduler.advance(HOST_GRACE_SECONDS)
-        standing = await first.process.store.find_room(host.room_id) is not None
-        await scheduler.advance(HOST_GRACE_CLAIM_SECONDS)
-
-        assert (standing, await first.process.store.find_room(host.room_id)) == (True, None)
-        await second.handler.calls.seat_wakes.deliver(guest.peer_id)
-        assert types_heard(guest).count(SignalType.ROOM_CLOSED.value) == 1
-
-    async def test_call_06_a_guest_joining_on_another_process_hears_the_seconds_left_of_one_clock(
-        self, pods_on_their_own_clocks
-    ):
-        first, second = pods_on_their_own_clocks
-        first.scheduler.skip(1000)
-        host = await first.link.join("host")
-        await host.drop(1000)
-        await second.scheduler.advance(20)
-
-        guest = await second.link.join("guest", host.room_id)
-
-        assert [frame["seconds_left"] for frame in guest.frames(SignalType.HOST_AWAY)] == [40]
 
 
 class TestADepartureThePassedProcessNeverTold:

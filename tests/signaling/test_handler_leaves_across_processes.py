@@ -16,7 +16,7 @@ from hopin.signaling.call_store import (
     seat_key,
 )
 from tests.signaling.support.browsers import clear_sent, commit_places
-from tests.signaling.support.pods import pods_over, serving, types_heard, wake_bus
+from tests.signaling.support.pods import frames_of, heard, pods_over, seated_apart, types_heard, wake_bus
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import agent_ids, carrying, editing, fail_next_commit, redis_client
 from tests.support.log_fields import captured_logs, fields_of
@@ -55,9 +55,15 @@ def first_features(placing):
 
 
 @pytest_asyncio.fixture
-async def pods(redis_server, scheduler, bus, first_features):
+async def pods(redis_server, scheduler, redis_clock, bus, first_features):
     async for pair in pods_over(
-        redis_server, scheduler, scheduler, bus, first=first_features, second=(PlacingFeature(),)
+        redis_server,
+        scheduler,
+        scheduler,
+        bus,
+        first=first_features,
+        second=(PlacingFeature(),),
+        redis_clock=redis_clock,
     ):
         yield pair
 
@@ -73,26 +79,8 @@ async def call(pods):
     return host, first, second
 
 
-async def seated_apart(pods):
-    """The host on the first process and a guest on the second."""
-    here, there = pods
-    host = await here.link.join("host")
-    guest = await there.link.join("guest", host.room_id)
-    clear_sent(host, guest)
-    return host, guest
-
-
 def errors(logs):
     return [line["event"] for line in logs.all() if line["level"] == "error"]
-
-
-async def heard(pod, browser):
-    """Write the browser everything logged for its seat, as the wake of its process does."""
-    await pod.handler.calls.seat_wakes.deliver(browser.peer_id)
-
-
-def frames_of(browser, frame_type):
-    return [frame for socket in browser.sockets for frame in socket.sent if frame["type"] == frame_type]
 
 
 def leaves_told(browser):
@@ -102,7 +90,7 @@ def leaves_told(browser):
 async def assert_nothing_stays(pod, *accounts):
     store = pod.process.store
     assert [await store.held_by(account) for account in accounts] == [()] * len(accounts)
-    assert await store.graces_of_generation(pod.generation) == ()
+    assert await store.graces.claim_due(limit=1) == []
     assert await store.departures_of_generation(pod.generation) == ()
 
 
@@ -381,85 +369,3 @@ async def test_call_01_a_host_back_as_the_grace_runs_out_keeps_the_call(pods, sc
     await heard(there, guest)
     assert await here.process.store.find_room(host.room_id) is not None
     assert frames_of(guest, SignalType.ROOM_CLOSED.value) == []
-
-
-async def back_and_gone_through_the_other_process(pods, room_id):
-    _, there = pods
-    back = await there.link.join("host", room_id)
-    await back.drop(1000)
-
-
-async def back_through_both_processes_and_gone_from_the_first_last(pods, room_id):
-    here, there = pods
-    back_there = await there.link.join("host", room_id)
-    back_here = await here.link.join("host", room_id)
-    await back_there.drop(1000)
-    await back_here.drop(1000)
-
-
-async def test_call_01_a_host_back_and_gone_again_has_the_whole_minute_from_the_second_leave(pods, scheduler):
-    here, _ = pods
-    host, _ = await seated_apart(pods)
-    await host.drop(1000)
-    await scheduler.advance(20)
-    await back_and_gone_through_the_other_process(pods, host.room_id)
-
-    await scheduler.advance(HOST_GRACE_SECONDS - 1)
-    standing = await here.process.store.find_room(host.room_id) is not None
-    await scheduler.advance(1)
-
-    assert (standing, await here.process.store.find_room(host.room_id)) == (True, None)
-
-
-@pytest.mark.parametrize(
-    "returning", [back_and_gone_through_the_other_process, back_through_both_processes_and_gone_from_the_first_last]
-)
-async def test_call_01_a_grace_started_while_the_first_one_is_ending_keeps_its_own_minute(
-    pods, scheduler, monkeypatch, returning
-):
-    here, _ = pods
-    host, _ = await seated_apart(pods)
-    await host.drop(1000)
-    gate = RoomGate(here.process.store, monkeypatch, host.room_id, parks=1)
-    ending = asyncio.create_task(scheduler.advance(HOST_GRACE_SECONDS))
-    await gate.until_held(1)
-    await returning(pods, host.room_id)
-
-    gate.open()
-    await ending
-
-    standing = await here.process.store.find_room(host.room_id) is not None
-    await scheduler.advance(HOST_GRACE_SECONDS)
-    assert (standing, await here.process.store.find_room(host.room_id)) == (True, None)
-
-
-async def stops_cleanly_after_the_host_left(pods, host):
-    here, _ = pods
-    async with serving(here):
-        await host.drop(1000)
-
-
-async def is_lost_after_the_host_left(pods, host):
-    here, there = pods
-    await host.drop(1000)
-    generation = here.generation
-    await here.die()
-    await there.owner.free(generation)
-
-
-@pytest.mark.parametrize("guests", [("guest",), ()], ids=["a-guest-on-the-other-process", "nobody-left"])
-@pytest.mark.parametrize("leaving", [stops_cleanly_after_the_host_left, is_lost_after_the_host_left])
-async def test_call_01_the_grace_outlives_the_process_that_saw_the_host_leave(pods, scheduler, leaving, guests):
-    here, there = pods
-    host = await here.link.join("host")
-    seated = [await there.link.join(name, host.room_id) for name in guests]
-    await leaving(pods, host)
-
-    await scheduler.advance(HOST_GRACE_SECONDS - 1)
-    standing = await there.process.store.find_room(host.room_id) is not None
-    await scheduler.advance(1)
-
-    assert (standing, await there.process.store.find_room(host.room_id)) == (True, None)
-    for guest in seated:
-        await heard(there, guest)
-        assert len(frames_of(guest, SignalType.ROOM_CLOSED.value)) == 1

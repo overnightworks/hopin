@@ -25,6 +25,7 @@ from tests.support.issuer import build_issuer, issuer_calls_at
 from tests.support.loopback_origin import Origin
 from tests.support.manual_scheduler import ManualScheduler
 from tests.support.page_build import fixture_page_build
+from tests.support.redis_clock import RedisClock
 from tests.support.sign_in_settings import SignInSettings, build_sign_in_settings
 from tests.support.signaling_fakes import SocketAccountResolver
 from tests.support.speech_origin import health_answer, running_speech_service
@@ -164,8 +165,13 @@ def room_actions(monkeypatch):
 
 
 @pytest.fixture
-def scheduler():
-    return ManualScheduler()
+def redis_clock(redis_server, monkeypatch):
+    return RedisClock(redis_server, monkeypatch)
+
+
+@pytest.fixture
+def scheduler(redis_clock):
+    return ManualScheduler(redis_clock)
 
 
 @pytest.fixture
@@ -174,8 +180,10 @@ def deadlines(scheduler):
 
 
 @pytest.fixture
-def handler(call_store, scheduler, deadlines):
-    return SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines)
+def handler(call_store, scheduler, deadlines, redis_clock):
+    handler = SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines)
+    redis_clock.take_part(handler)
+    return handler
 
 
 @pytest_asyncio.fixture

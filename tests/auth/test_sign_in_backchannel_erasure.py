@@ -46,8 +46,10 @@ def stores(request):
 
 
 @pytest.fixture
-def scheduler():
-    return ManualScheduler()
+def scheduler(redis_clock):
+    """The app's own serving loop ends a due grace here, so the clock only moves its Redis time."""
+    redis_clock.steer()
+    return ManualScheduler(redis_clock)
 
 
 @pytest.fixture

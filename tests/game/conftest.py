@@ -32,8 +32,10 @@ def game(deadlines, game_master, voice, voices):
 
 
 @pytest.fixture
-def handler(call_store, scheduler, deadlines, game):
-    return SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines, [game])
+def handler(call_store, scheduler, deadlines, game, redis_clock):
+    handler = SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines, [game])
+    redis_clock.take_part(handler)
+    return handler
 
 
 @pytest_asyncio.fixture

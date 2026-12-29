@@ -23,6 +23,7 @@ import secrets
 import string
 from copy import replace
 from dataclasses import dataclass, field
+from datetime import timedelta
 from enum import StrEnum
 from functools import partial
 from typing import TYPE_CHECKING, Final
@@ -30,7 +31,7 @@ from typing import TYPE_CHECKING, Final
 import structlog
 from pydantic import BaseModel, ConfigDict, field_validator
 from redis.exceptions import RedisError
-from tandem import Hold, Leases, Script, StoreError, milliseconds
+from tandem import Deadlines, Hold, Leases, Script, StoreError, milliseconds
 
 from hopin.config.constants import (
     CALL_LAPSE_CLAIM_SECONDS,
@@ -38,6 +39,7 @@ from hopin.config.constants import (
     CALL_LEASE_LASTS_SECONDS,
     COMMIT_ATTEMPTS,
     COMMIT_ID_SECONDS,
+    HOST_GRACE_CLAIM_SECONDS,
     REDIS_FAMILY_PREFIX,
     REPLAY_LOG_LIMIT,
     ROOM_ID_LENGTH,
@@ -78,7 +80,6 @@ from hopin.signaling.replay import HOLDING_KEY, SequencedFrame, Supersedes, supe
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-    from datetime import timedelta
 
     from redis.asyncio import Redis as AsyncRedis
     from tandem import WakeChannel
@@ -154,8 +155,6 @@ class ProcessLease:
 
 def call_leases(redis: AsyncRedis, lasts: timedelta | None = None) -> Leases:
     """The leases of HopIn's processes; every process of a deployment passes the same spans."""
-    from datetime import timedelta
-
     return Leases(
         redis,
         key_prefix=REDIS_FAMILY_PREFIX,
@@ -185,7 +184,7 @@ class SeatForgotten:
 @dataclass(frozen=True)
 class SeatParked:
     peer_id: PeerId
-    dropped_at: float
+    dropped_at_ms: int
 
 
 @dataclass(frozen=True)
@@ -233,7 +232,7 @@ class RoomEnded:
 class HostGraceStarted:
     room_id: str
     host_peer_id: PeerId
-    deadline: float
+    deadline_ms: int
 
 
 @dataclass(frozen=True)
@@ -468,7 +467,7 @@ class _Draft:
 
     async def _park_seat(self, edit: SeatParked) -> None:
         seat = await self.required_seat(edit.peer_id)
-        self.seats[edit.peer_id] = replace(seat, park=Park(edit.dropped_at))
+        self.seats[edit.peer_id] = replace(seat, park=Park(edit.dropped_at_ms))
         await self.bump_account(seat.account.id)
 
     async def _take_over_seat(self, edit: SeatTakenOver) -> None:
@@ -512,7 +511,7 @@ class _Draft:
 
     async def _start_host_grace(self, edit: HostGraceStarted) -> None:
         room = await self.required_room(edit.room_id)
-        self.rooms[edit.room_id] = room.with_grace(HostGrace(edit.host_peer_id, edit.deadline, self._generation))
+        self.rooms[edit.room_id] = room.with_grace(HostGrace(edit.host_peer_id, edit.deadline_ms))
 
     async def _clear_host_grace(self, edit: HostGraceCleared) -> None:
         graced = await self.room(edit.room_id)
@@ -552,6 +551,7 @@ class _Draft:
         for room_id, before, room in _changed(self.rooms, self.room_reads):
             version = 0 if before is None else before.version
             command.reads[room_key(room_id)] = version
+            command.follow_grace(room_id, before, room)
             command.before_index |= room_index(before)
             command.after_index |= room_index(room)
             if room is None:
@@ -591,6 +591,20 @@ class _CommandParts:
     expires: list[list[object]] = field(default_factory=list)
     before_index: set[tuple[str, str]] = field(default_factory=set)
     after_index: set[tuple[str, str]] = field(default_factory=set)
+    graces_due: list[list[object]] = field(default_factory=list)
+    graces_gone: list[str] = field(default_factory=list)
+
+    def follow_grace(self, room_id: str, before: Room | None, room: Room | None) -> None:
+        """A grace that is new or differs comes due at its deadline, one that is gone, or whose room is gone, never;
+        a write that leaves the grace alone leaves its due time alone."""
+        had = None if before is None else before.grace
+        grace = None if room is None else room.grace
+        if grace == had:
+            return
+        if grace is None:
+            self.graces_gone.append(room_id)
+        else:
+            self.graces_due.append([room_id, grace.deadline_ms])
 
     def as_script_command(self) -> dict[str, object]:
         return {
@@ -600,6 +614,8 @@ class _CommandParts:
             "removes": [list(entry) for entry in sorted(self.before_index - self.after_index)],
             "adds": [list(entry) for entry in sorted(self.after_index - self.before_index)],
             "expires": self.expires,
+            "graces_due": self.graces_due,
+            "graces_gone": self.graces_gone,
         }
 
 
@@ -623,6 +639,13 @@ class CallStore:
         self._lease = lease
         self.wakes = wakes
         self.place_limit = place_limit
+        self.graces = Deadlines(
+            redis,
+            key_prefix=REDIS_FAMILY_PREFIX,
+            kind="host-grace",
+            claim_for=timedelta(seconds=HOST_GRACE_CLAIM_SECONDS),
+        )
+        """The rooms whose host grace comes due, on Redis TIME; the commit that changes a room's grace sets it."""
         self._commit = Script(redis, COMMIT_SCRIPT)
         self._actions: dict[asyncio.Task[object] | None, _Action] = {}
         self._room_locks: dict[str, _RoomLock] = {}
@@ -740,11 +763,13 @@ class CallStore:
         members = await self._redis.smembers(generation_key(generation, "places"))
         return tuple(_room_and_agent(member) for member in members)
 
-    async def graces_of_generation(self, generation: str) -> tuple[str, ...]:
-        return await self._names_in(generation_key(generation, "graces"))
-
     async def departures_of_generation(self, generation: str) -> tuple[str, ...]:
         return await self._names_in(generation_key(generation, "departures"))
+
+    async def now_ms(self) -> int:
+        """The time every process reads alike: Redis TIME in whole milliseconds."""
+        seconds, microseconds = await self._redis.time()
+        return seconds * 1000 + microseconds // 1000
 
     async def log_length(self, peer_id: PeerId) -> int:
         return int(await self._redis.xlen(log_key(peer_id)))
@@ -849,7 +874,16 @@ class CallStore:
             encode(command),
             COMMIT_ID_SECONDS,
         ]
-        names = [keys.epoch, keys.expiry, keys.generation, commit_key(commit_id)]
+        graces = self.graces.keys
+        names = [
+            keys.epoch,
+            keys.expiry,
+            keys.generation,
+            commit_key(commit_id),
+            graces.due,
+            graces.claimed,
+            graces.claim,
+        ]
         reply = await self._commit.run(names, arguments)
         if not isinstance(reply, bytes | str):
             raise StoreError("The commit script replied something other than JSON text")

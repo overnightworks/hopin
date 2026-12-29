@@ -19,10 +19,11 @@ class OwnTurns:
         log_failure: Callable[[BaseException], None],
         *,
         name: str | None = None,
-    ) -> None:
+    ) -> asyncio.Task[None]:
         task = asyncio.create_task(step, name=name)
         self._running.add(task)
         task.add_done_callback(partial(self._ended, log_failure))
+        return task
 
     def _ended(self, log_failure: Callable[[BaseException], None], task: asyncio.Task[None]) -> None:
         self._running.discard(task)
@@ -35,3 +36,8 @@ class OwnTurns:
 
     async def wait(self) -> None:
         await asyncio.gather(*self._running, return_exceptions=True)
+
+    async def drain(self) -> None:
+        """Return once no step runs, those started while waiting included."""
+        while self._running:
+            await self.wait()
