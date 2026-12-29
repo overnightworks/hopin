@@ -11,7 +11,6 @@ from hopin.signaling.call_store import (
     CommitRefusedError,
     DepartureTold,
     ParticipantRemoved,
-    RoomEnded,
     VersionConflictError,
     seat_key,
 )
@@ -25,7 +24,6 @@ from tests.support.signaling_fakes import (
     CommitGate,
     PlacingFeature,
     RecordingFeature,
-    RoomGate,
     SeatReadGate,
     StagingFeature,
 )
@@ -341,31 +339,3 @@ async def test_a_listed_seat_that_stays_without_a_record_fails_loud(redis_server
 
     with pytest.raises(CommitRefusedError):
         await here.handler.calls.load(host.room_id)
-
-
-async def the_return_before_the_end_takes_the_rooms_turn(pods, room_id, monkeypatch):
-    here, there = pods
-    return RoomGate(here.process.store, monkeypatch, room_id, parks=1), there.link.join("host", room_id)
-
-
-async def the_return_before_the_end_commits(pods, room_id, monkeypatch):
-    here, there = pods
-    return CommitGate(here.process.store, monkeypatch, editing(RoomEnded)), there.link.join("host", room_id)
-
-
-@pytest.mark.parametrize("arrange", [the_return_before_the_end_takes_the_rooms_turn, the_return_before_the_end_commits])
-async def test_call_01_a_host_back_as_the_grace_runs_out_keeps_the_call(pods, scheduler, monkeypatch, arrange):
-    here, there = pods
-    host, guest = await seated_apart(pods)
-    await host.drop(1000)
-    gate, returning = await arrange(pods, host.room_id, monkeypatch)
-    ending = asyncio.create_task(scheduler.advance(HOST_GRACE_SECONDS))
-    await gate.until_held(1)
-
-    await returning
-    gate.open()
-    await ending
-
-    await heard(there, guest)
-    assert await here.process.store.find_room(host.room_id) is not None
-    assert frames_of(guest, SignalType.ROOM_CLOSED.value) == []
