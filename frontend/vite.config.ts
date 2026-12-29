@@ -14,7 +14,10 @@ export default defineConfig(({ mode }) => ({
         environment: "node",
         include: ["src/**/*.test.ts"],
         coverage: {
-            provider: "v8",
+            provider: "custom",
+            customProviderModule: "./scripts/vitest-raw-coverage-provider.js",
+            // The raw V8 records the pilot's join reads, beside the reports below.
+            coverageReportOptions: { outputDir: "coverage/v8-raw", reports: ["raw"] },
             include: ["src/lib/**/*.ts"],
             // wire.ts and the words modules are generated; a fixture is test code.
             exclude: ["src/lib/**/wire.ts", "src/lib/words/**", "**/*.test.ts", "**/*.fixture.ts"],

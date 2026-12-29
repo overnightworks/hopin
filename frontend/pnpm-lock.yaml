@@ -238,6 +238,9 @@ importers:
       vitest:
         specifier: ^5.1.1
         version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5)
+      vitest-monocart-coverage:
+        specifier: 5.0.0
+        version: 5.0.0(vitest@5.1.2)
 
 packages:
 
@@ -1582,6 +1585,10 @@ packages:
       vite:
         optional: true
 
+  vitest-monocart-coverage@5.0.0:
+    resolution: {integrity: sha512-6aau4dmjKiCqOKAKTTI3ZBdWta2nLjlfnM1d+AKHt0HRaXS2ReI5XU599+/Z/986I3j4mZ88OyMtn5tqZq8wVg==}
+    engines: {node: '>=22.15.0'}
+
   vitest@5.1.2:
     resolution: {integrity: sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==}
     engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
@@ -2919,6 +2926,16 @@ snapshots:
   vitefu@1.1.3(vite@8.4.5):
     optionalDependencies:
       vite: 8.4.5
+
+  vitest-monocart-coverage@5.0.0(vitest@5.1.2):
+    dependencies:
+      '@vitest/coverage-v8': 5.1.2(vitest@5.1.2)
+      monocart-coverage-reports: 3.3.2
+    transitivePeerDependencies:
+      - '@vitest/browser'
+      - bufferutil
+      - utf-8-validate
+      - vitest
 
   vitest@5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@8.4.5):
     dependencies:

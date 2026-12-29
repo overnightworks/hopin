@@ -598,6 +598,83 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Upload Vitest's raw V8 records
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitest-v8-records
+          path: |
+            frontend/coverage/v8-raw
+            frontend/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 1
+
+  # Pilot, never lands: Vitest's and the browser tests' V8 records of this commit, joined. It is not part of the gate and
+  # it runs beside a red Vitest or browser job, whose records are stored all the same.
+  v8-join:
+    name: Pilot V8 join
+    needs: [page-build, frontend, e2e-shard]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: frontend/package.json
+
+      - name: Install Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: frontend/package.json
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Fetch Vitest's raw V8 records
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vitest-v8-records
+          path: frontend/coverage
+
+      - name: Fetch the page build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: page-build
+          path: src/hopin/web/build
+
+      # One directory per shard, so the join can name the one that sent nothing.
+      - name: Fetch the raw browser coverage of every shard
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: browser-coverage-raw-*
+          path: ${{ runner.temp }}/browser-coverage-raw
+
+      - name: Join the V8 records
+        working-directory: frontend
+        env:
+          # The shards of the e2e-shard matrix.
+          E2E_SHARDS: 0 1 2 3 4
+          BROWSER_RECORDS: ${{ runner.temp }}/browser-coverage-raw
+        run: node scripts/join-v8-coverage.js coverage "${BROWSER_RECORDS}" ../src/hopin/web/build ../v8-join
+
+      - name: Upload the joined lcov
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: v8-join-lcov
+          path: v8-join/join/lcov.info
+          if-no-files-found: error
+          retention-days: 1
+
   image:
     name: Image
     runs-on: ubuntu-latest
