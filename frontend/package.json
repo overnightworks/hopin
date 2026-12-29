@@ -28,7 +28,7 @@
         "eslint": "^10.17.0",
         "eslint-config-prettier": "^10.2.0",
         "eslint-plugin-svelte": "^3.24.1",
-        "globals": "^17.15.0",
+        "globals": "^17.15.1",
         "jsdom": "^31.3.0",
         "monocart-coverage-reports": "^3.3.2",
         "overnightworks-design": "https://github.com/overnightworks/design/releases/download/v0.56.0/overnightworks-design-0.56.0.tgz",
