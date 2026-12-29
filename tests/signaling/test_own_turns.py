@@ -40,7 +40,7 @@ async def test_drain_returns_when_a_step_has_ended_and_its_callback_has_not_run(
     task = turns.start(step(), failures.append)
     await asyncio.sleep(0)
     release.set()
-    # One pass wakes the step and the next ends it; its done callback waits for the one after.
+    # One pass wakes the step and ends it; its done callback runs in the next.
     await asyncio.sleep(0)
     assert task.done()
     assert not failures
