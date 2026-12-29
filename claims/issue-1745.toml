@@ -1,8 +1,0 @@
-claim_id = "b3433faa05e5436c8144d5b367a827e8"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "e8d0c54caaffc8d97d518429ca003931bb090adf"
-branch = "claude/issue-1745-v5e-start-with-the-first-frame"
-scope = [".aco/ahead-of-caller.toml", "docs/ARCHITECTURE.md", "docs/call.md", "frontend/src/lib", "src/hopin/participation", "src/hopin/signaling/scheduler.py", "tests/e2e", "tests/participation", "tests/support"]
-opened_commit = "bc3b5ceaf9c2260158ffdb31175963fe876e8109"
-whole_reason = "One behaviour, a start that waits for a face somebody sees, across the module that feeds it, the page that says whether it is seen and their tests."
