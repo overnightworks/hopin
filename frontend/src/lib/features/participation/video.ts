@@ -16,8 +16,8 @@ function reportSeenFaces(
     shown: ReadonlyMap<string, unknown>,
     faces: ReadonlyMap<string, AgentVideo>,
 ) {
-    // The faces the page has drawn and not ended: a face that replaces one counts only once it draws itself.
-    const drawn = new WeakSet<AgentVideo>();
+    // The face the page drew of each agent and has not ended: a face that replaces one counts only once it draws itself.
+    const drawn = new Map<string, AgentVideo | undefined>();
 
     function tellShown(agentId: string) {
         core.send({ type: PARTICIPATION_SIGNAL.AGENT_VIDEO_SHOWN, agent_id: agentId });
@@ -26,7 +26,7 @@ function reportSeenFaces(
     document.addEventListener("visibilitychange", () => {
         // An agent no longer shown, after the call's end or a lost seat, has nothing to be told of.
         for (const [agentId, face] of faces) {
-            if (!shown.has(agentId) || !drawn.has(face)) continue;
+            if (!shown.has(agentId) || drawn.get(agentId) !== face) continue;
             if (document.hidden) core.send({ type: PARTICIPATION_SIGNAL.AGENT_VIDEO_HIDDEN, agent_id: agentId });
             else tellShown(agentId);
         }
@@ -34,14 +34,12 @@ function reportSeenFaces(
 
     return {
         drew(agentId: string) {
-            const face = faces.get(agentId);
-            if (face !== undefined) drawn.add(face);
+            drawn.set(agentId, faces.get(agentId));
             // A face drawn in a hidden document is told once somebody can see it.
             if (!document.hidden) tellShown(agentId);
         },
         ended(agentId: string) {
-            const face = faces.get(agentId);
-            if (face !== undefined) drawn.delete(face);
+            drawn.delete(agentId);
         },
     };
 }
