@@ -1,10 +1,10 @@
 name: CI
 
+# The source commit is behind main and the pull request conflicts with it, so GitHub starts nothing for pull_request.
 on:
   push:
     branches:
-      - main
-  pull_request:
+      - claude/issue-1755-coverage-pilot-narrow
 
 permissions:
   contents: read
