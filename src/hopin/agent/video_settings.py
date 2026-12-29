@@ -8,7 +8,7 @@ from video_client.origin import check_base_url
 from hopin.agent.fleet_keys import FleetKeyedSettings
 from hopin.agent.speech_settings import ScopeToken, check_origin_names_its_scope
 
-# The fleet's key for the video service's audience scope, which the platform's Deployment hands every app.
+# The fleet's key for the video service's audience scope, the same name in every app.
 VIDEO_SCOPE_KEY: Final = "REALM_VIDEO_SCOPE"
 
 
