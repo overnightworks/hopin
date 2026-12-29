@@ -422,6 +422,7 @@ class TestAServingProcess:
         async with surviving.owner.serving():
             await lost.die()
             await happened(freed)
+            await guest.socket.wait_until(lambda: SignalType.PARTICIPANT_LEFT.value in types_heard(guest))
 
         assert (
             SignalType.PARTICIPANT_LEFT.value in types_heard(guest),
@@ -503,6 +504,7 @@ class TestAServingProcess:
         async with surviving.owner.serving():
             await lost.die()
             await happened(freed)
+            await guest.socket.wait_until(lambda: SignalType.PARTICIPANT_LEFT.value in types_heard(guest))
 
         assert SignalType.PARTICIPANT_LEFT.value in types_heard(guest)
 
