@@ -849,7 +849,7 @@ class Speaking:
         """The sentence played to its end, so a seat that learns of it late still fetches its sound for a moment."""
         self._deadlines.set(DeadlineKind.VOICE_RELEASE, sentence.voice.id, PLAYED_VOICE_KEPT_SECONDS)
 
-    async def _release_played(self, voice_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
+    async def _release_played(self, voice_id: str) -> None:
         self._voices.release(voice_id)
 
     def _drop(self, agent: DialedAgent, sentence: WaitingSentence, refusal: SpeakResult) -> None:
