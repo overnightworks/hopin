@@ -480,7 +480,7 @@ Ruled by the operator:
   - CALL-518: A sentence handed over before the last seat stops watching is still sent whole. A start while no seat watches clears the feeding unless that start's sentence was already handed over.
   - CALL-507: While a seat watches, sentences are fed in the order they play, so a reply goes ahead of a kept queue. One entering behind a sentence not yet fed follows it, once that sentence's start has fed it.
   - CALL-508: Sound goes out no further ahead of the playout than half the session's audio limit. The playout runs from the service's word that a sentence's first frame left, and a longer sentence goes in pieces.
-  - CALL-522: Where the playout ran dry before a sentence that has not started, it waits for that sentence's first frame again, and what was sent of that sentence counts as not played (CALL-508).
+  - CALL-522: What was sent of a sentence counts as not played until the service's word that its first frame left, also where the sentence before it still played while it went out (CALL-508).
   - CALL-509: A stop, the sponsor's park and the cut of a started sentence clear the session at once. A later sentence's broken sound clears nothing, and the next sentence whose turn comes is fed from its start.
   - CALL-510: A hold clears the session at its word end, at once when nothing plays, or once the service has played the sentence it lets finish; a start or resume that comes first clears then. The held rest is not fed.
   - CALL-511: When the session ends, for whatever reason, its feeding ends and is forgotten, and nothing the seats hear changes. A service that stops reading holds up only the feeding, and a watched start up to its bound (CALL-520).

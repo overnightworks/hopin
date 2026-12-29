@@ -1564,6 +1564,31 @@ class TestTheStartWaitsForTheFace:
         await played(scheduler, face, 0.5)
         assert await sent_of_the_last_sentence(face) == pytest.approx(1.5)
 
+    async def test_call_508_what_a_queued_sentence_sent_while_the_one_before_played_waits_for_its_own_first_frame(
+        self, participation, scheduler, room, agent, open_face, fake_video
+    ):
+        """CALL-508, CALL-522."""
+        fake_video.says_started = False
+        face = await open_face(agent, 2.0)
+        first = await waiting_to_speak(participation, "Eins", voiced(pcm("a", 1.5)), room_id=room)
+        await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b", 3.0)), room_id=room)
+        # The first sentence plays to its end, and the second one's first frame is late.
+        for _ in range(6):
+            await played(scheduler, face, 0.25)
+        await face.play_stopped()
+
+        for _ in range(4):
+            await scheduler.advance(0.25)
+            await face.settled()
+
+        assert await sent_of_the_last_sentence(face) == pytest.approx(1.0)
+        await face.play_started(1)
+        assert await second is SpeakStarted.SPOKEN
+        await played(scheduler, face, 0.5)
+        assert await sent_of_the_last_sentence(face) == pytest.approx(1.5)
+
     async def test_call_508_what_a_sentence_sent_before_the_pause_does_not_count_as_played_until_it_started(
         self, participation, scheduler, room, agent, open_face
     ):
@@ -1585,9 +1610,10 @@ class TestTheStartWaitsForTheFace:
         second.cancel()
 
     async def test_call_508_the_first_frame_of_an_earlier_sentence_does_not_count_for_a_later_one(
-        self, participation, scheduler, room, agent, open_face
+        self, participation, scheduler, room, agent, open_face, fake_video
     ):
         """CALL-508, CALL-522."""
+        fake_video.says_started = False
         face = await open_face(agent, 2.0)
         first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
         await face.play_started()
@@ -1603,7 +1629,8 @@ class TestTheStartWaitsForTheFace:
 
         await face.play_started(1)
         assert await second is SpeakStarted.SPOKEN
-        await scheduler.advance(0.6)
+        # The second sentence plays to its end by the count.
+        await scheduler.advance(2.0)
 
         assert await sent_of_the_last_sentence(face) == pytest.approx(1.0)
         third.cancel()
