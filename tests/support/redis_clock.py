@@ -16,11 +16,9 @@ from redis import Redis
 from hopin.signaling import call_store
 from hopin.signaling.call_store import Commit, HostGraceStarted
 from hopin.signaling.frames import PeerId
-from tests.support.call_state import call_store_over
+from tests.support.call_state import LEASE_LASTS, call_store_over
 
 END_CAP_SECONDS = 20
-# No advance of a test comes near it, so steering the clock lapses no lease.
-STEERED_LEASE_SECONDS = 3600
 # As many as the production serving loop claims at once.
 CLAIMS_AT_ONCE = 8
 
@@ -53,7 +51,7 @@ class RedisClock:
             self._now_ms = round(time.time() * 1000)
             steered = SimpleNamespace(time=lambda: self._now_ms / 1000)
             self._monkeypatch.setattr(server_mixin, "time", steered)
-            self._monkeypatch.setattr(call_store, "CALL_LEASE_LASTS_SECONDS", STEERED_LEASE_SECONDS)
+            self._monkeypatch.setattr(call_store, "CALL_LEASE_LASTS_SECONDS", LEASE_LASTS.total_seconds())
 
     def step_back(self, seconds):
         """Set the wall clock of a fakeredis back."""

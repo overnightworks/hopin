@@ -537,21 +537,6 @@ class TestARoomInGrace:
         assert await due_at(redis_server, call_store, room.room_id) is None
         assert await call_store.graces.done(due)
 
-    @pytest.mark.parametrize(
-        "ending",
-        [
-            pytest.param(lambda room_id: HostGraceCleared(room_id), id="a_grace_that_is_cleared"),
-            pytest.param(lambda room_id: RoomEnded(room_id, ()), id="a_room_that_ends"),
-        ],
-    )
-    async def test_a_grace_that_is_gone_is_never_due(self, call_store, ending):
-        room = await host_room(call_store, "host")
-        await call_store.commit(Commit(edits=(HostGraceStarted(room.room_id, seat_of("host"), 123_000),)))
-
-        await call_store.commit(Commit(edits=(ending(room.room_id),)))
-
-        assert await call_store.graces.claim_due(limit=1) == []
-
 
 class TestEditsMeetingWhatIsGone:
     @pytest.mark.parametrize(

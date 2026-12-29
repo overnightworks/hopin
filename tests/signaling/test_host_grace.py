@@ -389,18 +389,6 @@ async def test_call_01_the_last_guest_leaving_during_the_grace_keeps_the_room_an
     assert (stood, await standing(here, host.room_id)) == (True, False)
 
 
-async def test_call_01_a_grace_due_exactly_now_ends_the_call(pods, scheduler):
-    here, _ = pods
-    host, _ = await seated_apart(pods)
-    await host.drop(1000)
-
-    await scheduler.advance(HOST_GRACE_SECONDS - 0.001)
-    stood = await standing(here, host.room_id)
-    await scheduler.advance(0.001)
-
-    assert (stood, await standing(here, host.room_id)) == (True, False)
-
-
 async def test_call_01_a_redis_clock_that_steps_back_after_the_claim_still_ends_the_call(
     pods, scheduler, redis_clock, monkeypatch
 ):

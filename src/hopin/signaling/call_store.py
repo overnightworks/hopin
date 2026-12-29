@@ -10,6 +10,8 @@ A record is an immutable dataclass of `hopin.rooms.models`; the codec lives here
 - `account:<id>:seats`, `hosted:<id>` and `generation:<g>:...` are the indices an account's cap, a person's export and
   erase, and a lost generation's lapse read.
 - `commit:<id>` remembers a commit's result for `COMMIT_ID_SECONDS`, so a retry after a lost reply applies once.
+- `hopin:tandem:v1:d:host-grace:...`, outside that prefix, are tandem's deadline keys of the host graces, by room;
+  the commit that changes a room's grace writes them.
 
 A decision reads records, decides through their pure rules and hands the store a `Commit`; the script compares the
 versions the decision read, checks the committer's lease and the acting seat's generation, writes and logs the frames.

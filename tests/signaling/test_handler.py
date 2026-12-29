@@ -602,9 +602,9 @@ class TestHostGrace:
         """CALL-01: Room survives until the grace runs out then closes for every peer as host gone."""
         room, browsers = await drop_host(link, call_store, "p1", "p2")
 
-        await scheduler.advance(59)
+        await scheduler.advance(59.999)
         await assert_room_exists(call_store, room.room_id)
-        await scheduler.advance(1)
+        await scheduler.advance(0.001)
 
         closed = {
             "type": SignalType.ROOM_CLOSED.value,
