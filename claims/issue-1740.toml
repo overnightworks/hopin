@@ -1,0 +1,8 @@
+claim_id = "28f6a21d3b674006b40aa1e0faf5a808"
+agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
+role = "builder"
+base = "08c4ae0c4b618ef6c4d79b4fd50189f6c211ea45"
+branch = "claude/issue-1740-two-leaves-at-once"
+scope = ["docs/ARCHITECTURE.md", "docs/call.md", "src/hopin/signaling", "tests/signaling", "tests/stores/support", "tests/support"]
+opened_commit = "10799a6dcf046dcd69118ccc6bb6fda68bc4f07b"
+whole_reason = "One behaviour, a committed leave is carried out and told, across the module that commits, the one that views and the one that announces."
