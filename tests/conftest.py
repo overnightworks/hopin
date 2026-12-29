@@ -165,13 +165,16 @@ def room_actions(monkeypatch):
 
 
 @pytest.fixture
-def redis_clock(redis_server, monkeypatch):
-    return RedisClock(redis_server, monkeypatch)
+def scheduler():
+    return ManualScheduler()
 
 
 @pytest.fixture
-def scheduler(redis_clock):
-    return ManualScheduler(redis_clock)
+def redis_clock(redis_server, scheduler, monkeypatch):
+    """The Redis TIME that moves with the test's scheduler; only a test that names it has one."""
+    clock = RedisClock(redis_server, monkeypatch)
+    scheduler.redis_clock = clock
+    return clock
 
 
 @pytest.fixture

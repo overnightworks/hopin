@@ -10,7 +10,7 @@ class ManualScheduler:
     `redis_clock` with it and ends the host graces that fall due, in turn with the timers."""
 
     def __init__(self, redis_clock=None):
-        self._redis_clock = redis_clock
+        self.redis_clock = redis_clock
         self._now = 0.0
         self._timers = []
         self._timer_set = threading.Condition()
@@ -59,15 +59,15 @@ class ManualScheduler:
 
     async def _pass_until(self, until):
         """Move the clocks to `until`, or to the next host grace that falls due before, and end what is due."""
-        if self._redis_clock is None:
+        if self.redis_clock is None:
             self._now = until
             return
-        grace_in = self._redis_clock.seconds_to_next_grace()
+        grace_in = self.redis_clock.seconds_to_next_grace()
         if grace_in is not None:
             until = min(until, self._now + grace_in)
         passed, self._now = until - self._now, until
-        await self._redis_clock.pass_seconds(passed)
-        await self._redis_clock.end_due_graces()
+        await self.redis_clock.pass_seconds(passed)
+        await self.redis_clock.end_due_graces()
 
     async def run_cancelled(self):
         """Run the callbacks cancelled after they had started, as a real loop does when a timer fires before its
