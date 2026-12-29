@@ -50,8 +50,7 @@ host_a_call = [["tests/signaling/test_handler_flow.py", "open_room"]]
 "tests/participation/test_feature_seeing.py" = { helpers = 1 }
 "tests/participation/test_feature_video_looks.py" = { twins = 1 }
 "tests/signaling/test_handler_resume.py" = { helpers = 1 }
-"tests/stores/support/pod_pair.py" = { helpers = 1 }
-"tests/stores/test_redis_agent_place_signals.py" = { helpers = 2 }
+"tests/stores/test_redis_agent_place_signals.py" = { helpers = 1 }
 "tests/stores/test_redis_standing_listeners.py" = { helpers = 1 }
 "tests/support/dialed_call.py" = { helpers = 2 }
 "tests/support/signaling_fakes.py" = { helpers = 1 }
