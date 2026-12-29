@@ -1,5 +1,5 @@
 claim_id = "5c3bdf4f20ed4887afff5207c1244385"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
+agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
 role = "builder"
 base = "9ef99b958ad2e1e725f898e8eec7c330a5f6c8da"
 branch = "claude/issue-1771-realm-video-scope"
