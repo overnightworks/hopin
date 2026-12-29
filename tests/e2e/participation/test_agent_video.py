@@ -47,6 +47,11 @@ REPORTED_THE_FACE_SHOWN = """
 TOLD_OF_THE_VOICE = """
 () => window.socketFrames.some((frame) => JSON.parse(frame).type === "agent_voice")
 """
+TOLD_THE_FACE_IS_GONE = """
+() => window.socketFrames
+    .map((frame) => JSON.parse(frame))
+    .some((frame) => frame.type === "agent_video" && !frame.video)
+"""
 FACE_IS_PLAYING = """
 (video) => video.videoWidth > 0 && !video.paused && video.muted
 """
@@ -311,7 +316,7 @@ def test_a_sentence_of_a_watched_agent_starts_when_the_video_service_says_its_fi
     scene_of: Callable[[dict[str, Any]], Scene], speech_service: FakeSpeechService, face_service: FakeVideo
 ) -> None:
     """CALL-519: While a seat shows the face, the agent's speak answers, and the seats are told of its voice, only once
-    the service said that the sentence's first frame left."""
+    the service said that the sentence's first frame left, which ends the wait without ending the face."""
     opened_before = len(face_service.sessions)
     face_service.says_started = False
     try:
@@ -331,6 +336,9 @@ def test_a_sentence_of_a_watched_agent_starts_when_the_video_service_says_its_fi
     session.play_started(first_sentence_taken(session))
     answer.result(REQUEST_SECONDS)
     owner.wait_for_function(TOLD_OF_THE_VOICE)
+    # The bound would answer too: it ends the session, and the seats are told that the face is gone before the voice.
+    assert owner.evaluate(TOLD_THE_FACE_IS_GONE) is False
+    expect_face(owner.locator(AGENT_TILE))
 
 
 @pytest.mark.parametrize("video_on", [False])
