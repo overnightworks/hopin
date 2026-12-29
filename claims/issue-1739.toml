@@ -1,0 +1,8 @@
+claim_id = "79f6f12b1e904b94a7b8e2a7c64c940a"
+agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
+role = "builder"
+base = "08c4ae0c4b618ef6c4d79b4fd50189f6c211ea45"
+branch = "claude/issue-1739-tests-share-clock-port-and-sound"
+scope = ["tests/e2e", "tests/participation/test_feature_video_looks.py", "tests/participation/test_figure_transport.py", "tests/stores", "tests/support", "tests/test_main.py", "tests/web/test_turn_relay_transport.py"]
+opened_commit = "8327fbeaac58659140534d7fc3312fa9d15d7a72"
+whole_reason = "Three small repairs of the tests' own support from one distributor, each a few lines, with no production code."
