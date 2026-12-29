@@ -26,6 +26,7 @@ from hopin.participation.vocabulary import (
     SpeakStarted,
     VideoFailure,
 )
+from hopin.rooms.reference import room_reference
 from tests.participation.support.ends import (
     end_by_the_host,
     leave_by_the_agent,
@@ -61,6 +62,7 @@ from tests.participation.support.video_scene import (
 )
 from tests.signaling.support.browsers import connect
 from tests.support.call_state import fail_next_commit
+from tests.support.log_fields import fields_of
 from tests.support.settling import until_every_other_task_is_blocked
 from tests.support.signaling_fakes import RoomGate
 
@@ -992,6 +994,16 @@ class TestTheStartWaitsForTheFace:
         [ended] = lines.events(ENDED_EVENT)
         assert (ended["outcome"], ended["reason"]) == ("refused", "start_late")
         assert start_lines(lines) == [("refused", "start_late", True)]
+        step_fields = ("duration_ms", "outcome", "reason", "span_id", "parent_span_id")
+        assert fields_of(lines.events(FACE_START_ENDED), *step_fields) == [
+            {
+                "event": FACE_START_ENDED,
+                "level": "info",
+                "room_ref": room_reference(room),
+                "agent_id": agent.agent_id,
+                "previous_stopped": True,
+            }
+        ]
         assert (face.looks.video_of(agent), call[1].frames(VIDEO)[-1]["video"]) == (None, None)
 
     @pytest.mark.parametrize("ends", [ends_with_no_sample, breaks_with_no_sample], ids=["ends", "breaks_off"])
@@ -1458,7 +1470,10 @@ class TestTheStartWaitsForTheFace:
         first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
         await face.settled()
 
-        await face.seat.reports_hidden()
+        with captured("hopin", level="debug") as lines:
+            await face.seat.reports_hidden()
+            await face.settled()
+        assert lines.all() == []
 
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
         await face.settled()
