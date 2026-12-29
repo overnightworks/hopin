@@ -1018,7 +1018,7 @@ class TestWhoWatches:
         for session in fake_video.sessions:
             assert list(session.client_messages[1:]) == []
 
-    async def test_call_517_the_seat_does_not_watch_until_the_replay_commits_its_report(
+    async def test_call_517_after_a_failed_report_the_seat_watches_once_its_new_viewer_reports(
         self, participation, scheduler, room, call, call_store, monkeypatch, agent, open_face, seat_at
     ):
         """CALL-517."""
@@ -1034,7 +1034,6 @@ class TestWhoWatches:
 
         await guest.resume()
         await guest.accept_resumption()
-        await guest.send_raw({**shown_report(agent.agent_id), "seq": guest.sent_count})
         await seat.takes_a_viewer()
         await seat.reports_shown()
         second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
