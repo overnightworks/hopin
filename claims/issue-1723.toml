@@ -1,8 +1,0 @@
-claim_id = "36217530cc7f41ae9ffb53f9b62cdcdd"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "5a6205f249a0933d734dd3af3f4013d0d46dee44"
-branch = "claude/issue-1723-v5c-session-sentences"
-scope = [".aco/ahead-of-caller.toml", "docs/ARCHITECTURE.md", "docs/call.md", "docs/person-data.md", "src/hopin/agent/speaking.py", "src/hopin/agent/video_session.py", "src/hopin/participation/agent_speech.py", "src/hopin/participation/face_sound.py", "src/hopin/participation/feature.py", "src/hopin/participation/sentence_clock.py", "src/hopin/participation/sentence_sound.py", "src/hopin/participation/speaking.py", "src/hopin/participation/speaking_queue.py", "src/hopin/participation/stopping.py", "src/hopin/participation/video_looks.py", "src/hopin/participation/vocabulary.py", "src/hopin/signaling/scheduler.py", "tests/agent", "tests/participation", "tests/participation/support", "tests/support/fake_video.py"]
-opened_commit = "54e68ba41106997730a7e68dd9b50b76ff817559"
-whole_reason = "Verbs, feeding and clears prove each other only together, and the gate takes no code without its caller."
