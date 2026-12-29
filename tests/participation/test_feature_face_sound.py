@@ -960,7 +960,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_519_a_watched_sentence_starts_at_the_word_that_its_first_frame_left_and_not_before(
         self, participation, call, room, agent, open_face
     ):
-        """CALL-519."""
+        """CALL-519, CALL-524."""
         face = await open_face(agent)
         with captured("hopin", level="info") as lines:
             answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
@@ -975,7 +975,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_520_without_the_word_in_time_the_session_ends_once_and_the_sentence_starts(
         self, participation, scheduler, call, room, agent, open_face
     ):
-        """CALL-520."""
+        """CALL-520, CALL-524."""
         face = await open_face(agent)
         with captured("hopin", level="info") as lines:
             answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
@@ -998,7 +998,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_519_a_head_with_no_sample_behind_a_feeding_that_stands_is_answered_at_once(
         self, participation, scheduler, room, agent, open_face, monkeypatch, ends
     ):
-        """CALL-519, CALL-520."""
+        """CALL-519, CALL-520, CALL-523, CALL-524."""
         monkeypatch.setattr(video_session, "VIDEO_SESSION_CLOSE_SECONDS", 0.2)
         face = await open_face(agent, 10_000)
         with captured("hopin", level="info") as lines:
@@ -1059,7 +1059,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_519_a_session_that_ends_in_the_wait_starts_the_sentence_at_once(
         self, participation, scheduler, room, agent, open_face, end
     ):
-        """CALL-519, CALL-511."""
+        """CALL-519, CALL-511, CALL-524."""
         face = await open_face(agent)
         with captured("hopin", level="info") as lines:
             answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
@@ -1078,7 +1078,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_520_a_stop_in_the_wait_answers_stopped_and_no_bound_ends_the_session_later(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-520, CALL-509."""
+        """CALL-520, CALL-509, CALL-523, CALL-524."""
         face = await open_face(agent)
         with captured("hopin", level="info") as lines:
             answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
@@ -1169,7 +1169,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_519_a_head_whose_voice_has_no_sample_is_answered_at_once_and_the_one_behind_is_fed(
         self, participation, scheduler, room, agent, open_face, ends, in_the_wait
     ):
-        """CALL-519."""
+        """CALL-519, CALL-523."""
         face = await open_face(agent)
         with captured("hopin", level="info") as lines:
             first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
@@ -1301,7 +1301,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_519_a_start_while_no_seat_watches_does_not_wait_though_it_was_handed_over(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-519."""
+        """CALL-519, CALL-523."""
         face = await open_face(agent)
         with captured("hopin", level="info") as lines:
             first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
@@ -1442,7 +1442,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_519_without_a_face_that_takes_it_a_sentence_starts_at_once_with_no_wait(
         self, participation, room, agent, open_face, arrange, rate
     ):
-        """CALL-519, CALL-506."""
+        """CALL-519, CALL-506, CALL-523."""
         await arrange(participation, open_face, agent)
         with captured("hopin", level="info") as lines:
             answer = await speak(participation, "Eins", room_id=room, render=at_rate(rate, voiced(pcm("a"))))
@@ -1532,7 +1532,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_508_after_the_playout_ran_dry_no_more_than_half_the_limit_goes_before_the_first_frame_left(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-508."""
+        """CALL-508, CALL-522."""
         face = await open_face(agent, 2.0)
         first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
         await face.play_started()
@@ -1552,7 +1552,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_508_what_a_sentence_sent_before_the_pause_does_not_count_as_played_until_it_started(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-508."""
+        """CALL-508, CALL-522."""
         face = await open_face(agent, 2.0)
         first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
         await face.play_started()
@@ -1572,7 +1572,7 @@ class TestTheStartWaitsForTheFace:
     async def test_call_508_the_first_frame_of_an_earlier_sentence_does_not_count_for_a_later_one(
         self, participation, scheduler, room, agent, open_face
     ):
-        """CALL-508."""
+        """CALL-508, CALL-522."""
         face = await open_face(agent, 2.0)
         first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
         await face.play_started()
