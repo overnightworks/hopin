@@ -9,11 +9,14 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
+from starlette.requests import Request
+from video_client.wire import CallerTokens
 
-from hopin.agent import video_session
+from hopin.agent import video_session, video_viewers
 from hopin.agent.video_settings import VideoService
+from hopin.agent.video_viewers import ViewerRelay, ViewerRoutes
 from hopin.config.constants import WEBSOCKET_PATH
-from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal, VideoFailure
+from hopin.participation.vocabulary import VIDEO_VIEWER_PATH, ParticipationSignal, VideoEnd, VideoFailure
 from tests.participation.support.figure_scene import JOINED, accept_invitation, accept_with
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking_scene import CLIENT_CREDENTIALS_GRANT
@@ -230,3 +233,67 @@ def resumes(scene, viewer):
             scene.call.client.websocket_connect(WEBSOCKET_PATH, headers=handshake_headers(viewer.login))
         )
     )
+
+
+class _RelayWithTokens(ViewerRelay):
+    """The relay to the fake service, with tokens of its own: a scene without an issuer has none to ask for."""
+
+    def __init__(self, origin):
+        super().__init__(VideoService(origin, VIDEO_SCOPE), None, None)
+
+    async def tokens_of(self, person):
+        return CallerTokens(workload_token="workload-token", person_token="person-token")
+
+
+def viewer_routes(participation, origin, monkeypatch):
+    """HopIn's two viewer routes over the fake service at `origin`, for a request that names its own account, which
+    stands in for the session gate."""
+    monkeypatch.setattr(video_viewers, "admitted_user", lambda request: SimpleNamespace(id=request.scope["account"]))
+    return ViewerRoutes(_RelayWithTokens(origin), lambda: participation)
+
+
+def _viewer_request(account, method, body=b""):
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    scope = {"type": "http", "method": method, "account": account, "headers": [(b"content-type", SDP.encode())]}
+    return Request(scope, receive)
+
+
+class ViewingSeat:
+    """A browser's seat at an agent's face: the viewer it takes at the viewer routes, and what its page reports."""
+
+    def __init__(self, routes, browser, agent_id):
+        self.browser = browser
+        self.agent_id = agent_id
+        self._routes = routes
+        self._account = person_named(browser.name).subject
+        self._viewer_id = None
+
+    async def takes_a_viewer(self):
+        request = _viewer_request(self._account, "POST", OFFER_SDP)
+        answer = await self._routes.start(request, self.agent_id, self.browser.peer_id)
+        assert answer.status_code == 201
+        self._viewer_id = answer.headers["location"].rsplit("/", 1)[1]
+
+    async def ends_its_viewer(self):
+        request = _viewer_request(self._account, "DELETE")
+        await self._routes.end(request, self.agent_id, self.browser.peer_id, self._viewer_id)
+
+    async def reports_shown(self):
+        await self.browser.say(shown_report(self.agent_id))
+
+    async def reports_the_end(self):
+        await self.browser.say(report(self.agent_id))
+
+    async def watches(self):
+        await self.takes_a_viewer()
+        await self.reports_shown()
+
+
+def report(agent_id, code=VideoEnd.CLOSED.value):
+    return {"type": ParticipationSignal.AGENT_VIDEO_ENDED.value, "agent_id": agent_id, "code": code}
+
+
+def shown_report(agent_id):
+    return {"type": ParticipationSignal.AGENT_VIDEO_SHOWN.value, "agent_id": agent_id}

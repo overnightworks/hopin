@@ -70,7 +70,7 @@ class AnsweringClock:
     def start(self, agent, waiting):
         return self._ask("start", self.starts, waiting[0])
 
-    def entered(self, agent, waiting):
+    def entered(self, agent, waiting, sentence):
         pass
 
     def resume(self, agent, sentence):

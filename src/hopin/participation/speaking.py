@@ -348,7 +348,8 @@ class Speaking:
     ) -> None:
         """Enter the sentence on the floor, as a line or into the queue, and tell the clock."""
         floor.enter(sentence, reply=reply)
-        self._clock.entered(agent, spoken_waiting(floor))
+        if isinstance(sentence, QueuedSentence):
+            self._clock.entered(agent, spoken_waiting(floor), sentence)
 
     async def _started_or_waiting(
         self, agent: DialedAgent, queue: SpeakingQueue, sentence: WaitingSentence, *, starts_at_once: bool

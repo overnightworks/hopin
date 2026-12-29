@@ -69,6 +69,7 @@ async function drawn({ gestures, framing, room, video, noFigure }: Tile = {}) {
     // The reason each report gave, undefined for none.
     const reasons: (string | undefined)[] = [];
     const videoEnds: string[] = [];
+    const videoShows: number[] = [];
     const figure = drawer(
         videoLayer,
         { ...(!noFigure && { figure: { path: FIGURE_PATH, gestures, room } }), video, framing },
@@ -78,13 +79,14 @@ async function drawn({ gestures, framing, room, video, noFigure }: Tile = {}) {
                 reasons.push(reason);
             },
             videoEnded: (code) => void videoEnds.push(code),
+            videoShown: () => void videoShows.push(1),
         },
     );
     const [call] = step.show.mock.calls;
     if (call === undefined) throw new Error("no look was shown");
     const [host, looks, options] = call;
     const tell = (report: LookReport) => options?.onReport?.(report);
-    return { ...figure, videoLayer, symbol, host, looks, tell, shown, reasons, videoEnds };
+    return { ...figure, videoLayer, symbol, host, looks, tell, shown, reasons, videoEnds, videoShows };
 }
 
 /** The look of `kind` among those the step was last handed. */
@@ -238,6 +240,38 @@ describe("a figure on an agent's tile", () => {
         tell({ state: "ended", look: lookOf(looks, "video"), reason: "closed", wasShown: true });
 
         expect([shown, videoEnds]).toEqual([[AGENT_FIGURE.DRAWN, AGENT_FIGURE.LOADING], []]);
+    });
+
+    it("CALL-517: says the face is drawn once per look that shows, and nothing for the figure", async () => {
+        const { tell, looks, videoShows } = await drawn({ video: VIDEO });
+        tell({ state: "shown", look: lookOf(looks, "figure"), carriesVoice: false });
+        const beforeTheFace = videoShows.length;
+
+        tell({ state: "shown", look: lookOf(looks, "video"), carriesVoice: true });
+
+        expect([beforeTheFace, videoShows.length]).toEqual([0, 1]);
+    });
+
+    it("CALL-517: says nothing for a face that is no longer the tile's", async () => {
+        const { tell, looks, video, videoShows } = await drawn({ video: VIDEO });
+        video({ ...VIDEO });
+
+        tell({ state: "shown", look: lookOf(looks, "video"), carriesVoice: true });
+
+        expect(videoShows).toEqual([]);
+    });
+
+    it("CALL-517: says again that the face is drawn when a new one is drawn after the first ended", async () => {
+        const { tell, looks, video, videoShows } = await drawn({ video: VIDEO });
+        tell({ state: "shown", look: lookOf(looks, "video"), carriesVoice: true });
+        tell({ state: "ended", look: lookOf(looks, "video"), reason: "closed", wasShown: true });
+        video({ ...VIDEO });
+        const [[ordered] = []] = look.order.mock.calls;
+        if (ordered === undefined) throw new Error("no new order");
+
+        tell({ state: "shown", look: lookOf(ordered, "video"), carriesVoice: true });
+
+        expect(videoShows).toHaveLength(2);
     });
 
     it("CALL-56: stop ends the look once and takes its element off the page", async () => {

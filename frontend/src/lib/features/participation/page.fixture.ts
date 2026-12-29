@@ -65,15 +65,19 @@ function hookList<Arguments extends unknown[] = []>() {
 function fakeLookEnds() {
     const figureEnded = hookList<[key: string, reason: string]>();
     const videoEnded = hookList<[key: string, reason: string]>();
+    const videoShown = hookList<[key: string]>();
     return {
         slots: {
             onAgentFigureEnded: figureEnded.add,
             onAgentVideoEnded: videoEnded.add,
+            onAgentVideoShown: videoShown.add,
         } satisfies Partial<FeatureCore>,
         drivers: {
             // The tile under `key` ended its figure or its face for `reason`, as the stage tells the feature.
             endFigure: figureEnded.run,
             endVideo: videoEnded.run,
+            // The face of the tile under `key` is drawn, as the stage tells the feature.
+            showVideo: videoShown.run,
         },
     };
 }

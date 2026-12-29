@@ -420,6 +420,7 @@ describe("an agent tile's figure", () => {
             gestures: Readonly<Record<string, string>> | undefined;
             show: (figure: AgentFigure, reason?: string) => void;
             videoEnded: (code: string) => void;
+            videoShown: () => void;
             stop: ReturnType<typeof vi.fn>;
             gesture: ReturnType<typeof vi.fn>;
             frame: ReturnType<typeof vi.fn>;
@@ -448,6 +449,7 @@ describe("an agent tile's figure", () => {
                 framing,
                 show: reports.figure,
                 videoEnded: reports.videoEnded,
+                videoShown: reports.videoShown,
                 stop,
                 gesture,
                 frame,
@@ -672,6 +674,19 @@ describe("an agent tile's figure", () => {
         started[0]?.videoEnded("closed");
 
         expect(ended).toEqual([[KEY, "closed"]]);
+    });
+
+    it("CALL-517: tells the video hook that a face is drawn, under the tile's key", async () => {
+        const { agentFigure, drawAgentFigures, onAgentVideoShown } = await freshStage();
+        const { drawer, started } = drawerOf();
+        drawAgentFigures(drawer);
+        const drawnUnder: string[] = [];
+        onAgentVideoShown((key) => void drawnUnder.push(key));
+        agentFigure(document.createElement("div"), { key: KEY, video: VIDEO });
+
+        started[0]?.videoShown();
+
+        expect(drawnUnder).toEqual([KEY]);
     });
 
     it("CALL-56: takes the figure away when the path goes", async () => {
