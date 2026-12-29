@@ -108,8 +108,6 @@ class HeldAgent:
         speaker = Speaker(scene_of(form_factor, owner_adds=True), speech_service)
         self.speaker = speaker
         self.everyone = speaker.scene.everyone
-        for person in self.everyone:
-            person.evaluate(RECORD_FIRST_SOUND_START)
         self.session: ServedSession = session_number(speech_service, sessions_before + 1)
         wait_for_audio(self.session, 1)
         speaker.speak(sentence_seconds, HELD_SENTENCE, words=words)
@@ -181,18 +179,6 @@ class HeldAgent:
 
     def sounds_started(self, person: Page) -> list[float]:
         return self.speaker.started(person)
-
-
-# A sound's position is its context's clock past the start its first source was given.
-RECORD_FIRST_SOUND_START = """
-() => {
-    const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (when, ...args) {
-        window.firstSound ??= { context: this.context, start: when };
-        return start.call(this, when, ...args);
-    };
-}
-"""
 
 
 # The pause's ramp ends when the context's clock passes its end; a frozen clock keeps every player in the ramp until
