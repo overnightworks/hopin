@@ -392,9 +392,9 @@ class SpeechInWindows:
             self._turn(joined.agent, seat, Turn.LASTED, "")
 
     def state_changed(self, agent: DialedAgent) -> None:
-        """What the agent's speaking states changed with no line: its hold was placed or ended, or the place turned free
-        for it. Its window changed, which now says whether it is held, whether its sentence plays and whether another
-        agent has the floor."""
+        """What the agent's speaking states changed with no line: its hold was placed or ended, the wait of its resume
+        ended, or the place turned free for it. Its window changed, which now says whether it is held, whether its
+        sentence plays and whether another agent has the floor."""
         if self._places.window_of(agent.person, agent.room_id) is not None:
             self._on_window_changed(agent.person, agent.room_id)
 

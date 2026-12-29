@@ -506,7 +506,7 @@ class Speaking:
         """Whether a sentence of the agent plays now: not one that waits, is held, waits for the clock to go on or is
         still being rendered."""
         queue = self._queues.get(agent.agent_id)
-        return queue is not None and queue.asked_resume is None and (queue.floor.plays or queue.finishing is not None)
+        return queue is not None and queue.says_playing
 
     def is_speaking(self, agent: DialedAgent) -> bool:
         """Whether a sentence of the agent plays, waits or is still being rendered, which counts as waiting."""
@@ -636,7 +636,8 @@ class Speaking:
                 self._in_own_turn(agent, self._advance(agent, queue))
             return None
         replays = heard_to == 0
-        if (asked := self._clock.resume(agent, resumed)) is None:
+        from_seconds = 0.0 if replays else queue.played
+        if (asked := self._clock.resume(agent, resumed, from_seconds, spoken_waiting(queue.floor))) is None:
             self._resume(agent, queue, resumed, replays=replays)
             return resumed if replays else None
         question = AskedResume(resumed, replays, answer or asyncio.get_running_loop().create_future())
@@ -777,12 +778,11 @@ class Speaking:
         if self._queues.get(agent.agent_id) is not queue or not sentence.ended.done() or queue.stopping is not None:
             return
         outcome = sentence.ended.result()
-        asked = queue.asked_resume
-        if queue.floor.playing is sentence and (queue.floor.holding or asked is not None):
-            if isinstance(outcome, VoiceFailure):
-                self._give_up_unheard(agent, queue, sentence)
+        if queue.floor.playing is not sentence:
             return
         if not queue.plays(sentence):
+            if isinstance(outcome, VoiceFailure):
+                self._give_up_unheard(agent, queue, sentence)
             return
         if isinstance(outcome, VoiceFailure):
             self._in_own_turn(agent, self._cut(agent, sentence))

@@ -1,16 +1,18 @@
 """What an agent with an open video session says, fed to the session for its face to speak, and cleared there at a stop
-and a hold. This is the sentence clock: it answers every resume at once, and a start at once or once the sentence's
-first frame left, and keeps, for each agent with an open session, its chain, its one feeding task, one playout number
-and the one start that waits.
+and a hold. This is the sentence clock: it answers a start and a resume at once or once the first frame of the sentence,
+or of its rest, left, and keeps, for each agent with an open session, its chain, its one feeding task, one playout
+number and the one start or resume that waits.
 
 A start begins a chain, the sentences handed to the session in the floor's order, while a seat watches the face; a
 sentence that enters behind a handed one joins it while a seat watches, and a clear ends it. A start while nobody
 watches hands over nothing: the chain goes on with what it holds if that sentence was handed over, and is cleared if
-not. A start waits while a seat watches and the service has not said that the sentence's first frame left, at most
-FACE_START_BOUND_SECONDS from the later of the start and the sentence's first sample; past that the session ends. A
-wait ends with the chain, whatever ends that. The feeding task is the session's only writer: it reads each sentence's
-stored sound from its first byte, skips its header and sends the samples no further ahead of the playout than half the
-session's limit. A clear cancels the task and starts one that sends the clear before anything handed since."""
+not. A resume while a seat watches begins a chain with the rest of the held sentence at its head and the waiting ones
+behind it, and hands over nothing while nobody watches. A start and a resume wait while a seat watches and the service
+has not said that the first frame left, at most FACE_START_BOUND_SECONDS from the later of the start or resume and the
+first sample to be sent; past that the session ends. A wait ends with the chain, whatever ends that. The feeding task is
+the session's only writer: it reads each sentence's stored sound, skips its header and, of a rest, the samples before
+it, and sends the samples no further ahead of the playout than half the session's limit. A clear cancels the task and
+starts one that sends the clear before anything handed since."""
 
 import asyncio
 import logging
@@ -63,7 +65,7 @@ class _ClearAt(Enum):
 
 
 class _Answered(StrEnum):
-    """What answered a waiting start; each but the first and the last is the reason its line names."""
+    """What answered a waiting start or resume; each but the first and the last is the reason its line names."""
 
     STARTED = "started"
     START_LATE = VideoFailure.START_LATE.value
@@ -75,10 +77,12 @@ class _Answered(StrEnum):
 
 @dataclass
 class _Handed:
-    """A sentence of a chain: the sentence while sound of it is left to send, the id its sound went out under, none
-    while none did, the seconds of it sent, and whether the service said that its first and its last frame left."""
+    """A sentence of a chain: the sentence while sound of it is left to send, the sample of its sound it is sent from,
+    the id its sound went out under, none while none did, the seconds of it sent, and whether the service said that its
+    first and its last frame left."""
 
     sentence: QueuedSentence | None
+    first_sample: int = 0
     wire_id: str | None = None
     sent: float = 0.0
     started: bool = False
@@ -93,8 +97,8 @@ class _Handed:
 @dataclass
 class _Chain:
     """The sentences handed to the session since its last clear, by their voice's id in the floor's order, the one the
-    last start asked for, the clear a hold owes, and the playout: the moment the sent sound of those whose first frame
-    the service said left has played. What was sent of the others has not played."""
+    last start or resume asked for, the clear a hold owes, and the playout: the moment the sent sound of those whose
+    first frame the service said left has played. What was sent of the others has not played."""
 
     handed: dict[str, _Handed] = field(default_factory=dict)
     asked: str = ""
@@ -128,8 +132,8 @@ class _Chain:
 
 @dataclass(frozen=True)
 class _Wait:
-    """The start that waits for the word that the sentence's first frame left: that sentence, the answer, its line and
-    the task that sets its bound."""
+    """The start or resume that waits for the word that the sentence's first frame left: that sentence, the answer, its
+    line and the task that sets its bound."""
 
     head: _Handed
     answer: asyncio.Future[None]
@@ -137,12 +141,12 @@ class _Wait:
     bounding: asyncio.Task[None]
 
 
-async def _sound_past_header(sentence: QueuedSentence) -> AsyncIterator[bytes]:
-    """The sentence's stored sound from its first byte, without its header."""
-    header_left = sentence.sound_format.header_bytes
+async def _sound_from(sentence: QueuedSentence, first_sample: int) -> AsyncIterator[bytes]:
+    """The sentence's stored sound from its sample `first_sample` on, without its header."""
+    left_out = sentence.sound_format.header_bytes + first_sample * BYTES_PER_SAMPLE
     async for chunk in sentence.voice.read():
-        skipped = min(header_left, len(chunk))
-        header_left -= skipped
+        skipped = min(left_out, len(chunk))
+        left_out -= skipped
         yield chunk[skipped:]
 
 
@@ -191,13 +195,28 @@ class _Feed:
         handed = chain.handed[head.voice.id]
         if handed.started or handed.passed_over:
             return None
-        return self._await_start(head, handed, previous_stopped=previous_stopped)
+        return self._await_first_frame(head, handed, previous_stopped=previous_stopped, resumed=False)
+
+    def resume(
+        self, sentence: QueuedSentence, from_seconds: float, waiting: tuple[QueuedSentence, ...]
+    ) -> asyncio.Future[None] | None:
+        """Hand over the rest of the held sentence from `from_seconds` on, then `waiting`, if a seat watches; none when
+        it goes on now."""
+        self.clear_if_owed()
+        if not self._watched():
+            return None
+        chain = self._chain = _Chain(asked=sentence.voice.id)
+        rest = self._add(chain, sentence, round(from_seconds * sentence.sound_format.sample_rate))
+        self._hand(chain, waiting)
+        if rest.passed_over:
+            return None
+        return self._await_first_frame(sentence, rest, previous_stopped=True, resumed=True)
 
     def entered(self, waiting: tuple[QueuedSentence, ...], sentence: QueuedSentence) -> None:
         chain = self._chain
         if chain is None or chain.clear_at is not None or not self._watched():
             return
-        # Ahead of the first waiting one is the sentence the last start asked for, which the chain holds.
+        # Ahead of the first waiting one is the sentence the last start or resume asked for, which the chain holds.
         before = waiting.index(sentence)
         if before == 0 or waiting[before - 1].voice.id in chain.handed:
             self._hand(chain, (sentence,))
@@ -234,7 +253,7 @@ class _Feed:
         self._ensure_feeding()
 
     def close(self, answered: _Answered) -> None:
-        """End the chain, the task that fed it and the waiting start, `answered` saying why."""
+        """End the chain, the task that fed it and the waiting start or resume, `answered` saying why."""
         self._answer(answered)
         self._chain = None
         self._deadlines.cancel(DeadlineKind.FACE_CLEAR, self._agent.agent_id)
@@ -247,11 +266,13 @@ class _Feed:
         self._room_changed.set()
 
     def start_late(self) -> None:
-        """The bound of the waiting start passed: the sentence starts without a face, and the session ends."""
+        """The bound of the wait passed: the sentence starts or goes on without a face, and the session ends."""
         self._answer(_Answered.START_LATE)
         self._session.end(VideoFailure.START_LATE)
 
-    def _await_start(self, head: QueuedSentence, handed: _Handed, *, previous_stopped: bool) -> asyncio.Future[None]:
+    def _await_first_frame(
+        self, head: QueuedSentence, handed: _Handed, *, previous_stopped: bool, resumed: bool
+    ) -> asyncio.Future[None]:
         loop = asyncio.get_running_loop()
         line = StepTimer(
             "face_start.ended",
@@ -259,17 +280,18 @@ class _Feed:
             room_ref=room_reference(self._agent.room_id),
             agent_id=self._agent.agent_id,
             previous_stopped=previous_stopped,
+            resumed=resumed,
         )
-        bounding = loop.create_task(self._bound_once_held(head), name=BOUNDING_TASK)
+        bounding = loop.create_task(self._bound_once_held(head, handed.first_sample), name=BOUNDING_TASK)
         self._wait = _Wait(handed, loop.create_future(), line, bounding)
         return self._wait.answer
 
-    async def _bound_once_held(self, head: QueuedSentence) -> None:
-        """Set the bound once a sample of the head is held, however far the feeding came; a head whose sound ended or
-        broke off without one is answered at once."""
+    async def _bound_once_held(self, head: QueuedSentence, first_sample: int) -> None:
+        """Set the bound once a sample of the head to be sent is held, however far the feeding came; a head whose sound
+        ended or broke off without one is answered at once."""
         held = 0
         with suppress(VoiceBrokenError):
-            async for sound in _sound_past_header(head):
+            async for sound in _sound_from(head, first_sample):
                 held += len(sound)
                 if held >= BYTES_PER_SAMPLE:
                     self._deadlines.set(DeadlineKind.FACE_START, self._agent.agent_id, FACE_START_BOUND_SECONDS)
@@ -277,7 +299,7 @@ class _Feed:
         self._answer(_Answered.NO_SOUND)
 
     def _answer(self, answered: _Answered) -> None:
-        """Answer the waiting start, if one waits: its bound is over and its line is written."""
+        """Answer the waiting start or resume, if one waits: its bound is over and its line is written."""
         if (wait := self._wait) is None:
             return
         self._wait = None
@@ -296,8 +318,14 @@ class _Feed:
     def _hand(self, chain: _Chain, waiting: tuple[QueuedSentence, ...]) -> None:
         for sentence in waiting:
             if sentence.voice.id not in chain.handed:
-                chain.handed[sentence.voice.id] = _Handed(sentence if self._takes(sentence) else None)
+                self._add(chain, sentence)
         self._ensure_feeding()
+
+    def _add(self, chain: _Chain, sentence: QueuedSentence, first_sample: int = 0) -> _Handed:
+        """Put the sentence, to be sent from its sample `first_sample` on, behind those the chain holds."""
+        handed = _Handed(sentence if self._takes(sentence) else None, first_sample)
+        chain.handed[sentence.voice.id] = handed
+        return handed
 
     def _takes(self, sentence: QueuedSentence) -> bool:
         """Whether the session takes the rate of the sentence's sound; the first one it does not is logged."""
@@ -342,12 +370,13 @@ class _Feed:
             await self._send_sentence(chain, *unsent)
 
     async def _send_sentence(self, chain: _Chain, handed: _Handed, sentence: QueuedSentence) -> None:
-        """Send the sentence's samples as they arrive and as there is room, and its end after the last: it starts with
-        its first sample, so one without any is never opened, and one whose voice broke off ends where it stands."""
+        """Send the sentence's samples, from the handed one's first on, as they arrive and as there is room, and its end
+        after the last: it starts with its first sample, so one without any is never opened, and one whose voice broke
+        off ends where it stands."""
         rate = sentence.sound_format.sample_rate
         sound = bytearray()
         with suppress(VoiceBrokenError):
-            async for arrived in _sound_past_header(sentence):
+            async for arrived in _sound_from(sentence, handed.first_sample):
                 sound += arrived
                 while samples := len(sound) // BYTES_PER_SAMPLE:
                     size = await self._room_for(chain, rate, samples) * BYTES_PER_SAMPLE
@@ -404,10 +433,11 @@ class FaceSound:
         if (feed := self._feeds.get(agent.agent_id)) is not None:
             feed.entered(waiting, sentence)
 
-    def resume(self, agent: DialedAgent, sentence: QueuedSentence) -> None:
-        del sentence
-        if (feed := self._feeds.get(agent.agent_id)) is not None:
-            feed.clear_if_owed()
+    def resume(
+        self, agent: DialedAgent, sentence: QueuedSentence, from_seconds: float, waiting: tuple[QueuedSentence, ...]
+    ) -> asyncio.Future[None] | None:
+        feed = self._feeds.get(agent.agent_id)
+        return None if feed is None else feed.resume(sentence, from_seconds, waiting)
 
     def hold(self, agent: DialedAgent, seconds_until_stop: float | None) -> None:
         if (feed := self._feeds.get(agent.agent_id)) is not None:
