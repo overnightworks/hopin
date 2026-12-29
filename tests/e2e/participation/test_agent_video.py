@@ -1,3 +1,4 @@
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -14,8 +15,10 @@ from tests.e2e.support.dialed_agent import AGENT_TILE, send_away_button
 from tests.e2e.support.drawn_figure import DRAWABLE, DRAWABLE_URL, WAIT_FOR_THE_FIGURE_MILLISECONDS
 from tests.e2e.support.mesh_pair import SignalingTap, cut_signaling
 from tests.e2e.support.people import DESKTOP
+from tests.e2e.support.speaker import Speaker
 from tests.participation.support.figure_scene import figure_look
 from tests.participation.support.figures import FigureOrigin, ok
+from tests.participation.support.speaking import SOUND_FORMAT
 from tests.participation.support.video_scene import ESTABLISHED
 from tests.support.fake_video import refused_reply
 
@@ -23,10 +26,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from playwright.sync_api import Locator, Page
+    from speech_client.testing import FakeSpeechService
 
     from tests.e2e.support.participation_scene import Scene
     from tests.e2e.support.server import RunningServer
-    from tests.support.fake_video import FakeVideo
+    from tests.support.fake_video import FakeVideo, Session
 
 pytestmark = pytest.mark.e2e
 
@@ -244,6 +248,45 @@ def test_a_seat_that_parks_and_resumes_starts_a_new_viewer(
     expect(scene.owner.locator(AGENT_TILE).locator(FACE)).to_have_count(1)
     scene.owner.wait_for_timeout(500)
     assert reports() == []
+
+
+def sentences_taken(session: Session) -> list[str]:
+    """The types of the sentence events the fake video service has taken, in order."""
+    session.settle()
+    types = [json.loads(message)["type"] for message in session.client_messages[1:] if isinstance(message, str)]
+    return [event for event in types if event.startswith("sentence.")]
+
+
+def test_the_video_service_gets_no_sentence_before_a_seat_shows_the_face_and_each_one_after(
+    scene_of: Callable[[dict[str, Any]], Scene], speech_service: FakeSpeechService, face_service: FakeVideo
+) -> None:
+    """CALL-506, CALL-517: While no seat shows the face, the service gets nothing of what the agent says; from the
+    seat that shows it on, each sentence."""
+    face_service.add_reply = refused_reply(RefusalCode.BUSY)
+    opened_before = len(face_service.sessions)
+    try:
+        speaker = Speaker(scene_of(DESKTOP), speech_service, looks=LOOKS)
+        scene = speaker.scene
+        for person in scene.everyone:
+            person.wait_for_function("() => window.faceOffers.length === 1")
+            expect_figure(person.locator(AGENT_TILE))
+        session = face_service.sessions.wait_for(opened_before + 1)
+        speaker.speak(0.3, "Eins", rate=SOUND_FORMAT.sample_rate)
+    finally:
+        face_service.add_reply = None
+    scene.host.wait_for_timeout(500)
+    assert sentences_taken(session) == []
+
+    late = scene.person_joins_late()
+    expect_face(late.locator(AGENT_TILE))
+    # The page's report of the drawn face reaches the server.
+    late.wait_for_timeout(500)
+    speaker.speak(0.3, "Zwei", rate=SOUND_FORMAT.sample_rate)
+    late.wait_for_timeout(500)
+    speaker.speak(0.3, "Drei", rate=SOUND_FORMAT.sample_rate)
+
+    late.wait_for_timeout(1000)
+    assert sentences_taken(session) == ["sentence.start", "sentence.end"] * 2
 
 
 @pytest.mark.parametrize("video_on", [False])
