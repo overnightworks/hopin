@@ -214,6 +214,7 @@ jobs:
           JOB_INDEX: ${{ strategy.job-index }}
           JOB_TOTAL: ${{ strategy.job-total }}
           HOPIN_BROWSER_COVERAGE_DIR: ${{ runner.temp }}/browser-coverage-raw
+          HOPIN_BROWSER_COUNTERS_DIR: ${{ runner.temp }}/browser-counters
         # The leg splits by the committed durations, which it copies to its own file; --clean-durations leaves that file
         # with only this leg's tests.
         run: |
@@ -249,6 +250,15 @@ jobs:
         with:
           name: browser-coverage-raw-${{ strategy.job-index }}
           path: ${{ runner.temp }}/browser-coverage-raw
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload the page's counters
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-counters-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/browser-counters
           if-no-files-found: error
           retention-days: 1
 
@@ -531,7 +541,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Pilot: the browser tests drive a build that counts its own branches.
       - name: Build
+        env:
+          HOPIN_INSTRUMENTED: "1"
         run: pnpm build
 
       - name: Upload the page build
@@ -598,21 +611,19 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Upload Vitest's raw V8 records
+      - name: Upload Vitest's counters
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vitest-v8-records
-          path: |
-            frontend/coverage/v8-raw
-            frontend/coverage/lcov.info
+          name: vitest-counters
+          path: frontend/coverage/coverage-final.json
           if-no-files-found: error
           retention-days: 1
 
-  # Pilot, never lands: Vitest's and the browser tests' V8 records of this commit, joined. It is not part of the gate and
-  # it runs beside a red Vitest or browser job, whose records are stored all the same.
-  v8-join:
-    name: Pilot V8 join
+  # Pilot, never lands: Vitest's counters and the instrumented page's of this commit, joined. It is not part of the gate
+  # and it runs beside a red Vitest or browser job, whose counters are stored all the same.
+  istanbul-join:
+    name: Pilot Istanbul join
     needs: [page-build, frontend, e2e-shard]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -640,38 +651,32 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
-      - name: Fetch Vitest's raw V8 records
+      - name: Fetch Vitest's counters
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: vitest-v8-records
+          name: vitest-counters
           path: frontend/coverage
 
-      - name: Fetch the page build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: page-build
-          path: src/hopin/web/build
-
       # One directory per shard, so the join can name the one that sent nothing.
-      - name: Fetch the raw browser coverage of every shard
+      - name: Fetch the page's counters of every shard
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: browser-coverage-raw-*
-          path: ${{ runner.temp }}/browser-coverage-raw
+          pattern: browser-counters-*
+          path: ${{ runner.temp }}/browser-counters
 
-      - name: Join the V8 records
+      - name: Join the counters
         working-directory: frontend
         env:
           # The shards of the e2e-shard matrix.
           E2E_SHARDS: 0 1 2 3 4
-          BROWSER_RECORDS: ${{ runner.temp }}/browser-coverage-raw
-        run: node scripts/join-v8-coverage.js coverage "${BROWSER_RECORDS}" ../src/hopin/web/build ../v8-join
+          BROWSER_COUNTERS: ${{ runner.temp }}/browser-counters
+        run: node scripts/merge-istanbul-coverage.js coverage "${BROWSER_COUNTERS}" ../istanbul-join
 
       - name: Upload the joined lcov
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: v8-join-lcov
-          path: v8-join/join/lcov.info
+          name: istanbul-join-lcov
+          path: istanbul-join/lcov.info
           if-no-files-found: error
           retention-days: 1
 

@@ -1,6 +1,8 @@
 """Chromium's precise V8 coverage of every page an end-to-end test opens, written for the CI report.
 
 Collecting is off unless the environment names a directory, so local runs pay nothing.
+A second directory collects the counters an instrumented page build keeps in ``window.__coverage__``:
+taken with the V8 coverage, and reported by a document itself as it is left.
 A page-started document navigation would drop its page's counters, so the collector cancels it
 with a 204, takes the page's coverage and re-issues the URL; the re-issue goes to the server.
 """
@@ -23,6 +25,13 @@ if TYPE_CHECKING:
     from playwright.sync_api import BrowserContext, CDPSession, Frame, Page, Request, Route
 
 BROWSER_COVERAGE_DIRECTORY_VARIABLE = "HOPIN_BROWSER_COVERAGE_DIR"
+BROWSER_COUNTERS_DIRECTORY_VARIABLE = "HOPIN_BROWSER_COUNTERS_DIR"
+REPORT_COUNTERS_BINDING = "hopinReportCounters"
+READ_COUNTERS = "() => window.__coverage__ ? JSON.stringify(window.__coverage__) : null"
+# A navigation the collector does not cancel drops the document's counters with it.
+REPORT_COUNTERS_ON_LEAVING = f"""addEventListener("pagehide", () => {{
+    if (window.__coverage__) void window.{REPORT_COUNTERS_BINDING}(JSON.stringify(window.__coverage__));
+}});"""
 APP_SCRIPT_PATH_PREFIX = "/_app/"
 NO_CONTENT = 204
 # The driver evaluates this as a JavaScript regex against the whole URL, so requests under
@@ -39,8 +48,9 @@ def frame_of(request: Request) -> Frame | None:
 
 
 class BrowserCoverage:
-    def __init__(self, directory: Path | None) -> None:
+    def __init__(self, directory: Path | None, counters_directory: Path | None = None) -> None:
         self._directory = directory
+        self._counters_directory = counters_directory
         self._sessions: dict[Page, CDPSession] = {}
         self._with_app_code: set[Page] = set()
         self._reissue_pending: set[tuple[Page, str]] = set()
@@ -51,12 +61,16 @@ class BrowserCoverage:
     @classmethod
     def from_environment(cls) -> BrowserCoverage:
         directory = os.environ.get(BROWSER_COVERAGE_DIRECTORY_VARIABLE)
-        return cls(Path(directory) if directory else None)
+        counters = os.environ.get(BROWSER_COUNTERS_DIRECTORY_VARIABLE)
+        return cls(Path(directory) if directory else None, Path(counters) if counters else None)
 
     def watch(self, context: BrowserContext) -> None:
         """Start the profiler on every page the context opens, popups included."""
         if self._directory is None:
             return
+        if self._counters_directory is not None:
+            context.expose_binding(REPORT_COUNTERS_BINDING, lambda _source, counters: self._write_counters(counters))
+            context.add_init_script(REPORT_COUNTERS_ON_LEAVING)
         context.on("page", self._start)
         context.on("request", self._mark_app_code)
         context.route(ROUTED_URL_PATTERN, self._on_request)
@@ -143,6 +157,13 @@ class BrowserCoverage:
         self._directory.mkdir(parents=True, exist_ok=True)
         taken = self._sessions[page].send("Profiler.takePreciseCoverage")
         (self._directory / f"{uuid4().hex}.json").write_text(json.dumps(taken))
+        if self._counters_directory is not None and (counters := page.evaluate(READ_COUNTERS)) is not None:
+            self._write_counters(counters)
+
+    def _write_counters(self, counters: str) -> None:
+        assert self._counters_directory is not None
+        self._counters_directory.mkdir(parents=True, exist_ok=True)
+        (self._counters_directory / f"{uuid4().hex}.json").write_text(counters)
 
     def write(self) -> None:
         """Take the coverage of every page still open; call it before its context closes.

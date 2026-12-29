@@ -1,6 +1,15 @@
 import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
+import istanbul from "vite-plugin-istanbul";
+import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
+
+// The sources both test layers count, so the two reports name the same files.
+// wire.ts and the words modules are generated; a fixture is test code.
+const coverageSources = {
+    include: ["src/**/*.ts", "src/**/*.svelte"],
+    exclude: ["src/**/*.d.ts", "src/**/wire.ts", "src/lib/words/**", "**/*.test.ts", "**/*.fixture.{ts,svelte}"],
+};
 
 export default defineConfig(({ mode }) => ({
     build: {
@@ -14,16 +23,13 @@ export default defineConfig(({ mode }) => ({
         environment: "node",
         include: ["src/**/*.test.ts"],
         coverage: {
-            provider: "custom",
-            customProviderModule: "./scripts/vitest-raw-coverage-provider.js",
-            // The raw V8 records the pilot's join reads, beside the reports below.
-            coverageReportOptions: { outputDir: "coverage/v8-raw", reports: ["raw"] },
-            include: ["src/lib/**/*.ts"],
-            // wire.ts and the words modules are generated; a fixture is test code.
-            exclude: ["src/lib/**/wire.ts", "src/lib/words/**", "**/*.test.ts", "**/*.fixture.ts"],
+            provider: "istanbul",
+            ...coverageSources,
             reporter: [
                 ["text", { skipFull: false }],
                 ["lcov", { projectRoot: ".." }],
+                // The counters the pilot's join adds the browser's to.
+                "json",
             ],
             thresholds: { branches: 100, lines: 100, functions: 100, statements: 100 },
         },
@@ -46,5 +52,16 @@ export default defineConfig(({ mode }) => ({
             },
             dynamicCompileOptions: ({ filename }) => (filename.includes("node_modules") ? undefined : { runes: true }),
         }),
+        // Pilot: the page build carries counters only when the environment asks.
+        ...(loadEnv(mode, ".", "HOPIN_").HOPIN_INSTRUMENTED
+            ? [
+                  istanbul({
+                      ...coverageSources,
+                      extension: [".ts", ".svelte"],
+                      requireEnv: false,
+                      forceBuildInstrument: true,
+                  }),
+              ]
+            : []),
     ],
 }));
