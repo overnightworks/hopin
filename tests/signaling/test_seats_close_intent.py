@@ -3,7 +3,6 @@ import json
 from contextvars import ContextVar
 
 import pytest
-from logline.testing import captured
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 
 from hopin.config.constants import (
@@ -25,7 +24,7 @@ from tests.support.call_state import (
     room_closed_for,
     seat_removed,
 )
-from tests.support.log_fields import events_of
+from tests.support.log_fields import captured_logs, events_of
 from tests.support.signaling_fakes import (
     CommitGate,
     EmptyLogReadGate,
@@ -39,6 +38,8 @@ from tests.support.signaling_fakes import (
 ABNORMAL_CLOSE_CODE = 1006
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
+
+logs = pytest.fixture(captured_logs, name="logs")
 
 
 def fail_every_send_like_a_half_closed_socket(socket):
@@ -148,12 +149,6 @@ def process(redis_server):
 @pytest.fixture
 def call_store(process):
     return process.store
-
-
-@pytest.fixture
-def logs():
-    with captured("hopin") as stream:
-        yield stream
 
 
 def sdps_heard(socket):
