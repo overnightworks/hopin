@@ -16,12 +16,22 @@ from websockets.frames import CloseCode
 
 from hopin.agent import video_session
 from hopin.config.constants import SignalType
+from hopin.participation import face_sound
 from hopin.participation.sentence_sound import SoundFormat
-from hopin.participation.vocabulary import NamedHold, ParticipationSignal, SpeakStarted, VideoFailure
+from hopin.participation.vocabulary import (
+    AgentRefusal,
+    NamedHold,
+    ParticipationSignal,
+    SpeakFallback,
+    SpeakStarted,
+    VideoFailure,
+)
 from tests.participation.support.ends import (
     end_by_the_host,
     leave_by_the_agent,
     pause_with_the_sponsors_seat,
+    remove_by_the_host,
+    remove_by_the_sponsor,
     shut_down,
 )
 from tests.participation.support.people import person_named, room_of
@@ -883,6 +893,23 @@ async def stops_reading_inside_the_playing_sentence(participation, face, room):
     await stream.ends_after(200)
 
 
+async def attempt_refused(participation, open_face, agent):
+    looks = participation.video_looks
+    looks.refused(agent, looks.attempt(agent), VideoFailure.BUSY)
+
+
+async def no_session(participation, open_face, agent):
+    """None opens, as with the video origin unset."""
+
+
+async def a_session(participation, open_face, agent):
+    await open_face(agent)
+
+
+def continued_lines(participation, room):
+    return [(line.text, line.continues) for line in participation.read_window(GUEST, room).lines]
+
+
 async def sent_of_the_last_sentence(face):
     """The seconds the service took of the last sentence sent to it."""
     sound, _ended = (await face.fed())[-1]
@@ -1038,6 +1065,362 @@ class TestTheStartWaitsForTheFace:
         assert await face.fed() == [whole(pcm("a")), CLEAR]
         assert start_lines(lines) == [("cancelled", None, True)]
         assert (face.looks.video_of(agent) is not None, lines.events(ENDED_EVENT)) == (True, [])
+
+    async def test_call_519_one_the_service_started_before_its_turn_starts_when_the_one_before_ends(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-519, CALL-126."""
+        face = await open_face(agent)
+        with captured("hopin", level="info") as lines:
+            first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+            await face.play_started()
+            assert await first is SpeakStarted.SPOKEN
+            second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+            await face.play_started(1)
+
+            await scheduler.advance(0.25)
+
+            assert await second is SpeakStarted.SPOKEN
+        assert (continued_lines(participation, room), len(start_lines(lines))) == ([("Eins", True)], 1)
+
+    @pytest.mark.parametrize("stopped", [False, True], ids=["still_playing_there", "stopped_there"])
+    async def test_call_519_one_whose_first_frame_leaves_after_the_one_before_ended_starts_at_that_word(
+        self, participation, scheduler, call, room, agent, open_face, stopped
+    ):
+        """CALL-519."""
+        face = await open_face(agent)
+        first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+        await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+        if stopped:
+            await face.play_stopped()
+        with captured("hopin", level="info") as lines:
+            await scheduler.advance(0.25)
+            await face.settled()
+            assert (second.done(), len(call[1].frames(VOICE))) == (False, 1)
+
+            await face.play_started(1)
+
+        assert (await second, len(call[1].frames(VOICE))) == (SpeakStarted.SPOKEN, 2)
+        assert start_lines(lines) == [("ok", None, stopped)]
+
+    @pytest.mark.parametrize(
+        ("heard_of_the_face", "session_stays", "told"),
+        [(True, True, ("ok", None, True)), (False, False, ("refused", "start_late", True))],
+        ids=["started_in_time", "never_started"],
+    )
+    async def test_call_520_the_bound_counts_from_the_first_sample_and_a_slow_voice_ends_no_face(
+        self, participation, scheduler, room, agent, open_face, heard_of_the_face, session_stays, told
+    ):
+        """CALL-520."""
+        face = await open_face(agent)
+        stream = StreamedSentence(HEADER)
+        with captured("hopin", level="info") as lines:
+            answer = await waiting_to_speak(participation, "Eins", stream.render, room_id=room)
+            await face.settled()
+            await scheduler.advance(10)
+            await until_every_other_task_is_blocked()
+            assert (answer.done(), face.looks.video_of(agent) is not None) == (False, True)
+            await stream.chunk(pcm("a"))
+            await face.settled()
+            await scheduler.advance(1.49)
+            await until_every_other_task_is_blocked()
+            assert not answer.done()
+
+            if heard_of_the_face:
+                await face.play_started()
+            else:
+                await scheduler.advance(0.02)
+
+            assert await answer is SpeakStarted.SPOKEN
+        assert (face.looks.video_of(agent) is not None, start_lines(lines)) == (session_stays, [told])
+
+    @pytest.mark.parametrize("ends", [ends_with_no_sample, breaks_with_no_sample], ids=["ends", "breaks_off"])
+    @pytest.mark.parametrize("in_the_wait", [False, True], ids=["before_its_turn", "in_the_wait"])
+    async def test_call_519_a_head_whose_voice_has_no_sample_is_answered_at_once_and_the_one_behind_is_fed(
+        self, participation, scheduler, room, agent, open_face, ends, in_the_wait
+    ):
+        """CALL-519."""
+        face = await open_face(agent)
+        with captured("hopin", level="info") as lines:
+            first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+            await face.play_started()
+            assert await first is SpeakStarted.SPOKEN
+            stream = StreamedSentence(HEADER)
+            second = await waiting_to_speak(participation, "Zwei", stream.render, room_id=room)
+            third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
+            if not in_the_wait:
+                await ends(stream)
+            await scheduler.advance(0.25)
+            await face.settled()
+            if in_the_wait:
+                assert not second.done()
+                await ends(stream)
+
+            await face.settled()
+
+            assert await second is SpeakStarted.SPOKEN
+            assert face.looks.video_of(agent) is not None
+        assert await face.fed() == [whole(pcm("a")), whole(pcm("c"))]
+        # One that ended before its turn is passed over at the ask, so nothing waits for it.
+        assert (("refused", "no_sound") in [told[:2] for told in start_lines(lines)]) is in_the_wait
+        third.cancel()
+
+    async def test_call_519_a_voice_that_breaks_off_in_the_wait_starts_at_the_word_and_is_cut_with_one_clear(
+        self, participation, room, agent, open_face
+    ):
+        """CALL-519, CALL-509."""
+        face = await open_face(agent)
+        stream = StreamedSentence(HEADER)
+        answer = await waiting_to_speak(participation, "Eins", stream.render, room_id=room)
+        await stream.chunk(pcm("a"))
+        await face.settled()
+        await stream.breaks_off()
+        await face.settled()
+        assert not answer.done()
+
+        await face.play_started()
+
+        assert await answer is SpeakStarted.SPOKEN
+        assert await face.fed() == [whole(pcm("a")), CLEAR]
+        assert [line.cut for line in participation.read_window(GUEST, room).lines] == [True]
+
+    async def test_call_510_a_hold_in_the_wait_clears_and_going_on_waits_anew_for_the_new_first_frame(
+        self, participation, scheduler, hops, call, room, agent, open_face
+    ):
+        """CALL-510, CALL-520."""
+        face = await open_face(agent)
+        with captured("hopin", level="info") as lines:
+            answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+            await face.settled()
+            await scheduler.advance(1.0)
+
+            await talks_over(participation, hops, room, call[1].peer_id)
+
+            assert await face.fed() == [whole(pcm("a")), CLEAR]
+            await scheduler.advance(1.0)
+            assert not answer.done()
+            await turn_ends(participation, hops, call[1].peer_id)
+            assert await face.fed() == [whole(pcm("a")), CLEAR, whole(pcm("a"))]
+            await face.play_started()
+            assert not answer.done()
+            await scheduler.advance(1.49)
+            await until_every_other_task_is_blocked()
+            assert not answer.done()
+            await face.play_started(1)
+            assert await answer is SpeakStarted.SPOKEN
+        assert start_lines(lines) == [("cancelled", None, True), ("ok", None, True)]
+
+    async def test_call_519_a_hold_in_the_wait_gives_way_to_another_agent_and_the_late_word_changes_nothing(
+        self, participation, scheduler, hops, call, room, agent, open_face
+    ):
+        """CALL-519, CALL-433."""
+        guest = call[1]
+        face = await open_face(agent)
+        with captured("hopin", level="info") as lines:
+            answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+            await face.settled()
+            await talks_over(participation, hops, room, guest.peer_id)
+            await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
+
+            other = await speak(participation, "Ich", who=HOST, room_id=room)
+            await face.play_started()
+            await scheduler.advance(1.5)
+
+        assert (await answer, other) == (SpeakRefusal.STOPPED, SpeakStarted.SPOKEN)
+        assert start_lines(lines) == [("cancelled", None, True)]
+        assert face.looks.video_of(agent) is not None
+
+    @pytest.mark.parametrize(
+        "end",
+        [
+            leave_by_the_agent,
+            remove_by_the_host,
+            remove_by_the_sponsor,
+            pause_with_the_sponsors_seat,
+            end_by_the_host,
+            shut_down,
+        ],
+        ids=["leave", "removal", "sponsor_removal", "park", "call_end", "shutdown"],
+    )
+    async def test_call_511_the_end_of_the_agents_place_in_the_wait_leaves_no_bound_task_or_error(
+        self, participation, scheduler, call, room, agent, open_face, end
+    ):
+        """CALL-511, CALL-520."""
+        host, guest, *_ = call
+        running = asyncio.all_tasks()
+        face = await open_face(agent)
+        with captured("hopin", level="info") as lines:
+            answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+            await face.settled()
+
+            await end(participation, host, guest, agent)
+
+            assert await answer is AgentRefusal.GONE
+            await scheduler.advance(1.5)
+            await until_every_other_task_is_blocked()
+            if end is pause_with_the_sponsors_seat:
+                assert face.looks.video_of(agent) is not None
+            else:
+                await asyncio.to_thread(face.service.wait_until_closed)
+                assert await left_running(running) == []
+        assert start_lines(lines) == [("cancelled", None, True)]
+        # The line of the park's own cut socket is the seat's, not the wait's.
+        errors = [line["event"] for line in lines.all() if line["level"] == "error"]
+        assert [event for event in errors if event != "websocket.failed"] == []
+
+    async def test_call_519_a_start_while_no_seat_watches_does_not_wait_though_it_was_handed_over(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-519."""
+        face = await open_face(agent)
+        with captured("hopin", level="info") as lines:
+            first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+            await face.play_started()
+            assert await first is SpeakStarted.SPOKEN
+            second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+            await face.seat.reports_the_end()
+
+            await scheduler.advance(0.25)
+
+            assert await second is SpeakStarted.SPOKEN
+        assert (len(start_lines(lines)), face.looks.video_of(agent) is not None) == (1, True)
+
+    @pytest.mark.parametrize(
+        ("started_in_time", "told"),
+        [(True, ("ok", None, True)), (False, ("refused", "start_late", True))],
+        ids=["at_the_word", "at_the_bound"],
+    )
+    async def test_call_520_the_last_watching_seat_that_leaves_in_the_wait_leaves_the_wait_as_it_is(
+        self, participation, scheduler, room, agent, open_face, started_in_time, told
+    ):
+        """CALL-519, CALL-520."""
+        face = await open_face(agent)
+        with captured("hopin", level="info") as lines:
+            answer = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+            await face.settled()
+
+            await face.seat.reports_the_end()
+
+            await face.settled()
+            assert not answer.done()
+            if started_in_time:
+                await face.play_started()
+            else:
+                await scheduler.advance(1.5)
+            assert await answer is SpeakStarted.SPOKEN
+        assert start_lines(lines) == [told]
+
+    async def test_call_519_a_seat_that_watches_inside_a_sentence_has_the_one_behind_wait_for_its_first_frame(
+        self, participation, scheduler, room, call, agent, open_face, seat_at
+    ):
+        """CALL-519, CALL-507."""
+        face = await open_face(agent, watcher=None)
+        await speak(participation, "Eins", room_id=room, render=voiced(pcm("a")))
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+        await seat_at(call[1], agent).watches()
+
+        await scheduler.advance(0.25)
+
+        await face.settled()
+        assert not second.done()
+        await face.play_started()
+        assert await second is SpeakStarted.SPOKEN
+
+    async def test_call_519_after_a_written_sentence_the_next_spoken_one_waits_for_its_first_frame(
+        self, participation, scheduler, room, agent, open_face
+    ):
+        """CALL-519, CALL-507."""
+        face = await open_face(agent)
+        first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+        await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
+        written = await waiting_to_speak(participation, "Zwei", renders_failing, room_id=room)
+        third = await waiting_to_speak(participation, "Drei", voiced(pcm("c")), room_id=room)
+
+        await scheduler.advance(0.25)
+
+        await face.settled()
+        assert (await written, third.done()) == (SpeakFallback.WRITTEN, False)
+        await face.play_started(1)
+        assert await third is SpeakStarted.SPOKEN
+
+    @pytest.mark.parametrize("waited", [False, True], ids=["after_the_talk_over", "waiting_for_the_talk_over"])
+    async def test_call_519_a_reply_that_keeps_the_queue_and_then_the_queue_each_start_at_their_first_frame(
+        self, participation, scheduler, hops, call, room, agent, open_face, waited
+    ):
+        """CALL-519, CALL-261."""
+        host, guest, *_ = call
+        face = await open_face(agent)
+        first = await waiting_to_speak(participation, "Eins", voiced(pcm("a", 4.0)), room_id=room)
+        await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
+        second = await waiting_to_speak(participation, "Zwei", voiced(pcm("b")), room_id=room)
+        await face.settled()
+        await talks_over(participation, hops, room, guest.peer_id, seats=(host, guest))
+        if not waited:
+            await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
+
+        reply = asyncio.create_task(
+            participation.speak(
+                GUEST, room, "Ja", voicing(voiced(pcm("r"))), None, interrupted=NamedHold("1"), keeps_queue=True
+            )
+        )
+        if waited:
+            await face.settled()
+            await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
+        await face.settled()
+
+        assert not reply.done()
+        await face.play_started(2)
+        assert await reply is SpeakStarted.SPOKEN
+        await scheduler.advance(0.25)
+        await face.settled()
+        assert not second.done()
+        await face.play_started(3)
+        assert await second is SpeakStarted.SPOKEN
+
+    async def test_call_519_only_the_watched_agent_waits_and_keeps_the_other_refused_meanwhile(
+        self, participation, scheduler, room, call, agent, open_face
+    ):
+        """CALL-519, CALL-167."""
+        face = await open_face(agent)
+        await open_face(call[3], watcher=None)
+        first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
+
+        while_it_waits = await speak(participation, "Zwei", who=HOST, room_id=room)
+        await face.play_started()
+        assert await first is SpeakStarted.SPOKEN
+        while_it_speaks = await speak(participation, "Zwei", who=HOST, room_id=room)
+        await scheduler.advance(0.25)
+        unwatched = await speak(participation, "Zwei", who=HOST, room_id=room)
+
+        assert (while_it_waits, while_it_speaks, unwatched) == (
+            SpeakRefusal.TAKEN,
+            SpeakRefusal.TAKEN,
+            SpeakStarted.SPOKEN,
+        )
+
+    @pytest.mark.parametrize(
+        ("arrange", "rate"),
+        [
+            (no_session, SOUND_FORMAT.sample_rate),
+            (attempt_refused, SOUND_FORMAT.sample_rate),
+            (a_session, UNKNOWN_RATE),
+        ],
+        ids=["no_session", "no_place_at_the_service", "a_rate_not_taken"],
+    )
+    async def test_call_519_without_a_face_that_takes_it_a_sentence_starts_at_once_with_no_wait(
+        self, participation, room, agent, open_face, arrange, rate
+    ):
+        """CALL-519, CALL-506."""
+        await arrange(participation, open_face, agent)
+        with captured("hopin", level="info") as lines:
+            answer = await speak(participation, "Eins", room_id=room, render=at_rate(rate, voiced(pcm("a"))))
+
+        assert (answer, start_lines(lines)) == (SpeakStarted.SPOKEN, [])
+        assert [task for task in asyncio.all_tasks() if task.get_name() == face_sound.BOUNDING_TASK] == []
 
     async def test_call_508_after_the_playout_ran_dry_no_more_than_half_the_limit_goes_before_the_first_frame_left(
         self, participation, scheduler, room, agent, open_face
