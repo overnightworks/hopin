@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import libCoverage from "istanbul-lib-coverage";
 import libReport from "istanbul-lib-report";
-import libSourceMaps from "istanbul-lib-source-maps";
+import { createSourceMapStore } from "@vitest/istanbul-lib-source-maps";
 import reports from "istanbul-reports";
 
 const [vitestDirectory, countersDirectory, reportDirectory] = process.argv
@@ -37,9 +37,11 @@ for (const shard of shards) {
     console.log(`browser-counters-${shard}: ${names.length} counter files`);
 }
 // The instrumented build counts positions in the code the build made; the source map each file carries puts them back
-// on the source files Vitest reports. Remapping ends a line's last range at Infinity, which Vitest's JSON file holds as
-// null; written the same way, equal ranges are counted as one.
-const remapped = await libSourceMaps.createSourceMapStore().transformCoverage(counted);
+// on the source files Vitest reports. Vitest's own fork of the remapper is used: it places the end of a range inside a
+// source map segment, which upstream widens to the next one, and two layers remapped differently share no branch.
+// Remapping ends a line's last range at Infinity, which Vitest's JSON file holds as null; written the same way, equal
+// ranges are counted as one.
+const remapped = await createSourceMapStore().transformCoverage(counted);
 const browser = libCoverage.createCoverageMap(JSON.parse(JSON.stringify(remapped)));
 
 // Copies, since a merge changes the map it merges into.
