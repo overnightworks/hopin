@@ -8,10 +8,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+from tests.support.loopback_origin import LOCALHOST
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-LOCALHOST = "127.0.0.1"
 CHUNK_BYTES = 65536
 # The tail of every RESP command that subscribes: SUBSCRIBE, PSUBSCRIBE and SSUBSCRIBE.
 SUBSCRIBING_COMMAND_TAIL = b"SUBSCRIBE\r\n"
