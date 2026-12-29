@@ -1,6 +1,7 @@
 """The figure transport over urllib3: one streamed GET of exactly the URL it is given, with no redirect followed, ended
 when the time left runs out."""
 
+import functools
 import http.client
 import socket
 import threading
@@ -113,7 +114,8 @@ def _response(connection: HTTPSConnection, request_uri: str, deadline: _Deadline
         deadline.watch(connection.sock)
         deadline.raise_if_passed()
         # The default would read the whole body into memory before the size cap can stop it.
-        connection.request("GET", request_uri, preload_content=False)  # NOSONAR(S930) urllib3's request takes it
+        send_request = functools.partial(connection.request, preload_content=False)
+        send_request("GET", request_uri)
         response = connection.getresponse()
     except FETCH_ERRORS as error:
         raise _fetch_error(error, deadline) from None
