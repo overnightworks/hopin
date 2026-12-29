@@ -1,5 +1,5 @@
 claim_id = "5128947827b44cfb8491e0aef9d93a16"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
+agent = "Claude cc6482cb-37b0-4829-aef2-55b636eabd7f"
 role = "builder"
 base = "7097d9c7c77b8d3a29b6cf0f7f4538f12bc20e2b"
 branch = "claude/issue-1759-v6-rest-follows-the-face"
