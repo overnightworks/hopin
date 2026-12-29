@@ -1,0 +1,8 @@
+claim_id = "d8e7a2a42ec345639118ec4ecdeea94c"
+agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
+role = "builder"
+base = "e3d22e88d964500e91d876726204ea7ecf228df5"
+branch = "claude/issue-1751-host-grace-on-redis-time"
+scope = ["docs/ARCHITECTURE.md", "docs/person-data.md", "src/hopin/config/constants.py", "src/hopin/rooms/models.py", "src/hopin/signaling", "tests/auth", "tests/conftest.py", "tests/game", "tests/participation", "tests/signaling", "tests/support"]
+opened_commit = "85bee36e1c71ab7dbd225a2775b8adc7bac1dcc0"
+whole_reason = "One behaviour, the end of a host's grace, across the script that commits it, the service that carries it out and the tests' clock."
