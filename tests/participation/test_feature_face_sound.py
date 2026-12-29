@@ -1900,7 +1900,8 @@ class TestTheContinueWaitsForTheFace:
             await face.play_started(1)
             assert await second is SpeakStarted.SPOKEN
         [said] = participation.read_window(GUEST, room).lines
-        assert (said.text, said.cut, said.continues) == line
+        shown = (said.text, said.cut, said.continues)
+        assert shown == line
         assert await face.fed() == [open_sentence(heard), CLEAR, whole(pcm("b"))]
         assert wait_lines(lines) == [("refused", "no_sound", True), ("ok", None, False)]
 
