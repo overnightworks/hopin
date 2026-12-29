@@ -16,7 +16,7 @@ from hopin.signaling.call_store import (
     seat_key,
 )
 from tests.signaling.support.browsers import clear_sent, commit_places
-from tests.signaling.support.pods import pods_over, types_heard, wake_bus
+from tests.signaling.support.pods import pods_over, serving, types_heard, wake_bus
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import agent_ids, carrying, editing, fail_next_commit, redis_client
 from tests.support.log_fields import captured_logs, fields_of
@@ -383,15 +383,47 @@ async def test_call_01_a_host_back_as_the_grace_runs_out_keeps_the_call(pods, sc
     assert frames_of(guest, SignalType.ROOM_CLOSED.value) == []
 
 
-async def test_call_01_a_newer_grace_of_another_process_keeps_the_call(pods, scheduler, monkeypatch):
+async def back_and_gone_through_the_other_process(pods, room_id):
+    _, there = pods
+    back = await there.link.join("host", room_id)
+    await back.drop(1000)
+
+
+async def back_through_both_processes_and_gone_from_the_first_last(pods, room_id):
     here, there = pods
+    back_there = await there.link.join("host", room_id)
+    back_here = await here.link.join("host", room_id)
+    await back_there.drop(1000)
+    await back_here.drop(1000)
+
+
+async def test_call_01_a_host_back_and_gone_again_has_the_whole_minute_from_the_second_leave(pods, scheduler):
+    here, _ = pods
+    host, _ = await seated_apart(pods)
+    await host.drop(1000)
+    await scheduler.advance(20)
+    await back_and_gone_through_the_other_process(pods, host.room_id)
+
+    await scheduler.advance(HOST_GRACE_SECONDS - 1)
+    standing = await here.process.store.find_room(host.room_id) is not None
+    await scheduler.advance(1)
+
+    assert (standing, await here.process.store.find_room(host.room_id)) == (True, None)
+
+
+@pytest.mark.parametrize(
+    "returning", [back_and_gone_through_the_other_process, back_through_both_processes_and_gone_from_the_first_last]
+)
+async def test_call_01_a_grace_started_while_the_first_one_is_ending_keeps_its_own_minute(
+    pods, scheduler, monkeypatch, returning
+):
+    here, _ = pods
     host, _ = await seated_apart(pods)
     await host.drop(1000)
     gate = RoomGate(here.process.store, monkeypatch, host.room_id, parks=1)
     ending = asyncio.create_task(scheduler.advance(HOST_GRACE_SECONDS))
     await gate.until_held(1)
-    back = await there.link.join("host", host.room_id)
-    await back.drop(1000)
+    await returning(pods, host.room_id)
 
     gate.open()
     await ending
@@ -401,13 +433,33 @@ async def test_call_01_a_newer_grace_of_another_process_keeps_the_call(pods, sch
     assert (standing, await here.process.store.find_room(host.room_id)) == (True, None)
 
 
-async def test_call_01_a_process_that_stops_within_a_grace_ends_the_room_at_once(pods):
+async def stops_cleanly_after_the_host_left(pods, host):
+    here, _ = pods
+    async with serving(here):
+        await host.drop(1000)
+
+
+async def is_lost_after_the_host_left(pods, host):
     here, there = pods
-    host, guest = await seated_apart(pods)
     await host.drop(1000)
+    generation = here.generation
+    await here.die()
+    await there.owner.free(generation)
 
-    await here.owner.free(here.generation)
 
-    await heard(there, guest)
-    assert await there.process.store.find_room(host.room_id) is None
-    assert SignalType.ROOM_CLOSED.value in types_heard(guest)
+@pytest.mark.parametrize("guests", [("guest",), ()], ids=["a-guest-on-the-other-process", "nobody-left"])
+@pytest.mark.parametrize("leaving", [stops_cleanly_after_the_host_left, is_lost_after_the_host_left])
+async def test_call_01_the_grace_outlives_the_process_that_saw_the_host_leave(pods, scheduler, leaving, guests):
+    here, there = pods
+    host = await here.link.join("host")
+    seated = [await there.link.join(name, host.room_id) for name in guests]
+    await leaving(pods, host)
+
+    await scheduler.advance(HOST_GRACE_SECONDS - 1)
+    standing = await there.process.store.find_room(host.room_id) is not None
+    await scheduler.advance(1)
+
+    assert (standing, await there.process.store.find_room(host.room_id)) == (True, None)
+    for guest in seated:
+        await heard(there, guest)
+        assert len(frames_of(guest, SignalType.ROOM_CLOSED.value)) == 1

@@ -214,17 +214,18 @@ def fail_next_commit(
     *,
     when: Callable[[Commit], bool] | None = None,
     error: Exception | None = None,
+    times: int = 1,
 ) -> None:
-    """Refuse the next matching `CallStore.commit` with `error` (a `RedisError` unless given) before it writes
-    anything, then commit as before: a store that refused or never received the commit, not one whose answer was
+    """Refuse the next `times` matching `CallStore.commit`s with `error` (a `RedisError` unless given) before they
+    write anything, then commit as before: a store that refused or never received the commit, not one whose answer was
     lost."""
     original = store.commit
-    failed = False
+    refused = 0
 
     async def failing_commit(commit: Commit) -> tuple[PeerId, ...]:
-        nonlocal failed
-        if not failed and (when is None or when(commit)):
-            failed = True
+        nonlocal refused
+        if refused < times and (when is None or when(commit)):
+            refused += 1
             raise error or RedisError()
         return await original(commit)
 

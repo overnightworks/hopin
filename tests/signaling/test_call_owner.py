@@ -6,10 +6,17 @@ from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 from logline.testing import captured
+from redis.exceptions import RedisError
 from tandem import Hold, Lapse, StoreError
 from tandem.deadlines import Due
 
-from hopin.config.constants import HOST_GRACE_SECONDS, SERVER_ERROR_CLOSE_CODE, SignalType
+from hopin.config.constants import (
+    COMMIT_ATTEMPTS,
+    HOST_GRACE_CLAIM_SECONDS,
+    HOST_GRACE_SECONDS,
+    SERVER_ERROR_CLOSE_CODE,
+    SignalType,
+)
 from hopin.signaling import call_owner, call_store, seat_wakes
 from hopin.signaling.call_owner import CallOwner
 from hopin.signaling.call_store import (
@@ -19,6 +26,8 @@ from hopin.signaling.call_store import (
     HostGraceStarted,
     ParticipantRemoved,
     ProcessLease,
+    RoomEnded,
+    VersionConflictError,
 )
 from tests.signaling.support.browsers import clear_sent, connect, note_for, notes_heard, places_told
 from tests.signaling.support.pods import (
@@ -35,6 +44,8 @@ from tests.stores.support.call_redis import CALL_KEY_PATTERN
 from tests.stores.support.real_redis import ON_FAKEREDIS_AND_REAL_REDIS
 from tests.support.call_state import (
     agent_ids,
+    editing,
+    fail_next_commit,
     open_seat,
     redis_client,
     seat_of,
@@ -272,6 +283,45 @@ class TestTheLapseOfAGeneration:
         await first.handler.routing.end_graced_room(host.room_id, first.generation)
 
         assert await first.process.store.find_room(host.room_id) is not None
+
+
+class TestTheEndOfAGrace:
+    @pytest.mark.parametrize(
+        ("refusal", "times"),
+        [
+            pytest.param(RedisError(), 1, id="redis_fails"),
+            pytest.param(VersionConflictError(), COMMIT_ATTEMPTS, id="conflicts_use_up_the_tries"),
+        ],
+    )
+    async def test_call_01_an_end_whose_commit_failed_is_claimed_again_and_happens_once(
+        self, pods, scheduler, monkeypatch, refusal, times
+    ):
+        first, second = pods
+        host = await first.link.join("host")
+        guest = await second.link.join("guest", host.room_id)
+        await host.drop(1000)
+        fail_next_commit(first.process.store, monkeypatch, when=editing(RoomEnded), error=refusal, times=times)
+
+        await scheduler.advance(HOST_GRACE_SECONDS)
+        standing = await first.process.store.find_room(host.room_id) is not None
+        await scheduler.advance(HOST_GRACE_CLAIM_SECONDS)
+
+        assert (standing, await first.process.store.find_room(host.room_id)) == (True, None)
+        await second.handler.calls.seat_wakes.deliver(guest.peer_id)
+        assert types_heard(guest).count(SignalType.ROOM_CLOSED.value) == 1
+
+    async def test_call_06_a_guest_joining_on_another_process_hears_the_seconds_left_of_one_clock(
+        self, pods_on_their_own_clocks
+    ):
+        first, second = pods_on_their_own_clocks
+        first.scheduler.skip(1000)
+        host = await first.link.join("host")
+        await host.drop(1000)
+        await second.scheduler.advance(20)
+
+        guest = await second.link.join("guest", host.room_id)
+
+        assert [frame["seconds_left"] for frame in guest.frames(SignalType.HOST_AWAY)] == [40]
 
 
 class TestADepartureThePassedProcessNeverTold:
