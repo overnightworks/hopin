@@ -1,8 +1,0 @@
-claim_id = "ee19047078e543169fc8c589bf4d3848"
-agent = "Claude d29a70fb-0d99-4e89-a984-624a8d91b8cb"
-role = "builder"
-base = "658cf59d4f954e7dc6e804e921a2d212b8168315"
-branch = "claude/issue-1750-nosonar-comments-gone"
-scope = ["src/hopin/agent", "src/hopin/game", "src/hopin/participation/figure_transport.py", "src/hopin/participation/looking.py", "src/hopin/participation/speech_in_windows.py", "src/hopin/rooms/models.py", "src/hopin/signaling/call_store.py"]
-opened_commit = "ab90a1a2cf185e7d242baf2bbd06d20c0d5da809"
-whole_reason = "One rule, no comment silences Sonar, applied to 31 one-line places."
