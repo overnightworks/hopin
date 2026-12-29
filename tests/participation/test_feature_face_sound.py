@@ -1011,6 +1011,11 @@ STILL_WAITS = (False, 0, False)
 WENT_ON = (True, 1, True)
 
 
+def stops_and_voices(seat):
+    """How often the seat was told to stop the agent's sound, and how often its voice."""
+    return len(seat.frames(STOP)), len(seat.frames(VOICE))
+
+
 def wait_lines(lines):
     """The lines of the waits for a face's first frame: how each ended, why, and whether it waited for a rest."""
     return [(line["outcome"], line.get("reason"), line["resumed"]) for line in lines.events(FACE_START_ENDED)]
@@ -1958,15 +1963,15 @@ class TestTheContinueWaitsForTheFace:
         await playing_watched(participation, face, room, voiced(sound, WORD_END_MARKS))
         await talks_over(participation, hops, room, guest.peer_id, seats=(host, guest))
         await ends_a_turn_with_a_word(participation, hops, guest.peer_id)
-        told = len(guest.frames(STOP)), len(guest.frames(VOICE))
+        told = stops_and_voices(guest)
 
         answer = await continues(participation, face, room)
 
         assert await face.fed() == [whole(sound), CLEAR, whole(sound)]
-        assert (len(guest.frames(STOP)), len(guest.frames(VOICE))) == told
+        assert stops_and_voices(guest) == told
         await face.play_started(1)
         assert await answer is None
-        assert (len(guest.frames(STOP)), len(guest.frames(VOICE))) == (told[0] + 1, told[1] + 1)
+        assert stops_and_voices(guest) == (told[0] + 1, told[1] + 1)
 
     @pytest.mark.parametrize(
         "unwatched",
