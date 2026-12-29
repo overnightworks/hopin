@@ -1565,10 +1565,9 @@ class TestTheStartWaitsForTheFace:
         assert await sent_of_the_last_sentence(face) == pytest.approx(1.5)
 
     async def test_call_508_what_a_queued_sentence_sent_while_the_one_before_played_waits_for_its_own_first_frame(
-        self, participation, scheduler, room, agent, open_face, fake_video
+        self, participation, scheduler, room, agent, open_face
     ):
         """CALL-508, CALL-522."""
-        fake_video.says_started = False
         face = await open_face(agent, 2.0)
         first = await waiting_to_speak(participation, "Eins", voiced(pcm("a", 1.5)), room_id=room)
         await face.play_started()
@@ -1610,10 +1609,9 @@ class TestTheStartWaitsForTheFace:
         second.cancel()
 
     async def test_call_508_the_first_frame_of_an_earlier_sentence_does_not_count_for_a_later_one(
-        self, participation, scheduler, room, agent, open_face, fake_video
+        self, participation, scheduler, room, agent, open_face
     ):
         """CALL-508, CALL-522."""
-        fake_video.says_started = False
         face = await open_face(agent, 2.0)
         first = await waiting_to_speak(participation, "Eins", voiced(pcm("a")), room_id=room)
         await face.play_started()
