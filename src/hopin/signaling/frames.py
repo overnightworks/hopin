@@ -104,7 +104,7 @@ class RoomClosedFrame(WireFrame):
     grace_seconds: int | None = None
 
 
-RESUME_TOKEN_KEY = "resume_token"  # noqa: S105 - the wire key of a credential and no credential
+RESUME_TOKEN_KEY = "resume_token"
 
 
 @dataclass(frozen=True)

@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from hopin.agent.speech_settings import SpeechService
 
 _STEPS: Final = logging.getLogger(__name__)
-STARTER_TOKEN_REFUSED_REASON: Final = "starter_token_refused"  # noqa: S105 - name of a refusal and no credential
+STARTER_TOKEN_REFUSED_REASON: Final = "starter_token_refused"
 
 
 class SpeechVoice:

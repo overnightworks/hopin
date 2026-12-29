@@ -518,10 +518,13 @@ class TestADroppedReport(AtThePeopleRoutesWithVideo):
             pytest.param(
                 lambda agent_id: {"type": ParticipationSignal.AGENT_VIDEO_SHOWN.value}, id="shown-no-agent-id"
             ),
+            pytest.param(
+                lambda agent_id: {"type": ParticipationSignal.AGENT_VIDEO_HIDDEN.value}, id="hidden-no-agent-id"
+            ),
         ],
     )
     def test_call_499_a_report_outside_its_form_is_an_invalid_message(self, viewer, server_log, agent_id, broken):
-        """CALL-499."""
+        """CALL-499, CALL-517, CALL-521."""
         viewer.seat.send(broken(agent_id))
 
         assert viewer.seat.frame_of_type(SignalType.ERROR.value)["reason"] == ErrorReason.INVALID_MESSAGE.value

@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import pytest
@@ -13,6 +14,7 @@ from hopin.config.constants import (
     ErrorReason,
     SignalType,
 )
+from hopin.signaling.call_store import DepartureTold
 from hopin.signaling.features import FeatureClashError
 from hopin.signaling.frames import ForeignFrame
 from hopin.signaling.handler import SignalingHandler
@@ -29,9 +31,11 @@ from tests.signaling.support.browsers import (
     resume_holding_the_first_replayed_frame,
 )
 from tests.signaling.support.flow import without_seq
-from tests.support.call_state import call_store_over, carrying, fail_next_commit
+from tests.support.call_state import call_store_over, carrying, editing, fail_next_commit
 from tests.support.signaling_fakes import (
+    CommitGate,
     RecordingFeature,
+    RoomGate,
     SocketAccountResolver,
     StagingFeature,
     WorkingFeature,
@@ -45,6 +49,8 @@ pytestmark = pytest.mark.integration
 
 FOREIGN_TYPE = "quiz_start"
 DECLARES_FOREIGN_TYPE = {"signal_types": {"QUIZ_START": FOREIGN_TYPE}}
+# Turns of the event loop in which a frame that nothing holds back is handled, over fakeredis.
+LOOP_TURNS_FOR_A_FRAME = 200
 
 
 def unknown_type_refusals(browser):
@@ -642,3 +648,76 @@ class TestTransitions:
             await working_link.handler.shut_down()
 
         assert working_feature.steps_cancelled == ["waiting"]
+
+
+@dataclass(eq=False)
+class HeardInOrder(RecordingFeature):
+    """A feature that notes, in a list it shares with the others, each seat change, leave and frame it hears."""
+
+    heard: list = field(default_factory=list)
+
+    def seat_changed(self, view, peer_id, change):
+        self.heard.append((self.name, "seat_changed"))
+
+    def seat_left(self, view, peer_id, transition):
+        self.heard.append((self.name, "seat_left"))
+
+    def on_frame(self, view, peer_id, frame, transition):
+        self.heard.append((self.name, "on_frame"))
+        return True
+
+
+async def a_leave(link, host, guest):
+    return guest.drop(1000)
+
+
+async def a_park(link, host, guest):
+    return guest.drop(1006)
+
+
+async def a_resume(link, host, guest):
+    await guest.drop(1006)
+    return guest.resume()
+
+
+def a_seats_change_commits(commit):
+    return not commit.edits and not commit.frames
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("arrange", "held", "answered", "hooks"),
+    [
+        pytest.param(a_leave, a_seats_change_commits, False, ["seat_changed"], id="a_leave"),
+        pytest.param(a_park, a_seats_change_commits, False, ["seat_changed"], id="a_park"),
+        pytest.param(a_resume, a_seats_change_commits, False, ["seat_changed"], id="a_resume"),
+        pytest.param(a_leave, editing(DepartureTold), True, ["seat_changed", "seat_left"], id="an_announcement"),
+    ],
+)
+async def test_a_frame_waiting_for_the_rooms_turn_is_heard_after_every_feature_heard_the_seats_change(
+    call_store, scheduler, monkeypatch, arrange, held, answered, hooks
+):
+    heard = []
+    first = HeardInOrder(name="first", heard=heard, **DECLARES_FOREIGN_TYPE)
+    link = Link(handler_with(call_store, scheduler, first, HeardInOrder(name="second", heard=heard)))
+    host, guest = await host_and_guest(link)
+    changing = await arrange(link, host, guest)
+    heard.clear()
+    gate = CommitGate(call_store, monkeypatch, held, answered=answered)
+    changed = asyncio.create_task(changing)
+    await gate.until_held(1)
+    turn = RoomGate(call_store, monkeypatch, host.room_id, parks=1)
+    host.sent_count += 1
+    host.socket.push(text_frame({"type": FOREIGN_TYPE}, host.sent_count))
+    await turn.until_held(1)
+
+    turn.open()
+    for _ in range(LOOP_TURNS_FOR_A_FRAME):
+        await asyncio.sleep(0)
+    gate.open()
+    await changed
+    await link.settle(host.socket)
+    await link.close_all()
+
+    of_the_seat = [(feature, hook) for hook in hooks for feature in ("first", "second")]
+    assert heard[: len(of_the_seat) + 1] == [*of_the_seat, ("first", "on_frame")]

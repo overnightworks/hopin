@@ -60,13 +60,20 @@ def speaking_service(request):
     return SpeechService(origin, VoiceId.THORSTEN, AUDIENCE_SCOPE)
 
 
-@pytest.fixture
-def fake_video():
-    """The video service on a loopback port, with two looks ready; a module about video names it as `video_service`."""
+def running_fake_video(*, says_started=False):
+    """The video service on a loopback port, with two looks ready, which `says_started` has say on its own that a
+    sentence's first frame left."""
     service = FakeVideo({ESTABLISHED: True, OTHER: True})
+    service.says_started = says_started
     service.start()
     yield service
     service.stop()
+
+
+@pytest.fixture
+def fake_video():
+    """The video service of `running_fake_video`; a module about video names it as `video_service`."""
+    yield from running_fake_video()
 
 
 @pytest.fixture

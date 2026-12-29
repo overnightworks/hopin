@@ -1,4 +1,6 @@
+import asyncio
 import math
+from datetime import timedelta
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -16,6 +18,7 @@ from hopin.errors import InvalidMessageError, ResumeRefusedError, TooManyCallsEr
 from hopin.rooms.models import SeatRecord, hash_token
 from hopin.rooms.reference import room_reference
 from hopin.signaling.call_store import (
+    DepartureTold,
     HostGraceCleared,
     HostGraceStarted,
     ParticipantAdded,
@@ -49,18 +52,20 @@ from hopin.signaling.frames import (
     RoomUnlockedFrame,
     error_frame,
 )
+from hopin.signaling.own_turns import OwnTurns
 from hopin.signaling.replay import Supersedes
 from hopin.signaling.scheduler import DeadlineKind
 from hopin.signaling.seats import SeatSocket, is_connected, mint_peer_id, mint_resume_token
-from hopin.signaling.transition import CoreTransition
+from hopin.signaling.transition import CoreTransition, failure_fields
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Sequence
 
     from starlette.websockets import WebSocket
+    from tandem.deadlines import Due
 
     from hopin.errors import HopInError
-    from hopin.rooms.models import Account, Departure, HostGrace
+    from hopin.rooms.models import Account, Departure, HostGrace, Room
     from hopin.signaling.call_store import CallStore
     from hopin.signaling.frames import ResumeClaim
     from hopin.signaling.scheduler import Deadlines
@@ -79,6 +84,10 @@ def _telling(
     return transition
 
 
+def _log_failed_end(room_id: str, error: BaseException) -> None:
+    logger.error("host_grace.end_failed", room_ref=room_reference(room_id), **failure_fields(error))
+
+
 class RoomRouting:
     """The call core's actions on rooms and seats: each reads the store, decides, and commits one transition, in the
     room's turn and again against what the other processes changed meanwhile."""
@@ -87,13 +96,13 @@ class RoomRouting:
         self,
         calls: Calls,
         deadlines: Deadlines,
-        on_seat_left: Callable[[Departure, Sequence[tuple[PeerId, JsonObject]], list[Committed]], Awaitable[None]],
+        on_seat_left: Callable[[Departure, list[Committed]], Awaitable[None]],
     ) -> None:
         self._calls = calls
         self._deadlines = deadlines
-        deadlines.register(DeadlineKind.HOST_GRACE, self._expire_grace)
         deadlines.register(DeadlineKind.RESUME_WINDOW, self._expire_park)
         self._on_seat_left = on_seat_left
+        self._grace_ends = OwnTurns()
 
     @property
     def _store(self) -> CallStore:
@@ -109,11 +118,22 @@ class RoomRouting:
     async def _decide[Outcome](
         self, room_id: str | None, decide: Callable[[], Awaitable[tuple[Outcome, Committed | None]]]
     ) -> Outcome:
-        """Decide and commit in the room's turn, then wake the seats the commit sent to, outside it."""
-        outcome, committed = await self._store.deciding(room_id, decide)
+        """Decide and commit in the room's turn, tell the features in that same turn once the commit stands, then wake
+        the seats it sent to, outside it."""
+        outcome, committed = await self._decide_in_turn(room_id, decide)
         if committed is not None:
             await self._calls.wake_committed([committed])
         return outcome
+
+    async def _decide_in_turn[Outcome](
+        self, room_id: str | None, decide: Callable[[], Awaitable[tuple[Outcome, Committed | None]]]
+    ) -> tuple[Outcome, Committed | None]:
+        """Decide and commit in the room's turn and tell the features in it, leaving the seats to be woken."""
+        async with self._store.action(room_id):
+            outcome, committed = await self._store.deciding(room_id, decide)
+            if committed is not None:
+                await committed.tell_features()
+        return outcome, committed
 
     async def open_seat(self, account: Account, websocket: WebSocket) -> PeerId:
         """Opens a seat; a parked seat holds no socket, so only live ones count toward the account's cap."""
@@ -190,7 +210,7 @@ class RoomRouting:
                 ).to_json(),
             )
             if grace is not None:
-                joining.send(peer_id, self._host_away_frame(grace).to_json())
+                joining.send(peer_id, (await self._host_away_frame(grace)).to_json())
             for other in others:
                 joining.send(PeerId(other), ParticipantJoinedFrame(participant_id=peer_id, name=account.name).to_json())
             if host_returned:
@@ -280,13 +300,12 @@ class RoomRouting:
         """Hold the seat for a resume after that socket dropped."""
         room_id = await self._store.room_of(peer_id)
 
-        async def decide() -> tuple[bool, None]:
+        async def decide() -> tuple[bool, Committed | None]:
             if await self._record_served_by(peer_id, socket) is None:
                 return False, None
             parking = CoreTransition()
-            parking.edit(SeatParked(peer_id, self._deadlines.now()))
-            await self._calls.commit_edits(parking)
-            return True, None
+            parking.edit(SeatParked(peer_id, await self._store.now_ms()))
+            return True, await self._calls.commit_core(parking)
 
         if await self._decide(room_id, decide):
             await logger.ainfo("seat.parked", peer_id=peer_id)
@@ -309,8 +328,6 @@ class RoomRouting:
             record = await self._record_served_by(peer_id, socket)
             if record is None:
                 return None, None
-            # A park is timed on the monotonic clock of the process that dropped it, which no other process reads.
-            left_at = self._deadlines.now() if lapsed or record.park is None else record.park.dropped_at
             room = None if record.room_id is None else await self._store.find_room(record.room_id)
             leaving = CoreTransition()
             leaving.forget_seat(peer_id, socket)
@@ -321,65 +338,114 @@ class RoomRouting:
                 if lapsed and not departure.remaining:
                     leaving.edit(RoomEnded(room.room_id, ()))
                 elif departure.host_left:
-                    leaving.edit(HostGraceStarted(room.room_id, peer_id, left_at + HOST_GRACE_SECONDS))
+                    leaving.edit(await self._host_grace_of(room.room_id, peer_id, record))
             return departure, await self._calls.commit_core(leaving)
 
         return await self._decide(room_id, decide)
 
+    async def _host_grace_of(self, room_id: str, peer_id: PeerId, host: SeatRecord) -> HostGraceStarted:
+        # A parked seat left when it dropped, whoever commits its leave.
+        left_ms = await self._store.now_ms() if host.park is None else host.park.dropped_at_ms
+        return HostGraceStarted(room_id, peer_id, left_ms + HOST_GRACE_SECONDS * 1000)
+
     async def announce(self, departure: Departure | None) -> None:
         """Tells the room of a departure it has not heard of: the leave and a lapse both call it, and whichever comes
-        first tells the room and the other then tells nothing."""
+        first tells the room and the other then tells nothing. The commit that tells it is drafted again against what
+        another process changed meanwhile; each feature's `seat_left` then runs once."""
         if departure is None:
             return
 
-        committed: list[Committed] = []
-        try:
-            async with self._store.action(departure.room_id):
-                room = await self._store.find_room(departure.room_id)
-                # Read now, not at the leave: a host back before the announcement has cleared the grace.
-                stored = None if room is None else room.departure_naming(departure.peer_id)
-                if room is None or stored is None:
-                    return
-                told: list[tuple[PeerId, JsonObject]] = []
-                for peer_id in stored.remaining:
-                    if stored.host_left and room.grace is not None:
-                        told.append((PeerId(peer_id), self._host_away_frame(room.grace).to_json()))
-                    told.append(
-                        (PeerId(peer_id), ParticipantLeftFrame(participant_id=PeerId(stored.peer_id)).to_json())
-                    )
-                await self._on_seat_left(stored, told, committed)
-        finally:
-            await self._calls.wake_committed(committed)
+        async with self._calls.waking() as committed, self._store.action(departure.room_id):
+            told = await self._store.deciding(departure.room_id, partial(self._tell_departure, departure))
+            if told is None:
+                return
+            stored, telling = told
+            committed.append(telling)
+            await self._on_seat_left(stored, committed)
         await logger.ainfo("participant.left", room_ref=room_reference(departure.room_id), peer_id=departure.peer_id)
 
-    async def _expire_grace(self, room_id: str) -> None:
-        await self.end_graced_room(room_id, self._store.generation)
+    async def _tell_departure(self, departure: Departure) -> tuple[Departure, Committed] | None:
+        """Commit the frames that tell the room of the departure and take it from the room; none when it has been told
+        or the room has ended."""
+        room = await self._store.find_room(departure.room_id)
+        # Read now, not at the leave: a host back before the announcement has cleared the grace.
+        stored = None if room is None else room.departure_naming(departure.peer_id)
+        if room is None or stored is None:
+            return None
+        telling = CoreTransition()
+        telling.edit(DepartureTold(stored.room_id, PeerId(stored.peer_id)))
+        away = None
+        if stored.host_left and room.grace is not None:
+            away = (await self._host_away_frame(room.grace)).to_json()
+        for peer_id in stored.remaining:
+            if away is not None:
+                telling.send(PeerId(peer_id), away)
+            telling.send(PeerId(peer_id), ParticipantLeftFrame(participant_id=PeerId(stored.peer_id)).to_json())
+        return stored, await self._calls.commit_core(telling)
 
-    async def end_graced_room(self, room_id: str, generation: str) -> None:
-        """Ends a room whose host grace the generation timed, which nobody else times: a host back on any process
-        cleared the grace, and a lapse hands that of a lost generation to the process that serves it."""
-        room = await self._store.find_room(room_id)
-        if room is not None and room.grace is not None and room.grace.generation == generation:
-            await self._end_room(room_id, RoomClosedReason.HOST_GONE)
+    async def end_due_grace(self, due: Due) -> None:
+        """End the room of a host grace that came due. It returns once the end's commit stands and the features have
+        heard it; waking the seats and closing their sockets go on in a turn of their own, so a browser that stalls
+        delays no other call's end. Cancelling the caller, as a stop of the serving loop does, cancels neither."""
+        await asyncio.shield(self._grace_ends.start(self._end_grace(due), partial(_log_failed_end, due.key)))
+
+    async def finish_grace_ends(self) -> None:
+        """Return once no end of a grace runs, its wakes included."""
+        await self._grace_ends.drain()
+
+    async def _end_grace(self, due: Due) -> None:
+        room_id = due.key
+
+        async def decide() -> tuple[list[PeerId], Committed | None]:
+            room = await self._store.find_room(room_id)
+            if room is None or room.grace is None:
+                return [], None
+            early_ms = room.grace.deadline_ms - await self._store.now_ms()
+            if early_ms > 0:
+                # Redis TIME is a wall clock and can step back. Setting it due under the claim leaves a newer grace,
+                # whose commit ended the claim, to its own time.
+                await self._store.graces.recur(due, timedelta(milliseconds=early_ms))
+                return [], None
+            return await self._close_room(room, RoomClosedReason.HOST_GONE)
+
+        recipients, committed = await self._decide_in_turn(room_id, decide)
+        if committed is not None:
+            telling = self._tell_end(room_id, RoomClosedReason.HOST_GONE, recipients, committed)
+            self._grace_ends.start(telling, partial(_log_failed_end, room_id))
 
     async def _end_room(self, room_id: str, reason: RoomClosedReason, *, names_host: bool = True) -> None:
-        async def decide() -> tuple[list[PeerId] | None, Committed | None]:
+        """End the room for every seat in it."""
+
+        async def decide() -> tuple[list[PeerId], Committed | None]:
             room = await self._store.find_room(room_id)
             if room is None:
-                return None, None
-            recipients = [PeerId(peer_id) for peer_id in room.participant_ids]
-            grace_seconds = HOST_GRACE_SECONDS if reason is RoomClosedReason.HOST_GONE else None
-            frame = RoomClosedFrame(
-                reason=reason, host_name=room.host.name if names_host else "", grace_seconds=grace_seconds
-            )
-            # The call is over, so it supersedes whatever of the call a seat has not been written yet.
-            closing = _telling(recipients, frame.to_json(), Supersedes(types=None))
-            closing.edit(RoomEnded(room_id, tuple(recipients)))
-            return recipients, await self._calls.commit_core(closing)
+                return [], None
+            return await self._close_room(room, reason, names_host=names_host)
 
-        recipients = await self._decide(room_id, decide)
-        if recipients is None:
-            return
+        recipients, committed = await self._decide_in_turn(room_id, decide)
+        if committed is not None:
+            await self._tell_end(room_id, reason, recipients, committed)
+
+    async def _close_room(
+        self, room: Room, reason: RoomClosedReason, *, names_host: bool = True
+    ) -> tuple[list[PeerId], Committed]:
+        """Commit the room's end, answering the seats it was told to."""
+        recipients = [PeerId(peer_id) for peer_id in room.participant_ids]
+        grace_seconds = HOST_GRACE_SECONDS if reason is RoomClosedReason.HOST_GONE else None
+        frame = RoomClosedFrame(
+            reason=reason, host_name=room.host.name if names_host else "", grace_seconds=grace_seconds
+        )
+        # The call is over, so it supersedes whatever of the call a seat has not been written yet.
+        closing = _telling(recipients, frame.to_json(), Supersedes(types=None))
+        closing.edit(RoomEnded(room.room_id, tuple(recipients)))
+        return recipients, await self._calls.commit_core(closing)
+
+    async def _tell_end(
+        self, room_id: str, reason: RoomClosedReason, recipients: Sequence[PeerId], committed: Committed
+    ) -> None:
+        """What follows the commit of a room's end, outside the room's turn: the wake of its seats and the end of those
+        this process holds."""
+        await self._calls.wake_committed([committed])
         # The process that holds a seat's socket ends the seat, except a connected one still replaying: its replay
         # writes the end, and the delivery after the resume ends the seat.
         held = [
@@ -400,10 +466,9 @@ class RoomRouting:
                 forgetting.forget_seat(peer_id, socket)
         await self._calls.commit_edits(forgetting)
 
-    def _host_away_frame(self, grace: HostGrace) -> HostAwayFrame:
-        return HostAwayFrame(
-            seconds_left=math.ceil(grace.deadline - self._deadlines.now()), participant_id=PeerId(grace.host_peer_id)
-        )
+    async def _host_away_frame(self, grace: HostGrace) -> HostAwayFrame:
+        left_ms = grace.deadline_ms - await self._store.now_ms()
+        return HostAwayFrame(seconds_left=max(0, math.ceil(left_ms / 1000)), participant_id=PeerId(grace.host_peer_id))
 
     async def resume(self, connection: Connection, frame: ResumeFrame, *, is_first_frame: bool) -> None:
         peer_id = PeerId("")

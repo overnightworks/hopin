@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
+from starlette.websockets import WebSocket
 
 from hopin.config.constants import (
     CALL_PATH,
@@ -59,5 +60,8 @@ def create_router(
             raise HTTPException(status_code=HTTPStatus.NOT_FOUND)
         return page_shell.page(request)
 
-    router.add_api_websocket_route(WEBSOCKET_PATH, signaling_handler.handle_websocket)
+    @router.websocket(WEBSOCKET_PATH)
+    async def handle_websocket(websocket: WebSocket) -> None:
+        await signaling_handler.handle_websocket(websocket)
+
     return router

@@ -167,7 +167,7 @@ class HearingTokens:
         renewal_window = min(self._lease_seconds, seconds_left / 2)
         self._holdings[person] = _Holding(access_token, now + seconds_left - renewal_window, now + seconds_left)
 
-    async def _release(self, key: str) -> None:  # NOSONAR(S7503) the deadlines await it
+    async def _release(self, key: str) -> None:
         person = Person.from_key(key)
         self._holdings.pop(person, None)
         if self._lapsed is not None:

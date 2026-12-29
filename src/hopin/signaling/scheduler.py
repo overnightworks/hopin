@@ -1,6 +1,7 @@
 """The clock and the timers of the call.
 
-Every timer that outlives a connection is a deadline of a named `DeadlineKind` behind the `Deadlines` port: its owner
+Every timer that outlives a connection is a deadline of a named `DeadlineKind` behind the `Deadlines` port, except a
+host's grace, which the call store keeps on Redis so that any process ends it (`call_store.py`). A kind's owner
 registers one handler per kind, sets a deadline by `(kind, key)` with a time from now and cancels it by the same pair.
 Setting a key again replaces the deadline, and the clock is `Deadlines.now()`. A timer owned by a live connection or by
 the process stays a process timer on `Scheduler`: a socket's session recheck (`signaling/handler.py`), the hearing
@@ -38,15 +39,14 @@ class Clock(Protocol):
 class Scheduler(Clock, Protocol):
     """Timers owned by a live connection or by the process: the socket recheck, the hearing socket's recheck, the
     session sweep, the renewal of an agent's hearing or video token after the call that found it due and the open of an
-    agent's video session after its accept. Every other timer outlives a connection and is a deadline of a named kind on
-    `Deadlines`."""
+    agent's video session after its accept. Every other timer outlives a connection: a host's grace in Redis, the rest a
+    deadline of a named kind on `Deadlines`."""
 
     def call_later(self, delay_seconds: float, callback: Callable[[], Awaitable[None]]) -> TimerHandle:
         """Run the callback once the delay is due."""
 
 
 class DeadlineKind(StrEnum):
-    HOST_GRACE = "host_grace"
     RESUME_WINDOW = "resume_window"
     HEARING_LEASE = "hearing_lease"
     VIDEO_LEASE = "video_lease"
@@ -58,6 +58,7 @@ class DeadlineKind(StrEnum):
     VOICE_RELEASE = "voice_release"
     FACE_CLEAR = "face_clear"
     FACE_ROOM = "face_room"
+    FACE_START = "face_start"
     LOOK_ANSWER = "look_answer"
     THINKING = "thinking"
     WINDOW_RECOVERY = "window_recovery"

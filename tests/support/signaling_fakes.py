@@ -366,6 +366,43 @@ class ReachedFeature(RecordingFeature):
         self.forgotten.append((account, len(self.left)))
 
 
+AGENT_LEFT = "agent_left"
+
+
+@dataclass(eq=False)
+class PlacingFeature(RecordingFeature):
+    """A call feature that follows a seat's leave as participation does: it changes the room the seat left, there
+    freeing the places of the seat's agents, and tells the seats left of each agent with the departure. `agents` are
+    the agent ids by the seat that brought them; `taken_out` are the seats whose places it took out."""
+
+    agents: dict = field(default_factory=dict)
+    taken_out: list = field(default_factory=list)
+    rooms_of_seats: dict = field(default_factory=dict)
+    departed: dict = field(default_factory=dict)
+
+    def seat_joined(self, view, peer_id, transition):
+        super().seat_joined(view, peer_id, transition)
+        self.rooms_of_seats[peer_id] = view.room_id
+
+    def seat_changed(self, view, peer_id, change):
+        super().seat_changed(view, peer_id, change)
+        if not isinstance(view, RoomView) and (room_id := self.rooms_of_seats.pop(peer_id, None)):
+            change.in_room(room_id, partial(self._take_out, peer_id))
+
+    def seat_left(self, view, peer_id, transition):
+        super().seat_left(view, peer_id, transition)
+        for agent_id in self.departed.pop(peer_id, []):
+            for member in view.members:
+                transition.send(member, {"type": AGENT_LEFT, "agent": agent_id})
+
+    def _take_out(self, peer_id, _view, change):
+        self.taken_out.append(peer_id)
+        agents = self.agents.get(peer_id, [])
+        for agent_id in agents:
+            change.release_agent_place(agent_id)
+        change.after_commit(partial(self.departed.__setitem__, peer_id, agents))
+
+
 STAGED_LINE = Section[str]("staged_line")
 
 

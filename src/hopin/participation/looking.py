@@ -136,7 +136,7 @@ class Looking:
             if request.agent.agent_id == agent.agent_id:
                 _stop_request(request, refusal)
 
-    async def _stop(self, request_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
+    async def _stop(self, request_id: str) -> None:
         _stop_request(self._requests[request_id], LookRefusal.NO_ANSWER)
 
     def _take_part(self, request: _Request, taken: LookPart) -> None:

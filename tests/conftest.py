@@ -25,6 +25,7 @@ from tests.support.issuer import build_issuer, issuer_calls_at
 from tests.support.loopback_origin import Origin
 from tests.support.manual_scheduler import ManualScheduler
 from tests.support.page_build import fixture_page_build
+from tests.support.redis_clock import RedisClock
 from tests.support.sign_in_settings import SignInSettings, build_sign_in_settings
 from tests.support.signaling_fakes import SocketAccountResolver
 from tests.support.speech_origin import health_answer, running_speech_service
@@ -169,13 +170,29 @@ def scheduler():
 
 
 @pytest.fixture
+def redis_clock(redis_server, scheduler, monkeypatch):
+    """The Redis TIME that moves with the test's scheduler; only a test that names it has one."""
+    clock = RedisClock(redis_server, monkeypatch)
+    scheduler.redis_clock = clock
+    return clock
+
+
+@pytest.fixture
 def deadlines(scheduler):
     return InMemoryDeadlines(scheduler)
 
 
 @pytest.fixture
-def handler(call_store, scheduler, deadlines):
-    return SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines)
+def features():
+    """The call features the `handler` carries; a test module names its own."""
+    return ()
+
+
+@pytest.fixture
+def handler(call_store, scheduler, deadlines, redis_clock, features):
+    handler = SignalingHandler(call_store, SocketAccountResolver(), scheduler, deadlines, features)
+    redis_clock.take_part(handler)
+    return handler
 
 
 @pytest_asyncio.fixture

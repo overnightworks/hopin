@@ -15,15 +15,20 @@ hook that may only send to that seat (`SendingChange`). The
 store commits state, places and frames in one script, and a hook that raises commits none of them and runs no effect.
 The effects (`after_commit`) run in the order they were registered once the store holds the change, before any work,
 in-room change or follower. A room's transitions run one at a time within a process, and a hook runs once: a commit
-that meets another process's change to what the hook read fails loud. Only then are the seats it sent to woken, each
-writing its logged frames in the order of their seq; a seat another process serves is woken there (`seat_wakes.py`).
+that meets another process's change to what the hook read fails loud, except one that only frees agent places, whose
+release is applied again to the room read afresh. Only then are the seats it sent to woken, each writing its logged
+frames in the order of their seq; a seat another process serves is woken there (`seat_wakes.py`).
+
+A commit of the call core is carried out at once, its sockets let go and its deadlines set and cancelled before anything
+is awaited; then the features hear of it, in the order of its edits and in the same turn of the room.
 
 - A transition may follow itself with another hook, which reads the room as the first one left it and its effects
   made it; a hook that must show the room what its own writes left does so in a follower. The seats of both are woken
   together, also when a later hook or commit fails.
-- A seat's departure is told in one commit with each feature's `seat_left`, before any seat is woken, so the room
-  never hears an outdated frame after the leave; the seats of the commits that landed are woken also when a feature's
-  `seat_left` fails.
+- A seat's departure is told in a commit of its own, drafted again against another process's change as every decision
+  of the call core is; then each feature's `seat_left` runs once, and no seat is woken before the last has committed, so
+  the room never hears an outdated frame after the leave; the seats of the commits that landed are woken also when a
+  feature's `seat_left` fails.
 - A frame may name the frames of its seat's queue it supersedes (`Supersedes`, such as a newer answer count an older
   one); the commit drops those not yet being written, and a frame whose write has begun is written all the same.
 - The changes a feature starts itself run on the same transitions (`FeatureTransitions`, handed to the feature by
@@ -35,7 +40,10 @@ writing its logged frames in the order of their seq; a seat another process serv
 """
 
 import asyncio
-from dataclasses import dataclass, field, replace
+import contextlib
+from copy import replace
+from dataclasses import dataclass, field
+from functools import partial
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Protocol, cast
 
@@ -47,8 +55,6 @@ from hopin.signaling.call_store import (
     Commit,
     CommitRefusedError,
     Edit,
-    HostGraceCleared,
-    HostGraceStarted,
     Outbound,
     ParticipantRemoved,
     RoomEnded,
@@ -64,8 +70,7 @@ from hopin.signaling.seat_wakes import SeatWakes
 from hopin.signaling.seats import Seats
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
-    from contextlib import AbstractAsyncContextManager
+    from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Mapping, Sequence
 
     from starlette.requests import HTTPConnection
 
@@ -143,8 +148,8 @@ class RoomView(_View):
     def naming(self, peer_id: PeerId, name: str) -> RoomView:
         """This view with the name of a seat it no longer holds, for the transition that hears that seat's leave."""
         names = MappingProxyType({**self.names, peer_id: name})
-        # A field-by-field copy drops each field it leaves out; `replace` keeps all and returns its argument type.
-        return replace(self, names=names)  # NOSONAR(S5886) replace returns a RoomView here
+        # A field-by-field copy drops each field it leaves out; `copy.replace` keeps all and returns its argument type.
+        return replace(self, names=names)
 
 
 @dataclass(frozen=True)
@@ -296,11 +301,16 @@ class CoreTransition(SendingChange):
 
 @dataclass(frozen=True)
 class Committed:
-    """A change the store has committed: the seats it logged frames for, which are still to be woken, and the log a
-    broken write of them is written with, none to raise it."""
+    """A change the store has committed: the seats it logged frames for, which are still to be woken, the log a broken
+    write of them is written with, none to raise it, and what the features still have to hear of its edits."""
 
     woken: tuple[PeerId, ...]
     log_broken_write: Callable[[BaseException], None] | None = None
+    hearings: tuple[Callable[[], Awaitable[None]], ...] = ()
+
+    async def tell_features(self) -> None:
+        for hearing in self.hearings:
+            await hearing()
 
 
 class LiveSeats(Protocol):
@@ -363,7 +373,7 @@ class Calls:
     def store(self) -> CallStore:
         return self._store
 
-    def action(self, room_id: str | None) -> AbstractAsyncContextManager[None]:
+    def action(self, room_id: str | None) -> contextlib.AbstractAsyncContextManager[None]:
         """Run the decisions and commits of one room, one at a time within this process."""
         return self._store.action(room_id)
 
@@ -375,15 +385,11 @@ class Calls:
             try:
                 return await self._view_of(room)
             except CommitRefusedError:
-                latest = await self._store.find_room(room.room_id)
+                latest = await self._store.find_room_again(room.room_id)
                 if latest is not None and set(room.participant_ids) <= set(latest.participant_ids):
                     raise
                 room = latest
         return NoRoom()
-
-    async def standing(self, room_id: str) -> RoomView:
-        """The view of a room the caller knows stands: the store refuses a room that has ended."""
-        return await self._view_of(await self._store.get_room(room_id))
 
     async def _view_of(self, room: Room) -> RoomView:
         members = tuple(PeerId(peer_id) for peer_id in room.participant_ids)
@@ -449,7 +455,13 @@ class Calls:
     async def commit_in_room(self, room_id: str, change: Change) -> tuple[PeerId, ...]:
         """Write the change's agent places, sections and frames in the room, and name the seats to wake."""
         places = RoomPlaces(room_id, tuple(change.taken()), tuple(change.released_agents))
-        woken = await self._write(change, places=places)
+        write = partial(self._write, change, places=places)
+        # A commit that only frees places is a difference, not a decision: against another process's change it is
+        # applied to the room read again, without running the hook again.
+        if places.released and not places.taken:
+            woken = await self._store.deciding(room_id, write)
+        else:
+            woken = await write()
         if change.written():
             self._sections.setdefault(room_id, {}).update(change.written())
         if places.taken or places.released:
@@ -460,17 +472,20 @@ class Calls:
         """Write the frames of a change beside any room, and name the seats to wake."""
         return await self._write(change)
 
-    async def _commit_edits(self, transition: CoreTransition) -> tuple[PeerId, ...]:
+    async def commit_core(self, transition: CoreTransition) -> Committed:
+        """Commit a transition of the call core, leaving the features to be told and the seats it sent to to be
+        woken."""
         edits = tuple(transition.edits)
         resumed_from_park = await self._parked_before_takeover(edits)
         woken = await self._write(transition, edits)
         for peer_id, socket in transition.sockets.items():
             socket.generation = self._store.generation
             self._seats.attach(peer_id, socket)
-        for edit in edits:
-            await self._follow(edit, resumed_from_park, transition.forgotten)
+        heard = [self._follow(edit, resumed_from_park, transition.forgotten) for edit in edits]
         unheld = (peer_id for peer_id, socket in transition.forgotten.items() if socket is None)
-        return (*woken, *unheld)
+        return Committed(
+            (*woken, *unheld), transition.log_broken_write, tuple(hearing for hearing in heard if hearing is not None)
+        )
 
     async def _parked_before_takeover(self, edits: Sequence[Edit]) -> dict[PeerId, bool]:
         return {
@@ -484,17 +499,15 @@ class Calls:
         return {peer_id: seq for peer_id, (seq, task) in self._unwritten_seqs.items() if task is handling}
 
     async def commit_edits(self, transition: CoreTransition) -> None:
-        """Commit a transition of the call core that sends nothing, so no seat waits to be woken."""
-        await self._commit_edits(transition)
+        """Commit a transition of the call core that sends nothing and of which no feature hears: an opened or
+        forgotten seat, or a received seq alone."""
+        await self.commit_core(transition)
 
-    async def commit_core(self, transition: CoreTransition) -> Committed:
-        """Commit a transition of the call core, leaving the seats it sent to to be woken."""
-        return Committed(await self._commit_edits(transition), transition.log_broken_write)
-
-    async def _follow(
+    def _follow(
         self, edit: Edit, resumed_from_park: Mapping[PeerId, bool], forgotten: Mapping[PeerId, SeatSocket | None]
-    ) -> None:
-        """What this process does once the store holds the edit: its deadlines, and the features' callbacks."""
+    ) -> Callable[[], Awaitable[None]] | None:
+        """Carry out what this process does itself once the store holds the edit, its sockets and deadlines, and answer
+        what the features have to hear of it."""
         match edit:
             case SeatForgotten(peer_id):
                 self._unwritten_seqs.pop(peer_id, None)
@@ -502,20 +515,29 @@ class Calls:
                 self._deadlines.cancel(DeadlineKind.RESUME_WINDOW, peer_id)
             case SeatParked(peer_id, _):
                 self._deadlines.set(DeadlineKind.RESUME_WINDOW, peer_id, RESUME_WINDOW_SECONDS)
-                await self._on_seat_changed(peer_id)
+                return partial(self._on_seat_changed, peer_id)
             case SeatTakenOver(peer_id, _):
                 self._deadlines.cancel(DeadlineKind.RESUME_WINDOW, peer_id)
                 if resumed_from_park[peer_id]:
-                    await self._on_seat_changed(peer_id)
+                    return partial(self._on_seat_changed, peer_id)
             case ParticipantRemoved(_, peer_id):
-                await self._on_seat_changed(peer_id)
+                return partial(self._on_seat_changed, peer_id)
             case RoomEnded(room_id, _):
-                self._deadlines.cancel(DeadlineKind.HOST_GRACE, room_id)
-                self._on_room_ended(room_id)
-            case HostGraceStarted(room_id, _, deadline):
-                self._deadlines.set(DeadlineKind.HOST_GRACE, room_id, deadline - self._deadlines.now())
-            case HostGraceCleared(room_id):
-                self._deadlines.cancel(DeadlineKind.HOST_GRACE, room_id)
+                return partial(self._tell_room_ended, room_id)
+        return None
+
+    async def _tell_room_ended(self, room_id: str) -> None:
+        self._on_room_ended(room_id)
+
+    @contextlib.asynccontextmanager
+    async def waking(self) -> AsyncIterator[list[Committed]]:
+        """Yield the list the block puts its commits into, and wake their seats together as the block ends, failed or
+        not."""
+        committed: list[Committed] = []
+        try:
+            yield committed
+        finally:
+            await self.wake_committed(committed)
 
     async def wake_committed(self, committed: Sequence[Committed]) -> None:
         """Wake the seats of transitions committed together once every one of them is logged, so a frame of one
@@ -619,37 +641,25 @@ class FeatureTransitions:
     ) -> list[Outcome | Gone]:
         """Apply the hook to each room's view as one transition per room, and commit every one of them before any seat
         is woken; a room that has ended answers `gone`."""
-        outcomes: list[Outcome | Gone] = []
-        committed: list[Committed] = []
-        try:
-            outcomes.extend([await self._transit(room_id, hook, gone, committed) for room_id in room_ids])
-        finally:
-            await self._store.wake_committed(committed)
-        return outcomes
+        async with self._store.waking() as committed:
+            return [await self._transit(room_id, hook, gone, committed) for room_id in room_ids]
 
     async def apply_for_seat[Outcome, Gone](
         self, peer_id: PeerId, hook: Callable[[RoomView, Transition], Outcome], *, gone: Gone
     ) -> Outcome | Gone:
         """Apply the hook to the view of the room the seat sits in as one transition for that seat, commit it and wake
         its seats; a seat in no call, or whose room has ended, answers `gone` and commits nothing."""
-        committed: list[Committed] = []
-        try:
+        async with self._store.waking() as committed:
             return await self._transit(await self._store.room_of(peer_id), hook, gone, committed, peer_id)
-        finally:
-            await self._store.wake_committed(committed)
 
     async def beside_rooms(self, peer_id: PeerId, hook: Callable[[SendingChange], bool]) -> bool:
         """Apply the hook to a change of the seat `peer_id`, which sits in no call, commit it and wake the seats it sent
         to; it writes beside any room, also when it sends nothing, so the seat's frame is counted received."""
-        committed: list[Committed] = []
-        try:
-            async with self._store.action(None):
-                change = SendingChange(acting=peer_id)
-                outcome = hook(change)
-                committed.append(Committed(await self._store.commit_beside(change), change.log_broken_write))
-                return outcome
-        finally:
-            await self._store.wake_committed(committed)
+        async with self._store.waking() as committed, self._store.action(None):
+            change = SendingChange(acting=peer_id)
+            outcome = hook(change)
+            committed.append(Committed(await self._store.commit_beside(change), change.log_broken_write))
+            return outcome
 
     async def _transit[Outcome, Gone](
         self,
@@ -702,10 +712,11 @@ class FeatureTransitions:
         self._start_and_stop_work(view, transition)
         await self._commit_in_rooms(transition)
         for follower in transition.followers:
-            followed = await self._store.standing(view.room_id)
-            following = Transition()
-            follower(followed, following)
-            await self.commit(followed, following, committed)
+            followed = await self._store.load(view.room_id)
+            if isinstance(followed, RoomView):
+                following = Transition()
+                follower(followed, following)
+                await self.commit(followed, following, committed)
 
     def _run_effects(self, change: Change) -> None:
         for effect in change.after_commits:
