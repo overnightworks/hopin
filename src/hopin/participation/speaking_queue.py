@@ -217,8 +217,15 @@ class SpeakingQueue:
         return spoken(self.floor.playing)
 
     def plays(self, sentence: QueuedSentence) -> bool:
-        """Whether the sentence plays now: it started and no hold keeps it or stops it."""
-        return self.floor.playing is sentence and not self.floor.holding
+        """Whether the sentence runs on, so that its end is timed and a break of its sound cuts it: it started, no hold
+        keeps or stops it and its resume is not unanswered."""
+        return self.floor.playing is sentence and not self.floor.holding and self.asked_resume is None
+
+    @property
+    def says_playing(self) -> bool:
+        """Whether the agent's window says `playing`: a sentence runs on, or a hold still stops it or lets it finish,
+        and no resume is unanswered."""
+        return self.asked_resume is None and (self.floor.plays or self.finishing is not None)
 
     def line_of(self, sentence: QueuedSentence) -> str | None:
         """The line the sentence yields when it ends cut: the part every seat heard while a placed hold keeps it or its

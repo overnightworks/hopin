@@ -20,18 +20,20 @@ window.WebSocket = class extends PageWebSocket {
     }
 };
 """
-# Every frame the page's sockets send or receive, as text, so a test can prove what never crossed a socket.
+# Every text frame the page's sockets send or receive, so a test can prove what never crossed a socket. A binary frame,
+# which is how a voice goes to the speech service, holds no text.
 RECORD_SOCKET_FRAMES = """
 window.socketFrames = [];
+const recordFrame = (data) => typeof data === "string" && window.socketFrames.push(data);
 const FramePageWebSocket = window.WebSocket;
 window.WebSocket = class extends FramePageWebSocket {
     constructor(...socketArguments) {
         super(...socketArguments);
-        this.addEventListener("message", (event) => window.socketFrames.push(String(event.data)));
+        this.addEventListener("message", (event) => recordFrame(event.data));
     }
 
     send(data) {
-        window.socketFrames.push(String(data));
+        recordFrame(data);
         super.send(data);
     }
 };

@@ -2,6 +2,7 @@
 feature with a clock that answers when the test says so."""
 
 import asyncio
+from functools import partial
 
 import pytest
 from agents.member import ContinueSpeakingRefusal, DroppedSpeaking, HoldPlace, HoldPoint, SpeakRefusal
@@ -35,6 +36,7 @@ from tests.participation.support.speaking import (
     sounds,
     speak,
     standing,
+    still_rendering,
     talked_over_in_the_last_second,
     talks_over,
     turn_ends,
@@ -73,7 +75,7 @@ class AnsweringClock:
     def entered(self, agent, waiting, sentence):
         pass
 
-    def resume(self, agent, sentence):
+    def resume(self, agent, sentence, from_seconds, waiting):
         return self._ask("resume", self.resumes, sentence)
 
     def hold(self, agent, seconds_until_stop):
@@ -639,6 +641,28 @@ class TestAResumeThatWaits:
         refused = await speak(participation, "Nein", who=HOST, room_id=room_id)
 
         assert (refused, sounds(host)) == (SpeakRefusal.TAKEN, [VOICE.value, HELD.value])
+
+    @pytest.mark.parametrize(
+        "rendering", [False, True], ids=["sent_in_the_wait", "rendering_since_before_the_continue"]
+    )
+    async def test_call_215_a_speak_that_names_the_ended_hold_is_refused_and_the_resume_waits_on(
+        self, participation, hops, call, scheduler, sentence_clock, rendering
+    ):
+        """CALL-215."""
+        room_id = await held_and_quiet(participation, hops, call, scheduler)
+        rendered = asyncio.Event()
+        reply = partial(speak, participation, "Ja", room_id=room_id, interrupted="1")
+        if rendering:
+            entered = asyncio.Event()
+            waiting = asyncio.create_task(reply(render=still_rendering(rendered, entered)))
+            await entered.wait()
+        sentence_clock.waits.add("resume")
+        continued = await continuing(participation, room_id)
+
+        rendered.set()
+        refused = await (waiting if rendering else reply())
+
+        assert (refused, continued.done(), sentence_clock.drops) == (SpeakRefusal.NOT_INTERRUPTED, False, [])
 
     async def test_call_256_257_a_new_hold_answers_the_continue_not_interrupted_and_stands_where_the_last_one_did(
         self, participation, hops, call, sentence_clock

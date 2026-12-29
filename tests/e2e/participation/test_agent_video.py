@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import pytest
+from agents.member import CONTINUE_SPEAKING_TOOL
 from playwright.sync_api import expect
 from video_client.wire import RefusalCode
 
@@ -13,10 +14,11 @@ from tests.e2e.support.calls import open_more
 from tests.e2e.support.client_manifest import LOADED_FILES, url_of_the_video_chunk
 from tests.e2e.support.dialed_agent import AGENT_TILE, REQUEST_SECONDS, send_away_button
 from tests.e2e.support.drawn_figure import DRAWABLE, DRAWABLE_URL, WAIT_FOR_THE_FIGURE_MILLISECONDS
+from tests.e2e.support.held_agent import HeldAgent
 from tests.e2e.support.mesh_pair import SignalingTap, cut_signaling, pump_until
 from tests.e2e.support.people import DESKTOP
 from tests.e2e.support.signaling import RECORD_SOCKET_FRAMES
-from tests.e2e.support.speaker import Speaker
+from tests.e2e.support.speaker import SPEAKING_TILE, Speaker
 from tests.participation.support.figure_scene import figure_look
 from tests.participation.support.figures import FigureOrigin, ok
 from tests.participation.support.speaking import SOUND_FORMAT
@@ -25,7 +27,9 @@ from tests.support.fake_video import refused_reply
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from concurrent.futures import Future
 
+    from agents.member import SpeakAnswer, SpeakRefusal
     from playwright.sync_api import Locator, Page
     from speech_client.testing import FakeSpeechService
 
@@ -46,6 +50,9 @@ REPORTED_THE_FACE_SHOWN = """
 """
 TOLD_OF_THE_VOICE = """
 () => window.socketFrames.some((frame) => JSON.parse(frame).type === "agent_voice")
+"""
+TOLD_TO_GO_ON = """
+() => window.socketFrames.some((frame) => JSON.parse(frame).type === "agent_continued")
 """
 TOLD_THE_FACE_IS_GONE = """
 () => window.socketFrames
@@ -275,10 +282,10 @@ def sentences_taken(session: Session) -> list[str]:
     return [json.loads(message)["type"] for message in sentence_messages(session)]
 
 
-def first_sentence_taken(session: Session) -> str:
-    """The id of the first sentence the fake video service has taken."""
+def sentences_started(session: Session) -> list[str]:
+    """The ids of the sentences the fake video service has taken, in the order they started."""
     events = map(json.loads, sentence_messages(session))
-    return next(event["sentence"] for event in events if event["type"] == "sentence.start")
+    return [event["sentence"] for event in events if event["type"] == "sentence.start"]
 
 
 def test_the_video_service_gets_no_sentence_before_a_seat_shows_the_face_and_each_one_after(
@@ -305,7 +312,7 @@ def test_the_video_service_gets_no_sentence_before_a_seat_shows_the_face_and_eac
     speaker.speak(0.3, "Zwei", rate=SOUND_FORMAT.sample_rate)
     pump_until(scene.host, lambda: "sentence.end" in sentences_taken(session))
     # The fake plays only what it is told to: once Zwei has played, it says that Drei's first frame leaves.
-    session.play_stopped(first_sentence_taken(session))
+    session.play_stopped(sentences_started(session)[0])
     drei = speaker.speak_behind(0.3, "Drei", rate=SOUND_FORMAT.sample_rate)
 
     pump_until(scene.host, lambda: drei.done() and len(sentences_taken(session)) >= 4)
@@ -333,12 +340,65 @@ def test_a_sentence_of_a_watched_agent_starts_when_the_video_service_says_its_fi
     owner.wait_for_timeout(200)
 
     assert (answer.done(), owner.evaluate(TOLD_OF_THE_VOICE)) == (False, False)
-    session.play_started(first_sentence_taken(session))
+    session.play_started(sentences_started(session)[0])
     answer.result(REQUEST_SECONDS)
     owner.wait_for_function(TOLD_OF_THE_VOICE)
     # The bound would answer too: it ends the session, and the seats are told that the face is gone before the voice.
     assert owner.evaluate(TOLD_THE_FACE_IS_GONE) is False
     expect_face(owner.locator(AGENT_TILE))
+
+
+def test_a_watched_agent_talked_over_goes_on_when_the_video_service_says_its_rests_first_frame_left(
+    scene_of: Callable[..., Scene], speech_service: FakeSpeechService, face_service: FakeVideo
+) -> None:
+    """CALL-525, CALL-526: While a seat shows the face, a continued agent's rest goes to the video service, and the
+    continue answers and the seats' sound goes on only once the service said that the rest's first frame left."""
+    opened_before = len(face_service.sessions)
+
+    def said_to_a_watching_seat(speaker: Speaker, say: Callable[[], Future[SpeakAnswer | SpeakRefusal]]) -> None:
+        owner = speaker.scene.owner
+        expect_face(owner.locator(AGENT_TILE))
+        owner.wait_for_function(REPORTED_THE_FACE_SHOWN)
+        answer = say()
+        session = face_service.sessions.wait_for(opened_before + 1)
+        pump_until(owner, lambda: "sentence.start" in sentences_taken(session))
+        session.play_started(sentences_started(session)[0])
+        answer.result(REQUEST_SECONDS)
+
+    face_service.says_started = False
+    try:
+        held = HeldAgent(
+            scene_of,
+            speech_service,
+            DESKTOP,
+            looks=LOOKS,
+            rate=SOUND_FORMAT.sample_rate,
+            say_first=said_to_a_watching_seat,
+        )
+    finally:
+        face_service.says_started = True
+    session = face_service.sessions.wait_for(opened_before + 1)
+    owner = held.speaker.scene.owner
+    held.sponsor_voice_lasts()
+    held.sponsor_finishes_speaking()
+    for person in held.everyone:
+        person.wait_for_function("() => window.contextsSuspended > 0")
+    resumed_before = [person.evaluate("() => window.contextsResumed") for person in held.everyone]
+    started_before = len(sentences_started(session))
+
+    continued = held.call_unawaited(CONTINUE_SPEAKING_TOOL, interrupted="1", told_changes=held.told_changes())
+    pump_until(owner, lambda: len(sentences_started(session)) > started_before)
+    owner.wait_for_timeout(200)
+
+    assert not continued.done()
+    assert [person.evaluate(TOLD_TO_GO_ON) for person in held.everyone] == [False] * len(held.everyone)
+    session.play_started(sentences_started(session)[started_before])
+    assert json.loads(continued.result(REQUEST_SECONDS).content) == {"continued": True}
+    for person, resumed in zip(held.everyone, resumed_before, strict=True):
+        person.wait_for_function("(before) => window.contextsResumed > before", arg=resumed)
+        expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
+    # The bound would let it go on too: it ends the session, and the seats are told that the face is gone.
+    assert owner.evaluate(TOLD_THE_FACE_IS_GONE) is False
 
 
 @pytest.mark.parametrize("video_on", [False])
