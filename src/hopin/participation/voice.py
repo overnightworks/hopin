@@ -1,5 +1,6 @@
-"""The sounds a call's seats fetch: each is kept under an unguessable id while it waits or plays, grows as its chunks
-arrive, with the timed sounds speech gave for it beside it, and is served to the seats of its room only."""
+"""The sounds a call's seats fetch: each is kept under an unguessable id while it waits or plays and, for an agent's
+sentence that played to its end, for a moment more; it grows as its chunks arrive, with the timed sounds speech gave for
+it beside it, and is served to the seats of its room only."""
 
 import asyncio
 import secrets
