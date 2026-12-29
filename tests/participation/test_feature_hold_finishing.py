@@ -13,6 +13,7 @@ from hopin.participation.vocabulary import (
     HOLD_STOP_BOUND_SECONDS,
     HoldEnd,
 )
+from hopin.participation.voice import PLAYED_VOICE_KEPT_SECONDS
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     HELD,
@@ -33,10 +34,12 @@ from tests.participation.support.speaking import (
     stops,
     talked_over_in_the_last_second,
     talks_over,
+    voice_ids,
     voicing,
     waiting_to_speak,
     window_texts,
 )
+from tests.support.stores import sound_of
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio, pytest.mark.hears]
 
@@ -124,6 +127,23 @@ class TestASentenceWithLittleLeftPlaysToItsEnd:
             False,
             HELD_NOT_PLAYING,
         )
+
+    async def test_call_131_the_sentence_let_play_to_its_end_stays_fetchable_for_a_moment(
+        self, participation, hops, call, scheduler, voices
+    ):
+        """CALL-131, CALL-226."""
+        host, guest, *_ = call
+        room_id = room_of(host)
+        await speak(participation, room_id=room_id)
+        [voice_id] = voice_ids(host)
+        await scheduler.advance(PLAYED_BEFORE_THE_HOLD_SECONDS)
+        await talks_over(participation, hops, room_id, guest.peer_id)
+
+        await scheduler.advance(LEFT_AT_THE_HOLD_SECONDS)
+        at_its_end = await sound_of(voices.get(voice_id))
+        await scheduler.advance(PLAYED_VOICE_KEPT_SECONDS)
+
+        assert (at_its_end, voices.get(voice_id)) == (b"sound", None)
 
     async def test_call_226_a_sentence_waiting_behind_a_let_finish_one_never_starts(
         self, participation, hops, call, scheduler

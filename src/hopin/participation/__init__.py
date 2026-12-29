@@ -19,6 +19,6 @@ to send away. `offers.py` keeps the callers groups each seat's read found, for t
 and each act's refusals; an act reads the person's groups fresh.
 
 What a joined agent says aloud is ordered per agent by the agents library's floor (`speaking.py`) and kept as a sound
-(`voice.py`) until it has played; who may hear a seat is that seat's own switch for each agent (`hearing.py`), told to a
-port that the connector fills. `figures.py` holds an agent's figure.
+(`voice.py`) until a moment after it has played; who may hear a seat is that seat's own switch for each agent
+(`hearing.py`), told to a port that the connector fills. `figures.py` holds an agent's figure.
 """

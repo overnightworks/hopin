@@ -16,6 +16,7 @@ from hopin.participation.vocabulary import (
     SpeakFallback,
     SpeakStarted,
 )
+from hopin.participation.voice import PLAYED_VOICE_KEPT_SECONDS
 from tests.participation.support.ends import end_by_the_host
 from tests.participation.support.people import room_of
 from tests.participation.support.speaking import (
@@ -271,7 +272,7 @@ async def idless_speak_rendering_over_a_hold(participation, hops, call, *queued_
 
 
 class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
-    async def test_call_188_a_continue_that_plays_lets_it_start_after_the_held_rest_and_its_sound_goes_when_it_played(
+    async def test_call_188_a_continue_that_plays_lets_it_start_after_the_held_rest_and_its_sound_goes_after_it_played(
         self, participation, hops, call, scheduler, voices
     ):
         """CALL-115, CALL-188, CALL-253."""
@@ -288,11 +289,11 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         during_the_rest = (idless.done(), voices.still_kept())
         await scheduler.advance(SENTENCE_MS / 1000)
         at_its_start = (await idless, voices.still_kept())
-        await scheduler.advance(SENTENCE_MS / 1000)
+        await scheduler.advance(SENTENCE_MS / 1000 + PLAYED_VOICE_KEPT_SECONDS)
 
         assert (during_the_rest, at_its_start, voices.still_kept()) == (
             (False, 2),
-            (SpeakStarted.SPOKEN, 1),
+            (SpeakStarted.SPOKEN, 2),
             0,
         )
 
@@ -315,7 +316,7 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         await scheduler.advance(SENTENCE_MS / 1000)
 
         assert (voided, await idless) == (ContinueSpeakingRefusal.NOT_INTERRUPTED, SpeakStarted.SPOKEN)
-        await scheduler.advance(SENTENCE_MS / 1000)
+        await scheduler.advance(SENTENCE_MS / 1000 + PLAYED_VOICE_KEPT_SECONDS)
         assert voices.still_kept() == 0
 
     async def test_call_188_a_second_continue_that_replaces_a_waiting_speak_lets_it_start_after_the_held_rest(
@@ -337,7 +338,7 @@ class TestASpeakThatNamesNoHoldWhileAChoiceWaits:
         await continuing
         await scheduler.advance(SENTENCE_MS / 1000)
         at_its_start = await idless
-        await scheduler.advance(SENTENCE_MS / 1000)
+        await scheduler.advance(SENTENCE_MS / 1000 + PLAYED_VOICE_KEPT_SECONDS)
 
         assert (await replaced, released_with_the_replaced, at_its_start, voices.still_kept()) == (
             SpeakRefusal.NOT_INTERRUPTED,

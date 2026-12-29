@@ -669,6 +669,27 @@ def test_call_464_a_seat_reads_the_sounds_of_a_voice_as_ndjson_lines_no_store(jo
     )
 
 
+def test_call_131_a_seat_that_asks_a_second_after_the_sentence_played_gets_it_whole(joined_agent, fake_speech):
+    """CALL-60, CALL-131."""
+    sounds_of_hallo = (Sound(ipa="h", start=0.0, end=0.05),)
+    fake_speech.answer_speech(AudioAnswer(Sentence((SOUND,), SentenceMarks(sounds=sounds_of_hallo))))
+    speak(joined_agent)
+    path = f"{VOICE_PATH}/{joined_agent.member.frame_of_type(VOICE)['voice_id']}"
+
+    def fetched():
+        answers = [
+            joined_agent.call.voice(joined_agent.member_login, asked)
+            for asked in (path, f"{path}/{VOICE_SOUNDS_SEGMENT}")
+        ]
+        return [(answer.status_code, answer.content) for answer in answers]
+
+    while_playing = fetched()
+    joined_agent.call.pass_time(SENTENCE_SECONDS + 1)
+    drained(joined_agent)
+
+    assert ([status for status, _ in while_playing], fetched()) == ([200, 200], while_playing)
+
+
 class TestTheVoiceRoute:
     @pytest.fixture(params=["", f"/{VOICE_SOUNDS_SEGMENT}"], ids=["the-sound", "its-sounds"])
     def answer_segment(self, request):
@@ -679,9 +700,12 @@ class TestTheVoiceRoute:
         speak(joined_agent)
         return f"{VOICE_PATH}/{joined_agent.member.frame_of_type(VOICE)['voice_id']}{answer_segment}"
 
-    def test_call_60_a_signed_in_person_with_no_seat_in_the_room_gets_nothing(self, joined_agent, path):
+    @pytest.mark.parametrize("passes", [0, SENTENCE_SECONDS + 1], ids=["while_it_plays", "after_it_played"])
+    def test_call_60_a_signed_in_person_with_no_seat_in_the_room_gets_nothing(self, joined_agent, path, passes):
         """CALL-60, CALL-130, CALL-464."""
         [_, stranger] = joined_agent.call.member()
+        joined_agent.call.pass_time(passes)
+        drained(joined_agent)
 
         assert joined_agent.call.voice(stranger, path).status_code == 404
 

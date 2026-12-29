@@ -17,6 +17,7 @@ from hopin.participation.vocabulary import (
     ParticipationSignal,
     SpeakStarted,
 )
+from hopin.participation.voice import PLAYED_VOICE_KEPT_SECONDS
 from hopin.rooms.reference import room_reference
 from tests.participation.support.ends import (
     end_by_the_host,
@@ -31,7 +32,9 @@ from tests.participation.support.ends import (
 from tests.participation.support.people import person_named, room_of
 from tests.participation.support.speaking import (
     LONG,
+    LONG_MS,
     SENTENCE_MS,
+    StreamedSentence,
     a_sentence,
     answers_so_far,
     queued_behind_a_playing_sentence,
@@ -52,6 +55,7 @@ from tests.participation.support.speaking import (
     window_texts,
 )
 from tests.signaling.support.browsers import SETTLE_TIMEOUT_SECONDS, HeldWrite
+from tests.support.settling import until_every_other_task_is_blocked
 from tests.support.speech_origin import speak_failures
 from tests.support.stores import sound_of
 
@@ -317,7 +321,7 @@ class TestTheOrder:
             started.append(len(voice_ids(host)))
 
         assert started == [1, 1, 2, 2, 3]
-        assert [await sound_of(voices.get(voice_id)) for voice_id in voice_ids(host)] == [None, None, b"three"]
+        assert [await sound_of(voices.get(voice_id)) for voice_id in voice_ids(host)] == sounds
         assert [frame["text"] for frame in host.frames(LINE)] == ["one", "two", "three"]
 
     async def test_call_60_a_sentence_waits_for_the_previous_ones_whole_length_even_when_it_is_longer(
@@ -334,17 +338,126 @@ class TestTheOrder:
 
         assert (before, len(voice_ids(host))) == (1, 2)
 
-    async def test_call_60_the_sound_of_a_sentence_is_gone_when_its_length_has_run_out(
-        self, participation, call, scheduler, voices
+
+async def stops_the_sentence(participation, room_id, sentence):
+    await participation.stop_speaking(GUEST, room_id)
+
+
+async def breaks_the_voice_off(participation, room_id, sentence):
+    await sentence.breaks_off()
+    await until_every_other_task_is_blocked()
+
+
+class TestASentenceThatPlayedToItsEnd:
+    @pytest.mark.parametrize(
+        ("after_its_end", "served"),
+        [
+            pytest.param(PLAYED_VOICE_KEPT_SECONDS - 0.001, b"sound", id="just_before_the_time_runs_out"),
+            pytest.param(PLAYED_VOICE_KEPT_SECONDS, None, id="once_the_time_ran_out"),
+        ],
+    )
+    async def test_call_131_its_sound_stays_fetchable_for_a_moment(
+        self, participation, call, scheduler, voices, after_its_end, served
     ):
-        """CALL-60, CALL-131."""
+        """CALL-130, CALL-131."""
         host, *_ = call
         await speak(participation, room_id=room_of(host))
         [voice_id] = voice_ids(host)
 
         await scheduler.advance(SENTENCE_MS / 1000)
+        await scheduler.advance(after_its_end)
+
+        assert await sound_of(voices.get(voice_id)) == served
+
+    async def test_call_131_a_sentence_continued_into_the_next_one_keeps_its_sound_while_the_next_plays(
+        self, participation, call, scheduler, voices
+    ):
+        """CALL-126, CALL-131."""
+        host, *_ = call
+        room_id = room_of(host)
+        await speak(participation, room_id=room_id, render=rendering(b"one"))
+        await waiting_to_speak(participation, room_id=room_id, render=rendering(b"two", LONG_MS))
+
+        await scheduler.advance(SENTENCE_MS / 1000)
+        at_the_next_start = [await sound_of(voices.get(voice_id)) for voice_id in voice_ids(host)]
+        await scheduler.advance(PLAYED_VOICE_KEPT_SECONDS)
+
+        assert (at_the_next_start, [await sound_of(voices.get(voice_id)) for voice_id in voice_ids(host)]) == (
+            [b"one", b"two"],
+            [None, b"two"],
+        )
+
+    @pytest.mark.parametrize(
+        "cut",
+        [pytest.param(stops_the_sentence, id="stopped"), pytest.param(breaks_the_voice_off, id="voice_broke_off")],
+    )
+    async def test_call_131_a_sentence_that_is_cut_has_its_sound_released_at_once(
+        self, participation, call, voices, cut
+    ):
+        """CALL-130, CALL-131."""
+        host, *_ = call
+        room_id = room_of(host)
+        sentence = StreamedSentence()
+        await speak(participation, room_id=room_id, render=sentence.render)
+        [voice_id] = voice_ids(host)
+
+        await cut(participation, room_id, sentence)
 
         assert voices.get(voice_id) is None
+
+    @pytest.mark.parametrize(
+        "end",
+        [
+            pytest.param(leave_by_the_agent, id="leave"),
+            pytest.param(end_by_the_host, id="call_end"),
+            pytest.param(shut_down, id="shutdown"),
+        ],
+    )
+    async def test_call_131_an_end_releases_its_sound_at_once_and_leaves_no_deadline(
+        self, participation, call, scheduler, voices, deadlines, end
+    ):
+        """CALL-130, CALL-131."""
+        host, guest, mozart, _ = call
+        await speak(participation, room_id=room_of(host))
+        [voice_id] = voice_ids(host)
+        await scheduler.advance(SENTENCE_MS / 1000)
+
+        await end(participation, host, guest, mozart)
+
+        assert (voices.get(voice_id), [kind for kind, key in deadlines.pending_keys if key == voice_id]) == (None, [])
+
+    async def test_call_131_an_agent_that_joins_again_keeps_its_new_sound_past_the_old_ones_time(
+        self, participation, call, scheduler, voices
+    ):
+        """CALL-131."""
+        host, guest, mozart, _ = call
+        room_id = room_of(host)
+        await speak(participation, room_id=room_id)
+        await scheduler.advance(SENTENCE_MS / 1000)
+        await leave_by_the_agent(participation, host, guest, mozart)
+        await participation.dial_in(GUEST, room_id, "Mozart")
+        await speak(participation, room_id=room_id, render=rendering(b"new", LONG_MS))
+
+        await scheduler.advance(PLAYED_VOICE_KEPT_SECONDS)
+        await scheduler.run_cancelled()  # a timer that had fired before its cancel
+
+        assert await sound_of(voices.get(voice_ids(host)[-1])) == b"new"
+
+    async def test_call_131_the_sentence_behind_a_broken_voice_is_served_whole_to_a_late_seat(
+        self, participation, call, scheduler, voices
+    ):
+        """CALL-60, CALL-131."""
+        host, *_ = call
+        room_id = room_of(host)
+        broken = StreamedSentence()
+        await speak(participation, room_id=room_id, render=broken.render)
+        await waiting_to_speak(participation, room_id=room_id, render=rendering(b"next", 1000))
+
+        await broken.breaks_off()
+        await until_every_other_task_is_blocked()
+        await scheduler.advance(1.5)
+
+        assert await sound_of(voices.get(voice_ids(host)[-1])) == b"next"
 
 
 SHORT_WAIT = 10 * SENTENCE_MS / 1000
