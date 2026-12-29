@@ -18,6 +18,7 @@ import secrets
 from contextlib import suppress
 from dataclasses import dataclass, field
 from enum import Enum, StrEnum, auto
+from functools import partial
 from itertools import takewhile
 from typing import TYPE_CHECKING, Final
 
@@ -394,9 +395,12 @@ class FaceSound:
     def __init__(self, deadlines: Deadlines) -> None:
         self._deadlines = deadlines
         self._feeds: dict[str, _Feed] = {}
-        deadlines.register(DeadlineKind.FACE_CLEAR, self._clear_due)
-        deadlines.register(DeadlineKind.FACE_ROOM, self._room_due)
-        deadlines.register(DeadlineKind.FACE_START, self._start_late)
+        for kind, act in (
+            (DeadlineKind.FACE_CLEAR, _Feed.clear),
+            (DeadlineKind.FACE_ROOM, _Feed.room_due),
+            (DeadlineKind.FACE_START, _Feed.start_late),
+        ):
+            deadlines.register(kind, partial(self._due, act))
 
     def opened(self, agent: DialedAgent, session: VideoSession, watched: Callable[[], bool]) -> None:
         self._feeds[agent.agent_id] = _Feed(agent, session, watched, self._deadlines)
@@ -426,11 +430,5 @@ class FaceSound:
         if (feed := self._feeds.get(agent.agent_id)) is not None:
             feed.drop(sentence)
 
-    async def _clear_due(self, agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
-        self._feeds[agent_id].clear()
-
-    async def _room_due(self, agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
-        self._feeds[agent_id].room_due()
-
-    async def _start_late(self, agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
-        self._feeds[agent_id].start_late()
+    async def _due(self, act: Callable[[_Feed], None], agent_id: str) -> None:  # NOSONAR(S7503) the deadlines await it
+        act(self._feeds[agent_id])
