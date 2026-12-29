@@ -108,6 +108,8 @@ class HeldAgent:
         speaker = Speaker(scene_of(form_factor, owner_adds=True), speech_service)
         self.speaker = speaker
         self.everyone = speaker.scene.everyone
+        for person in self.everyone:
+            person.evaluate(RECORD_FIRST_SOUND_START)
         self.session: ServedSession = session_number(speech_service, sessions_before + 1)
         wait_for_audio(self.session, 1)
         speaker.speak(sentence_seconds, HELD_SENTENCE, words=words)
@@ -115,6 +117,15 @@ class HeldAgent:
         self.second_answer = speaker.speak_behind(sentence_seconds, "Zweiter Satz")
         for person in self.everyone:
             expect(person.locator(AGENT_TILE)).to_have_class(SPEAKING_TILE)
+
+    def wait_until_every_seat_played_past(self, seconds: float) -> None:
+        """Returns once every browser's own audio clock is more than `seconds` into the agent's first sound."""
+        for person in self.everyone:
+            person.wait_for_function(
+                "(seconds) => window.firstSound.context.currentTime - window.firstSound.start > seconds",
+                arg=seconds,
+                timeout=PLAYBACK_WAIT_MILLISECONDS,
+            )
 
     def sponsor_voice_lasts_in_the_last_second(self) -> None:
         """The sponsor's voice lasts when about half the stop bound of the first sentence is left on the server's clock,
@@ -170,6 +181,18 @@ class HeldAgent:
 
     def sounds_started(self, person: Page) -> list[float]:
         return self.speaker.started(person)
+
+
+# A sound's position is its context's clock past the start its first source was given.
+RECORD_FIRST_SOUND_START = """
+() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (when, ...args) {
+        window.firstSound ??= { context: this.context, start: when };
+        return start.call(this, when, ...args);
+    };
+}
+"""
 
 
 # The pause's ramp ends when the context's clock passes its end; a frozen clock keeps every player in the ramp until
@@ -507,8 +530,10 @@ HEARD_TWO_WORDS = marked_words(0.01, 2.5, SENTENCE_SECONDS - 0.1)
 def held_after_two_words(
     scene_of: Callable[..., Scene], speech_service: FakeSpeechService, form_factor: dict[str, Any]
 ) -> HeldAgent:
-    """The held agent whose first sentence is marked so that the seats hold at the end of its second word."""
+    """The held agent whose first sentence is marked so that the seats hold at the end of its second word, which a
+    seat does only once it has played past the first word's end."""
     held_agent = HeldAgent(scene_of, speech_service, form_factor, words=HEARD_TWO_WORDS)
+    held_agent.wait_until_every_seat_played_past(HEARD_TWO_WORDS[0].end)
     held_agent.sponsor_voice_lasts(heard_to=TWO_WORDS_HEARD)
     return held_agent
 
